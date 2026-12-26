@@ -1,23 +1,14 @@
-// The poker hands of embroidery. When you pull, the shape and contents of your thread are read like a
-// hand of cards and every pattern found adds to the multiplier. Everything here is evaluated on what
-// the player can see right now, so the live preview is always honest.
-import { segIntersect, wrapAngle, TAU } from '../core/math.ts';
-import type { Ent } from './types.ts';
+// The poker hands of embroidery. The thread is a line you draw with your own body; when you pull, its
+// shape and its contents are read like a hand of cards. Every pattern multiplies the pull AND does
+// something physical (see World.forms). Geometry is read from the lunges themselves, so the player
+// always owns the figure; contents are read from whatever got caught on it.
+import { segIntersect, wrapAngle } from '../core/math.ts';
 
-export type PatternId =
-  | 'running'
-  | 'zigzag'
-  | 'cross'
-  | 'star'
-  | 'spiral'
-  | 'backstitch'
-  | 'matched'
-  | 'sampler'
-  | 'garland';
+export type PatternId = 'running' | 'zigzag' | 'cross' | 'star' | 'eyelet' | 'matched' | 'sampler' | 'garland' | 'whipstitch';
 
 export interface PatternHit {
   id: PatternId;
-  /** How strongly the pattern is expressed (crossings, repeats, extra beads...). Always >= 1. */
+  /** How strongly the pattern is expressed (crossings, extra beads...). Always >= 1. */
   rank: number;
   mult: number;
 }
@@ -26,122 +17,113 @@ export interface PatternInfo {
   id: PatternId;
   name: string;
   how: string;
+  does: string;
   base: number;
   per: number;
+  max: number;
 }
 
 export const PATTERNS: Record<PatternId, PatternInfo> = {
-  running: { id: 'running', name: 'Running Stitch', how: 'Three or more in a straight line.', base: 0.5, per: 0.25 },
-  zigzag: { id: 'zigzag', name: 'Zigzag', how: 'Turn sharply left, then right, then left...', base: 0.5, per: 0.35 },
-  cross: { id: 'cross', name: 'Cross-Stitch', how: 'Let your thread cross itself.', base: 0.4, per: 0.4 },
-  star: { id: 'star', name: 'Star', how: 'Five crossings in one thread.', base: 2, per: 0.25 },
-  spiral: { id: 'spiral', name: 'Eyelet', how: 'Keep turning the same way until you come full circle.', base: 0.6, per: 0.3 },
-  backstitch: { id: 'backstitch', name: 'Backstitch', how: 'Go through the same thing twice.', base: 0.3, per: 0.3 },
-  matched: { id: 'matched', name: 'Matched Set', how: 'Three or more of the same kind.', base: 0.4, per: 0.2 },
-  sampler: { id: 'sampler', name: 'Sampler', how: 'Four or more different kinds.', base: 0.8, per: 0.4 },
-  garland: { id: 'garland', name: 'Garland', how: 'Seven or more on one thread.', base: 0.7, per: 0.15 },
+  running: { id: 'running', name: 'Running Stitch', how: 'String three or more in a single lunge.', does: 'Runs them through: the pull ignores armour.', base: 0.6, per: 0.3, max: 6 },
+  zigzag: { id: 'zigzag', name: 'Zigzag', how: 'Lunge back and forth: three or more sharp turns, left, right, left.', does: 'Everything on the thread is jerked off its feet: long stun.', base: 0.6, per: 0.3, max: 6 },
+  cross: { id: 'cross', name: 'Cross-Stitch', how: 'Let your thread cross itself.', does: 'Every crossing bursts when you pull.', base: 0.4, per: 0.4, max: 4 },
+  star: { id: 'star', name: 'Star', how: 'Five crossings in one thread.', does: 'Drags the whole room in.', base: 1.5, per: 0.25, max: 6 },
+  eyelet: { id: 'eyelet', name: 'Eyelet', how: 'Close a loop around something.', does: 'Whatever is inside the loop is caught as well.', base: 0.5, per: 0.25, max: 8 },
+  matched: { id: 'matched', name: 'Matched Set', how: 'Three or more of the same kind.', does: 'Pays in buttons.', base: 0.5, per: 0.25, max: 6 },
+  sampler: { id: 'sampler', name: 'Sampler', how: 'Four or more different kinds.', does: 'Returns a lunge to every pin.', base: 0.9, per: 0.45, max: 5 },
+  garland: { id: 'garland', name: 'Garland', how: 'Seven or more on one thread.', does: 'The knot bursts twice as wide.', base: 0.8, per: 0.2, max: 9 },
+  whipstitch: { id: 'whipstitch', name: 'WHIPSTITCH', how: 'Lace a whole tear in one thread, with five or more strung, and finish on the tear.', does: 'Closes the tear outright.', base: 3, per: 0.5, max: 6 },
 };
+export const PATTERN_IDS = Object.keys(PATTERNS) as PatternId[];
 
-export interface NodeLike {
-  x: number;
-  y: number;
-  ent: Ent;
+/** One lunge's worth of thread. */
+export interface Stroke {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** Things pierced during this lunge. */
+  hits: number;
 }
-
-const SHARP = (50 * Math.PI) / 180;
 
 export interface Crossing {
   x: number;
   y: number;
+  /** Indices of the two strokes, a < b. */
+  a: number;
+  b: number;
 }
 
-export const crossings = (nodes: readonly NodeLike[], out: Crossing[] = []): Crossing[] => {
-  out.length = 0;
-  for (let i = 0; i + 1 < nodes.length; i++) {
-    const a = nodes[i]!, b = nodes[i + 1]!;
-    for (let j = i + 2; j + 1 < nodes.length; j++) {
-      const c = nodes[j]!, d = nodes[j + 1]!;
-      // Segments that merely share a bead (backstitching) do not count as crossing.
-      if (a.ent === c.ent || a.ent === d.ent || b.ent === c.ent || b.ent === d.ent) continue;
-      const h = segIntersect(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y);
-      if (h) out.push({ x: a.x + (b.x - a.x) * h.t, y: a.y + (b.y - a.y) * h.t });
-    }
+export interface Hand {
+  strokes: readonly Stroke[];
+  /** Species of every distinct bead (pierced, snagged or ringed). */
+  species: readonly string[];
+  /** Beads caught only because they stood inside a loop. */
+  ringed: number;
+  /** Best single-lunge haul. */
+  bestRun: number;
+  crossings: readonly Crossing[];
+  /** A tear was fully laced by this thread and the thread ends on it. */
+  sealed: boolean;
+}
+
+export type PatternLevels = Partial<Record<PatternId, number>>;
+
+const SHARP = (58 * Math.PI) / 180;
+
+/** Crossings between the newest stroke and all earlier ones. Adjacent strokes share an end and do not count. */
+export const crossingsWith = (strokes: readonly Stroke[], s: Stroke, index: number): Crossing[] => {
+  const out: Crossing[] = [];
+  for (let i = 0; i < index - 1; i++) {
+    const q = strokes[i]!;
+    const h = segIntersect(q.x0, q.y0, q.x1, q.y1, s.x0, s.y0, s.x1, s.y1);
+    if (!h) continue;
+    // Retracing your own line is not a crossing: demand a real angle between them.
+    const a = Math.atan2(q.y1 - q.y0, q.x1 - q.x0), b = Math.atan2(s.y1 - s.y0, s.x1 - s.x0);
+    const d = Math.abs(Math.sin(a - b));
+    if (d < 0.28) continue;
+    out.push({ x: q.x0 + (q.x1 - q.x0) * h.t, y: q.y0 + (q.y1 - q.y0) * h.t, a: i, b: index });
   }
   return out;
 };
 
-export type PatternLevels = Partial<Record<PatternId, number>>;
-
-const scratch: Crossing[] = [];
-
-/** `levels`: +1 level adds one more `per` to the pattern and to its base (found as Pattern Slips). */
-export const readPatterns = (nodes: readonly NodeLike[], levels: PatternLevels = {}, crossOut: Crossing[] = scratch): PatternHit[] => {
+export const readHand = (h: Hand, levels: PatternLevels = {}): PatternHit[] => {
   const hits: PatternHit[] = [];
-  const n = nodes.length;
   const add = (id: PatternId, rank: number): void => {
-    const p = PATTERNS[id], lv = levels[id] ?? 0;
-    hits.push({ id, rank, mult: p.base * (1 + lv * 0.5) + p.per * (rank - 1) * (1 + lv * 0.5) });
+    const p = PATTERNS[id], lv = 1 + (levels[id] ?? 0) * 0.5;
+    const r = Math.min(rank, p.max);
+    hits.push({ id, rank: r, mult: (p.base + p.per * (r - 1)) * lv });
   };
-  crossOut.length = 0;
-  if (n < 2) return hits;
-
-  // Geometry ---------------------------------------------------------------
-  let total = 0;
-  let alt = 0, bestAlt = 0, lastTurn = 0, turnSum = 0, bestSpin = 0;
-  let pa = 0, have = false;
-  for (let i = 0; i + 1 < n; i++) {
-    const dx = nodes[i + 1]!.x - nodes[i]!.x, dy = nodes[i + 1]!.y - nodes[i]!.y;
-    const l = Math.hypot(dx, dy);
-    if (l < 6) continue;
-    total += l;
-    const a = Math.atan2(dy, dx);
-    if (have) {
-      const turn = wrapAngle(a - pa);
-      const s = turn > 0 ? 1 : -1;
-      if (Math.abs(turn) > SHARP) {
-        alt = s === -lastTurn ? alt + 1 : 1;
-        lastTurn = s;
-        bestAlt = Math.max(bestAlt, alt);
+  // Shape
+  if (h.bestRun >= 3) add('running', h.bestRun - 2);
+  let alt = 0, best = 0, last = 0, pa = 0;
+  h.strokes.forEach((s, i) => {
+    const a = Math.atan2(s.y1 - s.y0, s.x1 - s.x0);
+    if (i > 0) {
+      const t = wrapAngle(a - pa), sg = t > 0 ? 1 : -1;
+      if (Math.abs(t) > SHARP) {
+        alt = sg === -last || last === 0 ? alt + 1 : 1;
+        last = sg;
+        best = Math.max(best, alt);
       } else {
         alt = 0;
-        lastTurn = 0;
+        last = 0;
       }
-      // Full about-turns say nothing about winding direction.
-      if (Math.abs(turn) < 2.9) turnSum = turnSum === 0 || Math.sign(turnSum) === s ? turnSum + turn : turn;
-      else turnSum = 0;
-      bestSpin = Math.max(bestSpin, Math.abs(turnSum));
     }
     pa = a;
-    have = true;
-  }
-  if (n >= 3 && total > 60) {
-    const chord = Math.hypot(nodes[n - 1]!.x - nodes[0]!.x, nodes[n - 1]!.y - nodes[0]!.y);
-    if (chord / total > 0.94) add('running', n - 2);
-  }
-  if (bestAlt >= 2) add('zigzag', bestAlt - 1);
-  // Winding of the polyline plus closing turn: 270 degrees of polyline turning closes a loop.
-  if (bestSpin >= TAU * 0.72) add('spiral', Math.max(1, Math.floor(bestSpin / (TAU * 0.72))));
-
-  const x = crossings(nodes, crossOut).length;
-  if (x >= 1) add('cross', Math.min(x, 4));
-  if (x >= 5) add('star', x - 4);
-
-  // Contents ---------------------------------------------------------------
-  const seen = new Map<number, number>();
-  const species = new Map<string, number>();
-  let repeats = 0;
-  for (const nd of nodes) {
-    if (nd.ent.etype === 'tear') continue;
-    const c = (seen.get(nd.ent.id) ?? 0) + 1;
-    seen.set(nd.ent.id, c);
-    if (c > 1) repeats++;
-    else species.set(nd.ent.species, (species.get(nd.ent.species) ?? 0) + 1);
-  }
-  if (repeats > 0) add('backstitch', repeats);
+  });
+  if (best >= 3) add('zigzag', best - 2);
+  if (h.crossings.length >= 1) add('cross', h.crossings.length);
+  if (h.crossings.length >= 5) add('star', h.crossings.length - 4);
+  if (h.ringed >= 1) add('eyelet', h.ringed);
+  // Contents
+  const count = new Map<string, number>();
+  for (const s of h.species) count.set(s, (count.get(s) ?? 0) + 1);
   let same = 0;
-  for (const c of species.values()) same = Math.max(same, c);
+  for (const c of count.values()) same = Math.max(same, c);
   if (same >= 3) add('matched', same - 2);
-  if (species.size >= 4) add('sampler', species.size - 3);
-  if (n >= 7) add('garland', n - 6);
+  if (count.size >= 4) add('sampler', count.size - 3);
+  if (h.species.length >= 7) add('garland', h.species.length - 6);
+  if (h.sealed && h.species.length >= 5) add('whipstitch', h.species.length - 4);
   return hits;
 };

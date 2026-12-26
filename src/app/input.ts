@@ -1,0 +1,287 @@
+// One place for keyboard, mouse, gamepad and touch. Gameplay asks for a PlayerInput; menus ask for
+// discrete UI actions. The last device touched decides which prompts are shown.
+import { clamp, len } from '../core/math.ts';
+import type { PlayerInput } from '../sim/types.ts';
+
+export type Device = 'kbm' | 'pad' | 'touch';
+export type Action = 'up' | 'down' | 'left' | 'right' | 'lunge' | 'pull' | 'notion' | 'interact' | 'quilt' | 'pause';
+export type UiAction = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'tabL' | 'tabR' | 'alt' | 'pause';
+
+export type Bindings = Record<Action, string[]>;
+
+export const DEFAULT_BINDS: Bindings = {
+  up: ['KeyW', 'ArrowUp'],
+  down: ['KeyS', 'ArrowDown'],
+  left: ['KeyA', 'ArrowLeft'],
+  right: ['KeyD', 'ArrowRight'],
+  lunge: ['Mouse0', 'KeyJ', 'ShiftLeft'],
+  pull: ['Mouse2', 'Space', 'KeyK'],
+  notion: ['KeyQ', 'KeyL'],
+  interact: ['KeyE', 'Enter'],
+  quilt: ['Tab', 'KeyI'],
+  pause: ['Escape', 'KeyP'],
+};
+
+/** Standard-mapping gamepad buttons. */
+export const PAD_BINDS: Record<Action, number[]> = {
+  up: [], down: [], left: [], right: [],
+  lunge: [0, 5, 7], // A, RB, RT
+  pull: [2, 6, 1], // X, LT, B
+  notion: [3, 4], // Y, LB
+  interact: [0],
+  quilt: [8],
+  pause: [9],
+};
+
+const DEAD = 0.22;
+
+export interface TouchZone {
+  id: number;
+  x0: number; y0: number;
+  x: number; y: number;
+  t: number;
+  /** Where the last swipe-lunge fired from. */
+  sx: number; sy: number;
+  fired: boolean;
+  role: 'move' | 'swipe' | 'button';
+}
+
+export class Input {
+  device: Device = 'kbm';
+  binds: Bindings = structuredClone(DEFAULT_BINDS);
+  mouseX = 0;
+  mouseY = 0;
+  /** Lunge toward the cursor (default) or along movement. */
+  aimMode: 'cursor' | 'move' = 'cursor';
+  assistScale = 1;
+  holdToRepeat = true;
+  touches: TouchZone[] = [];
+  onDevice: ((d: Device) => void) | null = null;
+  onUi: ((a: UiAction) => void) | null = null;
+  /** While true, gameplay keys are swallowed so the page does not scroll. */
+  capture = true;
+
+  private down = new Set<string>();
+  private pressed = new Set<Action>();
+  private pad: Gamepad | null = null;
+  private padPrev: boolean[] = [];
+  private navT = 0;
+  private navDir = '';
+  private lastAim: [number, number] = [1, 0];
+  private swipe: [number, number] | null = null;
+  private tapPull = false;
+  private readonly off: (() => void)[] = [];
+
+  constructor(private readonly el: HTMLElement) {
+    const on = <K extends keyof WindowEventMap>(t: K, f: (e: WindowEventMap[K]) => void, o?: AddEventListenerOptions): void => {
+      window.addEventListener(t, f, o);
+      this.off.push(() => window.removeEventListener(t, f, o));
+    };
+    on('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      this.setDevice('kbm');
+      const code = e.code;
+      if (this.capture && (code === 'Tab' || code === 'Space' || code.startsWith('Arrow'))) e.preventDefault();
+      if (!e.repeat) {
+        this.down.add(code);
+        this.press(code);
+      }
+      this.uiKey(code, e.repeat);
+    });
+    on('keyup', (e) => void this.down.delete(e.code));
+    on('blur', () => this.down.clear());
+    on('mousemove', (e) => {
+      this.mouseX = e.clientX;
+      this.mouseY = e.clientY;
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.setDevice('kbm');
+    });
+    const md = (e: MouseEvent): void => {
+      this.mouseX = e.clientX;
+      this.mouseY = e.clientY;
+      this.setDevice('kbm');
+      this.down.add(`Mouse${e.button}`);
+      this.press(`Mouse${e.button}`);
+    };
+    this.el.addEventListener('mousedown', md);
+    on('mouseup', (e) => void this.down.delete(`Mouse${e.button}`));
+    on('contextmenu', (e) => e.preventDefault());
+    this.touch();
+  }
+
+  dispose(): void {
+    for (const f of this.off) f();
+  }
+
+  private setDevice(d: Device): void {
+    if (this.device === d) return;
+    this.device = d;
+    this.onDevice?.(d);
+  }
+
+  private press(code: string): void {
+    for (const a of Object.keys(this.binds) as Action[]) if (this.binds[a].includes(code)) this.pressed.add(a);
+  }
+
+  private held(a: Action): boolean {
+    for (const c of this.binds[a]) if (this.down.has(c)) return true;
+    if (this.pad) for (const b of PAD_BINDS[a]) if (this.pad.buttons[b]?.pressed) return true;
+    return false;
+  }
+
+  /** Was this action pressed since the last call? */
+  take(a: Action): boolean {
+    return this.pressed.delete(a);
+  }
+  flush(): void {
+    this.pressed.clear();
+    this.swipe = null;
+    this.tapPull = false;
+  }
+
+  private uiKey(code: string, repeat: boolean): void {
+    const f = this.onUi;
+    if (!f) return;
+    const m: Record<string, UiAction> = {
+      ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+      Enter: 'ok', Space: 'ok', KeyE: 'ok', Escape: 'back', Backspace: 'back', KeyQ: 'alt', Tab: 'tabR', BracketLeft: 'tabL', BracketRight: 'tabR',
+    };
+    const a = m[code];
+    if (a && (!repeat || a === 'up' || a === 'down' || a === 'left' || a === 'right')) f(a);
+  }
+
+  /** Call once per rendered frame. */
+  poll(dt: number): void {
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    this.pad = null;
+    for (const p of pads) if (p && p.connected && p.mapping === 'standard') this.pad = p;
+    if (!this.pad) for (const p of pads) if (p && p.connected) this.pad = p;
+    const p = this.pad;
+    if (!p) return;
+    const now = p.buttons.map((b) => b.pressed || b.value > 0.5);
+    now.forEach((v, i) => {
+      if (v && !this.padPrev[i]) {
+        this.setDevice('pad');
+        for (const a of Object.keys(PAD_BINDS) as Action[]) if (PAD_BINDS[a].includes(i)) this.pressed.add(a);
+        const ui: Record<number, UiAction> = { 0: 'ok', 1: 'back', 2: 'alt', 3: 'alt', 4: 'tabL', 5: 'tabR', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+        if (ui[i]) this.onUi?.(ui[i]);
+      }
+    });
+    this.padPrev = now;
+    const lx = p.axes[0] ?? 0, ly = p.axes[1] ?? 0;
+    if (len(lx, ly) > 0.5) this.setDevice('pad');
+    // Stick navigation in menus, with repeat.
+    const dir = Math.abs(lx) > Math.abs(ly) ? (lx > 0.6 ? 'right' : lx < -0.6 ? 'left' : '') : ly > 0.6 ? 'down' : ly < -0.6 ? 'up' : '';
+    this.navT -= dt;
+    if (dir && (dir !== this.navDir || this.navT <= 0)) {
+      this.onUi?.(dir as UiAction);
+      this.navT = dir !== this.navDir ? 0.38 : 0.12;
+    }
+    this.navDir = dir;
+  }
+
+  rumble(strong: number, weak: number, ms: number): void {
+    const a = this.pad?.vibrationActuator as { playEffect?: (t: string, o: object) => Promise<unknown> } | undefined;
+    if (this.device !== 'pad' || !a?.playEffect) return;
+    a.playEffect('dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) }).catch(() => undefined);
+  }
+
+  /** Fill in gameplay input. `px,py` is the heroine's position on screen in CSS pixels. */
+  sample(out: PlayerInput, px: number, py: number): PlayerInput {
+    let mx = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0);
+    let my = (this.held('down') ? 1 : 0) - (this.held('up') ? 1 : 0);
+    let ax = 0, ay = 0;
+    out.assist = 0.07;
+    if (this.device === 'pad' && this.pad) {
+      const g = this.pad;
+      const stick = (i: number): [number, number] => {
+        const x = g.axes[i] ?? 0, y = g.axes[i + 1] ?? 0, l = len(x, y);
+        if (l < DEAD) return [0, 0];
+        const k = Math.min(1, (l - DEAD) / (1 - DEAD - 0.05)) / l;
+        return [x * k, y * k];
+      };
+      const l = stick(0), r = stick(2);
+      if (l[0] || l[1]) [mx, my] = l;
+      if (r[0] || r[1]) [ax, ay] = r;
+      else if (mx || my) [ax, ay] = [mx, my];
+      out.assist = 0.26;
+    } else if (this.device === 'touch') {
+      const m = this.touches.find((t) => t.role === 'move');
+      if (m) {
+        const dx = m.x - m.x0, dy = m.y - m.y0, l = len(dx, dy), k = Math.min(1, l / 46);
+        if (l > 7) [mx, my] = [(dx / l) * k, (dy / l) * k];
+      }
+      if (this.swipe) [ax, ay] = this.swipe;
+      else if (mx || my) [ax, ay] = [mx, my];
+      out.assist = 0.3;
+    } else if (this.aimMode === 'cursor') [ax, ay] = [this.mouseX - px, this.mouseY - py];
+    else if (mx || my) [ax, ay] = [mx, my];
+    if (len(ax, ay) > 0.01) this.lastAim = [ax, ay];
+    else [ax, ay] = this.lastAim;
+    out.assist *= this.assistScale;
+    out.mx = mx;
+    out.my = my;
+    out.ax = ax;
+    out.ay = ay;
+    out.lunge = this.take('lunge') || this.swipe !== null || (this.holdToRepeat && this.held('lunge'));
+    out.pull = this.take('pull') || this.tapPull;
+    out.notion = this.take('notion');
+    this.swipe = null;
+    this.tapPull = false;
+    return out;
+  }
+
+  // ------------------------------------------------------------------ touch
+
+  private touch(): void {
+    const el = this.el;
+    const find = (id: number): TouchZone | undefined => this.touches.find((t) => t.id === id);
+    el.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      this.setDevice('touch');
+      for (const t of Array.from(e.changedTouches)) {
+        const left = t.clientX < window.innerWidth * 0.42 && !this.touches.some((q) => q.role === 'move');
+        this.touches.push({ id: t.identifier, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: performance.now(), fired: false, role: left ? 'move' : 'swipe' });
+      }
+    }, { passive: false });
+    el.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of Array.from(e.changedTouches)) {
+        const q = find(t.identifier);
+        if (!q) continue;
+        q.x = t.clientX;
+        q.y = t.clientY;
+        if (q.role === 'move') {
+          // Drag the stick's origin along so a thumb never runs out of travel.
+          const dx = q.x - q.x0, dy = q.y - q.y0, l = len(dx, dy);
+          if (l > 58) {
+            q.x0 += (dx / l) * (l - 58);
+            q.y0 += (dy / l) * (l - 58);
+          }
+        } else {
+          const dx = q.x - q.sx, dy = q.y - q.sy;
+          if (len(dx, dy) > 30) {
+            // Each fresh stroke is a lunge: a zigzag of the thumb is a zigzag of the needle.
+            this.swipe = [dx, dy];
+            q.sx = q.x;
+            q.sy = q.y;
+            q.fired = true;
+          }
+        }
+      }
+    }, { passive: false });
+    const end = (e: TouchEvent): void => {
+      e.preventDefault();
+      for (const t of Array.from(e.changedTouches)) {
+        const q = find(t.identifier);
+        if (!q) continue;
+        if (q.role === 'swipe' && !q.fired && performance.now() - q.t < 280) this.tapPull = true;
+        this.touches = this.touches.filter((z) => z !== q);
+      }
+    };
+    el.addEventListener('touchend', end, { passive: false });
+    el.addEventListener('touchcancel', end, { passive: false });
+  }
+}
+
+const NICE: Record<string, string> = { Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Space: 'Space', Escape: 'Esc', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', Enter: 'Enter', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+export const keyName = (code: string): string => NICE[code] ?? code.replace(/^Key|^Digit/, '');

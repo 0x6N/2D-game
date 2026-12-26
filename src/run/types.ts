@@ -1,0 +1,110 @@
+// Shapes of a night. Everything in RunState is plain JSON so a night can be put down and picked up again.
+import type { Hooks } from '../sim/hooks.ts';
+import type { PatternLevels } from '../sim/patterns.ts';
+
+export type Fabric = 'cotton' | 'denim' | 'silk' | 'velvet' | 'wool' | 'lace';
+export const FABRICS: readonly Fabric[] = ['cotton', 'denim', 'silk', 'velvet', 'wool', 'lace'];
+
+export type Rarity = 'plain' | 'fine' | 'heirloom';
+
+export type SquareType = 'patch' | 'snarl' | 'stall' | 'tea' | 'keepsake' | 'onepull';
+
+export interface Square {
+  /** Column 0..4, row 0 (hem) upward. */
+  c: number;
+  r: number;
+  type: SquareType;
+  fabric: Fabric;
+  /** Patch id on offer (patch and snarl squares). */
+  patch: string | null;
+  state: 'faded' | 'loose' | 'hole' | 'mended';
+  /** Reinforced: counts as a level-2 patch. */
+  level: number;
+  /** Which memory is embroidered here. */
+  memory: string;
+  /** The thread path of the pull that closed the last tear: [x,y,...] in 0..1 square space. */
+  stitch: number[] | null;
+  /** Special rule in force in this room, or ''. */
+  rule: string;
+  seed: number;
+}
+
+export interface RunStats {
+  mended: number;
+  pulls: number;
+  best: number;
+  bestHand: string;
+  beads: number;
+  kills: number;
+  sewn: number;
+  hurt: number;
+  buttons: number;
+  time: number;
+  patterns: Record<string, number>;
+}
+
+export interface RunState {
+  v: 1;
+  seed: number;
+  night: number;
+  mode: 'night' | 'daily' | 'sleepless';
+  /** Minutes since 8pm. The night is 600 long. */
+  clock: number;
+  hp: number;
+  buttons: number;
+  squares: Square[];
+  /** Index of the square the doll is standing on, or -1 on the hem. */
+  at: number;
+  /** Bands whose seam boss is beaten. */
+  seams: number;
+  /** Boss id chosen for each band. */
+  bosses: string[];
+  biomes: string[];
+  needle: string;
+  thread: string;
+  notions: string[];
+  slips: PatternLevels;
+  /** Persistent counters for patches that grow, keyed by square index. */
+  mem: Record<string, Record<string, number>>;
+  /** Patterns already flourished tonight. */
+  sewn: string[];
+  /** Pins worn from the pincushion. */
+  pins: string[];
+  /** Difficulty: number of loose threads pulled before setting out. */
+  looseThreads: number;
+  gentle: number;
+  stats: RunStats;
+  /** One-shot events seen tonight. */
+  seen: string[];
+  over: '' | 'fell' | 'dawn' | 'finished';
+}
+
+export interface PatchCtx {
+  /** Touching another mended patch of the same cloth (or part of a Four-Patch). */
+  matched: boolean;
+  /** 1, or 2 once reinforced. Multiply your numbers by this where it makes sense. */
+  lv: number;
+  /** Counters that survive the room; use for patches that grow. */
+  mem: Record<string, number>;
+  /** Read-only facts about the night. */
+  night: { buttons: number; mended: number; clock: number; count: (f: Fabric) => number; hp: number };
+}
+
+export interface PatchDef {
+  id: string;
+  name: string;
+  fabric: Fabric;
+  rarity: Rarity;
+  /** What it does. One sentence, numbers included. */
+  text: string;
+  /** What being matched adds. A short clause. */
+  matched: string;
+  make: (c: PatchCtx) => Hooks;
+}
+
+/** What a mended neighbour does to a square. */
+export interface Link {
+  matched: boolean;
+  four: boolean;
+  nine: boolean;
+}

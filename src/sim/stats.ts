@@ -8,13 +8,19 @@ export interface Stats {
   pins: number;
   /** Seconds to regain one charge. */
   pinRegen: number;
-  /** Stitches the thread can hold. */
+  /** Strokes the thread can hold before its far end slips loose. */
   spool: number;
   maxHp: number;
   /** Flat chips added to every pull. */
   chips: number;
   /** Extra multiplier added to every pull. */
   mult: number;
+  /** Multiplier for each bead after the first: this is what makes greed pay. */
+  perBead: number;
+  /** Chips for each eyelet laced. */
+  laceChips: number;
+  /** Fraction of their weight that snagged and ringed things count for. */
+  snagWeight: number;
   /** Everything after chips x mult. */
   final: number;
   /** How much of the tally the anchor takes on top. */
@@ -33,6 +39,10 @@ export interface Stats {
   reelSpeed: number;
   crossDamage: number;
   crossRadius: number;
+  /** Seconds of safety granted by crossing your own thread. */
+  crossGuard: number;
+  /** How far from the thread loose things are tugged when it tightens. */
+  gather: number;
   pierceRadius: number;
 }
 
@@ -44,15 +54,18 @@ export const baseStats = (): Stats => ({
   pinRegen: 0.8,
   spool: 7,
   maxHp: 6,
-  chips: 4,
+  chips: 0,
   mult: 0,
+  perBead: 0.35,
+  laceChips: 0,
+  snagWeight: 0.5,
   final: 1,
   anchor: 1,
   prick: 2,
   impact: 0.4,
   knotRadius: 62,
   knotDamage: 0.5,
-  iframes: 0.07,
+  iframes: 0.02,
   hurtIframes: 1.15,
   reach: 96,
   buttonGain: 1,
@@ -60,6 +73,8 @@ export const baseStats = (): Stats => ({
   strungSlow: 0.55,
   reelSpeed: 1,
   crossDamage: 0.4,
-  crossRadius: 54,
+  crossRadius: 58,
+  crossGuard: 0.22,
+  gather: 92,
   pierceRadius: 11,
 });

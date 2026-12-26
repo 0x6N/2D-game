@@ -35,13 +35,11 @@ export const snippet: EnemyDef = {
       // Prefers to cut a thread if there is one, otherwise goes for you.
       stop(e);
       e.setAnim('open');
-      const n = w.nodes.length;
-      const p = w.toPlayer(e);
+      const st = w.thread.strokes, z = st[st.length - 1];
       let tx = w.player.x, ty = w.player.y;
-      if (n > 0 && !e.strung) {
-        const a = w.nodes[n - 1]!;
-        tx = (a.x + w.player.x) / 2;
-        ty = (a.y + w.player.y) / 2;
+      if (z && !e.strung) {
+        tx = (z.x0 + z.x1) / 2;
+        ty = (z.y0 + z.y1) / 2;
       }
       const ang = Math.atan2(ty - e.y, tx - e.x), L = 270;
       e.face = ang;
@@ -57,7 +55,6 @@ export const snippet: EnemyDef = {
       });
       e.setAnim('rest');
       yield* wait(e, 0.75);
-      void p;
     }
   },
 };
@@ -94,7 +91,7 @@ export const pincushion: EnemyDef = {
 
 /** Thimble: tin-hatted bruiser. Blocks from the front; magnificent as an anchor or a wrecking ball. */
 export const thimble: EnemyDef = {
-  id: 'thimble', name: 'Thimble', hp: 64, r: 22, mass: 4, speed: 62, weight: 14, contact: 1, cost: 6, loot: 3,
+  id: 'thimble', name: 'Thimble', hp: 64, r: 22, mass: 4, speed: 62, weight: 14, contact: 1, cost: 6, loot: 3, armor: 10, thread: 'over',
   guard: (e, _w, dx, dy) => (e.guarding && frontal(e, dx, dy) ? 'block' : 'ok'),
   *brain(e, w) {
     e.guarding = true;

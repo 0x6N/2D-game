@@ -25,6 +25,13 @@ export interface EnemyDef {
   species?: string;
   flying?: boolean;
   fixed?: boolean;
+  /** Flat reduction of every hit. Running Stitch ignores it. */
+  armor?: number;
+  /**
+   * What happens when it blunders into a laid thread. 'catch' (default): it is snagged and joins the
+   * thread. 'over': passes over (fliers, heavies). 'break': tears through, losing that stroke and all before it.
+   */
+  thread?: 'catch' | 'over' | 'break';
   brain: (e: Enemy, w: World) => Brain;
   /** Asked when a needle comes in along (dx,dy). Default: always pierceable. */
   guard?: (e: Enemy, w: World, dx: number, dy: number) => Guard;
@@ -82,6 +89,7 @@ export class Enemy implements Ent {
   tear = 0;
   elite = false;
   invuln = 0;
+  armor = 0;
   /** Scratch space for brains and renderers. */
   n: Record<string, number> = {};
   brain: Brain | null = null;
@@ -95,6 +103,7 @@ export class Enemy implements Ent {
     this.species = def.species ?? def.id;
     this.fixed = def.fixed ?? false;
     this.hp = this.maxHp = def.hp;
+    this.armor = def.armor ?? 0;
   }
 
   get boss(): boolean {
@@ -231,11 +240,15 @@ export interface TearOpts {
   x: number;
   y: number;
   ang: number;
-  /** Number of eyelet pairs to lace. */
+  /** Number of eyelet pairs along it. */
   eyelets: number;
+  /** How strong a pull it takes to close. */
+  strain?: number;
   /** Seconds before it rips open. */
   opensAt?: number;
-  /** Spawn list, cycled through. */
+  /** Comes out in a rush as it opens. Prefix '*' for an elite. */
+  burst?: string[];
+  /** Spawn list, cycled through afterwards. */
   brood?: string[];
   /** Seconds between spawns. */
   every?: number;
@@ -265,19 +278,27 @@ export class Tear implements Ent {
   yank = 0;
   ang: number;
   len: number;
-  /** One entry per eyelet: 0 open, 1 laced by the live thread, 2 sewn for good. */
+  /** One entry per eyelet: 0 open, 1 laced by the live thread. */
   eyelets: number[];
+  strain: number;
+  maxStrain: number;
+  /** Flash timer when struck by a pull that did not close it. */
+  flash = 0;
   open = false;
   /** 0..1 opening animation; drops back to 0 when mended. */
   gape = 0;
   age = 0;
   opensAt: number;
+  burst: string[];
   brood: string[];
   every: number;
   cap: number;
+  first: number;
   spawnT: number;
   spawned = 0;
   mending = false;
+  /** True while the live thread would close it. */
+  ready = false;
 
   constructor(readonly id: number, o: TearOpts) {
     this.x = this.px = o.x;
@@ -285,11 +306,14 @@ export class Tear implements Ent {
     this.ang = o.ang;
     this.eyelets = new Array<number>(o.eyelets).fill(0);
     this.len = o.eyelets * EYELET_GAP + 24;
+    this.strain = this.maxStrain = o.strain ?? 40;
     this.opensAt = o.opensAt ?? 0.4;
+    this.burst = [...(o.burst ?? [])];
     this.brood = o.brood ?? [];
     this.every = o.every ?? 4;
     this.cap = o.cap ?? 4;
-    this.spawnT = o.first ?? 0.5;
+    this.first = o.first ?? 0.5;
+    this.spawnT = this.burst.length ? 0.3 : this.first;
   }
 
   get dx(): number {
@@ -302,14 +326,10 @@ export class Tear implements Ent {
     const u = (i - (this.eyelets.length - 1) / 2) * EYELET_GAP;
     return { x: this.x + this.dx * u, y: this.y + this.dy * u };
   }
+  /** Eyelets not yet laced by the live thread. */
   get left(): number {
     let n = 0;
     for (const e of this.eyelets) if (e === 0) n++;
-    return n;
-  }
-  get unsewn(): number {
-    let n = 0;
-    for (const e of this.eyelets) if (e !== 2) n++;
     return n;
   }
 }

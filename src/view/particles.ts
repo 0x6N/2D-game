@@ -62,6 +62,15 @@ export class Particles {
       });
     }
   }
+  /** An embroidered circle flung outward: impact rings are made of stitches, not light. */
+  stitchRing(x: number, y: number, r0: number, r1: number, colors: readonly Rgb[], life = 0.42, w = 1): void {
+    const n = Math.max(10, Math.round((r1 * 6.28) / 17));
+    const v = ((r1 - r0) * 5.2) / (1 - Math.exp(-5.2 * life));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.2832;
+      this.bit({ sprite: 'fx/bit', x: x + Math.cos(a) * r0, y: y + Math.sin(a) * r0, z: 1, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 0, grav: 0, drag: 5.2, rot: a + Math.PI / 2, vr: 0, color: colors[i % colors.length]!, life, size: w, over: false });
+    }
+  }
   fluff(x: number, y: number, n: number, color: Rgb, speed: number, size = 1): void {
     n = Math.round(n * this.density);
     const r = this.rng;

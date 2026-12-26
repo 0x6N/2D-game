@@ -41,7 +41,7 @@ export interface Mood {
 
 export const DEFAULT_MOOD: Mood = {
   ambient: 0x8f9ccc, ambientK: 0.62, key: 0xffe7c2, keyK: 0.95, keyDir: [-0.5, -0.62, 0.62],
-  void0: 0x1b1a2e, void1: 0x2c2a48, lift: [0, 0, 0.01], gain: [1.03, 1, 0.97], sat: 1.06, contrast: 1.04, vignette: 0.34, bloom: 0.55,
+  void0: 0x100e1c, void1: 0x211d38, lift: [0, 0, 0.01], gain: [1.03, 1, 0.97], sat: 1.06, contrast: 1.04, vignette: 0.34, bloom: 0.34,
 };
 
 const LIN = `vec3 lin(vec3 c){ return c*c*(c*.305306011+.682171111)+c*.012522878; }`;
@@ -96,7 +96,7 @@ void main(){
   }
   float g = dot(col, vec3(.299,.587,.114));
   float moth = smoothstep(.62,.78,vn(src*.021+7.)*.7+vn(src*.09)*.3);
-  vec3 faded = mix(vec3(g)*vec3(.86,.86,.92), vec3(.56,.55,.57), .32) * (1.-.20*moth);
+  vec3 faded = mix(vec3(g)*vec3(.60,.59,.66), vec3(.36,.35,.40), .38) * (1.-.22*moth);
   col = mix(col, mix(faded, col, alive), a.a);
   // radial puckers where the cloth is gathered
   float str = length(disp);
@@ -245,7 +245,7 @@ export class Renderer {
   readonly post: PostFx = { aberration: 0, hurt: 0, fade: 0, fadeColor: 0x15131f };
   readonly cam: Camera = { x: 0, y: 0, zoom: 1, sx: 0, sy: 0, rot: 0 };
   /** World units visible vertically at zoom 1. */
-  viewH = 720;
+  viewH = 610;
   width = 1;
   height = 1;
   bloomOn = true;
@@ -451,7 +451,7 @@ export class Renderer {
       this.pDown.use();
       this.mips.forEach((mp, i) => {
         mp.bind();
-        this.pDown.tex('u_t', 0, src.tex[0]!).f('u_px', 1 / src.w, 1 / src.h).f('u_th', i === 0 ? 1.05 : 0);
+        this.pDown.tex('u_t', 0, src.tex[0]!).f('u_px', 1 / src.w, 1 / src.h).f('u_th', i === 0 ? 1.35 : 0);
         this.full();
         src = mp;
       });

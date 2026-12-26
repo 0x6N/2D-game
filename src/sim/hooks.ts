@@ -1,6 +1,8 @@
 // Patches, threads, needles and notions all speak to the simulation through these hooks.
 import type { Ent, DamageSource } from './types.ts';
-import type { World, ThreadNode, Tally, Cinch, Bead } from './world.ts';
+import type { World } from './world.ts';
+import type { Bead, Tally } from './thread.ts';
+import type { Cinch, Flight } from './cinch.ts';
 import type { Enemy, Tear } from './ents.ts';
 import type { Stats } from './stats.ts';
 
@@ -26,6 +28,8 @@ export interface DamageCtx {
   src: DamageSource;
   dx: number;
   dy: number;
+  /** Ignores armour. */
+  pierce: boolean;
 }
 export interface HurtCtx {
   amount: number;
@@ -54,16 +58,16 @@ export interface Hooks {
   lunge?(w: World, c: LungeCtx): void;
   lungeEnd?(w: World, hits: number): void;
   pierce?(w: World, c: PierceCtx): void;
-  strung?(w: World, n: ThreadNode): void;
+  strung?(w: World, b: Bead): void;
   /** Must be free of side effects: it also runs every tick for the live preview. */
   tally?(w: World, t: Tally): void;
   pull?(w: World, c: Cinch): void;
-  land?(w: World, c: Cinch, b: Bead): void;
+  land?(w: World, c: Cinch, f: Flight): void;
   knot?(w: World, c: Cinch): void;
   damage?(w: World, c: DamageCtx): void;
   kill?(w: World, c: KillCtx): void;
   mend?(w: World, c: MendCtx): void;
   hurt?(w: World, c: HurtCtx): void;
-  snap?(w: World, lost: ThreadNode[], cause: 'hit' | 'cut'): void;
+  snap?(w: World, lost: Bead[], cause: 'hit' | 'cut' | 'break'): void;
   clear?(w: World): void;
 }
