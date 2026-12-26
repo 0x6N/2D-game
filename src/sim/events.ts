@@ -1,0 +1,43 @@
+// The simulation narrates what happened; rendering, audio, haptics, achievements and bots listen.
+import type { Ent, DamageSource } from './types.ts';
+import type { PatternHit } from './patterns.ts';
+
+export type SimEvent =
+  | { e: 'lunge'; x: number; y: number; dx: number; dy: number; dist: number }
+  | { e: 'lungeEnd'; x: number; y: number; hits: number }
+  | { e: 'dry' } // tried to lunge with no charge
+  | { e: 'charge'; n: number }
+  | { e: 'pierce'; ent: Ent; x: number; y: number; dx: number; dy: number; n: number; again: boolean }
+  | { e: 'deflect'; ent: Ent; x: number; y: number; dx: number; dy: number; hurt: boolean }
+  | { e: 'stitch'; x: number; y: number; tear: Ent; have: number; need: number }
+  | { e: 'full' }
+  | { e: 'snap'; x: number; y: number; lost: number; cause: 'hit' | 'cut' }
+  | { e: 'pull'; id: number; n: number; total: number; chips: number; mult: number; patterns: PatternHit[]; pts: number[]; ax: number; ay: number }
+  | { e: 'land'; id: number; ent: Ent; x: number; y: number; i: number; n: number; speed: number }
+  | { e: 'knot'; id: number; x: number; y: number; n: number; total: number; r: number }
+  | { e: 'cross'; x: number; y: number; r: number }
+  | { e: 'emptyPull'; x: number; y: number }
+  | { e: 'hit'; ent: Ent; x: number; y: number; amount: number; src: DamageSource; kill: boolean; big: boolean }
+  | { e: 'die'; ent: Ent; x: number; y: number; vx: number; vy: number; src: DamageSource; sewn: boolean }
+  | { e: 'spawn'; ent: Ent; x: number; y: number; tear: number }
+  | { e: 'tearOpen'; ent: Ent }
+  | { e: 'tearShrink'; ent: Ent; left: number }
+  | { e: 'mend'; ent: Ent; x: number; y: number; clean: boolean; sewn: number; last: boolean }
+  | { e: 'shot'; x: number; y: number; kind: string }
+  | { e: 'shotEnd'; x: number; y: number; kind: string; vx: number; vy: number }
+  | { e: 'chalk'; x: number; y: number }
+  | { e: 'strike'; x: number; y: number; kind: string; r: number }
+  | { e: 'blast'; x: number; y: number; r: number; kind: string }
+  | { e: 'slam'; x: number; y: number; power: number }
+  | { e: 'hurt'; x: number; y: number; amount: number; hp: number; dx: number; dy: number }
+  | { e: 'guard'; x: number; y: number }
+  | { e: 'heal'; amount: number; hp: number }
+  | { e: 'die!'; x: number; y: number }
+  | { e: 'pickup'; kind: string; x: number; y: number; value: number }
+  | { e: 'clear' }
+  | { e: 'patch'; id: string; x: number; y: number }
+  | { e: 'say'; id: string; x: number; y: number }
+  | { e: 'sfx'; id: string; x: number; y: number; power?: number }
+  | { e: 'shake'; power: number };
+
+export type SimEventOf<K extends SimEvent['e']> = Extract<SimEvent, { e: K }>;

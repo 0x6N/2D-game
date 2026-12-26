@@ -1,0 +1,315 @@
+import type { Brain, Ent } from './types.ts';
+import type { World } from './world.ts';
+
+export type Guard = 'ok' | 'block' | 'hurt';
+
+/** Everything a content author needs to describe a creature. See docs/CONTENT.md. */
+export interface EnemyDef {
+  id: string;
+  name: string;
+  hp: number;
+  r: number;
+  mass: number;
+  speed: number;
+  /** Bead value when strung. */
+  weight: number;
+  /** Damage on touch. 0 = harmless to touch. */
+  contact: number;
+  /** Director budget cost. */
+  cost: number;
+  /** Buttons dropped on death. */
+  loot: number;
+  /** Bosses and elites resist being reeled and cannot be sewn into a tear. */
+  rank?: 'fray' | 'elite' | 'boss';
+  /** Defaults to id. */
+  species?: string;
+  flying?: boolean;
+  fixed?: boolean;
+  brain: (e: Enemy, w: World) => Brain;
+  /** Asked when a needle comes in along (dx,dy). Default: always pierceable. */
+  guard?: (e: Enemy, w: World, dx: number, dy: number) => Guard;
+  onStrung?: (e: Enemy, w: World) => void;
+  /** This creature was reeled into something. */
+  onLand?: (e: Enemy, w: World, into: Ent, power: number) => void;
+  onHurt?: (e: Enemy, w: World, amount: number) => void;
+  onDeath?: (e: Enemy, w: World) => void;
+  onTick?: (e: Enemy, w: World, dt: number) => void;
+}
+
+export class Enemy implements Ent {
+  readonly etype = 'enemy' as const;
+  x = 0;
+  y = 0;
+  px = 0;
+  py = 0;
+  /** Steering velocity, set by the brain. */
+  vx = 0;
+  vy = 0;
+  /** Knockback velocity, decays. */
+  kx = 0;
+  ky = 0;
+  r: number;
+  mass: number;
+  weight: number;
+  species: string;
+  fixed: boolean;
+  dead = false;
+  strung = 0;
+  yank = 0;
+
+  hp: number;
+  maxHp: number;
+  /** Animation state name chosen by the brain. */
+  anim = 'idle';
+  animT = 0;
+  /** Facing angle; sprites flip on its sign. */
+  face = 0;
+  age = 0;
+  /** Seconds left of emerging from a tear: harmless and invulnerable to nothing but being strung. */
+  emerge = 0;
+  stun = 0;
+  flash = 0;
+  burn = 0;
+  burnTick = 0;
+  chill = 0;
+  shock = 0;
+  /** Contact and pierce are disabled while hidden (burrowed, off-stage...). */
+  hidden = false;
+  /** Set by brains for guarded states. */
+  guarding = false;
+  spiky = false;
+  /** Id of the tear that spawned this, or 0. */
+  tear = 0;
+  elite = false;
+  invuln = 0;
+  /** Scratch space for brains and renderers. */
+  n: Record<string, number> = {};
+  brain: Brain | null = null;
+  /** Last direction this was moving when killed; used for unravel effects. */
+  scale = 1;
+
+  constructor(readonly id: number, readonly def: EnemyDef) {
+    this.r = def.r;
+    this.mass = def.mass;
+    this.weight = def.weight;
+    this.species = def.species ?? def.id;
+    this.fixed = def.fixed ?? false;
+    this.hp = this.maxHp = def.hp;
+  }
+
+  get boss(): boolean {
+    return this.def.rank === 'boss';
+  }
+  get tough(): boolean {
+    return this.elite || this.def.rank === 'elite' || this.def.rank === 'boss';
+  }
+
+  setAnim(a: string): void {
+    if (this.anim !== a) {
+      this.anim = a;
+      this.animT = 0;
+    }
+  }
+}
+
+export interface ShotOpts {
+  kind?: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r?: number;
+  dmg?: number;
+  life?: number;
+  weight?: number;
+  owner?: number;
+  /** Heavy shots cannot be strung. */
+  solid?: boolean;
+  tick?: (s: Shot, w: World, dt: number) => void;
+  onEnd?: (s: Shot, w: World) => void;
+}
+
+export class Shot implements Ent {
+  readonly etype = 'shot' as const;
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  vx: number;
+  vy: number;
+  r: number;
+  mass = 0.2;
+  weight: number;
+  species: string;
+  fixed = false;
+  dead = false;
+  strung = 0;
+  yank = 0;
+  kind: string;
+  dmg: number;
+  life: number;
+  age = 0;
+  owner: number;
+  solid: boolean;
+  spin: number;
+  n: Record<string, number> = {};
+  tick: ShotOpts['tick'];
+  onEnd: ShotOpts['onEnd'];
+
+  constructor(readonly id: number, o: ShotOpts) {
+    this.x = this.px = o.x;
+    this.y = this.py = o.y;
+    this.vx = o.vx;
+    this.vy = o.vy;
+    this.r = o.r ?? 7;
+    this.kind = o.kind ?? 'pin';
+    this.species = `shot:${this.kind}`;
+    this.dmg = o.dmg ?? 1;
+    this.life = o.life ?? 6;
+    this.weight = o.weight ?? 2;
+    this.owner = o.owner ?? 0;
+    this.solid = o.solid ?? false;
+    this.spin = Math.atan2(o.vy, o.vx);
+    this.tick = o.tick;
+    this.onEnd = o.onEnd;
+  }
+}
+
+export interface PropDef {
+  id: string;
+  r: number;
+  /** Blocks walking. */
+  solid: boolean;
+  fixed: boolean;
+  weight: number;
+  mass: number;
+  /** Hits it can take before breaking; 0 = indestructible. */
+  hp?: number;
+  /** Cannot be pierced at all: lunges stop against it. */
+  hard?: boolean;
+  onPierce?: (p: Prop, w: World) => void;
+  onLand?: (p: Prop, w: World, into: Ent, power: number) => void;
+  /** Something was reeled into this prop. */
+  onStruck?: (p: Prop, w: World, by: Ent, power: number) => void;
+  onBreak?: (p: Prop, w: World) => void;
+  onTick?: (p: Prop, w: World, dt: number) => void;
+}
+
+export class Prop implements Ent {
+  readonly etype = 'prop' as const;
+  px: number;
+  py: number;
+  vx = 0;
+  vy = 0;
+  r: number;
+  mass: number;
+  weight: number;
+  species: string;
+  fixed: boolean;
+  dead = false;
+  strung = 0;
+  yank = 0;
+  hp: number;
+  wobble = 0;
+  wobbleA = 0;
+  age = 0;
+  n: Record<string, number> = {};
+
+  constructor(readonly id: number, readonly def: PropDef, public x: number, public y: number) {
+    this.px = x;
+    this.py = y;
+    this.r = def.r;
+    this.mass = def.mass;
+    this.weight = def.weight;
+    this.species = `prop:${def.id}`;
+    this.fixed = def.fixed;
+    this.hp = def.hp ?? 0;
+  }
+}
+
+export interface TearOpts {
+  x: number;
+  y: number;
+  ang: number;
+  /** Number of eyelet pairs to lace. */
+  eyelets: number;
+  /** Seconds before it rips open. */
+  opensAt?: number;
+  /** Spawn list, cycled through. */
+  brood?: string[];
+  /** Seconds between spawns. */
+  every?: number;
+  /** Max creatures alive from this tear at once. */
+  cap?: number;
+  first?: number;
+}
+
+export const EYELET_GAP = 46;
+
+/** A rip in the cloth. Lunge across it near each eyelet to lace it, then pull it shut. */
+export class Tear implements Ent {
+  readonly etype = 'tear' as const;
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  vx = 0;
+  vy = 0;
+  r = 14;
+  mass = 1e6;
+  weight = 1;
+  species = 'tear';
+  fixed = true;
+  dead = false;
+  strung = 0;
+  yank = 0;
+  ang: number;
+  len: number;
+  /** One entry per eyelet: 0 open, 1 laced by the live thread, 2 sewn for good. */
+  eyelets: number[];
+  open = false;
+  /** 0..1 opening animation; drops back to 0 when mended. */
+  gape = 0;
+  age = 0;
+  opensAt: number;
+  brood: string[];
+  every: number;
+  cap: number;
+  spawnT: number;
+  spawned = 0;
+  mending = false;
+
+  constructor(readonly id: number, o: TearOpts) {
+    this.x = this.px = o.x;
+    this.y = this.py = o.y;
+    this.ang = o.ang;
+    this.eyelets = new Array<number>(o.eyelets).fill(0);
+    this.len = o.eyelets * EYELET_GAP + 24;
+    this.opensAt = o.opensAt ?? 0.4;
+    this.brood = o.brood ?? [];
+    this.every = o.every ?? 4;
+    this.cap = o.cap ?? 4;
+    this.spawnT = o.first ?? 0.5;
+  }
+
+  get dx(): number {
+    return Math.cos(this.ang);
+  }
+  get dy(): number {
+    return Math.sin(this.ang);
+  }
+  eyeletPos(i: number): { x: number; y: number } {
+    const u = (i - (this.eyelets.length - 1) / 2) * EYELET_GAP;
+    return { x: this.x + this.dx * u, y: this.y + this.dy * u };
+  }
+  get left(): number {
+    let n = 0;
+    for (const e of this.eyelets) if (e === 0) n++;
+    return n;
+  }
+  get unsewn(): number {
+    let n = 0;
+    for (const e of this.eyelets) if (e !== 2) n++;
+    return n;
+  }
+}

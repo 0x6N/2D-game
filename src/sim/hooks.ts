@@ -1,0 +1,69 @@
+// Patches, threads, needles and notions all speak to the simulation through these hooks.
+import type { Ent, DamageSource } from './types.ts';
+import type { World, ThreadNode, Tally, Cinch, Bead } from './world.ts';
+import type { Enemy, Tear } from './ents.ts';
+import type { Stats } from './stats.ts';
+
+export interface LungeCtx {
+  dx: number;
+  dy: number;
+  dist: number;
+}
+export interface PierceCtx {
+  ent: Ent;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  /** Nth thing pierced during this one lunge, from 1. */
+  nth: number;
+  /** Already on the thread. */
+  again: boolean;
+}
+export interface DamageCtx {
+  ent: Ent;
+  amount: number;
+  src: DamageSource;
+  dx: number;
+  dy: number;
+}
+export interface HurtCtx {
+  amount: number;
+  x: number;
+  y: number;
+  cancel: boolean;
+  /** Set to keep the thread intact through this hit. */
+  keepThread: boolean;
+}
+export interface KillCtx {
+  enemy: Enemy;
+  src: DamageSource;
+  sewn: boolean;
+}
+export interface MendCtx {
+  tear: Tear;
+  clean: boolean;
+  sewn: number;
+  last: boolean;
+}
+
+export interface Hooks {
+  stats?(s: Stats): void;
+  roomStart?(w: World): void;
+  tick?(w: World, dt: number): void;
+  lunge?(w: World, c: LungeCtx): void;
+  lungeEnd?(w: World, hits: number): void;
+  pierce?(w: World, c: PierceCtx): void;
+  strung?(w: World, n: ThreadNode): void;
+  /** Must be free of side effects: it also runs every tick for the live preview. */
+  tally?(w: World, t: Tally): void;
+  pull?(w: World, c: Cinch): void;
+  land?(w: World, c: Cinch, b: Bead): void;
+  knot?(w: World, c: Cinch): void;
+  damage?(w: World, c: DamageCtx): void;
+  kill?(w: World, c: KillCtx): void;
+  mend?(w: World, c: MendCtx): void;
+  hurt?(w: World, c: HurtCtx): void;
+  snap?(w: World, lost: ThreadNode[], cause: 'hit' | 'cut'): void;
+  clear?(w: World): void;
+}
