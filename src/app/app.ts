@@ -1,0 +1,139 @@
+// Boot, the frame loop, and which scene is on.
+import { Renderer } from '../gfx/renderer.ts';
+import { Snapshots } from '../gfx/snapshot.ts';
+import { registerArt } from '../art/registry.ts';
+import { UI } from '../ui/kit.ts';
+import { Input } from './input.ts';
+import { type Settings, defaultSettings, loadJson, saveJson } from './settings.ts';
+import type { RunState } from '../run/types.ts';
+import { damp } from '../core/math.ts';
+
+export interface Scene {
+  update(dt: number): void;
+  dispose(): void;
+  /** Escape / Start pressed with nothing else open. */
+  pause?(): void;
+}
+
+export class App {
+  readonly r: Renderer;
+  readonly ui: UI;
+  readonly snaps: Snapshots;
+  readonly input: Input;
+  settings: Settings;
+  scene: Scene | null = null;
+  run: RunState | null = null;
+  private last = 0;
+  private fadeTo = 1;
+  private fadeNow = 1;
+  private onFaded: (() => void) | null = null;
+  private slowFrames = 0;
+  private autoScale = 1;
+  /** Test hook: when set, the loop is driven from outside. */
+  manual = false;
+  dpr = 1;
+
+  constructor(readonly canvas: HTMLCanvasElement, readonly host: HTMLElement) {
+    this.settings = loadJson('settings', defaultSettings);
+    this.r = new Renderer(canvas, 2.25);
+    registerArt(this.r.atlas);
+    this.snaps = new Snapshots(this.r.gl, this.r.stitch);
+    this.ui = new UI(host, this.snaps, this.r.atlas);
+    this.input = new Input(canvas);
+    this.input.onUi = (a) => {
+      if (this.ui.action(a)) return;
+      if (a === 'back' || a === 'pause') this.scene?.pause?.();
+    };
+    this.apply();
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  apply(): void {
+    const s = this.settings;
+    this.input.binds = s.binds;
+    this.input.aimMode = s.aimMode;
+    this.input.assistScale = s.assist * 2;
+    this.input.holdToRepeat = s.holdRepeat;
+    document.documentElement.style.setProperty('--text', String(s.textScale));
+    document.documentElement.classList.toggle('calm', s.calm);
+    saveJson('settings', s);
+  }
+
+  resize(): void {
+    const q = this.settings.quality;
+    const cap = q === 'low' ? 0.75 : q === 'medium' ? 1 : q === 'high' ? 2 : 1.5 * this.autoScale;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2) * (q === 'auto' ? 1 : 1);
+    const k = Math.min(this.dpr, cap);
+    const w = Math.max(320, Math.round(window.innerWidth * k)), h = Math.max(180, Math.round(window.innerHeight * k));
+    this.canvas.width = w;
+    this.canvas.height = h;
+    this.r.resize(w, h);
+  }
+
+  /** CSS-pixel position of a world point. */
+  toScreen(x: number, y: number): [number, number] {
+    const [sx, sy] = this.r.worldToScreen(x, y), k = window.innerWidth / this.canvas.width;
+    return [sx * k, sy * k];
+  }
+
+  /** Fade out, swap, fade in. */
+  go(make: () => Scene, speed = 1): void {
+    this.fadeTo = 1;
+    this.fadeSpeed = 9 * speed;
+    this.onFaded = () => {
+      this.scene?.dispose();
+      this.scene = null;
+      this.input.flush();
+      this.scene = make();
+      this.fadeTo = 0;
+    };
+    if (!this.scene) {
+      this.fadeNow = 1;
+      const f = this.onFaded;
+      this.onFaded = null;
+      f();
+    }
+  }
+  private fadeSpeed = 9;
+  get busy(): boolean {
+    return this.onFaded !== null;
+  }
+
+  start(): void {
+    const tick = (t: number): void => {
+      requestAnimationFrame(tick);
+      if (this.manual) return;
+      const dt = Math.min(0.05, (t - this.last) / 1000 || 0.016);
+      this.last = t;
+      this.govern(dt);
+      this.frame(dt);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Quietly lowers resolution if the machine cannot keep up. */
+  private govern(dt: number): void {
+    if (this.settings.quality !== 'auto' || document.hidden) return;
+    if (dt > 0.024) this.slowFrames++;
+    else this.slowFrames = Math.max(0, this.slowFrames - 0.5);
+    if (this.slowFrames > 45 && this.autoScale > 0.45) {
+      this.autoScale *= 0.8;
+      this.slowFrames = 0;
+      this.resize();
+    }
+  }
+
+  frame(dt: number): void {
+    this.input.poll(dt);
+    this.fadeNow = damp(this.fadeNow, this.fadeTo, this.fadeSpeed, dt);
+    if (this.fadeTo === 1 && this.fadeNow > 0.985 && this.onFaded) {
+      const f = this.onFaded;
+      this.onFaded = null;
+      f();
+    }
+    if (this.fadeTo === 0 && this.fadeNow < 0.01) this.fadeNow = 0;
+    this.r.post.fade = this.fadeNow;
+    this.scene?.update(dt);
+  }
+}

@@ -1,0 +1,221 @@
+// Choosing the next square.
+import type { App, Scene } from '../app.ts';
+import { MapView, squarePos, seamPos, type Pick, type Icon } from '../../view/mapview.ts';
+import { DEFAULT_MOOD } from '../../gfx/renderer.ts';
+import { h, rich } from '../../ui/kit.ts';
+import { buttonIcon, heartIcon, moonIcon, sunIcon } from '../../ui/icons.ts';
+import { FABRIC, typeEmblem } from '../../art/fabrics.ts';
+import type { PatchDef, RunState, SquareType } from '../../run/types.ts';
+import { NIGHT, idx, linkOf, previewLink, reachable, seamOpen } from '../../run/quilt.ts';
+import { isHeirloom } from '../../run/build.ts';
+import type { UiAction } from '../input.ts';
+
+export const TYPE_TEXT: Record<SquareType, [string, string]> = {
+  patch: ['', ''],
+  snarl: ['Snarl', 'Something knotted lives here. Harder, and the patch is finer for it.'],
+  stall: ['Mr. Pomfret\'s Stall', 'Buttons spent here are buttons well spent, says the owner.'],
+  tea: ['Tea', 'Sit down for half an hour. Get some stuffing back, or see to a patch.'],
+  keepsake: ['Keepsake', 'Something somebody meant to throw away.'],
+  onepull: ['One Pull', 'Everything in a single thread. Take your time.'],
+};
+
+export const clockText = (min: number): string => {
+  const t = 20 * 60 + min, hh = Math.floor(t / 60) % 24, m = t % 60;
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${hh < 12 ? 'am' : 'pm'}`;
+};
+
+export interface MapOpts {
+  patches: Map<string, PatchDef>;
+  icons: (id: string) => Icon | null;
+  bandNames: string[];
+  bossNames: string[];
+  memory: (id: string) => string;
+  onGo: (p: NonNullable<Pick>) => void;
+  onPause: () => void;
+  /** Square just mended, to celebrate on arrival. */
+  fresh?: number;
+}
+
+export class MapScene implements Scene {
+  readonly view: MapView;
+  private readonly el: HTMLElement;
+  private readonly card: HTMLElement;
+  private readonly bar: HTMLElement;
+  private shown: string | null = null;
+  private byKeys = false;
+  private lastMouse = '';
+  private gone = false;
+  private t = 0;
+
+  constructor(private readonly app: App, private readonly run: RunState, private readonly o: MapOpts) {
+    app.r.mood = { ...DEFAULT_MOOD, ambientK: 0.7, keyK: 0.86, vignette: 0.42, void0: 0x0d0c18, void1: 0x1c1932 };
+    this.view = new MapView(app.r, run, o.patches, o.icons, o.bandNames);
+    this.card = h('div', { class: 'card linen' });
+    this.bar = h('div', { class: 'nightbar' });
+    this.el = h('div', { class: 'mapui' }, this.bar, this.card);
+    app.ui.root.append(this.el);
+    this.drawBar();
+    const first = this.first();
+    this.view.hover = first;
+    this.show(first);
+    if (o.fresh !== undefined) {
+      const q = run.squares[o.fresh];
+      if (q) this.view.bloom(q);
+    }
+    const prev = app.input.onUi;
+    this.restore = () => (app.input.onUi = prev);
+    app.input.onUi = (a) => {
+      if (app.ui.modal) return prev?.(a);
+      if (!this.nav(a)) prev?.(a);
+    };
+    app.canvas.addEventListener('pointerup', this.click);
+  }
+  private restore: () => void;
+
+  dispose(): void {
+    this.restore();
+    this.app.canvas.removeEventListener('pointerup', this.click);
+    this.el.remove();
+    this.view.dispose();
+  }
+  pause(): void {
+    this.o.onPause();
+  }
+
+  private first(): Pick {
+    const opts = reachable(this.run);
+    if (opts.length) {
+      const wild = isHeirloom(this.o.patches);
+      const best = opts.slice().sort((a, b) => Number(previewLink(this.run, b, wild).matched) - Number(previewLink(this.run, a, wild).matched) || b.r - a.r)[0]!;
+      return { kind: 'square', q: best };
+    }
+    return seamOpen(this.run) ? { kind: 'seam', band: this.run.seams } : null;
+  }
+
+  private drawBar(): void {
+    const k = Math.min(1, this.run.clock / NIGHT), u = this.app.ui;
+    this.bar.replaceChildren(
+      h('div', { class: 'row night' }, u.icon('moon', moonIcon), h('div', { class: 'thread' }, h('i', { style: { width: `${k * 100}%` } }), h('b', { style: { left: `${k * 100}%` } })), u.icon('sun', sunIcon)),
+      h('div', { class: 'row time disp' }, clockText(this.run.clock)),
+      h('div', { class: 'row stats' },
+        ...Array.from({ length: 6 }, (_, i) => {
+          const c = u.icon('hud.heart', heartIcon);
+          if (i >= this.run.hp) c.classList.add('out');
+          return c;
+        }),
+        h('span', { class: 'grow' }), h('span', { class: 'disp' }, String(this.run.buttons)), u.icon('hud.button', buttonIcon)));
+  }
+
+  private show(p: Pick): void {
+    const key = !p ? '' : p.kind === 'seam' ? `s${p.band}` : `q${idx(p.q.c, p.q.r)}${p.q.state}`;
+    if (key === this.shown) return;
+    this.shown = key;
+    const u = this.app.ui, can = this.view.canGo(p), go = can ? h('div', { class: 'go' }, u.button(p?.kind === 'seam' ? 'Cross the seam' : 'Mend this square', () => this.go(p))) : null;
+    if (!p) {
+      this.card.style.display = 'none';
+      return;
+    }
+    this.card.style.display = '';
+    this.card.classList.remove('rise');
+    void this.card.offsetWidth;
+    this.card.classList.add('rise');
+    if (p.kind === 'seam') {
+      const beaten = this.run.seams > p.band;
+      this.card.replaceChildren(h('h2', null, `“${this.o.bossNames[p.band] ?? '...'}”`), h('div', { class: 'stitch' }),
+        h('p', null, beaten ? 'Sewn shut behind you.' : can ? 'Something that was said once is still holding this seam.' : 'Reach the top of the band to challenge what holds the seam.'), ...(go ? [go] : []));
+      return;
+    }
+    const q = p.q, look = FABRIC[q.fabric], def = q.patch ? this.o.patches.get(q.patch) : undefined, wild = isHeirloom(this.o.patches);
+    if (q.state === 'hole') {
+      this.card.replaceChildren(h('h2', null, 'Gone'), h('div', { class: 'stitch' }), h('p', null, 'It rotted through before anyone could get to it.'));
+      return;
+    }
+    const link = q.state === 'mended' ? linkOf(this.run, q, wild) : previewLink(this.run, q, wild);
+    const [tn, tt] = TYPE_TEXT[q.type];
+    const kids: (Node | null)[] = [];
+    if (tn) kids.push(h('div', { class: 'row kind' }, u.icon(`type.${q.type}`, (e) => typeEmblem(e, q.type, 0, 0, 1)), h('span', null, tn)));
+    if (def) {
+      kids.push(h('h2', null, def.name));
+      kids.push(h('div', { class: 'chip', style: { background: look.css } }, def.rarity === 'heirloom' ? 'Heirloom - counts as every cloth' : `${look.name}${def.rarity === 'fine' ? ' - fine' : ''}`));
+      kids.push(h('p', { class: 'fx' }, rich(def.text)));
+      kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, link.nine ? 'Nine-Patch, twice over: ' : link.four ? 'Four-Patch: ' : 'Matched: '), rich(def.matched)));
+    } else kids.push(h('h2', null, tn));
+    if (tt) kids.push(h('p', { class: 'small dim' }, tt));
+    if (q.state === 'loose') kids.push(h('p', { class: 'small red' }, 'Coming loose. It will be gone after the next square.'));
+    if (q.state === 'mended') kids.push(h('div', { class: 'stitch' }), h('p', { class: 'small' }, h('em', null, this.o.memory(q.memory))));
+    this.card.replaceChildren(...kids.filter((k): k is Node => k !== null), ...(go ? [go] : []));
+  }
+
+  private go(p: Pick): void {
+    if (this.gone || !p || !this.view.canGo(p) || this.app.busy) return;
+    this.gone = true;
+    this.o.onGo(p);
+  }
+
+  private click = (e: PointerEvent): void => {
+    if (this.app.ui.modal || e.button === 2) return;
+    const k = this.app.canvas.width / window.innerWidth;
+    const [x, y] = this.app.r.screenToWorld(e.clientX * k, e.clientY * k), p = this.view.pick(x, y);
+    const same = JSON.stringify(p && (p.kind === 'seam' ? p.band : idx(p.q.c, p.q.r))) === JSON.stringify(this.view.hover && (this.view.hover.kind === 'seam' ? this.view.hover.band : idx(this.view.hover.q.c, this.view.hover.q.r)));
+    // On touch the first tap inspects, the second goes.
+    if (this.app.input.device === 'touch' && !same) {
+      this.view.hover = p;
+      this.show(p);
+      return;
+    }
+    this.go(p);
+  };
+
+  private nav(a: UiAction): boolean {
+    if (a === 'ok') {
+      this.go(this.view.hover);
+      return true;
+    }
+    if (a !== 'up' && a !== 'down' && a !== 'left' && a !== 'right') return false;
+    this.byKeys = true;
+    const cur = this.view.hover, from = !cur ? { x: 0, y: 0 } : cur.kind === 'seam' ? seamPos(cur.band) : squarePos(cur.q.c, cur.q.r);
+    const cands: { p: NonNullable<Pick>; x: number; y: number }[] = this.run.squares.filter((q) => q.state !== 'hole').map((q) => ({ p: { kind: 'square', q } as const, ...squarePos(q.c, q.r) }));
+    for (let b = 0; b < 4; b++) cands.push({ p: { kind: 'seam', band: b }, x: from.x, y: seamPos(b).y });
+    let best: Pick = null, bs = Infinity;
+    for (const c of cands) {
+      const dx = c.x - from.x, dy = c.y - from.y;
+      const along = a === 'left' ? -dx : a === 'right' ? dx : a === 'up' ? -dy : dy, off = a === 'left' || a === 'right' ? Math.abs(dy) : Math.abs(dx);
+      if (along < 20) continue;
+      const s = along + off * 2.5;
+      if (s < bs) {
+        bs = s;
+        best = c.p;
+      }
+    }
+    if (best) {
+      this.view.hover = best;
+      this.show(best);
+      this.app.ui.onSound('ui.move');
+    }
+    return true;
+  }
+
+  update(dt: number): void {
+    this.t += dt;
+    const inp = this.app.input, m = `${inp.mouseX},${inp.mouseY}`;
+    if (m !== this.lastMouse) {
+      if (this.lastMouse !== '') this.byKeys = false;
+      this.lastMouse = m;
+    }
+    if (!this.app.ui.modal && inp.device === 'kbm' && !this.byKeys && this.t > 0.3) {
+      const over = document.elementFromPoint(inp.mouseX, inp.mouseY);
+      if (over === this.app.canvas) {
+        const k = this.app.canvas.width / window.innerWidth;
+        const [x, y] = this.app.r.screenToWorld(inp.mouseX * k, inp.mouseY * k), p = this.view.pick(x, y);
+        if (p) {
+          this.view.hover = p;
+          this.show(p);
+        }
+      }
+    }
+    const hv = this.view.hover;
+    const fy = this.byKeys && hv ? (hv.kind === 'seam' ? seamPos(hv.band).y : squarePos(hv.q.c, hv.q.r).y) : null;
+    this.view.frame(dt, fy);
+  }
+}

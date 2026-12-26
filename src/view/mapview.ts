@@ -1,0 +1,292 @@
+// The whole quilt, seen from above: the night's map and the player's build in one picture.
+import { Emb, Weave } from '../art/emb.ts';
+import * as S from '../art/shape.ts';
+import { FABRIC, typeEmblem } from '../art/fabrics.ts';
+import { letter } from '../art/lettering.ts';
+import { FONT } from './numbers.ts';
+import { Cloth } from '../gfx/cloth.ts';
+import type { FloorTex, Renderer } from '../gfx/renderer.ts';
+import { Ribbons } from '../gfx/ribbon.ts';
+import { Particles } from './particles.ts';
+import { Rig, drawDoll, type DollPose } from './rigs.ts';
+import { BANDS, BAND_ROWS, COLS, ROWS, bandOf, idx, linkOf, reachable, seamOpen } from '../run/quilt.ts';
+import type { PatchDef, RunState, Square } from '../run/types.ts';
+import { isHeirloom } from '../run/build.ts';
+import { clamp, damp, lerp, smoothstep } from '../core/math.ts';
+import { mix, shade, type Rgb } from '../core/color.ts';
+import { createTexture } from '../gfx/gl.ts';
+
+export const SQ = 150;
+const SEAM = 58;
+const RED: Rgb = 0xd2332e;
+
+export type Icon = (e: Emb, x: number, y: number, s: number) => void;
+
+/** World-space centre of a square (y grows downward, rows go up). */
+export const squarePos = (c: number, r: number): { x: number; y: number } => ({
+  x: (c - (COLS - 1) / 2) * SQ,
+  y: -(r * SQ + bandOf(r) * SEAM),
+});
+export const seamPos = (band: number): { x: number; y: number } => {
+  const a = squarePos(0, band * BAND_ROWS + BAND_ROWS - 1);
+  return { x: 0, y: a.y - SQ / 2 - SEAM / 2 };
+};
+export const LAST_Y = seamPos(BANDS - 1).y - SEAM / 2 - 120;
+
+export type Pick = { kind: 'square'; q: Square } | { kind: 'seam'; band: number } | null;
+
+export class MapView {
+  private floor!: FloorTex;
+  private readonly cloth: Cloth;
+  private readonly ribbons: Ribbons;
+  private readonly fx = new Particles();
+  private readonly rig = new Rig();
+  private readonly mask: WebGLTexture;
+  private readonly maskData = new Uint8Array(COLS * (ROWS + 2) * 4);
+  private alive = new Float32Array(ROWS * COLS);
+  private t = 0;
+  private cam = { x: 0, y: 0, zoom: 1 };
+  private doll = { x: 0, y: 0 };
+  private from = { x: 0, y: 0, k: 1 };
+  hover: Pick = null;
+  private readonly x0: number;
+  private readonly y0: number;
+  private readonly w: number;
+  private readonly h: number;
+
+  constructor(private readonly r: Renderer, readonly run: RunState, private readonly patches: Map<string, PatchDef>, private readonly icons: (id: string) => Icon | null, private readonly bandNames: string[]) {
+    this.w = COLS * SQ + 170;
+    this.y0 = LAST_Y - 150;
+    this.h = SQ / 2 + 120 - this.y0;
+    this.x0 = -this.w / 2;
+    this.cloth = new Cloth(r.gl, this.x0 - 30, this.y0 - 30, this.w + 60, this.h + 60, 24);
+    this.ribbons = new Ribbons(r.gl);
+    this.mask = createTexture(r.gl, { w: 1, h: 1, filter: 'linear' });
+    for (const q of run.squares) this.alive[idx(q.c, q.r)] = q.state === 'mended' ? 1 : 0;
+    this.rebake();
+    const p = this.standing();
+    this.doll = { ...p };
+    this.from = { ...p, k: 1 };
+    this.cam.y = p.y - 90;
+  }
+
+  dispose(): void {
+    this.floor.target.dispose();
+    this.cloth.dispose();
+    this.r.gl.deleteTexture(this.mask);
+  }
+
+  private standing(): { x: number; y: number } {
+    const a = this.run.at;
+    if (a < 0) return { x: 0, y: SQ / 2 + 46 };
+    const q = this.run.squares[a]!;
+    return squarePos(q.c, q.r);
+  }
+
+  rebake(): void {
+    this.floor?.target.dispose();
+    this.floor = this.r.bakeFloor(this.recipe(), this.x0, this.y0, this.w, this.h, 1.7);
+  }
+
+  private recipe(): Emb {
+    const e = new Emb(5, 40000), run = this.run, wild = isHeirloom(this.patches);
+    // hem
+    e.fabric(S.rect(-COLS * SQ * 0.5 - 16, SQ / 2 - 6, COLS * SQ + 32, 92, 14), { color: 0xc9b79a, weave: Weave.Linen, puff: 16, lift: 0.7, shadow: 0.6 });
+    e.run(S.pts(-COLS * SQ * 0.5, SQ / 2 + 74, COLS * SQ * 0.5, SQ / 2 + 74), RED, { w: 2.2 });
+    for (let b = 0; b < BANDS; b++) {
+      const s = seamPos(b), done = run.seams > b;
+      e.fabric(S.rect(-COLS * SQ * 0.5 - 8, s.y - SEAM / 2 - 3, COLS * SQ + 16, SEAM + 6, 8), { color: done ? 0xe9d3a2 : 0x4a4258, weave: Weave.Silk, puff: 18, lift: 1, shadow: 0.7, gloss: 0.7 });
+      letter(e, FONT, this.bandNames[b] ?? '', 0, s.y + 11, { size: 31, color: done ? RED : 0xb9b0c9, outline: done ? 0x7d1a1e : 0x2b2438, align: 'center', angle: -0.35, w: 1.7 });
+      const hw = COLS * SQ * 0.5 - 6;
+      e.run(S.pts(-hw, s.y - SEAM / 2 + 6, hw, s.y - SEAM / 2 + 6), done ? RED : 0x8d879b, { w: 1.8 });
+      e.run(S.pts(-hw, s.y + SEAM / 2 - 6, hw, s.y + SEAM / 2 - 6), done ? RED : 0x8d879b, { w: 1.8 });
+    }
+    // the last square
+    e.fabric(S.rect(-110, LAST_Y - 100, 220, 200, 6), { color: 0xf7f2e6, weave: Weave.Linen, puff: 26, lift: 0.6, shadow: 0.7 });
+    e.run(S.rect(-94, LAST_Y - 84, 188, 168, 6), 0xb7c4d8, { w: 1.6, closed: true, len: 7, gap: 6 });
+
+    for (const q of run.squares) {
+      const p = squarePos(q.c, q.r), h = SQ / 2;
+      if (q.state === 'hole') {
+        for (let i = 0; i < 34; i++) {
+          const a = (i / 34) * 6.283, k = 0.93 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+          const x = p.x + Math.cos(a) * h * k, y = p.y + Math.sin(a) * h * k, l = 6 + e.rnd() * 16;
+          e.line(x, y, x - Math.cos(a + (e.rnd() - 0.5)) * l, y - Math.sin(a + (e.rnd() - 0.5)) * l, mix(0x8d879b, 0xd9d0c0, e.rnd()), { w: 1.8 });
+        }
+        continue;
+      }
+      const look = FABRIC[q.fabric], on = q.state === 'mended';
+      e.fabric(S.rect(p.x - h, p.y - h, SQ, SQ, 5), { ...look.cloth, puff: 24, lift: 0.62, shadow: 0.35, fray: q.state === 'loose' ? 5 : 0 });
+      e.run(S.rect(p.x - h + 9, p.y - h + 9, SQ - 18, SQ - 18, 8), on ? 0xfff4e2 : look.thread, { w: 1.7, closed: true });
+      if (on && q.stitch && q.stitch.length >= 4) {
+        const k = SQ * 0.9, pts: number[] = [];
+        for (let i = 0; i < q.stitch.length; i += 2) pts.push(p.x + (q.stitch[i]! - 0.5) * k, p.y + (q.stitch[i + 1]! - 0.5) * k);
+        e.stem(pts, RED, { w: 2.1, len: 8 });
+      }
+      if (q.type !== 'patch') typeEmblem(e, q.type, p.x + (q.patch ? -44 : 0), p.y + (q.patch ? 44 : 0), q.patch ? 0.75 : 1.5);
+      if (q.patch) {
+        // icon on a small felt disc
+        e.fabric(S.ellipse(p.x, p.y - 4, 38, 38), { color: shade(look.dark, on ? 0.02 : 0), weave: Weave.Felt, puff: 9, lift: 0.8, shadow: 0.55 });
+        e.stem(S.ellipse(p.x, p.y - 4, 35, 35), look.thread, { w: 1.6, closed: true });
+        const ic = this.icons(q.patch);
+        if (ic) ic(e, p.x, p.y - 4, 1);
+        else letter(e, FONT, (this.patches.get(q.patch)?.name ?? '?')[0]!, p.x, p.y + 12, { size: 46, color: look.thread, align: 'center', angle: -0.35, w: 2 });
+        if (q.level > 1) e.button(p.x + 34, p.y + 26, 9, 0xe9b44c, 4, 0.5, 0xfff4e2);
+      }
+      if (on && linkOf(run, q, wild).matched)
+        for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) e.flower(p.x + dx * (h - 17), p.y + dy * (h - 17), 7.5, 0xe9b44c, RED, 5);
+      if (q.state === 'loose')
+        for (let i = 0; i < 9; i++) {
+          const a = e.rnd() * 6.283, x = p.x + Math.cos(a) * h * 0.92, y = p.y + Math.sin(a) * h * 0.92;
+          e.back(S.curve(S.pts(x, y, x + e.rnd() * 20 - 10, y + 10, x + e.rnd() * 26 - 13, y + 24)), look.thread, { w: 1.5 });
+        }
+    }
+    return e;
+  }
+
+  /** What is under a world point. */
+  pick(x: number, y: number): Pick {
+    for (let b = 0; b < BANDS; b++) {
+      const s = seamPos(b);
+      if (Math.abs(y - s.y) < SEAM / 2 && Math.abs(x) < (COLS * SQ) / 2) return { kind: 'seam', band: b };
+    }
+    for (const q of this.run.squares) {
+      const p = squarePos(q.c, q.r);
+      if (Math.abs(x - p.x) < SQ / 2 && Math.abs(y - p.y) < SQ / 2) return { kind: 'square', q };
+    }
+    return null;
+  }
+
+  canGo(p: Pick): boolean {
+    if (!p) return false;
+    if (p.kind === 'seam') return p.band === this.run.seams && seamOpen(this.run);
+    return reachable(this.run).includes(p.q);
+  }
+
+  /** Called after the run state changed; animates the doll to where she now stands. */
+  moved(): void {
+    this.from = { x: this.doll.x, y: this.doll.y, k: 0 };
+  }
+
+  bloom(q: Square): void {
+    const p = squarePos(q.c, q.r);
+    this.cloth.poke(p.x, p.y, 150, 420);
+    this.fx.burst(p.x, p.y, 26, [RED, 0xe9b44c, 0xf3e6cf, 0x86a866], 260, { sprite: 'fx/petal', life: 1.3, up: 260 });
+    this.fx.stitchRing(p.x, p.y, 20, SQ * 0.8, [0xe9b44c, 0xf3e6cf], 0.6, 1.2);
+  }
+
+  private pose: DollPose = { x: 0, y: 0, aim: 0.6, face: 0, run: 0, walk: 0, lunge: 0, lungeAng: 0, land: 0, hurt: 0, pull: 0, dead: 0, t: 0, lean: 0, scale: 1.25 };
+
+  frame(dt: number, focusY: number | null): void {
+    const r = this.r, run = this.run;
+    this.t += dt;
+    r.time = this.t;
+    const to = this.standing();
+    if (this.from.k < 1) {
+      this.from.k = Math.min(1, this.from.k + dt * 1.7);
+      const k = smoothstep(0, 1, this.from.k);
+      this.doll.x = lerp(this.from.x, to.x, k);
+      this.doll.y = lerp(this.from.y, to.y, k);
+    }
+    run.squares.forEach((q, i) => (this.alive[i] = damp(this.alive[i]!, q.state === 'mended' ? 1 : 0, 3.2, dt)));
+
+    this.cloth.weigh(this.doll.x, this.doll.y + 10, 60, 5, dt);
+    if (this.hover && this.hover.kind === 'square') {
+      const p = squarePos(this.hover.q.c, this.hover.q.r);
+      this.cloth.weigh(p.x, p.y, 105, -4.2, dt);
+    }
+    this.cloth.update(dt);
+    this.fx.update(dt);
+
+    const hy = r.viewH / 2 / 0.88, lo = this.y0 + hy, hi = this.y0 + this.h - hy;
+    const want = clamp((focusY ?? this.doll.y) - 70, lo, Math.max(lo, hi));
+    this.cam.y = damp(this.cam.y, want, 4, dt);
+    const c = r.cam;
+    const tall = r.width < r.height;
+    c.zoom = tall ? Math.min(0.8, r.viewW / (this.w + 10)) : 0.88;
+    c.x = tall ? 0 : (r.viewW / c.zoom) * 0.156;
+    c.y = this.cam.y;
+    c.sx = c.sy = 0;
+    r.post.aberration = 0;
+    r.post.hurt = 0;
+    const cv = r.camVec(), b = r.batch, rb = this.ribbons;
+    r.beginMaterials();
+    this.uploadMask();
+    r.drawFloor(this.floor, this.cloth, 1, EMPTY, 0, { tex: this.mask, x0: -COLS * SQ * 0.5, y0: LAST_Y - 100, w: COLS * SQ, h: SQ / 2 + 120 - (LAST_Y - 100) });
+
+    // basting round every square you could reach
+    const can = reachable(run);
+    const dash = (x0: number, y0: number, x1: number, y1: number, col: Rgb, w: number, g: number): void => {
+      const n = Math.round(Math.hypot(x1 - x0, y1 - y0) / 17), o = (this.t * 1.1) % 1;
+      for (let i = 0; i < n; i++) {
+        const a = Math.min(1, (i + o) / n), z = Math.min(1, (i + o + 0.55) / n);
+        rb.strand([lerp(x0, x1, a), lerp(y0, y1, a), lerp(x0, x1, z), lerp(y0, y1, z)], 2, w, col, 1, g);
+      }
+    };
+    const box = (x: number, y: number, hw: number, hh: number, col: Rgb, w: number, g: number): void => {
+      dash(x - hw, y - hh, x + hw, y - hh, col, w, g);
+      dash(x + hw, y - hh, x + hw, y + hh, col, w, g);
+      dash(x + hw, y + hh, x - hw, y + hh, col, w, g);
+      dash(x - hw, y + hh, x - hw, y - hh, col, w, g);
+    };
+    for (const q of can) {
+      const p = squarePos(q.c, q.r), hot = this.hover?.kind === 'square' && this.hover.q === q;
+      box(p.x, p.y, SQ / 2 - 3, SQ / 2 - 3, hot ? 0xfff0cf : 0xe9b44c, hot ? 2.7 : 1.9, hot ? 0.1 : 0.03);
+    }
+    if (seamOpen(run)) {
+      const s = seamPos(run.seams), hot = this.hover?.kind === 'seam' && this.hover.band === run.seams;
+      box(s.x, s.y, COLS * SQ * 0.5, SEAM / 2 - 2, hot ? 0xfff0cf : RED, hot ? 3 : 2.3, 0.1);
+    }
+    if (this.hover?.kind === 'square' && !can.includes(this.hover.q)) {
+      const p = squarePos(this.hover.q.c, this.hover.q.r);
+      box(p.x, p.y, SQ / 2 - 3, SQ / 2 - 3, 0x9c94ad, 1.6, 0);
+    }
+    rb.flush(cv);
+
+    b.shadow('blob', this.doll.x + 3, this.doll.y + 27, { sx: 1.4, sy: 1.3 }, 0.45, 1.6);
+    const q = this.pose;
+    q.x = this.doll.x;
+    q.y = this.doll.y - 4;
+    q.t = this.t;
+    q.run = this.from.k < 1 ? 1 : 0;
+    q.walk = this.t * 240;
+    q.aim = this.from.k < 1 ? Math.atan2(to.y - this.from.y, to.x - this.from.x) : 0.7;
+    this.fx.drawBits(b, false);
+    drawDoll(this.rig, b, q, {});
+    this.fx.drawBits(b, true);
+    b.flush(cv);
+    r.light(this.doll.x, this.doll.y - 20, 130, 330, 0xffd9a0, 0.34);
+    if (this.hover?.kind === 'square') {
+      const p = squarePos(this.hover.q.c, this.hover.q.r);
+      r.light(p.x, p.y, 90, 210, 0xffe0b0, 0.4);
+    }
+    this.fx.drawSparks(r);
+
+    r.finish();
+  }
+
+  private uploadMask(): void {
+    const gl = this.r.gl, W = COLS, H = 32, d = new Uint8Array(W * 8 * H * 4 * 4);
+    // Rasterise the per-square values into a small texture in the same space the shader samples.
+    const tw = W * 8, thh = H * 4, y0 = LAST_Y - 100, hgt = SQ / 2 + 120 - y0;
+    for (let j = 0; j < thh; j++) {
+      const y = y0 + ((j + 0.5) / thh) * hgt;
+      for (let i = 0; i < tw; i++) {
+        const x = (-COLS / 2) * SQ + ((i + 0.5) / tw) * COLS * SQ;
+        let v = 0;
+        if (y > SQ / 2) v = 1;
+        else if (y < seamPos(BANDS - 1).y - SEAM / 2) v = 0.85;
+        else {
+          const p = this.pick(x, y);
+          if (p?.kind === 'square') v = this.alive[idx(p.q.c, p.q.r)]!;
+          else if (p?.kind === 'seam') v = this.run.seams > p.band ? 1 : 0.25;
+        }
+        d[(j * tw + i) * 4] = v * 255;
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.mask);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, tw, thh, 0, gl.RGBA, gl.UNSIGNED_BYTE, d.subarray(0, tw * thh * 4));
+    void this.maskData;
+  }
+}
+const EMPTY = new Float32Array(64);

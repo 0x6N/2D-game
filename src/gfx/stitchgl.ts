@@ -211,9 +211,9 @@ void weave(vec2 p, inout vec3 col, inout vec2 n, inout float gloss, inout float 
     n += vec2(vnoise(p*2.2/pt+31.)-.5, vnoise(p*2.2/pt+77.)-.5)*.75;
     gloss *= .25;
   } else if(k==4){
-    float a = vnoise(p*.35/pt), b = vnoise(p*3.4/pt);
-    col *= .80 + (a-.5)*.42 + (b-.5)*.16;
-    n += vec2(a-.5, vnoise(p*.35/pt+19.)-.5)*.9;
+    float a = vnoise(p*.10/pt)*.6+vnoise(p*.26/pt+5.)*.4, b = vnoise(vec2(p.x*2.6,p.y*.9)/pt);
+    col *= .84 + (a-.5)*.46 + (b-.5)*.07;
+    n += vec2(a-.5, vnoise(p*.10/pt+19.)-.5)*1.0;
     gloss = .9;
   } else if(k==6){
     float a = vnoise(vec2(p.x*.06, p.y*.55)/pt*2.), f1 = vnoise(vec2(p.x*.4,p.y*5.)/pt);

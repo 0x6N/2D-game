@@ -59,6 +59,7 @@ uniform vec2 u_ctexel;
 uniform vec3 u_v0, u_v1;
 uniform float u_time, u_faded;
 uniform vec4 u_blooms[16]; uniform int u_nb;
+uniform sampler2D u_mask; uniform vec4 u_mrect;   // optional per-square 'already mended' map
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 ${HASH}
 void main(){
@@ -86,6 +87,7 @@ void main(){
   vec2 nn = n.rg/max(n.a,1e-3)*2.-1.; float gl = n.b/max(n.a,1e-3);
   // memory returns in rings around every mend
   float alive = 1.-u_faded;
+  if(u_mrect.z>0.) alive = max(alive, texture(u_mask, (src-u_mrect.xy)/u_mrect.zw).r);
   float rim = 0.;
   for(int i=0;i<u_nb;i++){
     vec4 b = u_blooms[i]; float d = length(src-b.xy);
@@ -392,7 +394,7 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
   }
 
-  drawFloor(f: FloorTex, cloth: Cloth, faded: number, blooms: Float32Array, nb: number): void {
+  drawFloor(f: FloorTex, cloth: Cloth, faded: number, blooms: Float32Array, nb: number, mask?: { tex: WebGLTexture; x0: number; y0: number; w: number; h: number }): void {
     const gl = this.gl, p = this.pFloor.use(), v = this.camVec();
     gl.disable(gl.BLEND);
     // uv in [0,1] -> world
@@ -405,6 +407,8 @@ export class Renderer {
     p.f('u_v0', r8(m.void0) / 255, g8(m.void0) / 255, b8(m.void0) / 255);
     p.f('u_v1', r8(m.void1) / 255, g8(m.void1) / 255, b8(m.void1) / 255);
     p.f('u_time', this.time).f('u_faded', faded).i('u_nb', nb);
+    p.tex('u_mask', 3, mask?.tex ?? f.target.tex[0]!);
+    p.f('u_mrect', mask?.x0 ?? 0, mask?.y0 ?? 0, mask?.w ?? 0, mask?.h ?? 1);
     if (nb > 0) p.fv('u_blooms', 4, blooms);
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
