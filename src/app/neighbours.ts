@@ -45,7 +45,7 @@ export const pinShop = async (app: App, m: Meta): Promise<void> => {
       options: [...list.map((p) => {
         const own = m.pins.includes(p.id), on = m.worn.includes(p.id);
         return {
-          label: `${p.name}${on ? ' - *wearing*' : ''}`, note: `${own ? '' : `**${p.cost}** buttons. `}${p.text}`, disabled: !own && m.buttons < p.cost,
+          costs: !own, label: `${p.name}${on ? ' - *wearing*' : ''}`, note: `${own ? '' : `**${p.cost}** buttons. `}${p.text}`, disabled: !own && m.buttons < p.cost,
           icon: app.ui.icon(`pin.${p.id}`, (e) => { e.fabric(S.pts(-1.1, -4, 1.1, -4, 0.3, 17), { color: 0xe3e9f0, weave: Weave.Silk, puff: 1, lift: 1.2, gloss: 1, pitch: 0.6 }); e.bead(0, -9, 6.5, p.head); }),
         };
       }), { label: 'Done' }],
@@ -72,7 +72,7 @@ const wardrobe = async (app: App, m: Meta): Promise<void> => {
     const list = COATS.filter((c) => (!c.gift || m.heard['reel.everybody'] !== undefined) && (!c.after || m.heard[c.after] !== undefined) && m.full >= (c.full ?? 0)), own = (c: Coat): boolean => !c.cost || m.coats.includes(c.id);
     i = await choose(app, {
       at: i, title: 'Over the coat', cls: 'wide linen', text: `It changes nothing but how you feel about it. ${purse(m)}`,
-      options: [...list.map((c) => ({ label: `${c.name}${m.coat === c.id ? ' - *wearing*' : ''}`, note: `${own(c) ? '' : `**${c.cost}** buttons. `}${c.text}`, disabled: !own(c) && m.buttons < c.cost, icon: app.ui.icon(`coat.${c.id}`, pocketIn(c.id), 3, 'ic tall') })), { label: 'Done' }],
+      options: [...list.map((c) => ({ costs: !own(c), label: `${c.name}${m.coat === c.id ? ' - *wearing*' : ''}`, note: `${own(c) ? '' : `**${c.cost}** buttons. `}${c.text}`, disabled: !own(c) && m.buttons < c.cost, icon: app.ui.icon(`coat.${c.id}`, pocketIn(c.id), 3, 'ic tall') })), { label: 'Done' }],
     });
     const c = list[i];
     if (!c) return;
@@ -108,7 +108,7 @@ export const needles = async (app: App, m: Meta): Promise<void> => {
     const own = t === 0 ? m.needles : m.threads;
     const i = await choose(app, {
       at: list.findIndex((n) => n.id === (t === 0 ? m.needle : m.thread)), title: t === 0 ? 'Needles' : 'Threads', cls: 'wide linen', text: purse(m),
-      options: [...list.map((n) => ({ label: `${n.name}${(t === 0 ? m.needle : m.thread) === n.id ? ' - *in hand*' : ''}`, note: `${own.includes(n.id) ? '' : `**${n.cost}** buttons. `}${n.how} *${n.text}*${tag(m, t === 0 ? 'needle' : 'thread', n.id)}`, disabled: !own.includes(n.id) && m.buttons < n.cost })), { label: 'Back' }],
+      options: [...list.map((n) => ({ costs: !own.includes(n.id), label: `${n.name}${(t === 0 ? m.needle : m.thread) === n.id ? ' - *in hand*' : ''}`, note: `${own.includes(n.id) ? '' : `**${n.cost}** buttons. `}${n.how} *${n.text}*${tag(m, t === 0 ? 'needle' : 'thread', n.id)}`, disabled: !own.includes(n.id) && m.buttons < n.cost })), { label: 'Back' }],
     });
     const n = list[i];
     if (!n) continue;

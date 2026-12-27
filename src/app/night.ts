@@ -629,7 +629,7 @@ export class Night {
     }
     const sold = new Set<number>(), place = await this.visit(() => new StallScene(this.app, goods.map((g) => ({ ...g.on, price: g.price })), BAND_ORDER[bandOf(q.r)]!, q.seed));
     while (true) {
-      const opts: ChoiceOpt[] = goods.map((g, i) => ({ label: g.label, note: `${sold.has(i) ? 'Sold.' : `**${g.price}** buttons. ${g.not?.() || g.note}`}`, disabled: sold.has(i) || run.buttons < g.price || !!g.not?.(), icon: g.icon ? (g.icon.cloneNode(true) as HTMLElement) : null }));
+      const opts: ChoiceOpt[] = goods.map((g, i) => ({ costs: true, label: g.label, note: `${sold.has(i) ? 'Sold.' : `**${g.price}** buttons. ${g.not?.() || g.note}`}`, disabled: sold.has(i) || run.buttons < g.price || !!g.not?.(), icon: g.icon ? (g.icon.cloneNode(true) as HTMLElement) : null }));
       goods.forEach((g, i) => {
         if (g.icon) opts[i]!.icon = u.icon(`notion.${NOTIONS.find((n) => n.name === g.label)?.id}`, NOTIONS.find((n) => n.name === g.label)!.icon);
       });

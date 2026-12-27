@@ -241,3 +241,4 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 /* Upright the knob is in the top row, beside the buttons in her pocket, and not underneath them: there is cloth there, and holes in it, and a tap on one of those is not meant for the knob. */
 @media (max-aspect-ratio:1/1){.tpause:not(.left){top:calc(5px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));width:40px;height:40px} .knobbed .hud .tr{right:calc(58px + env(safe-area-inset-right))}}
 .askew{margin:0 0 calc(4*var(--u));opacity:.85} @media (max-aspect-ratio:1/1){.askew{flex-basis:100%;order:9}}
+.choice.sure small::after{content:' Tap again to buy it.';color:var(--red);font-style:italic}

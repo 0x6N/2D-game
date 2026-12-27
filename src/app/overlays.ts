@@ -428,6 +428,8 @@ export interface ChoiceOpt {
   note?: string;
   disabled?: boolean;
   icon?: HTMLElement | null;
+  /** It has to be paid for, and there is no taking it back. */
+  costs?: boolean;
 }
 /** A small story card with options. Resolves to the index picked. */
 /** Something in the picture that stands for option `i`: so far to either side of (x, y). */
@@ -440,9 +442,21 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
     done(n);
   } : null;
   const rows: HTMLElement[] = [];
+  // (A finger cannot point without touching, and it is the same finger that moves the list: the first time it says which, and the second time it means it.)
+  let asked = -1;
+  const ask = (i: number): void => {
+    asked = i;
+    rows.forEach((r, k) => r.classList.toggle('sure', k === i && !!o.options[k]!.costs));
+    if (!o.options[i]!.disabled) rows[i]!.focus({ preventScroll: true });
+  };
   const panel = h('div', { class: `panel ${o.cls ?? 'linen'} drop choose` }, h('div', { class: 'row top' }, o.picture ? h('div', { class: 'pic' }, o.picture) : null, h('div', { class: 'grow' }, h('h1', null, o.title), h('p', null, rich(o.text)))),
     h('div', { class: 'opts scroll on' }, ...o.options.map((c, i) => {
-      const b = h('button', { class: 'choice tag on', disabled: c.disabled, onclick: () => {
+      const b = h('button', { class: 'choice tag on', disabled: c.disabled, onclick: (e: MouseEvent) => {
+        const finger = (e as PointerEvent).pointerType ? (e as PointerEvent).pointerType === 'touch' : app.input.device === 'touch';
+        if (c.costs && finger && e.isTrusted && asked !== i) {
+          app.ui.onSound('ui.move');
+          return ask(i);
+        }
         app.ui.onSound('ui.ok');
         close();
         done(i);
@@ -473,13 +487,12 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
       if (i >= 0) rows[i]!.focus({ preventScroll: true });
       rows[i]?.scrollIntoView({ block: 'nearest' });
     });
-    // (A finger cannot point without touching: the first time it says which, and the second time it means it.)
     layer.addEventListener('click', (e) => {
       const i = hit(e);
       if (i < 0) return;
-      if (i === was) return rows[i]!.click();
+      if (i === was || i === asked) return rows[i]!.click();
       was = i;
-      if (!o.options[i]!.disabled) rows[i]!.focus({ preventScroll: true });
+      ask(i);
       rows[i]!.scrollIntoView({ block: 'center' });
     });
   }

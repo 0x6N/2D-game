@@ -389,7 +389,14 @@ export default async (page, api) => {
       ok((await page.locator('.glass').count()) === 1 && (await page.locator('.key').count()) === 0, 'Settings talks about thumbs, and not about keys');
       const side = () => page.evaluate(() => document.querySelector('.tpull').getBoundingClientRect().left < 180), right = await side();
       await page.evaluate(() => { window.app.settings.lefty = true; window.app.apply(); }); ok(!right && (await side()), 'and the button changes hands');
-      await page.evaluate(() => { const s = window.app.settings; s.lefty = false; s.quality = 'auto'; window.app.apply(); }); await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }); await page.setViewportSize(was); await ff(0.2);
+      // What costs something is asked about once, and bought the second time.
+      await page.evaluate(() => { const s = window.app.settings; s.lefty = false; s.quality = 'auto'; window.app.apply(); window.app.ui.clear(); }); await jump('box');
+      await page.evaluate(() => { const m = window.game.meta; m.buttons = 640; m.pins.length = m.worn.length = 0; m.talked.pomfret = m.nights; m.said.pomfret = [m.nights, 99]; void window.game.visit('pomfret'); }); await wait(300);
+      for (let i = 0; i < 30 && !(await page.locator('.choose .choice').count()); i++) await key('Enter', 150);
+      await settled(); await wait(600);
+      const purse = () => page.evaluate(() => window.game.meta.buttons);
+      await tap('Safety'); const once = await purse(); await tap('Safety'); ok(once === 640 && (await purse()) < 640, 'the first tap says which, and the second one buys', [once, await purse()]);
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }); await page.setViewportSize(was); await ff(0.2);
     },
     async wick() {
       await fresh(); await jump('map', 2); await page.evaluate(() => { window.game.night.save(); window.game.meta.full = 1; window.game.box(false); }); await ff(3);
