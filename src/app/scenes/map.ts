@@ -87,9 +87,10 @@ export class MapScene implements Scene {
     this.el = h('div', { class: 'mapui' }, this.bar, this.card);
     app.ui.root.append(this.el);
     this.drawBar();
-    const tip = o.learned ? TIPS.find((t) => !o.learned!.includes(t.id) && t.when(run, o)) : undefined;
-    if (tip) o.learned!.push(tip.id);
-    this.sayings = [...(o.intro ?? []), ...(tip ? [tip.text] : [])];
+    // First of all what this is for, over as many maps as that takes. After that, one thing at a time.
+    const intro = (o.intro ?? []).filter((_, i) => !o.learned?.includes(`stakes.${i}`));
+    const tip = o.learned && !intro.length ? TIPS.find((t) => !o.learned!.includes(t.id) && t.when(run, o)) : undefined;
+    this.sayings = [...intro, ...(tip ? [tip.text] : [])];
     const first = this.first();
     this.view.hover = first;
     this.show(first);
@@ -311,7 +312,8 @@ export class MapScene implements Scene {
 
   update(dt: number): void {
     if (this.sayings.length && !this.app.ui.modal && (this.sayT -= dt) <= 0) {
-      const t = this.sayings.shift()!;
+      const t = this.sayings.shift()!, id = this.o.intro?.includes(t) ? `stakes.${this.o.intro.indexOf(t)}` : TIPS.find((q) => q.text === t)?.id;
+      if (id) this.o.learned?.push(id);
       this.sayT = 5.4;
       this.tip?.remove();
       this.tip = h('div', { class: `prompt rise maptip ${this.o.intro?.includes(t) ? 'why' : ''}` }, rich(t));

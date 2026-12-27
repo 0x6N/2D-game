@@ -353,7 +353,7 @@ export class WorldView {
       }
       case 'hit':
         if (e.src === 'impact' || e.src === 'knot' || e.src === 'burn' || e.src === 'shock' || e.src === 'blast') {
-          if (e.amount >= 2) this.numbers.add(String(e.amount), e.x + this.rng.spread(12), e.y - 18, 13 + Math.min(12, Math.sqrt(e.amount)), e.src === 'burn' ? HOT : 0xf3e6cf, { life: 0.55, vx: this.rng.spread(40), punch: 0.5 });
+          if (e.amount >= 2) this.numbers.hit(e.amount, e.x + this.rng.spread(12), e.y - 18, 13 + Math.min(12, Math.sqrt(e.amount)), e.src === 'burn' ? HOT : 0xf3e6cf, { life: 0.55, vx: this.rng.spread(40), punch: 0.5 });
         }
         break;
       case 'die': {
@@ -641,6 +641,13 @@ export class WorldView {
     this.kickY = damp(this.kickY, 0, 13, dt);
   }
 
+  /** The colour comes back, all of it, from here. */
+  flourish(x: number, y: number): void {
+    this.blooms.push({ x, y, r: 10, max: 2600, v: 900 });
+    this.sproutAt(x, y, 300, 26);
+    this.cloth.pinch(x, y, 200, 900);
+    this.bump(0.4);
+  }
   /** What is on show, less the edges where the hearts and the pockets are. */
   private shown(): { x0: number; y0: number; x1: number; y1: number } {
     const c = this.r.cam, w = this.r.viewW / c.zoom / 2, h = this.r.viewH / c.zoom / 2;
@@ -1322,6 +1329,11 @@ export class WorldView {
   }
 
   private drawToasts(b: Renderer['batch'], dt: number): void {
+    // A pull's names go up together, and stay together in the picture.
+    const on = this.shown();
+    let high = 1e9;
+    for (const q of this.toasts) if (!q.small && q.t >= 0) high = Math.min(high, q.y - q.t * 16);
+    const down = Math.max(0, on.y0 + 12 - high);
     for (const q of this.pats) {
       q.t += dt;
       const k = clamp01(q.t / 0.13), s = (0.35 + 0.65 * k) * (1 + 0.35 * Math.sin(Math.min(1, q.t / 0.22) * Math.PI)), a = q.t > 0.62 ? 1 - (q.t - 0.62) / 0.26 : 1, y = q.y - 20 * (1 - (1 - Math.min(1, q.t / 0.7)) ** 2);
@@ -1337,9 +1349,9 @@ export class WorldView {
       const k = clamp01(q.t / 0.1), s = (0.6 + 0.4 * k) * (1 + 0.4 * Math.max(0, 1 - q.t / 0.14)) * (q.small ? 0.72 : 1);
       const m = q.mult > 0 ? `+${q.mult.toFixed(1).replace(/\.0$/, '')}` : '';
       const ws = s * 0.92, ms = 0.5 * s, W = (id: PatternId): number => textWidth(PATTERNS[id].name, (ws * 27) / 40), ww = W(q.id), aw = q.and ? W(q.and) + 10 * s : 0, mw = m ? textWidth(m, ms) + 9 * s : 0;
-      const half = (aw + ww + mw) / 2, on = this.shown();
+      const half = (aw + ww + mw) / 2;
       let x = clamp(q.x, on.x0 + half, Math.max(on.x0 + half, on.x1 - half)) - half;
-      const y = q.y - q.t * 16;
+      const y = q.y - q.t * 16 + (q.small ? 0 : down);
       if (q.and) {
         b.draw(`w/${q.and}`, x + (aw - 10 * s) / 2, y, { sx: ws, a, glow: 0.3 });
         x += aw;

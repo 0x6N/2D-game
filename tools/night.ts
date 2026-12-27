@@ -3,7 +3,7 @@
 // Run several copies with different first seeds to use more cores; each prints its own totals.
 import { BOTS, Bot } from '../src/sim/bot.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
-import { MERCY, mercy, crossSeam, depthAt, mendSquare, newRun, patchSource, seamDepth } from '../src/run/run.ts';
+import { MERCY, STALL, stallPrice, mercy, crossSeam, depthAt, mendSquare, newRun, patchSource, seamDepth } from '../src/run/run.ts';
 import { activePatches, equip, isHeirloom } from '../src/run/build.ts';
 import { PRESS, STRAIN, buildBoss, buildWorld, makeRoom } from '../src/run/rooms.ts';
 import { NIGHT, SEAM_COST, nightOf, bandOf, currentBand, previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
@@ -123,8 +123,9 @@ for (const name of skills) {
       if (q.type === 'tea' || q.type === 'stall' || q.type === 'keepsake' || q.type === 'onepull') {
         if (q.type === 'tea') run.hp = Math.min(run.hpMax, run.hp + mercy(run).tea);
         else if (q.type === 'stall') {
-          if (run.buttons >= 18 && run.hp < run.hpMax) (run.buttons -= 18), (run.hp = Math.min(run.hpMax, run.hp + mercy(run).mushroom));
-          if (run.buttons >= 18 && run.notions.length < 2) (run.buttons -= 18), run.notions.push(rng.pick(NOTIONS).id);
+          const heal = stallPrice(STALL.mushroom, bandOf(q.r)), n = rng.pick(NOTIONS), cost = stallPrice(n.price * STALL.notion, bandOf(q.r));
+          if (run.buttons >= heal && run.hp < run.hpMax) (run.buttons -= heal), (run.hp = Math.min(run.hpMax, run.hp + mercy(run).mushroom));
+          if (run.buttons >= cost && run.notions.length < 2) (run.buttons -= cost), run.notions.push(n.id);
         }
         const four = mendSquare(run, q, q.type === 'onepull').four;
         if (four) four.forEach((z) => (z.block = true));

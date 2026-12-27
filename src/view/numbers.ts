@@ -23,6 +23,9 @@ interface Pop {
   color: Rgb;
   rot: number;
   punch: number;
+  /** One of several the same. */
+  of?: number;
+  n?: number;
 }
 
 const WORD = 30;
@@ -36,6 +39,18 @@ export interface Box {
 
 export class Numbers {
   private pops: Pop[] = [];
+
+  /** The same blow to several things in one place is said once, and how many times. */
+  hit(amount: number, x: number, y: number, size: number, color: Rgb, o: Partial<Pop> = {}): void {
+    const p = this.pops.find((q) => q.of === amount && q.t < 0.16 && Math.abs(q.x - x) < 90 && Math.abs(q.y - y) < 90);
+    if (p) {
+      p.n = (p.n ?? 1) + 1;
+      p.text = `${amount}×${p.n}`;
+      p.t = Math.min(p.t, 0.06);
+      return;
+    }
+    this.add(String(amount), x, y, size, color, { ...o, of: amount });
+  }
 
   add(text: string, x: number, y: number, size: number, color: Rgb, o: Partial<Pop> = {}): void {
     if (this.pops.length > 80) this.pops.shift();

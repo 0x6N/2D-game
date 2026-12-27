@@ -21,7 +21,7 @@ export const optionsFor = (i: number, words: readonly string[]): readonly string
 export const ANSWERS: readonly string[] = ['', '?', 'NO', 'I CAN’T', 'I’M FINE'];
 
 /** Over the first map anybody ever sees. */
-export const STAKES = ['It comes undone every day. Every night you sew it back.', 'Finished quilts get sent. You know who to.'];
+export const STAKES = ['It comes undone every day. Every night you sew it back.', 'Finished quilts get sent. You know who to.', 'So: up, one square at a time, all the way to the top. It gets light at six.'];
 
 /** The first morning in the box. */
 export const FIRST_MORNING = ['This is the sewing box. It is where you are in the daytime.', 'Up on the chair, the quilt has come undone. It always does. Go to bed when you are ready.'];

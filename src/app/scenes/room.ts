@@ -228,6 +228,8 @@ export class RoomScene implements Scene {
       this.won = this.pts.map((v) => Math.round((v * k + 0.5) * 1000) / 1000);
     } else if (e.e === 'clear') {
       this.endT = 0;
+      // A puzzle has no tear to shut, but the colour comes back all the same.
+      if (this.o.puzzle) this.view.flourish(this.world.player.x, this.world.player.y);
       this.o.onWon?.(this.result());
     }
     else if (e.e === 'die!') this.deadT = 0;

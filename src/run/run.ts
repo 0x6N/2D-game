@@ -28,6 +28,10 @@ export const clothsOf = (seed: number, pack?: Fabric): Fabric[] => {
 /** How much stuffing there is in a night: what she sets out with, and what comes back at a seam, over tea and for buttons. */
 export const MERCY = { hp: 6, seam: 2, tea: 3, mushroom: 2 };
 
+/** What the stall asks. It has to be a choice: whatever is spent here is not in the tin tomorrow. */
+export const STALL = { notion: 2.2, slip: 40, mushroom: 45, recover: 30, thread: 60, climb: 0.35 };
+export const stallPrice = (base: number, band: number): number => Math.round(base * (1 + STALL.climb * band));
+
 const stuffing = (o: NewRun): number => Math.max(1, (o.hp ?? MERCY.hp) - ((o.looseThreads ?? 0) >= 4 ? 1 : 0));
 /** What comes back tonight, with whatever is hanging loose taken into account. */
 export const mercy = (run: RunState): { seam: number; tea: number; mushroom: number } => {
