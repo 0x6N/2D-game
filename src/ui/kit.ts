@@ -219,7 +219,7 @@ export class UI {
   private early(): boolean {
     const top = this.nav[this.nav.length - 1], now = performance.now();
     if (!top || now >= top.since) return false;
-    if (top.latest) top.since = Math.max(top.since, Math.min(top.latest, now + 350));
+    if (top.latest) top.since = Math.max(top.since, Math.min(top.latest, now + 450));
     return true;
   }
 
