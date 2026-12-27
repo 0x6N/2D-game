@@ -59,9 +59,8 @@ export const progress = (run: RunState): number => run.squares.filter((q) => q.s
 export const depthAt = (run: RunState, r: number): number => {
   const band = bandOf(r), row = r % BAND_ROWS;
   const extra = run.squares.filter((q) => q.state === 'mended' && bandOf(q.r) === band).length - row;
-  // (On a night that does not end, what is folded underneath goes on working, so what is on top grows a little faster every time.)
-  const q = run.quilts ?? 0;
-  return 4.6 * band + 1.2 * row + 0.35 * Math.max(0, extra) + q * 14 + q * (q - 1);
+  // (On a night that does not end, what is folded underneath goes on working, and what is on top has to keep up with it.)
+  return 4.6 * band + 1.2 * row + 0.35 * Math.max(0, extra) + (run.quilts ?? 0) * 11;
 };
 /** Depth of the seam above a band. */
 export const seamDepth = (run: RunState, band: number): number => depthAt(run, band * BAND_ROWS + BAND_ROWS - 1) + 0.8;
@@ -104,7 +103,7 @@ export const nextQuilt = (run: RunState, src: QuiltSource): void => {
   run.over = '';
   // Nobody can stay up for ever. Two more threads left hanging every time, and a little less of her.
   run.looseThreads = Math.min(10, run.looseThreads + 2);
-  run.hpMax = Math.max(1, run.hpMax - 1);
+  run.hpMax = Math.max(1, run.hpMax - 2);
   run.hp = Math.min(run.hp, run.hpMax);
 };
 

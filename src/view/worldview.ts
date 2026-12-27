@@ -5,7 +5,7 @@ import { Cloth } from '../gfx/cloth.ts';
 import { Ribbons } from '../gfx/ribbon.ts';
 import { SWELL, type World } from '../sim/world.ts';
 import type { Cinch } from '../sim/cinch.ts';
-import { type Stroke, pieces } from '../sim/patterns.ts';
+import { restOfStar, type Stroke, pieces } from '../sim/patterns.ts';
 import type { Enemy, Prop, Shot, Tear } from '../sim/ents.ts';
 import { times } from '../sim/sum.ts';
 import type { SimEvent } from '../sim/events.ts';
@@ -879,7 +879,7 @@ export class WorldView {
       const nm = k.kind === 'button' ? (k.value >= 5 ? 'pick/button5' : 'pick/button1') : 'pick/stuffing';
       list.push({ y: Y(k), f: () => b.draw(nm, X(k), Y(k) - 3 - hop + Math.sin(this.t * 3 + k.seed * 9) * 1.5, { rot: Math.sin(this.t * 2 + k.seed * 20) * 0.25, sx: Math.min(1, k.t * 6), glow: 0.12 }) });
     }
-    this.drawTags(b);
+    this.drawTags(b, false);
     list.push({ y: py + 14, f: () => this.drawPlayer(px, py) });
     list.sort((m, n) => m.y - n.y);
     this.fx.drawBits(b, false);
@@ -891,9 +891,11 @@ export class WorldView {
     this.strings?.(rb, this.t);
     rb.flush(cv);
     this.fx.drawBits(b, true);
+    this.drawTags(b, true);
     this.drawStrains(b);
     this.numbers.draw(b, this.shown());
     if (opts.hud !== false) {
+      this.drawRest(b, px, py);
       this.drawAim(b, px, py);
       this.drawEdges(b);
       this.drawPips(b, px, py, dt);
@@ -1232,16 +1234,24 @@ export class WorldView {
   }
 
   /** Swatches pinned beside choosy tears, and the knot on whatever the thread ends on. */
-  private drawTags(b: Renderer['batch']): void {
+  /** Which end of its tear each card is at. The stubborn kind keeps out from under whatever is holding the tear. */
+  private readonly ends = new Map<number, { side: number; x: number; y: number }>();
+  private drawTags(b: Renderer['batch'], stubborn: boolean): void {
     const th = this.w.thread, a = th.anchor();
     for (const t of this.w.tears) {
-      if (!t.swatch || !t.open || t.dead || (t.gape < 0.2 && !t.mending)) continue;
+      if (!t.swatch || !t.open || t.dead || (t.gape < 0.2 && !t.mending) || t.stubborn < 1 !== stubborn) continue;
       // The stubborn kind shakes its head at anything else that is brought to it.
-      const side = t.dy > 0 ? -1 : 1, d = t.len / 2 + (t.stubborn < 1 ? 42 : 34), on = th.shape?.id === t.swatch, card = `${t.stubborn < 1 ? 'order' : 'swatch'}/${t.swatch}`, no = t.stubborn < 1 && !on && a?.ent === t && th.beads.length > 1;
+      const d = t.len / 2 + (t.stubborn < 1 ? 46 : 34), who = t.warden && !t.warden.dead && !t.warden.yank ? t.warden : null, away = (sd: number): number => (who ? dist(who.x, who.y, t.x + t.dx * d * sd, t.y + t.dy * d * sd) : 0);
+      let at = this.ends.get(t.id);
+      const first = !at;
+      if (!at) this.ends.set(t.id, (at = { side: t.dy > 0 ? -1 : 1, x: 0, y: 0 }));
+      if (away(-at.side) > away(at.side) + 70) at.side = -at.side;
+      const side = at.side, on = th.shape?.id === t.swatch, card = `${t.stubborn < 1 ? 'order' : 'swatch'}/${t.swatch}`, no = t.stubborn < 1 && !on && a?.ent === t && th.beads.length > 1;
       let x = t.x + t.dx * d * side, y = t.y + t.dy * d * side;
       const q = this.w.arena.resolve(x, y, 26);
-      x = q.x;
-      y = q.y;
+      const k = first ? 1 : 1 - Math.exp(-9 * this.dt);
+      x = at.x += (q.x - at.x) * k;
+      y = at.y += (q.y - at.y) * k;
       if (t.mending) {
         this.tagX = x;
         this.tagY = y;
@@ -1249,6 +1259,7 @@ export class WorldView {
       b.shadow(card, x + 4, y + 6, {}, 0.4, 2);
       b.draw(card, x + (no ? Math.sin(this.t * 19) * 4 : 0), y, { rot: Math.sin(this.t * 1.3 + t.id) * 0.05 + (no ? Math.sin(this.t * 19) * 0.09 : 0), sx: on ? 1.14 + 0.05 * Math.sin(this.t * 14) : 1, glow: on ? 0.35 : 0.1 });
     }
+    if (stubborn) return;
     const id = a && a.ent ? a.ent.id : 0;
     if (id !== this.anchorId) {
       this.anchorId = id;
@@ -1289,6 +1300,23 @@ export class WorldView {
       const known = !this.known || this.known.has(f.shape), pulse = 1 + 0.08 * Math.sin(this.t * 11);
       b.draw(known ? `fig/${f.shape}` : 'fig/?', f.x + Math.cos(p.aim) * 20, f.y + Math.sin(p.aim) * 20 - 8, { sx: 1.05 * pulse, glow: 0.4 });
     }
+  }
+
+  /** Three lunges of a star are down, and it can be finished from here: the rest of it, chalked in, for whoever wants it. */
+  private starT = 0;
+  private drawRest(b: Renderer['batch'], px: number, py: number): void {
+    const w = this.w, p = w.player, th = w.thread, on = this.aimLine && !w.cleared && !this.fixedCam && p.state === 'free' && th.strokes.length >= 3 && th.shape?.id !== 'star';
+    const rest = on ? restOfStar(th.strokes.slice(-(w.stats.spool - 1)), p, w.stats.lungeDist) : null, ok = rest?.every(([x, y]) => w.arena.inside(x, y, 14)) ? rest : null;
+    this.starT = damp(this.starT, ok ? 1 : 0, ok ? 7 : 14, this.dt);
+    if (!ok) return;
+    let x0 = px, y0 = py;
+    ok.forEach(([x1, y1], k) => {
+      const d = dist(x0, y0, x1, y1), m = Math.floor(d / 21), a = this.starT * (k ? 0.45 : 0.82);
+      for (let i = 2; i < m; i++) b.draw('fx/dash', lerp(x0, x1, i / m), lerp(y0, y1, i / m) - 4, { rot: Math.atan2(y1 - y0, x1 - x0), sx: 1, r: 1, g: 0.82, b: 0.48, a, glow: 0.3 });
+      b.draw(k === ok.length - 1 ? (!this.known || this.known.has('star') ? 'fig/star' : 'fig/?') : 'fx/anchor', x1, y1 - 6, { sx: k === ok.length - 1 ? 0.95 : 0.85, rot: this.t * 0.6, a: this.starT * 0.9, glow: 0.35 });
+      x0 = x1;
+      y0 = y1;
+    });
   }
 
   /** Bright stitches over each strung body so what is caught is never in doubt. */

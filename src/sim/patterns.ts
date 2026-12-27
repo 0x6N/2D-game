@@ -248,6 +248,47 @@ export const readShape = (strokes: readonly Stroke[], levels: PatternLevels = {}
   return { shape: best, crossings: xs };
 };
 
+/**
+ * Three or four lunges of a star are down. Where the rest of them would have to end, from where she stands now, the last one back at the beginning;
+ * or null if that is not what it is. The five points are the ones that fit best what has been drawn, so a star begun crooked is finished crooked.
+ */
+export const restOfStar = (strokes: readonly Stroke[], from: { x: number; y: number }, reach: number): [number, number][] | null => {
+  for (const m of [4, 3]) {
+    const s = strokes.slice(-m);
+    if (s.length < m || s.some((q) => !q.loaded || q.mid.length)) continue;
+    // Corners: where each lunge ended and the next one began.
+    const P = Array.from({ length: m + 1 }, (_, k): [number, number] => {
+      const a = s[k - 1], b = s[k];
+      return a && b ? [(a.x1 + b.x0) / 2, (a.y1 + b.y0) / 2] : a ? [a.x1, a.y1] : [b!.x0, b!.y0];
+    });
+    for (const sd of [1, -1]) {
+      const w = P.map((_, k): [number, number] => [Math.cos((sd * k * 4 * Math.PI) / 5), Math.sin((sd * k * 4 * Math.PI) / 5)]), n = P.length;
+      // Least squares for the middle c and the first point z, corner k being c + z turned k times.
+      let sx = 0, sy = 0, px = 0, py = 0, qx = 0, qy = 0;
+      P.forEach(([x, y], k) => {
+        const [c, i] = w[k]!;
+        sx += c; sy += i; px += x; py += y;
+        qx += x * c + y * i; qy += y * c - x * i;
+      });
+      const det = n * n - sx * sx - sy * sy, cx = (n * px - (sx * qx - sy * qy)) / det, cy = (n * py - (sx * qy + sy * qx)) / det;
+      const zx = (n * qx - (sx * px + sy * py)) / det, zy = (n * qy - (sx * py - sy * px)) / det, r = Math.hypot(zx, zy);
+      const at = (k: number): [number, number] => { const c = Math.cos((sd * k * 4 * Math.PI) / 5), i = Math.sin((sd * k * 4 * Math.PI) / 5); return [cx + zx * c - zy * i, cy + zx * i + zy * c]; };
+      const off = Math.sqrt(P.reduce((a, [x, y], k) => { const q = at(k); return a + (q[0] - x) ** 2 + (q[1] - y) ** 2; }, 0) / n) / r;
+      if (!(off < 0.24) || r < 44) continue;
+      const rest = Array.from({ length: 5 - m }, (_, k) => at(m + 1 + k)), all = [...s];
+      let x = from.x, y = from.y;
+      for (const [x1, y1] of rest) {
+        if (Math.hypot(x1 - x, y1 - y) > reach + 12) return null;
+        all.push({ ...newStroke(x, y), x1, y1, hits: 1, loaded: true });
+        x = x1;
+        y = y1;
+      }
+      if (readShape(all).shape?.id === 'star') return rest;
+    }
+  }
+  return null;
+};
+
 /** Reads the best set in a handful of materials. Things with no material (shots) are left out by the caller. */
 export const readSet = (count: Readonly<Record<Material, number>>, levels: PatternLevels = {}): PatternHit | null => {
   let n = 0, kinds = 0, top = 0;

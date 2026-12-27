@@ -11,7 +11,7 @@ import { World, materialOf } from '../src/sim/world.ts';
 import { Arena } from '../src/sim/arena.ts';
 import { Bot, BOTS } from '../src/sim/bot.ts';
 import { DT, noInput } from '../src/sim/types.ts';
-import { PATTERNS, SHAPE_IDS, newStroke, readSet, readShape, type ShapeId, type Stroke } from '../src/sim/patterns.ts';
+import { PATTERNS, SHAPE_IDS, newStroke, readSet, readShape, restOfStar, type ShapeId, type Stroke } from '../src/sim/patterns.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
 import { buildBoss, buildWorld, makeRoom, strainAt } from '../src/run/rooms.ts';
 import { crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource } from '../src/run/run.ts';
@@ -73,6 +73,17 @@ test('figures do not care how they are turned', () => {
     const st = FIG[id].map((q) => { const [x0, y0] = r(q.x0, q.y0), [x1, y1] = r(q.x1, q.y1); return { ...q, x0, y0, x1, y1 }; });
     check(readShape(st).shape?.id === id, `${id} turned by ${a.toFixed(2)} read as ${readShape(st).shape?.id}`);
   }
+});
+test('the rest of a star can be told from three lunges of it', () => {
+  const rng = new Rng(4), all = pentagram();
+  for (let i = 0; i < 60; i++) {
+    const m = i % 2 ? 3 : 4, t = i * 0.7, q = all.slice(0, m).map((s): Stroke => ({ ...s })), turn = (x: number, y: number): [number, number] => [x * Math.cos(t) - y * Math.sin(t) + 40, x * Math.sin(t) + y * Math.cos(t) - 90];
+    for (const s of q) { const w = (): number => rng.spread(9); [s.x0, s.y0] = turn(s.x0, s.y0); [s.x1, s.y1] = turn(s.x1 + w(), s.y1 + w()); }
+    const end = q[m - 1]!, rest = restOfStar(q, { x: end.x1, y: end.y1 }, 260), home = turn(all[0]!.x0, all[0]!.y0);
+    check(rest?.length === 5 - m && Math.hypot(rest[4 - m]![0] - home[0], rest[4 - m]![1] - home[1]) < 34, `star ${i}, ${m} lunges in: ${JSON.stringify(rest)}`);
+  }
+  check(restOfStar([S(0, 0, 200, 0), S(200, 0, 60, 120), S(60, 120, 260, 130)], { x: 260, y: 130 }, 260) === null, 'a zigzag is not three fifths of a star');
+  check(restOfStar(all.slice(0, 3).map((s, i) => ({ ...s, loaded: i !== 1 })), { x: 0, y: 0 }, 260) === null, 'one of them went through nothing');
 });
 test('empty strokes draw nothing', () => {
   for (const id of SHAPE_IDS) check(readShape(FIG[id].map((q) => ({ ...q, loaded: false }))).shape === null, `${id} with nothing on it still counted`);
