@@ -38,7 +38,8 @@ export interface RoomOpts {
   /** The blow that did it, some time before `onDeath`. */
   onFell?: () => void;
   onPause: () => void;
-  onPatches?: () => void;
+  /** `figures`: it is the list of figures that has just been spoken of. */
+  onPatches?: (figures?: boolean) => void;
   onEvents?: (e: readonly SimEvent[], w: World) => void;
   /** What is working tonight, in the order it was mended. */
   patches?: readonly { id: string; fabric: Fabric; on: boolean }[];
@@ -122,8 +123,10 @@ export class RoomScene implements Scene {
       this.view.threadGlow = o.thread.glow;
     }
     if (o.card) {
-      this.card = h('div', { class: 'bosscard' }, h('div', { class: 'quote lean' }, '“', rich(o.card), '”'));
+      this.card = h('div', { class: 'bosscard' }, h('div', { class: 'quote' }, app.ui.sewn(`“${o.card}”`)));
       app.ui.root.append(this.card);
+      // (The small one waits its turn: at first it would only be lying across whoever has come in.)
+      this.hud.saying = { text: o.card, after: app.settings.calm ? 1.2 : 2.1 };
     }
     if (o.patches) {
       this.hud.wear(o.patches.map((p) => ({ id: p.id, on: p.on, el: patchThumb(app, p.id, p.fabric) })));
@@ -182,7 +185,7 @@ export class RoomScene implements Scene {
     this.hud.notionKey = app.input.device === 'touch' ? '' : app.input.label('notion');
     this.hud.timer = app.settings.showTimer;
     this.hud.showStrip = app.settings.strip;
-    if (live && app.input.take('quilt') && !this.done && w.player.state !== 'dead') this.o.onPatches?.();
+    if (live && app.input.take('quilt') && !this.done && w.player.state !== 'dead') this.o.onPatches?.(this.coach?.saying === 'figure');
     // Nobody puts a card away and is ready in the same instant: things pick up again over half a second.
     this.back = live ? Math.min(1, this.back + dt / 0.55) : 0;
     if (live) {

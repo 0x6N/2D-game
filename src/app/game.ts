@@ -16,7 +16,7 @@ import { Rng, hashString } from '../core/rng.ts';
 import { looseThreads, needles, petCat, pinShop, records, tin } from './neighbours.ts';
 import { PIN_DEFS } from '../content/pins.ts';
 import { NOTIONS } from '../content/notions.ts';
-import { PATTERN_IDS } from '../sim/patterns.ts';
+import { SHAPE_IDS } from '../sim/patterns.ts';
 import { ENEMIES, BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
 import { threadById, THREADS } from '../content/threads.ts';
 import { ANSWERS, FIRST_MORNING, SLOTS } from '../content/story.ts';
@@ -264,7 +264,7 @@ export class Game {
     if (!o || !(this.app.scene instanceof BoxScene)) return;
     delete m.owed;
     this.save();
-    await notice(this.app, 'The one that was posted', `It was **${o.name}**. Nobody asked, with one thing and another.${o.found.length ? `\n\nIn your pocket, from the last time you were in it: a button off ${o.found.join('; one off ')}.` : ''}`);
+    await notice(this.app, 'The one that was posted', `It was **${o.name}**. Nobody asked, with one thing and another.${o.found.length ? `\n\nIn your pocket, from the last time you were in it: a button off ${o.found.join('; one off ')}.` : ''}${o.scraps?.length ? `\n\nNew in the ragbag, and in any quilt from now on: ${o.scraps.map((q) => `*${q}*`).join(', ')}.` : ''}`);
   }
 
   private pause(tab?: PauseTab): void {
@@ -381,7 +381,8 @@ export class Game {
     // The first time or two there is nothing to pack. After that, one cloth is yours to choose.
     if (m.nights < 2) {
       const i = await choose(this.app, { title: 'Go to bed?', text: 'The quilt is over the back of the chair. From here it looks like weather.', options: [{ label: 'Climb in' }, { label: 'Not yet' }] });
-      if (i === 0) this.setOut(false);
+      // (A first evening that was given up before anything came of it is still the first evening.)
+      if (i === 0) this.setOut(m.nights === 0);
       return;
     }
     const opts: ChoiceOpt[] = FABRICS.map((f) => ({ label: `${FABRIC[f].name}${m.pack === f ? ' - *last night\'s*' : ''}`, note: `For ${FABRIC[f].about}.`, icon: u.icon(`pack.${f}`, (e) => emblem(e, f, 1)) }));
@@ -403,7 +404,7 @@ export class Game {
     for (const s of starts) {
       n.run.buttons += s.buttons ?? 0;
       for (let i = 0; i < (s.notions ?? 0); i++) n.run.notions.push(r.pick(NOTIONS).id);
-      if (s.slip) n.run.slips[r.pick(PATTERN_IDS)] = 1;
+      if (s.slip) n.run.slips[r.pick(SHAPE_IDS)] = 1;
     }
     this.start(n);
   }
@@ -413,7 +414,7 @@ export class Game {
   private start(n: Night): void {
     this.night = n;
     n.onPause = () => this.pause();
-    n.onPatches = () => this.pause('patches');
+    n.onPatches = (figures) => this.pause(figures ? 'figures' : 'patches');
     n.onOver = (run, by) => this.morning(run, by);
     n.onLast = (run) => this.last(run);
     n.map();
@@ -463,9 +464,9 @@ export class Game {
           this.app.go(() => new PhoneScene(this.app, { onPause, onDone: () => {
             m.done = true;
             m.doneOn = m.nights + 1;
-            const { found } = this.settle(run, '');
+            const { found, scraps } = this.settle(run, '');
             // There is no morning after that one. What there would have been to say about it is said later.
-            m.owed = { name: m.gallery[0]!.name, found };
+            m.owed = { name: m.gallery[0]!.name, found, scraps: scraps.map((p) => p.name) };
             this.save();
             this.credits(true);
           } }), 0.35);

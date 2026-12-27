@@ -169,9 +169,8 @@ export const BEGUN = new WeakMap<World, Begun[]>();
 export const herNeedle: PropDef = {
   id: 'herneedle', name: 'Her Needle', about: 'Still in it. Go through it, and her thread comes with yours: the pull is worth half as much again.', lead: true, r: 15, solid: false, fixed: true, weight: 0, mass: 1e6, pin: true,
   onPierce: (p, w) => {
-    if (w.n['hers']) return;
-    w.n['hers'] = 1;
-    w.n['hersT'] = w.t;
+    if (w.thread.ply) return;
+    w.thread.ply = Math.max(w.t, 0.001);
     p.dead = true;
     w.emit({ e: 'sfx', id: 'pierce_steel', x: p.x, y: p.y, power: 0.8 });
     w.emit({ e: 'sfx', id: 'pluck.c4', x: p.x, y: p.y, power: 0.9 });
@@ -182,7 +181,6 @@ export const herNeedle: PropDef = {
 const begun = (w: World): void => {
   const all: Begun[] = [];
   BEGUN.set(w, all);
-  w.n['hers'] = 0;
   w.hazard({ kind: 'begun', x: 0, y: 0, dur: Infinity, dmg: 0 } as Partial<Hazard> & { kind: string; x: number; y: number; dur: number });
   /** Beyond the end of the tear, on the cloth, and not in the middle of the furniture. */
   const spot = (t: Tear, end: number): { x: number; y: number } => ({ x: t.x + t.dx * end * (t.len / 2 + 25), y: t.y + t.dy * end * (t.len / 2 + 25) });
@@ -208,23 +206,20 @@ const begun = (w: World): void => {
         }
         // (Some tears walk about, and some open in a corner. Wherever it is, it can be got at.)
         const at = spot(q.tear, q.end), p = w.arena.inside(at.x, at.y, 18) ? at : w.freeSpot(at.x, at.y, 20);
-        // There is only the one thread of hers. While it is on Pocket's needle there is none in this one.
-        if (!q.needle && !w.n['hers'] && w.t >= q.at) q.needle = w.addProp(herNeedle, p.x, p.y);
+        // There is only the one thread of hers. While it is on Pocket's needle, or lying where she dropped it, there is none in this one.
+        if (!q.needle && !w.thread.ply && !w.fallen?.th.ply && w.t >= q.at) q.needle = w.addProp(herNeedle, p.x, p.y);
         if (q.needle) {
           q.needle.x = p.x;
           q.needle.y = p.y;
         }
       }
-      if (w.n['hers'] && !w.thread.strokes.length) w.n['hers'] = 0;
     },
     tally: (_w, t) => {
-      if (w.n['hers'] && t.thread === w.thread && t.beads > 0) t.final *= HERS;
+      if (t.thread.ply && t.beads > 0) t.final *= HERS;
     },
     pull: (_w, c, th) => {
-      if (!w.n['hers'] || th !== w.thread) return;
-      w.n['hers'] = 0;
       // For the picture: this one went taut in two colours.
-      w.n['hersPull'] = c.id;
+      if (th.ply) w.n['hersPull'] = c.id;
     },
   });
 };

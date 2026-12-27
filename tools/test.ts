@@ -553,11 +553,23 @@ test('what she answered: the rooms', () => {
   const plain = v.tally().total;
   v.player.x = nd.x - 60; v.player.y = 0;
   go(v, nd.x + 40, 0);
-  check(v.n['hers'] === 1 && nd.dead, 'her thread comes along');
+  check(v.thread.ply > 0 && nd.dead, 'her thread comes along');
   const both = v.tally();
   check(both.total >= Math.round(both.chips * both.mult) * HERS - 1 && plain > 0, `half as much again (${plain}, then ${both.total})`);
+  // Knocked out of her hand it lies there with everything still on it, that included; and while it does there is no other.
+  const held = v.thread.beads.length;
+  v.player.iframes = 0;
+  v.hurt(1, v.player.x + 30, v.player.y);
+  check(!v.thread.ply && v.fallen!.th.ply > 0, 'dropped, with hers still on it');
+  for (let i = 0; i < 60; i++) v.step(noInput());
+  check(!v.props.some((p) => p.def.id === 'herneedle' && !p.dead), 'and no second needle while it lies there');
+  v.player.hp = 9;
+  v.player.x = v.player.px = v.fallen!.x;
+  v.player.y = v.player.py = v.fallen!.y;
+  for (let i = 0; i < 40 && v.fallen; i++) v.step(noInput());
+  check(v.thread.ply > 0 && v.thread.beads.length === held, `fetched back, hers and all (${v.thread.beads.length} of ${held})`);
   v.pull();
-  check(v.n['hers'] === 0, 'and it is used up');
+  check(!v.thread.ply, 'and it is used up');
   for (let i = 0; i < 260; i++) v.step(noInput());
   check(v.props.some((p) => p.def.id === 'herneedle' && !p.dead) === !t.dead, 'back where it was, if there is still anything to sew');
 

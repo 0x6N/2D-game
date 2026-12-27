@@ -274,12 +274,24 @@ export const tin = (app: App, m: Meta): Promise<void> => page(app, 'The Button T
   [`Squares (${m.memories.length} of ${MEMORY_LIST.length})`, () => m.memories.length ? [h('div', { class: 'grid two' }, ...MEMORY_LIST.filter((x) => m.memories.includes(x.id)).map((x) => h('div', { class: 'cell beast' }, h('div', { class: 'pic' }, MOTIFS[x.id] ? app.ui.icon(`motif.${x.id}`, MOTIFS[x.id]!, 0.9) : null), h('p', { class: 'mem' }, rich(x.line)))))] : [h('p', null, 'Nothing mended yet.')]],
 ]);
 
+/** A bit of hem, and how many there are hanging out of it. */
+const hanging = (n: number): Recipe => (e) => {
+  e.fabric(S.rect(-27, -21, 54, 15, 3), { color: 0xe9dcc0, weave: Weave.Linen, puff: 5, lift: 0.8, shadow: 0.8 });
+  e.run(S.pts(-24, -10, 24, -10), 0xd2332e, { w: 1.7, len: 5, gap: 3.4 });
+  for (let i = 0; i < n; i++) {
+    const x = n === 1 ? 0 : -21 + (42 * i) / (n - 1), k = (i * 7 + n * 3) % 5, l = 17 + k * 2.6, c = (i % 2 ? 1 : -1) * (3 + (k % 3));
+    e.stem(S.curve(S.pts(x, -11, x + c, -4 + k, x - c * 0.7, 3 + k, x + c * 0.8, l - 7, x + c * 1.5, l - 9)), 0xd2332e, { w: 1.9, shadow: 0.7 });
+  }
+};
+
 export const looseThreads = async (app: App, m: Meta): Promise<void> => {
   const on = (k: number): string => (m.looseThreads === k ? ' - *as you have it*' : '');
   const i = await choose(app, {
     at: m.looseThreads, title: 'Loose threads', cls: 'wide linen',
     text: `"If I leave one or two hanging," says Mr. Unwin, "the whole thing comes apart faster. I only mention it. Some people like that sort of thing." Each comes with all the ones before it, and makes buttons worth ${Math.round(LOOSE_PAY * 100)}% more.`,
-    options: [{ label: `As it comes${on(0)}`, note: 'Nothing left hanging.' }, ...LOOSE.slice(0, m.maxLoose).map((t, k) => ({ label: `${k + 1}. ${t.name}${on(k + 1)}`, note: t.text })),
+    // Each of them comes with all the ones before it: so all of those light up as well.
+    on: (i) => document.querySelectorAll('.choose .choice').forEach((e, k) => e.classList.toggle('with', k > 0 && k <= i && i <= m.maxLoose)),
+    options: [{ label: `As it comes${on(0)}`, note: 'Nothing left hanging.', icon: app.ui.icon('loose.0', hanging(0)) }, ...LOOSE.slice(0, m.maxLoose).map((t, k) => ({ label: `${k + 1}. ${t.name}${on(k + 1)}`, note: t.text, icon: app.ui.icon(`loose.${k + 1}`, hanging(k + 1)) })),
       ...(m.maxLoose < LOOSE.length ? [{ label: '...', note: 'Finish a quilt with all of these, and he will find you another. Two, if there were two hours to spare. One more again if you came home nearly whole.', disabled: true }] : []), { label: 'Leave them as they are' }],
   });
   if (i <= m.maxLoose) m.looseThreads = i;

@@ -130,6 +130,8 @@ export class MapScene implements Scene {
   /** What there is to say, one thing at a time; the last of it stays. */
   private sayings: string[] = [];
   private sayT = 0.5;
+  /** How much longer the last of it lies there. It has a way of being on top of what it is about. */
+  private stayT = Infinity;
 
   dispose(): void {
     window.removeEventListener('resize', this.refit);
@@ -389,6 +391,13 @@ export class MapScene implements Scene {
       // Held upright, there is only the space between the clock and the card.
       if (window.innerHeight > window.innerWidth) this.el.insertBefore(this.tip, this.card);
       else this.app.ui.root.append(this.tip);
+      this.stayT = this.sayings.length ? Infinity : 6 + t.length * 0.055;
+    }
+    if (this.tip && !this.app.ui.modal && (this.stayT -= dt) <= 0) {
+      const old = this.tip;
+      this.tip = null;
+      old.classList.add('leave');
+      setTimeout(() => old.remove(), 500);
     }
     this.t += dt;
     if (!this.app.ui.modal && !this.gone && this.app.input.take('quilt')) this.o.onPatches();

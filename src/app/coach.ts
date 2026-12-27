@@ -71,6 +71,11 @@ export class Coach {
   /** She has just pulled at a tear that somebody is holding open. */
   held = 0;
   private cur: { l: Lesson; t: number; hands: string } | null = null;
+  private last = { id: '', t: 0 };
+  /** What it is talking about, or was a moment ago: somebody may want to look it up. */
+  get saying(): string {
+    return this.cur?.l.id ?? (this.last.t > 0 ? this.last.id : '');
+  }
   private readonly el = h('div', { class: 'prompt coach' });
   private rest = 0.6;
   private readonly fresh = new Set<string>();
@@ -101,6 +106,8 @@ export class Coach {
 
   update(w: World, events: readonly SimEvent[], dt: number): void {
     const p = w.player;
+    if (this.cur) this.last = { id: this.cur.l.id, t: 9 };
+    else this.last.t -= dt;
     this.dry = events.some((e) => e.e === 'dry') ? 0.6 : Math.max(0, this.dry - dt);
     this.hop = events.some((e) => e.e === 'hop') ? 0.8 : Math.max(0, this.hop - dt);
     this.near = events.some((e) => e.e === 'nearly') ? 0.6 : Math.max(0, this.near - dt);

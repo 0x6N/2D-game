@@ -104,6 +104,8 @@ export class Thread {
   loops: Loop[] = [];
   ends: Touch[] = [];
   tally: Tally | null = null;
+  /** Somebody else's thread has been laid up with it, and since when (content/letters.ts). It goes wherever this one goes, on the floor included. */
+  ply = 0;
   /** Bosses and other tough things already gone through on this thread: each gives a pin back only once. */
   touched = new Set<number>();
   private looped = new Set<number>();
@@ -221,6 +223,7 @@ export class Thread {
     this.strokes.push(...o.strokes);
     this.born.push(...o.born);
     this.drawing = o.drawing;
+    this.ply ||= o.ply;
     for (const b of o.beads) if (!this.has(b.ent)) this.beads.push({ ...b, k: b.k + n });
     for (const l of o.laces) if (!this.laces.some((q) => q.tear === l.tear && q.eyelet === l.eyelet)) this.laces.push({ ...l, k: l.k + n });
     for (const l of o.loops) this.loops.push({ ...l, a: l.a + n, b: l.b + n });

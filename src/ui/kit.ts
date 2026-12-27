@@ -1,5 +1,7 @@
 // The smallest UI toolkit that could work: a DOM builder, baked cloth surfaces, sprite images, and
 // focus that moves with keys, stick or d-pad.
+import { letter, measure } from '../art/lettering.ts';
+import { FONT } from '../view/numbers.ts';
 import css from './style.css';
 import type { Snapshots } from '../gfx/snapshot.ts';
 import type { Atlas, Recipe } from '../gfx/atlas.ts';
@@ -131,6 +133,23 @@ export class UI {
     }
     this.seam();
     return c;
+  }
+  /**
+   * Something said, in thread: a picture for every word, with ordinary spaces between them, so that it folds where any other line would. A word *leant on* is
+   * larger, and another red. Whatever reads the screen aloud gets the sentence.
+   */
+  sewn(text: string, size = 82): HTMLElement {
+    const out = h('span', { class: 'sewn', role: 'img', 'aria-label': text.replaceAll('*', '') });
+    text.split(' ').forEach((t, i) => {
+      const lean = /\*/.test(t), word = curl(t.replaceAll('*', '')), s = size * (lean ? 1.18 : 1), w = measure(FONT, word, s), src = this.snaps.bake(`sewn.${word}.${lean}.${size}`, (e) => letter(e, FONT, word, 0, 0, {
+        size: s, color: lean ? 0xff6f55 : 0xfff3dc, outline: lean ? 0x8f1f1c : 0x8a2226, under: lean ? 0xc9402f : 0xd9b98c, angle: -0.35, w: s * 0.036, outlineW: s * 0.034,
+      }), 2, [-s * 0.08, -s * 0.94, w + s * 0.08, s * 0.32]), c = h('canvas', { width: src.width, height: src.height }) as HTMLCanvasElement;
+      c.getContext('2d')!.drawImage(src, 0, 0);
+      c.style.height = `calc(${(s * 1.26).toFixed(1)}*var(--u))`;
+      c.style.verticalAlign = `calc(${(-s * 0.32).toFixed(1)}*var(--u))`;
+      out.append(...(i ? [' '] : []), c);
+    });
+    return out;
   }
   /** Milliseconds of sewing done for the interface since the last frame, and what is still to do. */
   private sewing = 0;

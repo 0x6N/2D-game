@@ -718,9 +718,10 @@ export class LastSquare extends LastStage {
     yield* this.wait(5);
     const h = this.hand, p = this.w.player;
     h.pose = 'flat';
-    h.away(p.x + 150, p.y + 40);
+    // (Beside her, and below the two of them that were sewn there: not on top of anybody.)
+    h.away(p.x + 276, p.y + 128);
     h.on = true;
-    yield* this.reach(p.x + 122, p.y + 34, 2.6);
+    yield* this.reach(p.x + 240, p.y + 100, 2.6);
     h.leaning = 1;
     yield* this.wait(1.2);
     h.leaning = 0;

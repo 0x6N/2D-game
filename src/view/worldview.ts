@@ -900,6 +900,7 @@ export class WorldView {
       const nm = k.kind === 'button' ? (k.value >= 5 ? 'pick/button5' : 'pick/button1') : 'pick/stuffing';
       list.push({ y: Y(k), f: () => b.draw(nm, X(k), Y(k) - 3 - hop + Math.sin(this.t * 3 + k.seed * 9) * 1.5, { rot: Math.sin(this.t * 2 + k.seed * 20) * 0.25, sx: Math.min(1, k.t * 6), glow: 0.12 }) });
     }
+    this.pinned.length = 0;
     this.drawTags(b, false);
     list.push({ y: py + 14, f: () => this.drawPlayer(px, py) });
     list.sort((m, n) => m.y - n.y);
@@ -1096,7 +1097,7 @@ export class WorldView {
     // Fill the loops very faintly so a closed ring reads as a trap.
     const line = th.polyline();
     this.bn = 0;
-    this.ply = this.w.n['hers'] ? clamp01((this.w.t - (this.w.n['hersT'] ?? 0)) / 0.22) : 0;
+    this.ply = th.ply ? clamp01((this.w.t - th.ply) / 0.22) : 0;
     for (let i = 0; i < line.length; i++) {
       const a = line[i]!, st = strokes[a.k]!;
       let sl = this.slack.get(st);
@@ -1231,11 +1232,15 @@ export class WorldView {
   private drawFallen(rb: Ribbons, f: NonNullable<World['fallen']>, alpha: number): void {
     const line = f.th.polyline(), k = clamp01(f.t / f.dur), blink = f.t < 0.6 ? 0.55 + 0.45 * Math.sin(this.t * 34) : 1, col = mix(this.threadColor, 0xffb070, 0.25);
     this.bn = 0;
+    this.ply = f.th.ply ? 0.85 : 0;
     for (let i = 0; i + 1 < line.length; i++) {
       const p = line[i]!, q = line[i + 1]!;
       const X = (n: typeof p): number => (n.ent ? lerp(n.ent.px, n.ent.x, alpha) : n.x), Y = (n: typeof p): number => (n.ent ? lerp(n.ent.py, n.ent.y, alpha) : n.y);
       if (q.under) {
-        if (this.bn > 1) rb.strand(this.buf, this.bn, 1.7, col, blink, 0.08);
+        if (this.bn > 1) {
+          rb.strand(this.buf, this.bn, 1.7, col, blink, 0.08);
+          if (this.ply) this.twine(rb, 1.7, true);
+        }
         this.bn = 0;
         continue;
       }
@@ -1244,7 +1249,9 @@ export class WorldView {
     if (this.bn > 1) {
       rb.strandShadow(this.buf, this.bn, 1.7, 2, 5, 0.3);
       rb.strand(this.buf, this.bn, 1.7, col, blink, 0.08);
+      if (this.ply) this.twine(rb, 1.7, true);
     }
+    this.ply = 0;
     this.bn = 0;
     // The end to grab: a curl of thread, and a ring that closes as time runs out.
     for (let i = 0; i <= 12; i++) {
@@ -1314,6 +1321,7 @@ export class WorldView {
         this.tagX = x;
         this.tagY = y;
       }
+      this.pinned.push({ x, y, w: 27, h: 32 });
       b.shadow(card, x + 4, y + 6, {}, 0.4, 2);
       b.draw(card, x + (no ? Math.sin(this.t * 19) * 4 : 0), y, { rot: Math.sin(this.t * 1.3 + t.id) * 0.05 + (no ? Math.sin(this.t * 19) * 0.09 : 0), sx: on ? 1.14 + 0.05 * Math.sin(this.t * 14) : 1, glow: on ? 0.35 : 0.1 });
     }
@@ -1665,8 +1673,11 @@ export class WorldView {
     this.snipped = this.snipped.filter((q) => q.t <= 0.64);
   }
 
+  /** The cards that say what a tear would like, where they are in this picture. */
+  private pinned: { x: number; y: number; w: number; h: number }[] = [];
   /** How far the names of a pull and its sum have been moved out of the way. */
   private nudge = 0;
+  private settled = false;
   private drawToasts(b: Renderer['batch'], dt: number): void {
     // A pull's names go up together, and stay together in the picture.
     const on = this.shown();
@@ -1675,11 +1686,16 @@ export class WorldView {
     // Out from under the top edge; and clear of the total, wherever that has got to: over it if there is room up there, and under it if not.
     let want = Math.max(0, on.y0 + 12 - high);
     const T = this.numbers.place(on), up = this.toasts.filter((q) => !q.small && q.t >= 0), sum = this.adding, group = up.length || sum;
-    if (T && group) {
-      const ys = [...up.map((q) => q.y - q.t * 16), ...(sum ? [sum.y - Math.min(sum.t, 1.25) * 16] : [])], top = Math.min(...ys) - 13, bot = Math.max(...ys) + 12;
-      if (top + want < T.y + T.h && bot + want > T.y - T.h) want = T.y - T.h - 3 - bot + top >= on.y0 ? T.y - T.h - 3 - bot : T.y + T.h + 5 - top;
+    // (And of any card that says what a tear is asking for, which may be the very thing that is to be read just then.)
+    const inWay = [...(T ? [T] : []), ...this.pinned];
+    if (inWay.length && group) {
+      const ys = [...up.map((q) => q.y - q.t * 16), ...(sum ? [sum.y - Math.min(sum.t, 1.25) * 16] : [])], top = Math.min(...ys) - 13, bot = Math.max(...ys) + 12, gx = up[0]?.x ?? sum!.x;
+      const gw = up.reduce((q, l) => Math.max(q, textWidth(PATTERNS[l.id].name + (l.and ? PATTERNS[l.and].name + '  ' : ''), 0.62) / 2 + 26), 50);
+      const free = (d: number): boolean => !inWay.some((q) => Math.abs(q.x - gx) < q.w + gw && top + d < q.y + q.h && bot + d > q.y - q.h);
+      if (!free(want)) want = inWay.flatMap((q) => [q.y - q.h - 3 - bot, q.y + q.h + 5 - top]).filter((d) => top + d >= on.y0 && bot + d <= on.y1 && free(d)).sort((m, n) => Math.abs(m - want) - Math.abs(n - want))[0] ?? want;
     }
-    this.nudge = group ? (T ? damp(this.nudge, want, 16, dt) : want) : 0;
+    this.nudge = !group ? 0 : this.settled ? damp(this.nudge, want, 16, dt) : want;
+    this.settled = !!group;
     const down = this.nudge;
     for (const q of this.pats) {
       q.t += dt;

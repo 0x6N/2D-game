@@ -62,7 +62,7 @@ export class Night {
   onLast: (run: RunState) => void = () => undefined;
   onPause: () => void = () => undefined;
   /** Asked to see what has been mended so far. */
-  onPatches: () => void = () => undefined;
+  onPatches: (figures?: boolean) => void = () => undefined;
   private by = '';
   private readonly src: QuiltSource;
 
@@ -353,7 +353,7 @@ export class Night {
   private common(w: World) {
     const th = threadById(this.run.thread);
     return {
-      buttons: this.run.buttons, onPause: () => this.onPause(), onPatches: () => this.onPatches(), onEvents: this.watch, thread: { color: th.color, glow: th.glow },
+      buttons: this.run.buttons, onPause: () => this.onPause(), onPatches: (figures) => this.onPatches(figures), onEvents: this.watch, thread: { color: th.color, glow: th.glow },
       notions: () => this.run.notions.map((n) => notionById(n)!).filter(Boolean),
       coach: { learned: this.meta.learned, rooms: this.meta.totals.mended + this.run.stats.mended },
       since: this.run.stats.time,
@@ -648,7 +648,7 @@ export class Night {
     const place = await this.visit(() => new KeepsakeScene(this.app, k.id, BAND_ORDER[band]!, k.choices.map((o) => o.effects), q.seed));
     const i = await choose(this.app, { title: k.title, text: k.text, aside: true, on: (o) => (place.at = o), options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${c.cost}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
     const c = k.choices[i]!, seen = place.show(i);
-    // Anything that has to be asked about waits until everybody has seen what happened. The rest is told while it happens.
+    // Anything that has to be asked about waits until everybody has seen what happened. The rest is had at once.
     if (c.effects.some((e) => /^patch:(reinforce|lose)|matched/.test(e))) await seen;
     run.seen.push(k.id);
     this.meta.kept[k.id] = this.meta.nights + 1;
@@ -666,8 +666,9 @@ export class Night {
       this.by = 'keepsake';
       this.save();
     }
-    await notice(this.app, '', `${c.result}${notes.length ? `\n\n*${notes.join(' ')}*` : ''}`, 'Go on', 'linen', undefined, true);
+    // Watch first, and then read. (It is two or three seconds, and pressing anything hurries it.)
     await seen;
+    await notice(this.app, '', `${c.result}${notes.length ? `\n\n*${notes.join(' ')}*` : ''}`, 'Go on', 'linen', undefined, true);
     if (alive) return this.map(idx(q.c, q.r));
     this.done(q);
   }

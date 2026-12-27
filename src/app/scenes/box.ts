@@ -54,7 +54,7 @@ export class BoxScene implements Scene {
     this.world = boxWorld(o.present);
     this.view = new WorldView(app.r, this.world, BOX_FLOOR, 21);
     this.view.faded = 0;
-    this.view.fixedCam = { x: 0, y: -30, zoom: Math.min(0.92, app.r.viewW / 1160) };
+    this.view.fixedCam = this.frame();
     this.view.asleep = o.waking;
     this.foley = new Foley(app.audio, this.world, () => 0, () => 640);
     this.tag = h('div', { class: 'prompt neartag' });
@@ -87,13 +87,22 @@ export class BoxScene implements Scene {
     });
   }
 
+  /** All of it at once; or on a screen held upright, where that would be a letterbox, as much as fills it, and it goes along with her. */
+  private frame(): { x: number; y: number; zoom: number; tall: boolean } {
+    const r = this.app.r, tall = r.height > r.width * 1.1;
+    if (!tall) return { x: 0, y: -30, zoom: Math.min(0.92, r.viewW / 1160), tall };
+    const zoom = Math.min(1.5, (r.viewH * 0.6) / 640), half = r.viewW / zoom / 2, edge = Math.max(0, 596 - half);
+    return { x: clamp(this.world.player.x, -edge, edge), y: 6, zoom, tall };
+  }
+
   private low = 0;
   private look(dt: number): void {
     const k = this.close * this.close * (3 - 2 * this.close);
     // Whoever is talking stands clear of what they are saying.
     const near = RESIDENTS.find((r) => r.id === this.near), low = this.app.ui.modal && near && document.querySelector('.talk') ? Math.max(0, near.y + 10) : 0;
     this.low += (low - this.low) * Math.min(1, dt * 5);
-    this.view.fixedCam = { x: 448 * k, y: -30 - 74 * k + this.low, zoom: Math.min(0.92, this.app.r.viewW / 1160) * (1 + 1.03 * k) };
+    const f = this.frame(), tall = f.tall;
+    this.view.fixedCam = { x: f.x + (448 - f.x) * k, y: f.y + (-104 - f.y) * k + this.low, zoom: f.zoom * (1 + (tall ? 0.16 : 1.03) * k) };
   }
   private lean(dt: number): void {
     const q = this.petting, p = this.world.player, cat = this.world.props.find((o) => o.def.id === 'npc-cat'), inp = this.inp;

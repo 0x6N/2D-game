@@ -1,5 +1,5 @@
 // The heads-up display during a fight. DOM elements, touched only when something changes.
-import { h, type UI } from './kit.ts';
+import { h, type UI, rich } from './kit.ts';
 import { buttonIcon, heartIcon, mendedIcon, pinIcon, shieldIcon, tearIcon } from './icons.ts';
 import type { World } from '../sim/world.ts';
 import { type Sum, share } from '../sim/sum.ts';
@@ -28,6 +28,8 @@ export class Hud {
   private bossShown = -1;
   notions: (() => { id: string; name: string; icon: (e: import('../art/emb.ts').Emb) => void }[]) | null = null;
   timer = false;
+  /** What is holding the seam, with the word it leans on marked; and how long to leave it unsaid, while it is being said a good deal larger. */
+  saying: { text: string; after: number } | null = null;
   /** What gets the first thing out of the pocket. Empty where there is a button for it on the glass. */
   notionKey = '';
 
@@ -110,11 +112,12 @@ export class Hud {
     if (clock !== this.lastClock) this.clock.textContent = this.lastClock = clock;
     if (w.boss) {
       const k = Math.max(0, w.boss.hp / w.boss.max);
-      if (this.bossShown < 0) {
-        this.bossbar.replaceChildren(h('div', { class: 'bname' }, `“${w.boss.name}”`), h('div', { class: 'btrack' }, h('b', null), h('i', null)));
+      const up = w.t >= (this.saying?.after ?? 0);
+      if (up && this.bossShown < 0) {
+        this.bossbar.replaceChildren(h('div', { class: 'bname lean' }, '“', ...rich(this.saying?.text ?? w.boss.name), '”'), h('div', { class: 'btrack' }, h('b', null), h('i', null)));
         this.bossbar.classList.add('rise');
       }
-      if (Math.abs(k - this.bossShown) > 0.0005) {
+      if (up && Math.abs(k - this.bossShown) > 0.0005) {
         this.bossShown = k;
         for (const e of Array.from(this.bossbar.querySelectorAll<HTMLElement>('.btrack > *'))) e.style.width = `${k * 100}%`;
       }
