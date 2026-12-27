@@ -15,6 +15,9 @@ export interface ActivePatch {
   hooks: Hooks;
 }
 
+/** Puts a name to a set of hooks, so that the sum at the end of a pull can say whose doing it was. */
+export const signed = (by: string, hooks: Hooks): Hooks => ({ ...hooks, by });
+
 export const activePatches = (run: RunState, patches: Map<string, PatchDef>): ActivePatch[] => {
   const wild = isHeirloom(patches);
   const mended = run.squares.filter((q) => q.state === 'mended');
@@ -27,12 +30,12 @@ export const activePatches = (run: RunState, patches: Map<string, PatchDef>): Ac
     if (!def) continue;
     const l = linkOf(run, q, wild), k = idx(q.c, q.r);
     const mem = (run.mem[k] ??= {});
-    out.push({ square: k, def, matched: l.matched, nine: l.nine, lv: q.level, hooks: def.make({ matched: l.matched, lv: q.level, mem, night }) });
+    out.push({ square: k, def, matched: l.matched, nine: l.nine, lv: q.level, hooks: signed(`patch.${def.id}`, def.make({ matched: l.matched, lv: q.level, mem, night })) });
   }
   // Sleepless nights: the quilts underneath still do their part, though nothing up here touches them.
   (run.folded ?? []).forEach((f, i) => {
     const def = patches.get(f.patch);
-    if (def) out.push({ square: -1 - i, def, matched: false, nine: false, lv: f.level, hooks: def.make({ matched: false, lv: f.level, mem: (run.mem[-1 - i] ??= {}), night }) });
+    if (def) out.push({ square: -1 - i, def, matched: false, nine: false, lv: f.level, hooks: signed(`patch.${def.id}`, def.make({ matched: false, lv: f.level, mem: (run.mem[-1 - i] ??= {}), night })) });
   });
   return out;
 };

@@ -442,6 +442,7 @@ const tuft = (e: Emb): void => {
   }
 };
 const night: Record<string, Recipe> = {
+  'dark/plain': (e) => void e.fabric(S.rect(-TUFT / 2 - 0.6, -TUFT / 2 - 0.6, TUFT + 1.2, TUFT + 1.2, 0), { color: 0xffffff, weave: Weave.Silk, puff: 0, lift: 0.2, shadow: 0 }),
   'dark/tuft0': tuft,
   'dark/tuft1': tuft,
   'dark/eye': (e) => {
@@ -705,12 +706,22 @@ export const RULE_ART: ArtPack = {
     {
       id: 'the-dark', recipes: just(night, 'dark/'), shadow: 0,
       draw: (g, _p, t, w) => {
-        const q = gather(w, t), b = g.b;
+        const q = gather(w, t), b = g.b, at = (i: number, j: number): number => (i < 0 || j < 0 || i >= q.cols || j >= q.rows ? 0 : q.a[j * q.cols + i]!);
+        const all = (i: number, j: number, f: (i: number, j: number) => boolean): boolean => {
+          for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) if (!f(i + u, j + v)) return false;
+          return true;
+        };
+        // In the thick of it one plain piece does the work of three tufts lying across each other, which is most of the room.
+        const thick = (i: number, j: number): boolean => all(i, j, (u, v) => at(u, v) > MURK * 0.985);
         for (let j = 0; j < q.rows; j++) for (let i = 0; i < q.cols; i++) {
-          const a = q.a[j * q.cols + i]!;
+          const a = at(i, j);
           if (a < 0.015) continue;
+          if (thick(i, j)) {
+            b.shadow('dark/plain', q.x0 + i * TUFT, q.y0 + j * TUFT, {}, 1 - (1 - a) ** 3, 0);
+            if (all(i, j, thick)) continue;
+          }
           const v = (i * 7 + j * 13) % 4, turn = (i + j) % 2;
-          b.shadow(`dark/tuft${v & 1}`, q.x0 + i * TUFT, q.y0 + j * TUFT, { rot: (turn * Math.PI) / 2 + (v > 1 ? Math.PI : 0) + Math.sin(t * 0.7 + i * 2.1 + j) * 0.02 }, a, 1.3);
+          b.shadow(`dark/tuft${v & 1}`, q.x0 + i * TUFT, q.y0 + j * TUFT, { rot: (turn * Math.PI) / 2 + (v > 1 ? Math.PI : 0) + Math.sin(t * 0.7 + i * 2.1 + j) * 0.02 }, a, 4.2);
         }
         // They cannot see her. She can see that.
         const minds = state(w)?.minds;

@@ -24,8 +24,10 @@ export interface Scene {
   readonly tense?: boolean;
 }
 
+/** What some creatures throw, or come apart into. */
+const THROWS: Record<string, string[]> = { dandelion: ['seed'], horse: ['horsefront', 'horseback'], horsefront: ['horse'] };
 /** Sprites wanted in any square at all. */
-const ALWAYS = /^(doll|fx|deco|g|mat|fig|w|swatch|pick|pat|cry)\/|^pin\/spent$|^lint\/body$/;
+const ALWAYS = /^(doll|fx|deco|g|mat|fig|w|swatch|order|pick|pat|cry)\/|^pin\/spent$|^lint\/body$/;
 
 export class App {
   readonly r: Renderer;
@@ -155,7 +157,9 @@ export class App {
   /** Sews everything these creatures and props are made of before they are needed. */
   warm(ids: Iterable<string>, sprites: readonly string[] = []): void {
     const names = new Set<string>(sprites);
-    for (const id of ids) for (const list of [CREATURE_ART.get(id.replace('*', ''))?.recipes, PROP_ART.get(id)?.recipes]) for (const n of Object.keys(list ?? {})) names.add(n);
+    // And whatever they throw, or turn into.
+    const all = [...ids].map((id) => id.replace('*', ''));
+    for (const id of [...all, ...all.flatMap((id) => THROWS[id] ?? [])]) for (const list of [CREATURE_ART.get(id)?.recipes, PROP_ART.get(id)?.recipes]) for (const n of Object.keys(list ?? {})) names.add(n);
     // Every figure, number and mark that a fight can call for as well. Sewing one of them in the middle of things costs a frame.
     this.r.atlas.warm((n) => names.has(n) || ALWAYS.test(n));
   }

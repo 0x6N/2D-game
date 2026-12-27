@@ -56,6 +56,8 @@ export class Foley {
       case 'tick': a.sfx('lunge', { pan: this.pan(e.x), gain: 0.55, rate: 1.3 }); break;
       case 'lungeEnd': a.sfx('lunge_end', { pan: this.pan(e.x), gain: 0.8 }); break;
       case 'dry': a.sfx('dry'); break;
+      // Up, and over there.
+      case 'hop': a.sfx('twang', { pan: this.pan(e.x), gain: 0.5, rate: 1.75, min: 0.06 }); a.sfx('puff', { pan: this.pan(e.x), gain: 0.5, rate: 1.5, delay: 0.17 }); break;
       // A press-stud, very small, somewhere about her person.
       case 'patch': a.sfx('ui.ok', { pan: this.pan(e.x), gain: 0.42, rate: 1.35, min: 0.16 }); break;
       case 'charge': a.sfx('pin_back', { gain: 0.7, rate: 0.9 + e.n * 0.08 }); break;
@@ -71,6 +73,7 @@ export class Foley {
       }
       case 'stitch': a.sfx('stitch', { pan: this.pan(e.x), rate: 0.92 + (e.have / Math.max(1, e.need)) * 0.24 }); break;
       case 'crossing': a.sfx('crossing', { pan: this.pan(e.x), rate: 1 + Math.min(0.5, e.n * 0.06), min: 0.05 }); break;
+      case 'nearly': a.sfx('refuse', { pan: this.pan(e.x), gain: 0.7, rate: 1.25 }); break;
       case 'loop': if (e.n > 0) a.sfx('loop', { pan: this.pan(e.x), min: 0.2 }); break;
       // A figure closes: the top of the chord, spread.
       case 'shape': {
@@ -118,6 +121,8 @@ export class Foley {
       case 'knot': {
         const p = this.pan(e.x);
         a.sfx(e.heft > 0.58 ? 'knot_l' : e.heft > 0.3 ? 'knot_m' : 'knot_s', { pan: p, gain: 0.62 + e.heft * 0.62, rate: 1.07 - e.heft * 0.17 });
+        // It pulled, and the tear held. (What is over from a good one tugs at the next tear as well, and there is nothing sad about that.)
+        if (e.failed) a.sfx('refuse', { pan: p, gain: 1.1, delay: 0.1 });
         // The very big ones are felt in the floor.
         if (e.heft > 0.72) {
           a.sfx('blast', { pan: p, gain: (e.heft - 0.55) * 1.3, rate: 0.62, jitter: 0 });
@@ -144,7 +149,6 @@ export class Foley {
       case 'tearOpen': a.sfx('tear_open', { pan: this.pan(e.ent.x) }); a.dip(0.6, 0.5); break;
       case 'tearHit':
         a.sfx('tear_hit', { pan: this.pan(e.ent.x), gain: 0.8 });
-        a.sfx('refuse', { pan: this.pan(e.ent.x), gain: 1.1, delay: 0.1 });
         break;
       case 'mend':
         a.sfx('mend', { pan: this.pan(e.x), gain: e.whip ? 0.6 : 1 });

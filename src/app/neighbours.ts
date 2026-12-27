@@ -1,14 +1,16 @@
 // What each neighbour does for you once they have finished talking.
 import type { App } from './app.ts';
-import type { Meta, QuiltRecord } from '../run/meta.ts';
+import { upWith, type Meta, type QuiltRecord } from '../run/meta.ts';
 import { h, rich } from '../ui/kit.ts';
 import { choose, keepFocus } from './overlays.ts';
 import { BoxScene } from './scenes/box.ts';
 import { NEEDLES } from '../content/needles.ts';
 import { THREADS } from '../content/threads.ts';
 import { PIN_DEFS } from '../content/pins.ts';
+import { bindingById } from '../content/bindings.ts';
 import { BUTTON_LIST, MEMORY_LIST, memoryLine } from '../content/words.ts';
-import { PATTERNS, SHAPE_IDS, type ShapeId } from '../sim/patterns.ts';
+import { PATTERNS, SHAPE_IDS, type PatternId, type ShapeId } from '../sim/patterns.ts';
+import type { Recipe } from '../gfx/atlas.ts';
 import { figure } from '../art/figures.ts';
 import { sewnQuilt, turnable } from '../view/quiltpicture.ts';
 import { PUZZLES, type PullPuzzle } from '../content/trials.ts';
@@ -83,6 +85,11 @@ const wardrobe = async (app: App, m: Meta): Promise<void> => {
   }
 };
 
+/** What it has done so far, for whoever is choosing. */
+const tag = (m: Meta, kind: 'needle' | 'thread', id: string): string => {
+  const n = upWith(m, kind, id);
+  return n < 0 ? '' : ` **All the way up${n ? `, with ${n} left hanging` : ''}.**`;
+};
 export const needles = async (app: App, m: Meta): Promise<void> => {
   const coats = m.heard['reel.over'] !== undefined;
   while (true) {
@@ -100,7 +107,7 @@ export const needles = async (app: App, m: Meta): Promise<void> => {
     const own = t === 0 ? m.needles : m.threads;
     const i = await choose(app, {
       at: list.findIndex((n) => n.id === (t === 0 ? m.needle : m.thread)), title: t === 0 ? 'Needles' : 'Threads', cls: 'wide linen', text: purse(m),
-      options: [...list.map((n) => ({ label: `${n.name}${(t === 0 ? m.needle : m.thread) === n.id ? ' - *in hand*' : ''}`, note: `${own.includes(n.id) ? '' : `**${n.cost}** buttons. `}${n.how} *${n.text}*`, disabled: !own.includes(n.id) && m.buttons < n.cost })), { label: 'Back' }],
+      options: [...list.map((n) => ({ label: `${n.name}${(t === 0 ? m.needle : m.thread) === n.id ? ' - *in hand*' : ''}`, note: `${own.includes(n.id) ? '' : `**${n.cost}** buttons. `}${n.how} *${n.text}*${tag(m, t === 0 ? 'needle' : 'thread', n.id)}`, disabled: !own.includes(n.id) && m.buttons < n.cost })), { label: 'Back' }],
     });
     const n = list[i];
     if (!n) continue;
@@ -131,13 +138,26 @@ const time = (s: number): string => `${Math.floor(s / 3600) ? `${Math.floor(s / 
 
 const far = (q: QuiltRecord): string => `${q.end === 'finished' ? 'all the way up' : `${q.seams} seam${q.seams === 1 ? '' : 's'}`}${q.loose ? `, ${q.loose} left hanging` : ''}`;
 
+/** 'The Bodkin and Gold Thread, bound in Raw Edge. 38 min of it fighting, 4 stuffing lost.' Older quilts do not say. */
+const madeWith = (q: QuiltRecord): string => {
+  const n = NEEDLES.find((k) => k.id === q.needle)?.name, t = THREADS.find((k) => k.id === q.thread)?.name, b = and((q.strips ?? []).map((id) => bindingById(id)?.name ?? '').filter(Boolean));
+  return `${n && t ? `**${n}** and **${t}**${b ? `, bound in ${b}` : ''}. ` : ''}${q.time ? `${Math.max(1, Math.round(q.time / 60))} min of it fighting, ${q.hurt ? `${q.hurt} stuffing lost` : 'and not a scrap of stuffing lost'}. ` : ''}`;
+};
+const and = (l: readonly string[]): string => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
+/** What was in the best pull of all. */
+const handOf = (q: QuiltRecord): string => {
+  if (!q.hand) return '';
+  const by = q.hand.by.map((k) => PATTERNS[k as PatternId]?.name ?? PATCHES.get(k.slice(6))?.name ?? NEEDLES.find((n) => `needle.${n.id}` === k)?.name ?? THREADS.find((n) => `thread.${n.id}` === k)?.name ?? '').filter(Boolean);
+  return `: ${q.hand.n} thing${q.hand.n === 1 ? '' : 's'}${by.length ? `, ${and(by)}` : ''}`;
+};
+
 /** One quilt, held up to the light: the picture of it, and everything that was kept on it, bottom to top. */
 const openQuilt = (app: App, q: QuiltRecord): void => {
   const quilt = turnable(app, q, 0.8);
   const cloths = FABRICS.map((f) => [f, q.squares.filter((s) => s.f === f && s.p).length] as const).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
   const kept = [...q.squares].sort((a, b) => a.r - b.r || a.c - b.c).map((s) => ({ id: s.m, line: memoryLine(s.m), p: s.p ? PATCHES.get(s.p)?.name : '' })).filter((s) => s.line);
   const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'row top quiltview' }, h('div', { class: 'pic' }, quilt.el),
-    h('div', { class: 'grow col' }, h('h1', null, q.name), h('p', { class: 'small' }, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. Best pull **${q.best.toLocaleString('en-GB')}**. ${cloths.map(([f, n]) => `${FABRIC[f].name} ${n}`).join(', ')}.`.split('**').map((t, i) => (i % 2 ? h('b', null, t) : t))),
+    h('div', { class: 'grow col' }, h('h1', null, q.name), h('p', { class: 'small' }, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. ${madeWith(q)}Best pull **${q.best.toLocaleString('en-GB')}**${handOf(q)}. ${cloths.map(([f, n]) => `${FABRIC[f].name} ${n}`).join(', ')}.`.split('**').map((t, i) => (i % 2 ? h('b', null, t) : t))),
       h('div', { class: 'stitch' }), h('div', { class: 'scroll on body' }, ...kept.map((s) => h('div', { class: 'keptrow' }, MOTIFS[s.id] ? app.ui.icon(`motif.${s.id}`, MOTIFS[s.id]!, 0.9) : null, h('p', { class: 'mem' }, rich(s.line), s.p ? h('small', null, ` ${s.p}`) : null)))))),
     h('div', { class: 'row end' }, quilt.turn, app.ui.button('Fold it up', () => close())));
   const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), () => close());
@@ -223,6 +243,28 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
     const on = m.medals.includes(b.id);
     return h('div', { class: `cell beast merit ${on ? '' : 'unearned'}` }, h('div', { class: 'pic' }, app.ui.icon(`badge.${b.id}.${on}`, badge(b.id, on), 2)), h('b', null, b.name), h('small', null, b.text));
   }))]],
+  ['The chart', () => {
+    // A sampler: needles down the side, threads along the top, and one cross in the thread's own colour for every pair that has been all the way up.
+    const last = m.gallery.find((q) => q.end === 'finished' && q.needle), n = Object.keys(m.chart).length;
+    const cross = (color: number, on: number): Recipe => (e) => {
+      e.fabric(S.rect(-20, -20, 40, 40, 2), { color: on >= 0 ? 0xf6ecd6 : 0xe3d6bb, weave: Weave.Linen, puff: 1.5, lift: 0.3, shadow: 0.25, pitch: 1.5 });
+      if (on < 0) return void e.run(S.pts(-7, -7, 7, 7), 0xc9b999, { w: 1, len: 2.4, gap: 2.4 }), void e.run(S.pts(7, -7, -7, 7), 0xc9b999, { w: 1, len: 2.4, gap: 2.4 });
+      // The more was left hanging, the closer it is worked.
+      const k = 1 + Math.min(3, Math.ceil(on / 3)), d = 13 / k;
+      for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) {
+        const x = (i - (k - 1) / 2) * d * 2, y = (j - (k - 1) / 2) * d * 2, r = d * 0.86, w = 4.4 / Math.sqrt(k);
+        e.line(x - r, y + r, x + r, y - r, color, { w, shadow: 0.4 });
+        e.line(x - r, y - r, x + r, y + r, color, { w, shadow: 0.5 });
+      }
+    };
+    const own = (kind: 'needle' | 'thread', id: string): boolean => (kind === 'needle' ? m.needles : m.threads).includes(id);
+    return [h('p', { class: 'small lead' }, ...rich(n ? `One cross for every needle and thread that have gone **all the way up** together. The more was left hanging, the closer it is worked. ${n} of ${NEEDLES.length * THREADS.length}.` : 'One cross for every needle and thread that go **all the way up** together. There is nothing on it yet. He has sharpened a pencil.')),
+      h('div', { class: 'chart', style: `--n:${THREADS.length}` }, h('span', null), ...THREADS.map((t) => h('small', { class: own('thread', t.id) ? '' : 'not' }, t.name)),
+        ...NEEDLES.flatMap((q) => [h('small', { class: `side ${own('needle', q.id) ? '' : 'not'}` }, q.name), ...THREADS.map((t) => {
+          const up = (m.chart[`${q.id}/${t.id}`] ?? 0) - 1, c = app.ui.icon(`chart.${up < 0 ? 'no' : t.id}.${up < 0 ? 0 : Math.min(3, Math.ceil(up / 3))}`, cross(t.color, up), 1.5);
+          return h('div', { class: `sq ${last && last.needle === q.id && last.thread === t.id ? 'last' : ''}`, title: `${q.name}, ${t.name}: ${up < 0 ? 'not yet' : up ? `all the way up, with ${up} left hanging` : 'all the way up'}` }, c, up > 0 ? h('b', null, String(up)) : null);
+        })]))];
+  }],
   ['Quilts', () => m.gallery.length ? [h('div', { class: 'quilts' }, ...m.gallery.map((q) => h('button', { class: 'cq on', onclick: () => openQuilt(app, q) }, sewnQuilt(app, q, 0.32), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. Best pull ${q.best.toLocaleString('en-GB')}.`))))] : [h('p', null, 'None yet.')]],
 ]);
 
@@ -237,7 +279,7 @@ export const looseThreads = async (app: App, m: Meta): Promise<void> => {
     at: m.looseThreads, title: 'Loose threads', cls: 'wide linen',
     text: `"If I leave one or two hanging," says Mr. Unwin, "the whole thing comes apart faster. I only mention it. Some people like that sort of thing." Each comes with all the ones before it, and makes buttons worth ${Math.round(LOOSE_PAY * 100)}% more.`,
     options: [{ label: `As it comes${on(0)}`, note: 'Nothing left hanging.' }, ...LOOSE.slice(0, m.maxLoose).map((t, k) => ({ label: `${k + 1}. ${t.name}${on(k + 1)}`, note: t.text })),
-      ...(m.maxLoose < LOOSE.length ? [{ label: '...', note: 'Finish a quilt with all of these, and he will find you another.', disabled: true }] : [])],
+      ...(m.maxLoose < LOOSE.length ? [{ label: '...', note: 'Finish a quilt with all of these, and he will find you another. Two, if there were two hours to spare. One more again if you came home nearly whole.', disabled: true }] : [])],
   });
   if (i <= m.maxLoose) m.looseThreads = i;
 };

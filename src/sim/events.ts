@@ -1,6 +1,7 @@
 // The simulation narrates what happened; rendering, audio, haptics, achievements and bots listen.
 import type { Ent, DamageSource } from './types.ts';
 import type { PatternHit, ShapeId } from './patterns.ts';
+import type { Sum } from './sum.ts';
 
 export type SimEvent =
   | { e: 'lunge'; x: number; y: number; dx: number; dy: number; dist: number }
@@ -11,6 +12,8 @@ export type SimEvent =
   | { e: 'twang'; x: number; y: number; r: number }
   | { e: 'shatter'; x: number; y: number; r: number }
   | { e: 'notion'; x: number; y: number }
+  | { e: 'nearly'; id: ShapeId; x: number; y: number; /** The strokes that went through nothing. */ strokes: number[] }
+  | { e: 'hop'; ent: Ent; x: number; y: number }
   | { e: 'dry' } // tried to lunge with no charge
   | { e: 'charge'; n: number }
   | { e: 'pierce'; ent: Ent; x: number; y: number; dx: number; dy: number; n: number; again: boolean }
@@ -32,7 +35,7 @@ export type SimEvent =
   | { e: 'snag'; ent: Ent; x: number; y: number; n: number }
   | { e: 'slip'; x: number; y: number; lost: number; /** The strokes that went, two points each, oldest first. */ pts?: number[] }
   | { e: 'snap'; x: number; y: number; lost: number; cause: 'hit' | 'cut' | 'break'; pts: number[] }
-  | { e: 'pull'; id: number; n: number; total: number; chips: number; mult: number; patterns: PatternHit[]; ax: number; ay: number; anchor: 'ent' | 'tear' | 'tack'; closes: boolean; flying: boolean; heft: number }
+  | { e: 'pull'; id: number; n: number; total: number; /** Where it all came from. */ sum: Sum; /** Off the thread in her hand, not the shadow of one. */ mine: boolean; patterns: PatternHit[]; ax: number; ay: number; anchor: 'ent' | 'tear' | 'tack'; closes: boolean; flying: boolean; heft: number }
   | { e: 'land'; id: number; ent: Ent; x: number; y: number; i: number; n: number; speed: number; heft: number }
   | { e: 'knot'; id: number; x: number; y: number; n: number; total: number; heft: number; r: number; anchor: 'ent' | 'tear' | 'tack'; /** It ended on a tear, and the tear held. */ failed: boolean }
   | { e: 'cross'; x: number; y: number; r: number }

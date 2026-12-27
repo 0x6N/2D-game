@@ -8,7 +8,7 @@ import { type Goods, StallScene } from './scenes/stall.ts';
 import { KeepsakeScene } from './scenes/keepsake.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../content/index.ts';
 import { crossSeam, depthAt, mendSquare, mercy, newRun, nextQuilt, patchSource, progress, seamDepth, STALL, stallPrice, type NewRun } from '../run/run.ts';
-import { isHeirloom, activePatches, equip } from '../run/build.ts';
+import { isHeirloom, activePatches, equip, signed } from '../run/build.ts';
 import { buildBoss, buildWorld, makeRoom } from '../run/rooms.ts';
 import { linkOf, bandOf, idx, type QuiltSource } from '../run/quilt.ts';
 import type { RunState, Square } from '../run/types.ts';
@@ -19,6 +19,7 @@ import { THREADS, threadById } from '../content/threads.ts';
 import { NOTIONS, notionById } from '../content/notions.ts';
 import { BINDINGS, bindingById } from '../content/bindings.ts';
 import { PIN_DEFS } from '../content/pins.ts';
+import { share } from '../sim/sum.ts';
 import { PATTERNS, PATTERN_IDS, SHAPE_IDS, type PatternId, type ShapeId } from '../sim/patterns.ts';
 import { award, choose, notice, type ChoiceOpt } from './overlays.ts';
 import { earn, feats } from '../run/badges.ts';
@@ -44,7 +45,7 @@ import { dress } from '../art/coats.ts';
 import { said } from '../content/meant.ts';
 import { leanOf } from '../content/leans.ts';
 import type { BossDef } from '../content/biomes/types.ts';
-import { looseHooks, loosen, raised } from '../run/loose.ts';
+import { LOOSE, looseHooks, loosen, raised } from '../run/loose.ts';
 import { bindingIcon } from '../art/bindings.ts';
 import { FIRST_ROW, inBag } from '../run/ragbag.ts';
 import { say } from '../run/say.ts';
@@ -72,19 +73,23 @@ export class Night {
       const easy = row === 0 ? FIRST_ROW.filter((id) => PATCHES.get(id)?.fabric === fabric) : [];
       return easy.length ? rng.pick(easy) : cut(rng, fabric, band, fine);
     };
-    this.src = { patch: meta.nights === 0 && mode === 'night' ? first : cut, memory: memorySource(), rule: this.ruleSource() };
+    this.src = { patch: meta.nights === 0 && mode === 'night' ? first : cut, memory: memorySource(mode === 'daily' ? [] : meta.memories), rule: this.ruleSource(mode === 'daily') };
     this.run = resume ?? newRun(o!, this.src);
     app.run = this.run;
   }
 
-  private ruleSource() {
+  private ruleSource(post: boolean) {
+    // The better she knows the place, the more often it has something up its sleeve; and never the same thing twice in a night, while there is another.
+    const n = this.meta.nights, often = post ? 0.3 : this.meta.done ? 0.45 : n >= 6 ? 0.34 : 0.2, had = new Set<string>();
     return (rng: Rng, band: number, type: string): string => {
       if (type !== 'patch' && type !== 'snarl') return '';
       // The first night has enough rules in it already.
-      if (this.meta.nights === 0 && band === 0) return '';
+      if (n === 0 && band === 0 && !post) return '';
       const pool = [...RULES.values()].filter((r) => r.bands.includes(band));
-      if (!pool.length || !rng.chance(type === 'snarl' ? 0.35 : 0.2)) return '';
-      return rng.weighted(pool, (r) => r.weight).id;
+      if (!pool.length || !rng.chance(type === 'snarl' ? Math.max(0.35, often) : often)) return '';
+      const left = pool.filter((r) => !had.has(r.id)), id = rng.weighted(left.length ? left : pool, (r) => r.weight).id;
+      had.add(id);
+      return id;
     };
   }
 
@@ -106,8 +111,10 @@ export class Night {
     const run = this.run;
     if (run.owe) return void this.handOver().then(() => this.map(fresh));
     if (run.mode === 'sleepless' && run.over === 'finished') {
+      const had = run.looseThreads;
       nextQuilt(run, this.src);
-      return void notice(this.app, 'And another one', `That quilt is folded. Everything on it still works from the bottom of the pile. It is not going to get light. (**${run.stats.mended}** squares so far.)`).then(() => this.map());
+      const more = LOOSE.slice(had, run.looseThreads).map((t) => `**${t.name}.** ${t.text}`).join('\n');
+      return void notice(this.app, 'And another one', `That quilt is folded. Everything on it still works from the bottom of the pile. It is not going to get light, and there is a little less of you than there was. (**${run.stats.mended}** squares so far.)${more ? `\n\nAnd something has come loose.\n${more}` : ''}`).then(() => this.map());
     }
     this.save();
     if (run.over === 'finished') {
@@ -125,7 +132,7 @@ export class Night {
     if (!this.meta.done && run.seams >= 1) this.app.meanwhile = thinkOfNell;
     this.app.go(() => new MapScene(this.app, run, {
       patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.saying(b)), bossLeans: [0, 1, 2, 3].map((b) => this.leaning(b)),
-      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, learned: this.meta.learned, intro: this.meta.nights === 0 && !run.seams ? STAKES : undefined,
+      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, unseen: (id) => this.meta.memories.length >= 40 && id !== '' && !this.meta.memories.includes(id), learned: this.meta.learned, intro: this.meta.nights === 0 && !run.seams ? STAKES : undefined,
       onPause: () => this.onPause(), onPatches: () => this.onPatches(),
       onGo: (p) => {
         if (p.kind === 'seam') this.seam();
@@ -159,14 +166,14 @@ export class Night {
 
   /** Every hook that is not a patch: needle, thread, pins, bindings, help settings. */
   private kit(): Hooks[] {
-    const run = this.run, out: Hooks[] = [NEEDLES.find((n) => n.id === run.needle)?.hooks ?? {}, threadById(run.thread).hooks()];
+    const run = this.run, out: Hooks[] = [signed(`needle.${run.needle}`, NEEDLES.find((n) => n.id === run.needle)?.hooks ?? {}), signed(`thread.${run.thread}`, threadById(run.thread).hooks())];
     for (const b of run.bindings) {
       const h = bindingById(b)?.hooks?.();
-      if (h) out.push(h);
+      if (h) out.push(signed(`strip.${b}`, h));
     }
     for (const p of run.pins) {
       const h = PIN_DEFS.find((q) => q.id === p)?.hooks?.();
-      if (h) out.push(h);
+      if (h) out.push(signed(`pin.${p}`, h));
     }
     if (run.pins.includes('safety') && !run.seen.includes('pin.safety')) out.push({ hurt: (w, h) => {
       if (run.seen.includes('pin.safety') || w.player.hp - h.amount > 0) return;
@@ -177,6 +184,7 @@ export class Night {
     } });
     // Help is asked for in the middle of things, so it is read in the middle of things. (Not "from the next square".)
     out.push({
+      by: 'help',
       stats: (st) => { st.mult += this.app.settings.gentle * 0.25; st.hurtIframes += this.app.settings.gentle * 0.25; },
       hurt: (w, h) => {
         const g = this.app.settings.gentle;
@@ -259,8 +267,18 @@ export class Night {
           const page = `${set ? `${set.id}.` : ''}${shape.id}`;
           m.book[page] = (m.book[page] ?? 0) + 1;
         }
+        if (e.mine) s.lastSum = e.sum;
+        if (e.mine && e.n >= 2) {
+          const did = (s.did ??= {});
+          for (const id of new Set(this.run.squares.flatMap((q) => (q.state === 'mended' && q.patch ? [q.patch] : [])))) {
+            const d = (did[id] ??= [0, 0]), p = e.sum.parts.find((k) => k.by === `patch.${id}`);
+            d[0] += p ? Math.max(0, share(e.sum, p)) : 0;
+            d[1]++;
+          }
+        }
         if (e.total > s.best) {
           s.best = e.total;
+          s.bestSum = e.sum;
           s.bestHand = e.patterns.map((p) => p.id).join(',');
         }
       } else if (e.e === 'die') {
@@ -582,7 +600,9 @@ export class Night {
     const run = this.run, rng = new Rng(q.seed), band = bandOf(q.r);
     const pool = KEEPSAKE_LIST.filter((k) => (k.band === undefined || k.band === band) && !run.seen.includes(k.id));
     if (!pool.length) return this.done(q);
-    const k = rng.pick(pool);
+    // One she has never read, as long as there is one; after that, whichever she has not seen for longest. (The post is the same for everybody.)
+    const last = (id: string): number => (run.mode === 'daily' ? 0 : this.meta.kept[id] ?? 0), old = Math.min(...pool.map((q) => last(q.id)));
+    const k = rng.pick(pool.filter((q) => last(q.id) <= (old ? old + 2 : 0)));
     this.app.audio.play('keepsake');
     const place = await this.visit(() => new KeepsakeScene(this.app, k.id, BAND_ORDER[band]!, k.choices.map((o) => o.effects), q.seed));
     const i = await choose(this.app, { title: k.title, text: k.text, aside: true, on: (o) => (place.at = o), options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${c.cost}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
@@ -590,6 +610,7 @@ export class Night {
     // Anything that has to be asked about waits until everybody has seen what happened. The rest is told while it happens.
     if (c.effects.some((e) => /^patch:(reinforce|lose)|matched/.test(e))) await seen;
     run.seen.push(k.id);
+    this.meta.kept[k.id] = this.meta.nights + 1;
     if (c.cost) run.buttons -= c.cost;
     const notes: string[] = [];
     for (const e of c.effects) {
@@ -729,7 +750,7 @@ export class Night {
     const run = this.run, rng = this.rng('binding');
     const three = rng.shuffle(BINDINGS.filter((b) => !run.bindings.includes(b.id))).slice(0, 3);
     if (!three.length) return;
-    const i = await choose(this.app, { title: 'The seam holds', text: `${words(mercy(run).seam)} stuffing back, and enough binding left over for one good strip of it.`, options: three.map((b) => ({ label: b.name, note: b.text, icon: this.app.ui.icon(`binding.${b.id}`, bindingIcon(b.id)) })) });
+    const i = await choose(this.app, { title: 'The seam holds', text: mercy(run).seam ? `${words(mercy(run).seam)} stuffing back, and enough binding left over for one good strip of it.` : 'Nothing to spare for you, this time, but there is enough binding left over for one good strip of it.', options: three.map((b) => ({ label: b.name, note: b.text, icon: this.app.ui.icon(`binding.${b.id}`, bindingIcon(b.id)) })) });
     const b = three[i]!;
     run.bindings.push(b.id);
     b.take?.(run);

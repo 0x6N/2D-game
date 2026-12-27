@@ -15,7 +15,7 @@ import { defineKeepsake } from '../../art/places/keepsake.ts';
 import { type GroundArt, type GroundView, GROUNDS } from '../../art/places/keepsake_grounds.ts';
 import { clamp, clamp01, lerp } from '../../core/math.ts';
 import { Rng } from '../../core/rng.ts';
-import { ACTS, type Keep } from './keepsake_acts.ts';
+import { ACTS, type Hers, type Keep, PLAIN, over } from './keepsake_acts.ts';
 
 // ------------------------------------------------------------------------------------------------ how things are put together
 
@@ -47,6 +47,10 @@ export class Piece {
   on = true;
   /** Whether it throws a shadow. */
   casts = true;
+  /** How far down its picture it touches the ground, if that is not where the rest of the thing does. */
+  sole = NaN;
+  /** What it is on, if that is another part. */
+  on_: Piece | null = null;
   readonly o: DrawOpts = { a: 1, glow: 0, flash: 0 };
   readonly m: Mat = new Float64Array(6);
   private ix = 0;
@@ -64,9 +68,13 @@ export class Piece {
     this.ky *= sy;
     this.ik += skew;
   }
+  /** Where the ground is under it. */
+  down(): number {
+    return this.m[1]! * this.px + this.m[3]! * this.sole + this.m[5]!;
+  }
   /** Works out where it is, and forgets what was only for this frame. */
   settle(p: Mat): void {
-    place(this.m, p, this.x + this.ix, this.y + this.iy, this.rot + this.ir, this.sx * this.kx, this.sy * this.ky, this.skew + this.ik, this.px, this.py);
+    place(this.m, this.on_?.m ?? p, this.x + this.ix, this.y + this.iy, this.rot + this.ir, this.sx * this.kx, this.sy * this.ky, this.skew + this.ik, this.px, this.py);
     this.ix = this.iy = this.ir = this.ik = 0;
     this.kx = this.ky = 1;
   }
@@ -107,8 +115,12 @@ export class Body {
   turn = 1;
   on = true;
   a = 1;
+  /** The ground under it, for something that is hanging up. */
+  floor = NaN;
   readonly parts: Piece[] = [];
   readonly p: Record<string, Piece> = {};
+  /** The same, but whatever is carried comes after whatever carries it. */
+  order: Piece[] = [];
   readonly m: Mat = new Float64Array(6);
   readonly squash = new Spring(250, 12);
   readonly sway = new Spring(120, 7);
@@ -132,7 +144,7 @@ export class Body {
     this.sway.step(dt);
     const q = this.squash.x;
     place(this.m, null, this.X - this.px + this.ix, this.Y - this.lift - this.py + this.iy, this.rot + this.ir + this.sway.x, this.s * this.sx * this.kx * this.turn * (1 - q * 0.62), this.s * this.sy * this.ky * (1 + q), this.skew + this.ik, this.px, this.py);
-    for (const c of this.parts) c.settle(this.m);
+    for (const c of this.order) c.settle(this.m);
     this.ix = this.iy = this.ir = this.ik = 0;
     this.kx = this.ky = 1;
   }
@@ -163,8 +175,12 @@ export class Loose {
   /** Seconds since it was let go, and the most it may last. */
   t = 0;
   life = Infinity;
-  /** The ground under it, if it is near enough to throw a shadow there. */
+  /** Goes thin before it goes; and spreads, by this much a second. */
+  fade = false;
+  grow = 0;
+  /** The ground under it, if it is near enough to throw a shadow there; and how much dark it carries about with it. */
   ground = NaN;
+  shade = 0;
   readonly o: DrawOpts = { a: 1, glow: 0, flash: 0 };
   constructor(public sprite: string, public x: number, public y: number, s = 1) {
     this.sx = this.sy = s;
@@ -172,6 +188,8 @@ export class Loose {
   step(dt: number): void {
     this.t += dt;
     if (this.t > this.life) this.on = false;
+    if (this.grow) this.sx = this.sy += this.grow * dt;
+    if (this.fade) this.o.a = clamp01((this.life - this.t) / Math.min(0.5, this.life * 0.6));
     if (!this.g && !this.vx && !this.vy) return;
     const k = Math.exp(-this.drag * dt);
     this.vy += this.g * dt;
@@ -195,13 +213,15 @@ export class Loose {
 
 // ------------------------------------------------------------------------------------------------ her
 
-const S0 = 2;
+const S0 = 2, HIGH = 0.77;
 /** Pocket, on her own two feet. The parts are the ones every fight uses; only her face is in layers, so that she can look at things. */
 export class Her {
   X = 0;
   Y = 0;
   lift = 0;
+  /** Leaning, from the feet; and head over heels, about the middle. */
   rot = 0;
+  spin = 0;
   sx = 1;
   sy = 1;
   s = S0;
@@ -226,10 +246,20 @@ export class Her {
   aim = -0.9;
   /** How full she is. */
   plump = 0;
+  /** What she does with herself while she is making up her mind: leans, shifts her feet, holds something up. */
+  lean = 0;
+  nudge = 0;
+  holds = '';
+  held = 0;
+  /** Turned the other way: all there is to see is hair. */
+  away = false;
   /** The part of the thing that is in front of her, if any is. */
   behind = '';
-  /** Hearts sewn on since she came in. */
+  /** Hearts sewn on since she came in; and whether there is a turn of somebody else's thread round her topknot. */
   hearts = 0;
+  ribbon = 0;
+  /** For when she has to get into something. 1 is all of her. */
+  size = 1;
   readonly squash = new Spring(300, 13);
   readonly sway = new Spring(150, 8);
   readonly m: Mat = new Float64Array(6);
@@ -256,19 +286,28 @@ export class Her {
     const m = this.m;
     return [m[0]! * x + m[2]! * y + m[4]!, m[1]! * x + m[3]! * y + m[5]!];
   }
-  settle(dt: number, t: number): void {
+  settle(dt: number): void {
     this.squash.step(dt);
     this.sway.step(dt);
     const e = 1 - Math.exp(-dt * 11);
     this.lx += (this.lookX - this.lx) * e;
     this.ly += (this.lookY - this.ly) * e;
-    this.l += (this.armL - this.l) * Math.min(1, dt * 16);
-    this.r += (this.armR - this.r) * Math.min(1, dt * 16);
+    // (Any higher and they are behind her hair.)
+    this.l += (Math.min(this.armL, HIGH) - this.l) * Math.min(1, dt * 16);
+    this.r += (Math.min(this.armR, HIGH) - this.r) * Math.min(1, dt * 16);
     this.f += (this.flip - this.f) * Math.min(1, dt * 18);
     const q = this.squash.x, down = this.flat, puff = 1 + this.plump * 0.1;
     // Flat out, she lies along the ground with her feet where they were.
-    place(this.m, null, this.X, this.Y - 24 - this.lift - down * 11 * this.s, this.rot + this.sway.x - down * 1.5 * Math.sign(this.f || 1), this.s * this.sx * this.f * (1 - q * 0.6) * puff, this.s * this.sy * (1 + q) * (1 + this.plump * 0.02), 0, 0, 24);
-    void t;
+    place(this.m, null, this.X + this.nudge, this.Y - 24 - this.lift - down * 11 * this.s, this.rot + this.lean + this.sway.x - down * 1.5 * Math.sign(this.f || 1), this.s * this.sx * this.f * (1 - q * 0.6) * puff, this.s * this.sy * (1 + q) * (1 + this.plump * 0.02), 0, 0, 24);
+    if (this.spin) {
+      // (Everything so far, turned about her middle.)
+      const m = this.m, c = Math.cos(this.spin), n = Math.sin(this.spin), [cx, cy] = this.at(0, -2);
+      for (const i of [0, 2, 4]) {
+        const x = m[i]! - (i === 4 ? cx : 0), y = m[i + 1]! - (i === 4 ? cy : 0);
+        m[i] = x * c - y * n + (i === 4 ? cx : 0);
+        m[i + 1] = x * n + y * c + (i === 4 ? cy : 0);
+      }
+    }
   }
 
   private part(b: Batch, n: string, x: number, y: number, rot = 0, sx = 1, sy = sx): void {
@@ -284,49 +323,76 @@ export class Her {
       this.part(b, L + 'leg', -4.6, 12 - up(st), st * 0.75 * run, 1);
       this.part(b, L + 'leg', 4.6, 12 - up(-st), -st * 0.75 * run, 1);
     }
-    if (this.needle === 'back') this.part(b, L + 'needle', -10 - sit * 9, 2 - bob + sit * 15, lerp(-2.2 + st * 0.1 * run, -0.12, sit));
-    this.part(b, L + 'arm', -10, -5 - bob + dn, 0.32 + st * 0.7 * run + this.l * 2.35 + sit * 0.16 + breath * 0.03);
-    if (this.needle === 'hand') {
-      const g = -0.32 - this.r * 2.35, hx = 10 - Math.sin(g) * 11, hy = -5 - bob + dn + Math.cos(g) * 11;
-      this.part(b, L + 'needle', hx, hy, this.aim);
-    }
-    this.part(b, L + 'arm', 10, -5 - bob + dn, -0.32 + st * 0.7 * run - this.r * 2.35 - sit * 0.16 - breath * 0.03);
-    this.part(b, L + 'body', 0, 4 - bob + dn, st * 0.04 * run, 1 + breath * 0.012, 1 - breath * 0.012);
+    if (this.needle === 'back' && !this.away) this.part(b, L + 'needle', -10 - sit * 9, 2 - bob + sit * 15, lerp(-2.2 + st * 0.1 * run, -0.12, sit));
+    this.part(b, L + 'arm', -10, -5 - bob + dn, 0.32 + st * 0.7 * run + this.l * 2.35 + sit * 0.16 + breath * 0.03, 1, 1 + this.l * 0.36);
+    const g = -0.32 - this.r * 2.35, reach = 11 * (1 + this.r * 0.36), hx_ = 10 - Math.sin(g) * reach, hy_ = -5 - bob + dn + Math.cos(g) * reach;
+    if (this.needle === 'hand') this.part(b, L + 'needle', hx_, hy_, this.aim);
+    this.part(b, L + 'arm', 10, -5 - bob + dn, -0.32 + st * 0.7 * run - this.r * 2.35 - sit * 0.16 - breath * 0.03, 1, 1 + this.r * 0.36);
+    if (this.holds && this.held > 0.05) this.part(b, this.holds, hx_ + 1.5, hy_ - 3, 0.1, this.held / this.s);
+    this.part(b, this.away ? L + 'bodyB' : L + 'body', 0, 4 - bob + dn, st * 0.04 * run, 1 + breath * 0.012, 1 - breath * 0.012);
+    if (this.hearts && !this.away) this.part(b, 'keep/heart', 6.2, 9.4 - bob + dn, 0.12, 0.122);
     if (sit >= 0.5) {
       this.part(b, L + 'leg', -6, 19, 0.42, 1, 0.86);
       this.part(b, L + 'leg', 6, 19, -0.42, 1, 0.86);
     }
     // Her head goes the way she is looking, and what is on the front of it goes further than what is at the back.
-    const hx = this.lx * Math.sign(this.f || 1), hy = this.ly, x = hx * 1.2, y = -19 - bob * 1.25 + dn + hy * 1.1, tip = hx * hy * -0.14 + st * 0.05 * run;
-    this.part(b, L + 'knot', x - hx * 2.2, y - 15 - hy * 0.8, tip * 1.4 - hx * 0.1 + breath * 0.03);
-    this.part(b, 'her/hair', x - hx * 1.1, y - hy * 0.7, tip);
-    this.part(b, 'her/face', x + hx * 0.5, y + hy * 0.3, tip);
-    this.part(b, 'her/eyes', x + hx * 2.5, y + hy * 1.9, tip);
-    this.part(b, 'her/fringe', x + hx * 1.1, y + hy * 0.9, tip);
+    const hx = this.lx * Math.sign(this.f || 1), hy = this.ly, x = hx * 1.6, y = -19 - bob * 1.25 + dn + hy * 0.9, tip = hx * hy * 0.17 + st * 0.05 * run;
+    if (this.away) {
+      if (this.needle === 'back') this.part(b, L + 'needle', 2 - sit * 6, 2 - bob + dn, -0.75);
+      this.part(b, L + 'knot', x, y - 15 - hy * 1.6, tip * 1.4 + breath * 0.03);
+      if (this.ribbon) this.part(b, 'keep/turns', x, y - 14.4 - hy * 1.6, tip * 1.4 + breath * 0.03);
+      this.part(b, L + 'headB', x, y, tip);
+      return;
+    }
+    this.part(b, L + 'knot', x - hx * 3.4, y - 15 - hy * 1.6, tip * 1.4 - hx * 0.12 + breath * 0.03);
+    if (this.ribbon) this.part(b, 'keep/turns', x - hx * 3.2, y - 14.4 - hy * 1.6, tip * 1.4 - hx * 0.12 + breath * 0.03);
+    this.part(b, 'her/hair', x - hx * 1.7, y - hy * 1.1, tip);
+    this.part(b, 'her/face', x + hx * 0.6, y + hy * 0.4, tip);
+    this.part(b, 'her/eyes', x + hx * 3.5, y + hy * 2.7, tip);
+    this.part(b, 'her/fringe', x + hx * 1.7, y + hy * 1.5, tip);
   }
 }
+
+/** What she does while each of the answers is being thought about: her arms, how she leans, where she shifts to, and what she has in her hand. */
+const MANNERS: Readonly<Record<Hers, { l?: number; r?: number; lean?: number; x?: number; wag?: number; holds?: string }>> = {
+  '': {}, point: { r: 0.68, lean: 0.03, x: 5 }, wave: { r: 0.8, wag: 0.12 }, near: { r: 0.18, l: 0.1, lean: 0.12, x: 14 }, away: { l: 0.2, r: 0.2, lean: -0.1, x: -12 }, up: { l: 0.92, r: 0.92 },
+  shrug: { l: 0.4, r: 0.4, wag: 0.04 }, fists: { l: 0.62, r: 0.62, wag: 0.05 }, clap: { l: 0.45, r: 0.45, wag: 0.1 }, pay: { r: 0.56, lean: 0.04, x: 6, holds: 'keep/button0' }, needle: { r: 0.45, lean: 0.03, x: 5 },
+};
 
 // ------------------------------------------------------------------------------------------------ the scene
 
 /** What an act has to work with. */
 export type Stage = KeepsakeScene;
 
-const SHADE: DrawOpts = { r: 0.05, g: 0.035, b: 0.09, a: 1 };
+/** A piece of thread or string, for as long as somebody goes on filling it in. */
+export interface Strand {
+  pts: number[];
+  w: number;
+  c: number;
+  a: number;
+  on: boolean;
+}
 
+/** Where on the ground a patch is put. */
+const LAID = 238;
+const SHADE: DrawOpts = { r: 0.05, g: 0.035, b: 0.09, a: 1 };
+const HERS: readonly (readonly [string, number, number])[] = [['dollL/leg', -4.6, 12], ['dollL/leg', 4.6, 12], ['dollL/body', 0, 4], ['her/hair', 0, -19], ['dollL/knot', 0, -34]];
 export class KeepsakeScene extends PlaceScene {
   readonly it: Body;
   readonly her = new Her();
   readonly rnd: Rng;
   /** Whatever an act wants remembered, by name. Nought until somebody says otherwise. */
   readonly v: Record<string, number> = {};
+  /** ...and whatever loose things it wants to be able to find again. */
+  readonly q: Record<string, Loose> = {};
   /** How much each of the options is being pointed at, 0 to 1. */
   readonly h = [0, 0, 0];
-  /** What is going about by itself. */
-  readonly loose: Loose[] = [];
   /** -1 an hour ago, 0 now, 1 in an hour's time: what the light says. */
   hour = 0;
-  /** 1 while nothing has been chosen; less while something is happening and the breathing would get in the way. */
+  /** 1 while nothing has been chosen; less once something is happening and the breathing would get in the way. */
   idle = 1;
+  private readonly loose: Loose[] = [];
+  private readonly strands: Strand[] = [];
   private readonly keep: Keep;
   private readonly ground: GroundArt;
   private readonly view: GroundView;
@@ -335,6 +401,7 @@ export class KeepsakeScene extends PlaceScene {
   private readonly now: Mood;
   private readonly gm: Mat = new Float64Array(6);
   private readonly qm: Mat = new Float64Array(6);
+  private readonly hm: Mat = new Float64Array(6);
   private pointed = -1;
 
   /** `id`: which keepsake (see src/content/text/keepsakes.ts). `place`: whose part of the quilt it is in. `does`: what each choice will do, in the words of that file. */
@@ -346,22 +413,454 @@ export class KeepsakeScene extends PlaceScene {
     this.late = { ...g.mood, ...g.late };
     this.early = { ...g.mood, ...g.early };
     this.rnd = new Rng(seed);
-    const k = (this.keep = ACTS[id] ?? ACTS['bicycle']!);
-    defineKeepsake(app.r.atlas, ACTS[id] ? id : 'bicycle', k.s, g);
+    const k = (this.keep = ACTS[id] ?? PLAIN);
+    defineKeepsake(app.r.atlas, id, k.s);
     const it = (this.it = new Body(k.foot[0], k.foot[1]));
     it.s = k.s;
     [it.X, it.Y] = k.at;
+    it.floor = k.floor ?? NaN;
     for (const n of k.parts) {
-      const [px, py] = k.pivots?.[n] ?? k.foot, q = new Piece(`keep/${ACTS[id] ? id : 'bicycle'}/${n}`, px, py);
+      const [px, py] = k.pivots?.[n] ?? k.foot, is = k.again?.[n] ?? n, q = new Piece(is.startsWith('keep/') ? is : `keep/${id}/${is}`, px, py);
       it.parts.push(q);
       it.p[n] = q;
+      if (k.hidden?.includes(n)) q.on = false;
+      if (k.flat?.includes(n)) q.casts = false;
     }
+    for (const [n, on] of Object.entries(k.rides ?? {})) it.p[n]!.on_ = it.p[on]!;
+    for (const [n, y] of Object.entries(k.soles ?? {})) it.p[n]!.sole = y;
+    const deep = (q: Piece): number => (q.on_ ? 1 + deep(q.on_) : 0);
+    it.order = [...it.parts].sort((a, b) => deep(a) - deep(b));
     [this.her.X, this.her.Y] = k.her ?? [-186, 214];
-    this.view = { b: app.r.batch, r: app.r, t: 0, hour: 0, sway: app.settings.calm ? 0.35 : 1 };
+    this.view = { b: app.r.batch, r: app.r, t: 0, hour: 0, sway: app.settings.calm ? 0.35 : 1, drop: 0 };
+    k.set?.(this);
   }
 
+  /** The parts of the thing, by name. */
   get p(): Record<string, Piece> {
     return this.it.p;
+  }
+
+  // ---------------------------------------------------------------------------------------------- for the acts
+
+  /** (The stage keeps its own list. One script here may start another, and that one another.) */
+  private readonly asides: Beat[] = [];
+  protected override also(b: Beat): void {
+    this.asides.push(b);
+  }
+  meanwhile(b: Beat): void {
+    this.asides.push(b);
+  }
+  /** Goes on until there is nobody here. */
+  hum(id: string, gain: number): void {
+    this.humming = id;
+    this.app.audio.loop(id, true, gain);
+  }
+  private humming = '';
+  override dispose(): void {
+    super.dispose();
+    if (this.humming) this.app.audio.loop(this.humming, false);
+    this.asides.length = this.loose.length = this.strands.length = 0;
+  }
+  sfx(id: string, gain = 0.5, rate = 1, delay = 0): void {
+    this.app.audio.sfx(id, { gain, rate, delay });
+  }
+  /** Turns something loose in the scene. */
+  put(sprite: string, x: number, y: number, s = 1): Loose {
+    const l = new Loose(sprite, x, y, s);
+    this.loose.push(l);
+    return l;
+  }
+  /** A small jolt, for anybody who has not asked for there to be none. */
+  shakes(k: number): void {
+    this.shake = Math.max(this.shake, k);
+  }
+  thread(w: number, c: number): Strand {
+    const s: Strand = { pts: [], w, c, a: 1, on: true };
+    this.strands.push(s);
+    return s;
+  }
+  /** Over in an arc to wherever `to` is by the time it gets there. */
+  *fly(l: Loose, to: () => readonly [number, number], h: number, sec: number, s1 = 1, spin = 0): Beat {
+    const x0 = l.x, y0 = l.y, sx = l.sx, sy = l.sy;
+    yield* this.tween(sec, (k) => {
+      const [x, y] = to(), e = k * k * (3 - 2 * k), q = 1 + (s1 - 1) * k * k;
+      l.x = lerp(x0, x, e);
+      l.y = lerp(y0, y, k) - Math.sin(k * Math.PI) * h;
+      l.sx = sx * q;
+      l.sy = sy * q;
+      l.rot += spin * this.dt;
+    }, (k) => k);
+  }
+  /** How big she is, standing that far back. */
+  depth(y: number): number {
+    return clamp(lerp(0.56, 1, (y - 58) / 156), 0.5, 1.14);
+  }
+  /** A little cloud of dust, where something has come down. */
+  dust(x: number, y: number, n = 4, w = 30): void {
+    for (let i = 0; i < n; i++) {
+      const l = this.put('keep/puff', x + this.rnd.spread(w * 0.5), y - 3, this.rnd.range(0.5, 0.9));
+      l.vx = this.rnd.spread(w * 2.4);
+      l.vy = -this.rnd.range(12, 46);
+      l.drag = 3.2;
+      l.life = this.rnd.range(0.4, 0.7);
+      l.fade = true;
+    }
+  }
+  /** Something dropped, or thrown: it falls, bounces and stays where it stops. */
+  drop(sprite: string, x: number, y: number, vx: number, vy: number, floor: number, s = 1): Loose {
+    const l = this.put(sprite, x, y, s);
+    l.vx = vx;
+    l.vy = vy;
+    l.vr = this.rnd.spread(9);
+    l.g = 1100;
+    l.floor = floor;
+    l.ground = floor + 6 * s;
+    return l;
+  }
+
+  // ---------------------------------------------------------------------------------------------- what a choice does, for everybody to see
+
+  private chosen = -1;
+  private paid = false;
+  private showing = 0;
+
+  /** Whatever the choice does, it does now, and it comes from (x,y): a point of the picture, unless it is told otherwise. */
+  pay(x?: number, y?: number): void {
+    if (this.paid) return;
+    this.paid = true;
+    const from: readonly [number, number] = x === undefined || y === undefined ? this.it.at(...(this.keep.give ?? this.keep.foot)) : this.it.at(x, y), seen: Record<string, number> = {};
+    for (const d of this.does[this.chosen] ?? []) {
+      const m = /^(hp|buttons|clock|maxhp)([+-]\d+)$/.exec(d), [k, a] = d.split(':'), kind = m ? m[1]! : k!, n = m ? Number(m[2]) : 0, i = (seen[kind] = (seen[kind] ?? -1) + 1);
+      const show = kind === 'hp' ? (n > 0 ? this.stuffing(n, from) : this.seam(-n)) : kind === 'maxhp' ? this.heart() : kind === 'buttons' ? (n > 0 ? this.buttonsIn(n, from) : this.buttonsOut(-n)) : kind === 'clock' ? this.hours(n)
+        : kind === 'patch' ? (a === 'random' ? this.patched(from) : a === 'reinforce' ? this.twice() : this.unpatched()) : kind === 'slip' ? this.slip(i, a ?? '') : kind === 'notion' ? this.notion(from) : kind === 'needle' ? this.needle() : kind === 'thread' ? this.reel() : null;
+      if (!show) continue;
+      this.showing++;
+      this.also(this.shown(show));
+    }
+  }
+  private *shown(b: Beat): Beat {
+    yield* b;
+    this.showing--;
+  }
+
+  /** Wadding, going back where it belongs. */
+  private *stuffing(n: number, [x, y]: readonly [number, number]): Beat {
+    const her = this.her, m = 4 + n * 2;
+    for (let i = 0; i < m; i++) this.also(this.tuft(x, y, i * 0.05, 1 / m));
+    this.sfx('heal', 0.55, 1.08, 0.36);
+    yield* this.wait(0.42 + m * 0.05);
+    // A pat, and she is a little fuller than she was.
+    her.squash.kick(-2.6);
+    this.sfx('heal', 0.7, 0.94);
+    yield* this.tween(0.42, (k) => (her.plump = lerp(1, 0.2 + n * 0.05, k)));
+  }
+  private *tuft(x: number, y: number, late: number, k: number): Beat {
+    yield* this.wait(late);
+    const l = this.put(`keep/tuft${this.rnd.int(0, 2)}`, x + this.rnd.spread(26), y + this.rnd.spread(16), this.rnd.range(0.85, 1.2)), her = this.her;
+    l.rot = this.rnd.angle();
+    l.shade = 0.5;
+    yield* this.fly(l, () => her.at(-9, 6), this.rnd.range(50, 120), 0.42, 0.5, this.rnd.spread(6));
+    l.on = false;
+    her.plump = Math.min(1, her.plump + k);
+    her.squash.kick(0.6);
+  }
+  /** A seam goes. */
+  private *seam(n: number): Beat {
+    const her = this.her, [x, y] = her.at(-9, 4);
+    her.squash.kick(3);
+    her.sway.kick(-3.4 * her.flip);
+    her.o.flash = 0.5;
+    her.plump = -0.5;
+    this.sfx('hurt', 0.4, 1.06);
+    this.shakes(0.22);
+    for (let i = 0; i < 4 + n * 2; i++) {
+      const l = this.drop(`keep/tuft${i % 3}`, x, y, -her.flip * this.rnd.range(30, 170), -this.rnd.range(90, 300), her.Y + this.rnd.range(-8, 22), this.rnd.range(0.6, 1));
+      l.g = 520;
+      l.drag = 1.6;
+      l.bounce = 0.15;
+      l.shade = 0.4;
+    }
+    yield* this.tween(0.16, (k) => (her.o.flash = 0.5 * (1 - k)));
+    yield* this.wait(0.3);
+    yield* this.tween(0.4, (k) => (her.plump = lerp(-0.5, -0.12, k)));
+  }
+  /** Room for one more. */
+  private *heart(): Beat {
+    const her = this.her, h = this.put('keep/heart', her.X + 6, her.Y - 176 * her.s, 0);
+    h.y = Math.max(-215, her.Y - her.lift - 88 * her.s);
+    const y0 = h.y, x0 = h.x;
+    this.sfx('notion', 0.35, 1.3);
+    yield* this.tween(0.26, (k) => (h.sx = h.sy = over(k) * 1.05), (k) => k);
+    yield* this.tween(0.16, (k) => (h.y = y0 - k * 9));
+    yield* this.tween(0.24, (k) => {
+      const [x, y] = her.at(6.2, 9.4), s = lerp(1.05, 0.122 * her.s, k);
+      h.x = lerp(x0, x, k);
+      h.y = lerp(y0 - 9, y, k);
+      h.sx = h.sy = s;
+      h.rot = k * 0.12;
+    }, (k) => k * k);
+    h.on = false;
+    her.hearts++;
+    her.squash.kick(-2);
+    for (let i = 0; i < 3; i++) this.sfx('stitch', 0.55 - i * 0.1, 1 + i * 0.16, i * 0.11);
+    yield* this.wait(0.34);
+    her.squash.kick(1.4);
+  }
+  /** Out they come, down they go, and one after another into her pocket. */
+  private *buttonsIn(n: number, [x, y]: readonly [number, number]): Beat {
+    const her = this.her, m = Math.min(17, 5 + Math.round(n * 0.32)), all: Loose[] = [];
+    for (let i = 0; i < m; i++) {
+      const l = this.drop(`keep/button${this.rnd.int(0, 7)}`, x + this.rnd.spread(18), y + this.rnd.spread(10), this.rnd.range(-210, 60), -this.rnd.range(170, 400), this.rnd.range(186, 248), this.rnd.range(0.85, 1.12));
+      if (this.choc) l.sprite = `keep/${this.choc}`;
+      all.push(l);
+      if (i % 3 === 0) this.sfx('button', 0.4, 0.9 + this.rnd.next() * 0.3, 0.3 + i * 0.03);
+      if (i % 4 === 3) yield;
+    }
+    yield* this.wait(0.55);
+    for (const [i, l] of all.entries()) {
+      l.g = l.vx = l.vy = 0;
+      l.ground = NaN;
+      this.also(this.pocketed(l, i));
+      yield* this.wait(0.4 / m);
+    }
+    yield* this.wait(0.24);
+    her.squash.kick(-1.2);
+  }
+  /** Sprite to use instead of buttons: they are not always what they seem. */
+  choc = '';
+  private *pocketed(l: Loose, i: number): Beat {
+    yield* this.fly(l, () => this.her.at(6, 6), 46, 0.22, 0.4, 14);
+    l.on = false;
+    this.her.squash.kick(0.35);
+    this.sfx('button', 0.45, 0.86 + i * 0.05);
+  }
+  /** And out of it again. */
+  private *buttonsOut(n: number): Beat {
+    const her = this.her, m = Math.min(14, 5 + Math.round(n * 0.3));
+    for (let i = 0; i < m; i++) {
+      const [x, y] = her.at(6, 6), d = i % 2 ? 1 : -1, l = this.drop(`keep/button${this.rnd.int(0, 7)}`, x, y, d * this.rnd.range(60, 260), -this.rnd.range(120, 330), this.rnd.range(196, 250), 1);
+      l.life = this.rnd.range(1.6, 3.2);
+      l.fade = true;
+      her.squash.kick(0.5);
+      if (i % 2 === 0) this.sfx('button', 0.45, 1.2 - i * 0.03);
+      yield* this.wait(0.045);
+    }
+    yield* this.wait(0.35);
+  }
+  /** What she paid, thrown to (x,y) in the scene. */
+  *spend(n: number, x: number, y: number, gone = true): Beat {
+    const m = Math.min(9, n);
+    this.her.armR = 0.8;
+    for (let i = 0; i < m; i++) {
+      this.also(this.spent(i, x + this.rnd.spread(16), y + this.rnd.spread(6), gone));
+      yield* this.wait(0.035);
+    }
+    yield* this.wait(0.26);
+    this.her.armR = 0;
+  }
+  private *spent(i: number, x: number, y: number, gone: boolean): Beat {
+    const [x0, y0] = this.her.at(12, 4), l = this.put(`keep/button${this.rnd.int(0, 7)}`, x0, y0, 1);
+    yield* this.fly(l, () => [x, y], 70, 0.3, 0.9, 12);
+    this.sfx('button', 0.4, 0.8 + i * 0.06);
+    if (gone) l.on = false;
+  }
+  /** The light goes on without you, or comes back for you. */
+  private *hours(min: number): Beat {
+    const a = this.hour, b = clamp(a + min / 60, -1, 1), sec = 0.62 + Math.abs(min) / 90;
+    let tick = 0;
+    yield* this.tween(sec, (k) => {
+      this.hour = lerp(a, b, k);
+      if (k * (3 + Math.abs(min) / 8) > tick) this.sfx('clock', 0.9, (min > 0 ? 1 : 1.25) + (tick++ % 2) * 0.12);
+    }, (k) => (k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2));
+  }
+
+  private patch(which: number, x = this.her.X + 84, y = LAID): { l: Loose; sides: Loose[] } {
+    const l = this.put(`keep/square${which}`, x, y, 1), sides: Loose[] = [];
+    l.behind = true;
+    return { l, sides };
+  }
+  /** Flat on the ground, as patches are. */
+  private lay(l: Loose, k = 1): void {
+    l.sx = 1.25 * k;
+    l.sy = 0.66 * k;
+    l.skew = -0.42;
+    l.rot = 0;
+  }
+  private *sew(l: Loose, name: string, gain = 0.5): Beat {
+    for (let i = 0; i < 4; i++) {
+      const q = this.put(`keep/${name}${i}`, l.x, l.y);
+      q.behind = true;
+      this.lay(q, 1.35);
+      this.also(this.tween(0.12, (k) => this.lay(q, lerp(1.35, 1, k))));
+      this.sfx('stitch', gain, 0.94 + i * 0.09);
+      yield* this.wait(0.085);
+    }
+    l.o.flash = 0.35;
+    yield* this.tween(0.2, (k) => (l.o.flash = 0.35 * (1 - k)));
+  }
+  /** One more square: over it comes, and down it goes, and she sews it on. */
+  private *patched([x, y]: readonly [number, number]): Beat {
+    const { l } = this.patch(this.rnd.int(0, 3), x, y), tx = this.her.X + 84, x0 = l.x, y0 = l.y;
+    l.behind = false;
+    this.sfx('flutter', 0.6, 0.8);
+    yield* this.tween(0.6, (k) => {
+      const f = Math.cos(k * Math.PI * 3);
+      l.x = lerp(x0, tx, k);
+      l.y = lerp(y0, LAID, k * k) - Math.sin(k * Math.PI) * 90;
+      l.sx = 1.25 * (0.25 + 0.75 * Math.abs(f));
+      l.sy = lerp(1.1, 0.66, k);
+      l.skew = -0.42 * k;
+      l.rot = (1 - k) * 0.7;
+    }, (k) => k);
+    l.behind = true;
+    this.lay(l);
+    this.dust(tx, LAID + 10, 3, 50);
+    this.sfx('lunge_end', 0.6);
+    this.her.look(tx, LAID);
+    yield* this.sew(l, 'side');
+  }
+  /** One she has already, gone over again. */
+  private *twice(): Beat {
+    const { l } = this.patch(this.rnd.int(0, 3)), her = this.her;
+    const sides = [0, 1, 2, 3].map((i) => { const q = this.put(`keep/side${i}`, l.x, l.y); q.behind = true; return q; });
+    yield* this.tween(0.2, (k) => { for (const q of [l, ...sides]) this.lay(q, over(k)); }, (k) => k);
+    her.look(l.x, l.y);
+    yield* this.wait(0.06);
+    yield* this.sew(l, 'twice', 0.65);
+    this.sfx('mend', 0.35, 1.3);
+    her.squash.kick(1);
+  }
+  /** And one she has not. */
+  private *unpatched(): Beat {
+    const { l } = this.patch(this.rnd.int(0, 3)), her = this.her, x0 = l.x, y0 = l.y;
+    const sides = [0, 1, 2, 3].map((i) => { const q = this.put(`keep/side${i}`, l.x, l.y); q.behind = true; return q; });
+    yield* this.tween(0.16, (k) => { for (const q of [l, ...sides]) this.lay(q, over(k)); }, (k) => k);
+    her.look(x0, y0);
+    for (const [i, q] of sides.entries()) {
+      q.vx = this.rnd.spread(120);
+      q.vy = -this.rnd.range(120, 220);
+      q.vr = this.rnd.spread(8);
+      q.g = 700;
+      q.life = 0.5;
+      q.fade = true;
+      this.sfx('snip', 0.4, 1 + i * 0.1);
+      yield* this.wait(0.07);
+    }
+    l.behind = false;
+    this.sfx('flutter', 0.7, 0.7);
+    her.armR = 0.8;
+    yield* this.tween(0.75, (k) => {
+      l.x = x0 + k * k * 460;
+      l.y = y0 - k * 120 - k * k * 210;
+      l.sx = 1.25 * Math.cos(k * 11) * (1 - k * 0.4);
+      l.sy = lerp(0.66, 1, Math.min(1, k * 3)) * (1 - k * 0.4);
+      l.rot = k * 2.4;
+      l.o.a = Math.min(1, (1 - k) * 3);
+      her.look(l.x, l.y);
+    }, (k) => k);
+    l.on = false;
+    her.armR = 0;
+  }
+  /** A paper pattern, sailing down from nowhere in particular. */
+  private *slip(i: number, which: string): Beat {
+    yield* this.wait(i * 0.17);
+    const her = this.her, l = this.put(`keep/slip.${which === 'random' ? '' : FIGURES.has(which) ? which : ''}`, her.X + 96 + i * 34 + this.rnd.spread(20), -330, 0.86), x0 = l.x, d = this.rnd.chance(0.5) ? 1 : -1, w = this.rnd.range(34, 52);
+    this.sfx('ui.page', 0.5, 0.9 + i * 0.08);
+    const y1 = her.Y - 74 * her.s;
+    yield* this.tween(0.74, (k) => {
+      const q = k * 5.2 + i;
+      l.x = lerp(x0, her.X + 24, k * k) + Math.sin(q) * w * d * (1 - k * 0.6);
+      l.y = lerp(-330, y1, k) + Math.cos(q * 2) * 9;
+      l.rot = Math.cos(q) * 0.5 * d * (1 - k * 0.5);
+      l.skew = Math.sin(q) * 0.25 * d;
+      if (i === 0) her.look(l.x, l.y);
+    }, (k) => k);
+    her.armR = 0.75;
+    // Folded in four, and away.
+    yield* this.tween(0.12, (k) => (l.sx = 0.86 * (1 - k * 0.5)));
+    yield* this.fly(l, () => her.at(6, 6), 0, 0.18, 0.3);
+    l.on = false;
+    her.armR = 0;
+    her.squash.kick(0.8);
+    this.sfx('ui.page', 0.45, 1.3);
+  }
+  private *notion([x, y]: readonly [number, number]): Beat {
+    const her = this.her, l = this.put('keep/twist', x, y, 0.2);
+    this.also(this.tween(0.16, (k) => (l.sx = l.sy = lerp(0.2, 1, over(k))), (k) => k));
+    yield* this.fly(l, () => [her.X + 66, 232], 96, 0.42, 1, 6);
+    this.dust(l.x, 246, 2, 20);
+    this.sfx('lunge_end', 0.6, 1.2);
+    l.rot = 0;
+    yield* this.tween(0.12, (k) => (l.sy = l.sx * (1 - Math.sin(k * Math.PI) * 0.3)));
+    yield* this.fly(l, () => her.at(6, 6), 60, 0.26, 0.35, -8);
+    l.on = false;
+    her.squash.kick(-1.4);
+    this.sfx('notion', 0.8);
+  }
+  /** Hers goes one way, and one that nobody came for comes the other. */
+  private *needle(): Beat {
+    const her = this.her, [x, y] = her.at(-10, -6), old = this.put('dollL/needle', x, y, her.s);
+    her.needle = '';
+    old.rot = -2.2;
+    old.vx = -190;
+    old.vy = -420;
+    old.vr = -13;
+    old.g = 900;
+    old.life = 0.9;
+    old.fade = true;
+    this.sfx('swipe', 0.35, 1.3);
+    const n = this.put('dollL/needle', her.X + 74, -330, her.s * 1.04), y1 = her.Y + 14 - 40 * her.s;
+    n.rot = Math.PI / 2;
+    n.o.r = 1.12;
+    n.o.g = 1.05;
+    n.o.b = 0.86;
+    yield* this.wait(0.12);
+    her.look(n.x, -200);
+    yield* this.tween(0.24, (k) => (n.y = lerp(-330, y1, k)), (k) => k * k);
+    this.sfx('twang', 0.55, 1.2);
+    this.dust(n.x, her.Y + 8, 3, 24);
+    yield* this.tween(0.3, (k) => (n.rot = Math.PI / 2 + Math.sin(k * 26) * 0.16 * (1 - k)), (k) => k);
+    her.armR = 0.4;
+    her.look(n.x, n.y);
+    yield* this.fly(n, () => her.at(-10, 2), 40, 0.2, 1, -18);
+    n.on = false;
+    her.needle = 'back';
+    her.armR = 0;
+    her.squash.kick(1.2);
+  }
+  /** They were out. They had this. */
+  private *reel(): Beat {
+    const her = this.her, l = this.put('keep/reel', 420, 232, 1.05), s = this.thread(2.6, 0x3f8f86);
+    l.ground = 256;
+    this.sfx('hoof', 0.3, 1.2);
+    yield* this.tween(0.6, (k) => {
+      l.x = lerp(420, her.X + 118, k);
+      l.y = 232 - Math.abs(Math.sin(k * 9)) * 14 * (1 - k);
+      l.rot = (1 - k) * -9;
+    });
+    // The end of it finds the end of her.
+    let t = 0;
+    yield* this.tween(0.55, (k) => {
+      t += this.dt;
+      const [x1, y1] = her.at(0, -35), n = 22, turns = k * 3.4;
+      s.pts.length = 0;
+      for (let i = 0; i <= n; i++) {
+        const u = i / n, q = Math.min(1, k * 2.2), v = Math.min(u, q);
+        let x = lerp(l.x - 14, x1, v), y = lerp(l.y, y1, v) + Math.sin(v * Math.PI) * 30 + Math.sin(v * 9 + t * 9) * 5;
+        if (u > 0.72 && q >= 1) {
+          const a = (u - 0.72) / 0.28 * turns * Math.PI * 2;
+          x = x1 + Math.cos(a) * 15;
+          y = y1 + Math.sin(a) * 6 + (u - 0.86) * 18;
+        }
+        s.pts.push(x, y);
+      }
+      l.rot = Math.sin(t * 24) * 0.05;
+    }, (k) => k);
+    this.sfx('taut', 0.4, 1.3);
+    her.squash.kick(1.6);
+    her.ribbon = 1;
+    yield* this.tween(0.16, (k) => (s.a = 1 - k));
+    s.on = false;
   }
 
   // ---------------------------------------------------------------------------------------------- every frame
@@ -371,11 +870,21 @@ export class KeepsakeScene extends PlaceScene {
     if (this.at !== this.pointed) {
       this.pointed = this.at;
       if (this.at >= 0 && this.idle > 0.5) {
-        this.her.squash.kick(0.9);
-        this.it.squash.kick(0.5);
+        const p = this.keep.look?.[this.at], her = this.her;
+        if (p) her.look(...this.it.at(p[0], p[1]));
+        her.squash.kick(0.8);
+        this.it.squash.kick(0.45);
+        this.sfx('ui.move', 0.25, 0.8);
       }
     }
-    for (let i = 0; i < 3; i++) this.h[i]! += ((this.at === i && this.idle > 0.5 ? 1 : 0) - this.h[i]!) * Math.min(1, dt * 9);
+    for (let i = 0; i < this.asides.length; i++) if (this.asides[i]!.next().done) this.asides.splice(i--, 1);
+    // (With a spring in it: a little too far, and back to where it is going to stay.)
+    for (let i = 0; i < 3; i++) for (let left = dt; left > 1e-5; left -= 0.016) {
+      const d = Math.min(left, 0.016);
+      this.hv[i]! += (((this.at === i && this.idle > 0.5 ? 1.3 : 0) - this.h[i]!) * 190 - this.hv[i]! * 17) * d;
+      this.h[i]! += this.hv[i]! * d;
+    }
+    this.manners();
     let n = 0;
     for (const l of this.loose) {
       l.step(dt);
@@ -383,50 +892,113 @@ export class KeepsakeScene extends PlaceScene {
     }
     this.loose.length = n;
   }
+  private readonly hv = [0, 0, 0];
+  private manners(): void {
+    const her = this.her;
+    let l = 0, r = 0, lean = 0, x = 0, held = 0;
+    for (let i = 0; i < 3; i++) {
+      const k = clamp(this.h[i]!, 0, 1.2), m = MANNERS[this.keep.hers?.[i] ?? ''], w = (m.wag ?? 0) * Math.sin(this.t * 9);
+      l += k * ((m.l ?? 0) + (m.l ? w : 0));
+      r += k * ((m.r ?? 0) + w);
+      lean += k * (m.lean ?? 0);
+      x += k * (m.x ?? 0);
+      if (m.holds) { her.holds = m.holds; held += k; }
+    }
+    her.lean = lean * Math.sign(this.it.X - her.X || 1);
+    her.nudge = x * Math.sign(this.it.X - her.X || 1);
+    her.held = held;
+    // Her arms are her own again as soon as she has decided.
+    if (this.idle < 1 || this.chosen >= 0) return;
+    her.armL = l;
+    her.armR = r;
+    if (this.at >= 0) her.needle = this.keep.hers?.[this.at] === 'needle' ? 'hand' : 'back';
+  }
+  /** What it does with the whole of itself when one of the answers is being thought about. */
+  private tell(): void {
+    const it = this.it, t = this.t;
+    for (let i = 0; i < 3; i++) {
+      const k = this.h[i]!, how = this.keep.tell?.[i];
+      if (k < 0.01 || !how) continue;
+      if (how === 'perk') it.add(0, 0, 0, 1 - 0.035 * k, 1 + 0.065 * k + Math.sin(t * 8) * 0.012 * k);
+      else if (how === 'lean') it.add(0, 0, -0.07 * k * Math.sign(it.X - this.her.X || 1), 1, 1 + 0.02 * k);
+      else if (how === 'shy') it.add(7 * k, 0, 0.06 * k * Math.sign(it.X - this.her.X || 1), 1, 1 - 0.035 * k);
+      else if (how === 'droop') it.add(0, 0, 0, 1 + 0.03 * k, 1 - 0.075 * k);
+      else if (how === 'jig') it.add(0, 0, Math.sin(t * 13) * 0.018 * k, 1, 1 + Math.abs(Math.sin(t * 6.5)) * 0.03 * k);
+      else if (how === 'swell') it.add(0, 0, 0, 1 + 0.05 * k, 1 + 0.05 * k);
+    }
+  }
 
-  private cast(sprite: string, m: Mat, ground: number, a: number, blur: number): void {
-    const G = this.gm, q = this.qm, [vx, vy] = this.ground.sun(this.hour), dx = this.lx - vx, dy = ground - vy, d = Math.hypot(dx, dy) || 1, k = this.ground.long * (1 + Math.max(0, this.hour) * 0.4), ux = (dx / d) * k, uy = (dy / d) * k;
+  /** How far down the scene a picture comes. */
+  private lowest(sprite: string, m: Mat): number {
+    const q = this.app.r.atlas.get(sprite);
+    return m[5]! + Math.max(m[1]! * q.x0, m[1]! * q.x1) + Math.max(m[3]! * q.y0, m[3]! * q.y1);
+  }
+  private sun: readonly [number, number] = [0, 0];
+  private cast(sprite: string, m: Mat, x: number, ground: number, a: number, blur: number): void {
+    const dx = x - this.sun[0], dy = ground - this.sun[1], d = Math.hypot(dx, dy) || 1, k = this.ground.long * (1 + Math.max(0, this.hour) * 0.4), ux = (dx / d) * k, uy = (dy / d) * k, q = this.qm;
     // Up becomes along the ground, away from the light.
-    G[0] = 1; G[1] = 0; G[2] = -ux; G[3] = -uy; G[4] = ground * ux; G[5] = ground + ground * uy;
-    q[0] = G[0] * m[0]! + G[2] * m[1]!;
-    q[1] = G[3] * m[1]!;
-    q[2] = G[0] * m[2]! + G[2] * m[3]!;
-    q[3] = G[3] * m[3]!;
-    q[4] = G[0] * m[4]! + G[2] * m[5]! + G[4];
-    q[5] = G[3] * m[5]! + G[5];
+    q[0] = m[0]! - ux * m[1]!;
+    q[1] = -uy * m[1]!;
+    q[2] = m[2]! - ux * m[3]!;
+    q[3] = -uy * m[3]!;
+    q[4] = m[4]! - ux * m[5]! + ground * ux;
+    q[5] = -uy * m[5]! + ground + ground * uy;
     SHADE.a = a;
     const b = this.app.r.batch;
     b.put(b.atlas.get(sprite), q[4]!, q[5]!, q[0]!, q[1]!, q[2]!, q[3]!, SHADE, 1, blur);
   }
-  /** x of whatever is throwing the shadow. */
-  private lx = 0;
+
+  private beside(sprite: string, m: Mat, a: number): void {
+    const b = this.app.r.batch;
+    SHADE.a = a;
+    b.put(b.atlas.get(sprite), m[4]! + 13 + this.hour * 6, m[5]! + 15, m[0]!, m[1]!, m[2]!, m[3]!, SHADE, 1, 2.6);
+  }
+  /** Squashed flat, where it touches. */
+  private under(sprite: string, m: Mat, ground: number, a: number): void {
+    const b = this.app.r.batch, k = 0.055;
+    SHADE.a = a;
+    b.put(b.atlas.get(sprite), m[4]! + 2, ground + (m[5]! - ground) * k, m[0]!, m[1]! * k, m[2]!, m[3]! * k, SHADE, 1, 1.6);
+  }
 
   protected paint(b: Batch, rb: Ribbons, cv: CamVec): void {
-    const v = this.view, it = this.it, her = this.her, dark = 0.5 * clamp01(1 - this.hour * 0.5);
+    const v = this.view, it = this.it, her = this.her, dark = 0.5 * clamp01(1 - this.hour * 0.4);
     v.t = this.t;
     v.hour = this.hour;
+    v.drop = Math.max(0, this.cam.y + this.app.r.viewH / 2 / this.cam.zoom - 292);
+    this.sun = this.ground.sun(this.hour);
+    if (this.idle > 0.3) this.tell();
     this.keep.live(this);
     it.settle(this.dt);
-    her.settle(this.dt, this.t);
+    her.s = S0 * this.depth(her.Y) * her.size;
+    her.settle(this.dt);
     this.ground.under(v);
     // shadows first, so that nobody's falls on anybody
-    if (it.on) {
-      this.lx = it.X;
-      b.shadow('blob', it.X + 4, it.Y + 3, { sx: (this.keep.base / 13) * (1 - clamp(it.lift / 260, 0, 0.6)), sy: Math.min(2.6, this.keep.base / 40) }, 0.5 * it.a, 2);
-      for (const p of it.parts) if (p.on && p.casts) this.cast(p.sprite, p.m, it.Y, dark * it.a * (p.o.a ?? 1), 1.7);
+    if (it.on && it.a > 0.05) {
+      const y = it.floor === it.floor ? it.floor : it.Y;
+      // (On the wall, it falls on the wall.)
+      if (this.keep.wall) {
+        for (const p of it.parts) if (p.on && p.casts) this.beside(p.sprite, p.m, 0.42 * it.a);
+      } else for (const p of it.parts) {
+        if (!p.on || !p.casts) continue;
+        // (Sharp where it touches, and softer the further off the ground whatever is throwing it.)
+        const g = p.sole === p.sole ? p.down() : y, a = it.a * (p.o.a ?? 1), up = g - this.lowest(p.sprite, p.m);
+        this.cast(p.sprite, p.m, it.X, g, dark * a, up < 14 ? 1 : 1.9);
+        // ...and the dark just underneath, which is what makes it stand there
+        if (up < 14 && !this.keep.feet) this.under(p.sprite, p.m, g + 1, 0.62 * a * (1 - clamp(it.lift / 90, 0, 0.85)));
+      }
+      for (const [x, w] of this.keep.feet ?? []) b.shadow('blob', it.m[0]! * x + it.m[2]! * it.py + it.m[4]! + 2, y + 1, { sx: (w * it.s) / 12, sy: 0.42 }, 0.6 * it.a * (1 - clamp(it.lift / 60, 0, 0.9)), 1);
     }
     if (her.on) {
-      this.lx = her.X;
-      b.shadow('blob', her.X + 3, her.Y + 2, { sx: 2.2 * (1 - clamp(her.lift / 200, 0, 0.6)) }, 0.5 * her.a, 1.6);
-      for (const [n, x, y] of HERS) {
-        place(this.qm2, her.m, x, y + her.sit * 9, 0, 1, 1, 0, 0, 0);
-        this.cast(n, this.qm2, her.Y, dark * her.a, 2.2);
+      b.shadow('blob', her.X + 2, her.Y + 1, { sx: 0.92 * her.s * (1 + her.flat) * (1 - clamp(her.lift / 200, 0, 0.6)), sy: 0.66 * her.s * 0.5 }, 0.66 * her.a, 1.2);
+      if (!her.behind) for (const [n, x, y] of HERS) {
+        place(this.hm, her.m, x, y + her.sit * 9, 0, 1, 1, 0, 0, 0);
+        this.cast(n, this.hm, her.X, her.Y, dark * her.a, 2.2);
       }
     }
     for (const l of this.loose) if (l.behind) this.one(b, l);
     let done = !her.on;
     if (it.on) for (const p of it.parts) {
-      if (!done && her.behind === p.sprite.slice(p.sprite.lastIndexOf('/') + 1)) {
+      if (!done && her.behind && p === it.p[her.behind]) {
         her.draw(b, this.t);
         done = true;
       }
@@ -436,14 +1008,32 @@ export class KeepsakeScene extends PlaceScene {
       b.put(b.atlas.get(p.sprite), m[4]!, m[5]!, m[0]!, m[1]!, m[2]!, m[3]!, p.o);
       p.o.a = a;
     }
+    this.keep.over?.(this, b, rb, cv);
     if (!done) her.draw(b, this.t);
     for (const l of this.loose) if (!l.behind) this.one(b, l);
-    this.keep.over?.(this, b, rb, cv);
+    let n = 0;
+    for (const s of this.strands) if (s.on) this.strands[n++] = s;
+    this.strands.length = n;
+    if (n) {
+      b.flush(cv);
+      for (const s of this.strands) this.string(rb, s.pts, s.w, s.c, s.a);
+      rb.flush(cv);
+    }
     this.ground.over(v);
   }
-  private readonly qm2: Mat = new Float64Array(6);
+  /** String, with its own shadow under it. */
+  string(rb: Ribbons, pts: readonly number[], w: number, c: number, a = 1): void {
+    if (pts.length < 4) return;
+    rb.strandShadow(pts, pts.length / 2, w, 3, 5, 0.32 * a);
+    rb.strand(pts, pts.length / 2, w, c, a);
+  }
   private one(b: Batch, l: Loose): void {
     const c = Math.cos(l.rot), n = Math.sin(l.rot);
+    if (l.shade) {
+      // (A little dark of its own, so that white can be seen on white.)
+      SHADE.a = l.shade * (l.o.a ?? 1);
+      b.put(b.atlas.get(l.sprite), l.x + 3, l.y + 6, c * l.sx, n * l.sx, -n * l.sy, c * l.sy, SHADE, 1, 2);
+    }
     if (l.ground === l.ground) {
       SHADE.a = 0.34 * (l.o.a ?? 1);
       b.put(b.atlas.get(l.sprite), l.x + (l.ground - l.y) * 0.4 + 3, l.ground + 2, c * l.sx, n * l.sx * 0.5, -n * l.sy, c * l.sy * 0.5, SHADE, 1, 2);
@@ -451,16 +1041,22 @@ export class KeepsakeScene extends PlaceScene {
     b.put(b.atlas.get(l.sprite), l.x, l.y, c * l.sx, n * l.sx, (c * l.skew - n) * l.sy, (c + n * l.skew) * l.sy, l.o);
   }
 
+  /** What hour the light has been mixed for. */
+  private lit = NaN;
   protected lamps(): void {
     this.ground.lamps(this.view);
-    this.mood = this.hour >= 0 ? mixMood(this.now, this.late, clamp01(this.hour)) : mixMood(this.now, this.early, clamp01(-this.hour));
+    this.keep.lamps?.(this, this.app.r);
+    if (this.lit !== this.hour) {
+      this.lit = this.hour;
+      this.mood = this.hour >= 0 ? mixMood(this.now, this.late, clamp01(this.hour)) : mixMood(this.now, this.early, clamp01(-this.hour));
+    }
     this.app.r.mood = this.mood;
   }
 
   // ---------------------------------------------------------------------------------------------- coming in, and what comes of it
 
   protected override *enter(): Beat {
-    const q = this.her, x = q.X, x0 = x - 150, [tx, ty] = this.keep.see ?? [this.it.X, this.it.Y - 150];
+    const q = this.her, x = q.X, x0 = x - 150;
     q.X = x0;
     q.lookX = 1;
     q.lookY = 0;
@@ -472,18 +1068,23 @@ export class KeepsakeScene extends PlaceScene {
     }, (k) => 1 - (1 - k) ** 1.6);
     q.run = 0;
     q.squash.kick(-1.4);
-    q.look(tx, ty);
+    // And she looks up at it.
+    q.look(...(this.keep.see ? this.it.at(...this.keep.see) : ([this.it.X, this.it.Y - 150] as const)));
     this.it.squash.kick(0.9);
     yield* this.wait(0.24);
   }
 
   protected *react(i: number): Beat {
     const act = this.keep.acts[i];
-    if (!act) return yield* this.wait(0.3);
-    this.also(this.tween(0.2, (k) => (this.idle = 1 - k * 0.8)));
-    yield* act(this);
-    yield* this.wait(0.2);
+    if (i < 0) return yield* this.wait(0.3);
+    this.chosen = i;
+    this.her.armL = this.her.armR = 0;
+    this.her.needle = 'back';
+    this.also(this.tween(0.2, (k) => (this.idle = 1 - k * 0.85)));
+    if (act) yield* act(this);
+    this.pay();
+    yield* this.until(() => this.showing === 0, 2.2);
+    yield* this.wait(0.12);
   }
 }
-
-const HERS: readonly (readonly [string, number, number])[] = [['dollL/leg', -4.6, 12], ['dollL/leg', 4.6, 12], ['dollL/body', 0, 4], ['her/hair', 0, -19], ['dollL/knot', 0, -34]];
+const FIGURES = new Set(['running', 'cross', 'zigzag', 'snowflake', 'basket', 'star']);

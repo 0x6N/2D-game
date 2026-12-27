@@ -10,6 +10,7 @@ import { type Material, type PatternHit, type PatternId, type PatternLevels, typ
 import type { DamageCtx, Hooks, HurtCtx, LungeCtx, PierceCtx } from './hooks.ts';
 import { type Anchor, type Bead, type Tally, Thread } from './thread.ts';
 import { type Cinch, launch, stepCinch, tearDamage } from './cinch.ts';
+import { type Credit, type Part, credit, jot, sumUp } from './sum.ts';
 import { deal } from './deal.ts';
 
 export class Player {
@@ -82,6 +83,9 @@ export const BLOOM = 900;
 /** How long a blow goes on throwing her before she hangs in the air. */
 const SHOVE = 0.08;
 
+/** What it is to a tear to be given this figure: half as much again if it is the one it asked for, and precious little if it is not and it is the stubborn kind. */
+export const asked = (t: Tear, figure: ShapeId | null): number => (t.swatch === null ? 1 : t.swatch === figure ? 1.5 : t.stubborn ? 0.35 : 1);
+
 export class World {
   t = 0;
   ticks = 0;
@@ -105,6 +109,8 @@ export class World {
   cinches: Cinch[] = [];
   events: SimEvent[] = [];
   stats: Stats = baseStats();
+  /** Who changed what on that sheet, for the sum at the end of a pull. */
+  sheet: Credit[] = [];
   levels: PatternLevels = {};
   hooks: Hooks[] = [];
   hitstop = 0;
@@ -115,10 +121,12 @@ export class World {
   hushT = 0;
   /** How many small things may be winding up to strike at once. */
   nerve = 2;
+  /** How much faster than it might a creature gets round to its first go at her. Its own clock runs fast until then; the wind-up itself never does. */
+  eager = 1;
+  /** They have begun to watch the needle (see `startle`). */
+  wary: boolean | 'all' = false;
   /** How far the burst reaches when a tear breathes out. 0: only a breath. */
   breath = 0;
-  /** How tightly the tears are held open: multiplies their strain. */
-  taut = 1;
   /** How briskly loose creatures get about, against how they were made. */
   pace = 1;
   private strikers: { e: Enemy; until: number }[] = [];
@@ -162,7 +170,14 @@ export class World {
   applyStats(): void {
     const s = baseStats();
     s.maxHp = this.maxHpBase;
-    for (const h of this.hooks) h.stats?.(s);
+    this.sheet = [];
+    for (const h of this.hooks) {
+      if (!h.stats) continue;
+      const was = jot(s);
+      h.stats(s);
+      const c = credit(h.by ?? '', was, s);
+      if (c) this.sheet.push(c);
+    }
     this.stats = s;
     this.player.charges = Math.min(this.player.charges, s.pins);
   }
@@ -199,7 +214,7 @@ export class World {
   }
 
   addTear(o: TearOpts): Tear {
-    const t = new Tear(this.id(), this.taut === 1 ? o : { ...o, strain: Math.round((o.strain ?? 40) * this.taut) });
+    const t = new Tear(this.id(), o);
     this.tears.push(t);
     return t;
   }
@@ -634,6 +649,7 @@ export class World {
       }
     }
     for (const l of this.thread.extend(ox, oy, p.x, p.y)) this.looped(l);
+    this.startle();
     this.sweepPierce(ox, oy, p.x + p.ldx * TIP, p.y + p.ldy * TIP);
     const hk = p.hooked;
     if (hk && !hk.dead && p.state === 'lunge') {
@@ -648,6 +664,34 @@ export class World {
     }
     if (p.state !== 'lunge') return;
     if (k >= 1) this.endLunge();
+  }
+
+  /**
+   * From the middle of the quilt up, some of them have begun to watch the needle. One of those hops out of the way of it, once. Winding up, or dazed, or with
+   * nowhere to hop to, it is as easily strung as anybody; and thread lying about, or a loop closing round it, it never sees at all.
+   */
+  private startle(): void {
+    if (!this.wary) return;
+    const p = this.player, pr = this.stats.pierceRadius, left = p.lungeDist - p.lungeGone + TIP;
+    for (const e of this.enemies) {
+      if (!this.dodges(e) || p.hits.has(e.id)) continue;
+      const dx = e.x - p.x, dy = e.y - p.y, on = dx * p.ldx + dy * p.ldy, off = dy * p.ldx - dx * p.ldy;
+      if (on < 0 || on > Math.min(130, left + e.r) || Math.abs(off) > e.r + pr + 6) continue;
+      for (const sd of off >= 0 ? [1, -1] : [-1, 1]) {
+        const far = e.r + pr + 24 - off * sd, x = e.x - p.ldy * sd * far, y = e.y + p.ldx * sd * far;
+        if (!this.arena.inside(x, y, e.r * 0.9)) continue;
+        e.n['hopped'] = Math.max(this.t, DT);
+        e.toss = { x0: e.x, y0: e.y, x1: x, y1: y, dur: 0.22, hop: true };
+        e.emerge = 0.22;
+        e.kx = e.ky = 0;
+        this.emit({ e: 'hop', ent: e, x: e.x, y: e.y });
+        break;
+      }
+    }
+  }
+  /** Would this one hop, if a needle came at it now? (And there were room.) */
+  dodges(e: Enemy): boolean {
+    return !!this.wary && (e.def.wary === true || (e.elite && !e.def.fixed) || (this.wary === 'all' && e.def.cost >= 3 && !e.def.fixed && !e.def.guard)) && !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss && e.emerge <= 0 && e.stun <= 0 && !e.n['hopped'] && !e.n['went'];
   }
 
   /** A ring has closed. Whatever is standing in it is caught, there and then, until you pull. */
@@ -707,23 +751,39 @@ export class World {
     th.read(this.levels);
     for (let i = nx; i < th.crossings.length; i++) this.emit({ e: 'crossing', x: th.crossings[i]!.x, y: th.crossings[i]!.y, n: i + 1 });
     const now = th.shape;
+    this.nearly();
     if (!now || (was && (was.id === now.id || was.mult >= now.mult))) return;
     if (p.charges < this.stats.pins) p.charges++;
     this.emit({ e: 'shape', id: now.id, x: now.x, y: now.y, r: now.r, strokes: now.strokes });
     for (const h of this.hooks) h.shape?.(this, now);
   }
 
-  /** What figure would the thread make if she lunged from here along `ang`? For the aiming line, and for bots. */
+  /** It is there on the cloth for anybody to see, and it does not count, because one lunge of it went through nothing at all. Somebody ought to say so. */
+  private nearly(): void {
+    const th = this.thread, n = th.strokes.length;
+    if (n < 3 || th.strokes.every((s) => s.loaded)) return;
+    const r = readShape(th.strokes.map((s) => ({ ...s, loaded: true })), this.levels).shape;
+    if (!r || r.id === 'cross' || r.id === 'running' || r.mult <= (th.shape?.mult ?? 0) || !r.strokes.includes(n - 1) || th.missed.has(r.id)) return;
+    th.missed.add(r.id);
+    this.emit({ e: 'nearly', id: r.id, x: r.x, y: r.y, strokes: r.strokes.filter((k) => !th.strokes[k]!.loaded) });
+  }
+
+  /** What figure would the thread make if she lunged from here along `ang`? For the aiming line, and for bots (who say how many new things they reckon it would go through). */
   foresee(ang: number, dist: number, hits?: number): { shape: ShapeId | null; better: boolean; x: number; y: number } {
     const p = this.player, th = this.thread, c = Math.cos(ang), n = Math.sin(ang), L = this.leap(p.x, p.y, c, n, clamp(dist, HOP, this.stats.lungeDist));
     const x = p.x + c * L, y = p.y + n * L;
-    let h = hits ?? 0;
-    if (hits === undefined) for (const list of [this.enemies, this.props] as (Enemy | Prop)[][]) for (const e of list) {
-      if (e.dead || e.yank || (e.etype === 'enemy' && ((e as Enemy).hidden || (e as Enemy).boss)) || (e.etype === 'prop' && (e as Prop).def.pin && (e.n['cool'] ?? 0) > this.t) || th.beads.some((b) => b.ent === e && b.how === 'pierced')) continue;
-      if (segDist2(e.x, e.y, p.x, p.y, x + c * TIP, y + n * TIP) < (e.r + this.stats.pierceRadius) ** 2) h++;
+    let h = hits ?? 0, some = h > 0;
+    for (const list of [this.enemies, this.props] as (Enemy | Prop)[][]) for (const e of list) {
+      if (some && hits !== undefined) break;
+      if (e.dead || e.yank || (e.etype === 'enemy' && (e as Enemy).hidden) || (e.etype === 'prop' && (e as Prop).def.hard)) continue;
+      if (segDist2(e.x, e.y, p.x, p.y, x + c * TIP, y + n * TIP) >= (e.r + this.stats.pierceRadius) ** 2) continue;
+      some = true;
+      if ((e.etype === 'enemy' && (e as Enemy).boss) || (e.etype === 'prop' && (e as Prop).def.pin && (e.n['cool'] ?? 0) > this.t) || th.beads.some((b) => b.ent === e && b.how === 'pierced')) continue;
+      if (hits === undefined) h++;
     }
+    if (!some) some = this.tears.some((t) => t.open && !t.mending && segIntersect(p.x, p.y, x + c * TIP, y + n * TIP, t.x - (t.dx * t.len) / 2, t.y - (t.dy * t.len) / 2, t.x + (t.dx * t.len) / 2, t.y + (t.dy * t.len) / 2) !== null);
     const keep = th.strokes.length >= this.stats.spool ? th.strokes.slice(th.strokes.length - this.stats.spool + 1) : th.strokes;
-    const r = h > 0 ? readShape([...keep, { x0: p.x, y0: p.y, x1: x, y1: y, hits: h, loaded: true, mid: [] }], this.levels).shape : th.shape;
+    const r = some ? readShape([...keep, { x0: p.x, y0: p.y, x1: x, y1: y, hits: h, loaded: true, mid: [] }], this.levels).shape : th.shape;
     return { shape: r?.id ?? null, better: !!r && r.mult > (th.shape?.mult ?? 0), x, y };
   }
 
@@ -749,7 +809,8 @@ export class World {
       }
       found.push({ ent: e, t, eyelet: -1, hx, hy, side });
     };
-    for (const e of this.enemies) if (!e.hidden) circ(e, pr);
+    // (Whatever is in the middle of a hop has the needle go by underneath it.)
+    for (const e of this.enemies) if (!e.hidden && !e.toss?.hop) circ(e, pr);
     for (const s of this.shots) if (!s.solid) circ(s, pr + 3);
     for (const q of this.props) circ(q, pr * 0.7);
     for (const t of this.tears) {
@@ -805,6 +866,8 @@ export class World {
     }
     const x = ent.x + hx, y = ent.y + hy;
     const k = th.strokes.length - 1, s = th.strokes[k]!;
+    // A lunge that goes through something draws, whatever it is and however often it has been gone through. Only the main line: a twin needle's second one merely catches.
+    if (!side && ent.etype !== 'shot') s.loaded = true;
     const ahead = (ent.x - p.x) * p.ldx + (ent.y - p.y) * p.ldy, u = th.drawn + (tear ? (x - p.x) * p.ldx + (y - p.y) * p.ldy : ahead);
     th.touch(ent, u, tear ? hx : 0, tear ? hy : 0);
     if (fresh) {
@@ -818,11 +881,7 @@ export class World {
         const off = side ? st.twin : 0;
         this.catch({ ent, how: 'pierced', k, u, hx: p.x + p.ldx * ahead - p.ldy * off, hy: p.y + p.ldy * ahead + p.ldx * off, t: this.t, side });
         if (ent.etype !== 'shot') {
-          // Only the main line draws; a twin needle's second line merely catches.
-          if (!side) {
-            s.loaded = true;
-            s.hits++;
-          }
+          if (!side) s.hits++;
           this.hushT = 0.09;
         }
         if (ent.etype === 'enemy') (ent as Enemy).toss = null;
@@ -1123,7 +1182,8 @@ export class World {
   }
 
   /** What a pull would be worth this instant. Pure: also drives the live preview. */
-  tally(th: Thread = this.thread): Tally {
+  /** `each` hears what everybody added, one at a time. */
+  tally(th: Thread = this.thread, each?: (p: Part) => void): Tally {
     const st = this.stats, kinds: Record<Material, number> = { fluff: 0, steel: 0, wing: 0, button: 0 };
     let chips = st.chips + th.laces.length * st.laceChips, ringed = 0, shots = 0;
     for (const b of th.beads) {
@@ -1138,8 +1198,16 @@ export class World {
     if (shape) patterns.push({ id: shape.id, rank: shape.rank, mult: shape.mult });
     if (beads >= 5 && th.sealing()) patterns.push({ id: 'whipstitch', rank: 1, mult: 0 });
     const t: Tally = { chips, mult: 1 + st.mult + st.perBead * Math.max(0, beads - 1 - shots * 0.6), final: st.final, total: 0, patterns, shape, set, crossings: th.crossings, beads, kinds, ringed, thread: th };
-    for (const q of patterns) t.mult += q.mult;
-    for (const h of this.hooks) h.tally?.(this, t);
+    for (const q of patterns) {
+      t.mult += q.mult;
+      each?.({ by: q.id, chips: 0, mult: q.mult, times: 1 });
+    }
+    for (const h of this.hooks) {
+      if (!h.tally) continue;
+      const { chips: c, mult: m, final: f } = t;
+      h.tally(this, t);
+      each?.({ by: h.by ?? '', chips: t.chips - c, mult: t.mult - m, times: f ? t.final / f : 1 });
+    }
     t.total = beads > 0 ? Math.max(1, Math.round(t.chips * t.mult * t.final)) : 0;
     return t;
   }
@@ -1150,7 +1218,7 @@ export class World {
     const tear = a.ent as Tear;
     if (tear.dead || tear.mending) return null;
     const whip = t.patterns.some((q) => q.id === 'whipstitch'), swatch = tear.swatch !== null && t.shape?.id === tear.swatch;
-    const dmg = Math.round(tearDamage(t.total, th.lacedOf(tear), tear.eyelets.length) * (whip ? 1 + 0.33 * (1 + 0.5 * (this.levels.whipstitch ?? 0)) : 1) * (swatch ? 1.5 : 1));
+    const dmg = Math.round(tearDamage(t.total, th.lacedOf(tear), tear.eyelets.length) * (whip ? 1 + 0.33 * (1 + 0.5 * (this.levels.whipstitch ?? 0)) : 1) * asked(tear, t.shape?.id ?? null));
     // While its warden is loose the tear is held open; string the warden onto the same thread and it goes in too.
     const held = tear.warden !== null && !tear.warden.dead && !th.has(tear.warden);
     const net = held || t.beads < 1 ? 0 : Math.max(0, dmg - (whip ? 0 : tear.spring(this.stats.bite)));
@@ -1223,7 +1291,7 @@ export class World {
       this.syncLaces();
       return null;
     }
-    const tally = this.tally(th);
+    const late: Part[] = [], tally = this.tally(th, (q) => late.push(q)), sum = sumUp(tally, this.sheet, late);
     const pts: number[] = [];
     for (const q of th.polyline()) pts.push(q.x, q.y);
     const forms: Partial<Record<PatternId, number>> = {};
@@ -1233,7 +1301,11 @@ export class World {
       id: this.id(), t: 0, taut: 0.07, dur: 0, flights: [], still: [], anchor, ax: anchor.x, ay: anchor.y, n: tally.beads, tally, total: tally.total, pts,
       dx: (z.x1 - z.x0) / zl, dy: (z.y1 - z.y0) / zl, forms, popped: 0, landed: 0, started: false, tear: this.strikes(th, tally, anchor), sewn: 0, done: false, heft: this.heft(tally.total), hold: 0,
     };
-    if (c.tear?.closes) c.tear.tear.mending = true;
+    if (c.tear) {
+      const { tear, dmg, swatch } = c.tear;
+      sum.tear = { laced: th.lacedOf(tear), of: tear.eyelets.length, whip: forms.whipstitch !== undefined, swatch, times: dmg / Math.max(1, tally.total), felt: dmg };
+      if (c.tear.closes) tear.mending = true;
+    }
     // Lay out what flies.
     const seen = new Set<Ent>();
     for (const b of th.beads) {
@@ -1268,7 +1340,7 @@ export class World {
     launch(this, c);
     this.cinches.push(c);
     const heft = c.heft;
-    this.emit({ e: 'pull', id: c.id, n: c.n, total: c.total, chips: tally.chips, mult: tally.mult * tally.final, patterns: tally.patterns, ax: c.ax, ay: c.ay, anchor: anchor.kind, closes: c.tear?.closes ?? false, flying, heft });
+    this.emit({ e: 'pull', id: c.id, n: c.n, total: c.total, sum, mine, patterns: tally.patterns, ax: c.ax, ay: c.ay, anchor: anchor.kind, closes: c.tear?.closes ?? false, flying, heft });
     this.freeze(0.022 + heft * 0.028);
     // Everything holds its breath but her: her feet are her own.
     if (heft > 0.5 || (c.tear?.closes && c.n >= 3)) this.slowmo(0.48 - heft * 0.16, 0.1 + heft * 0.17, false);
@@ -1316,11 +1388,15 @@ export class World {
 
   /** Asked before a small thing winds up to strike: crowds take turns. Bosses and elites never ask. */
   mayStrike(e: Enemy, sec = 1): boolean {
-    if (e.tough) return true;
+    if (e.tough) {
+      e.n['went'] = 1;
+      return true;
+    }
     this.strikers = this.strikers.filter((q) => q.until > this.t && !q.e.dead && !q.e.strung && q.e !== e);
     const n = this.thread.beads.length;
     if (this.strikers.length >= this.nerve + (n >= 5 ? 1 : 0) + (n >= 8 ? 1 : 0)) return false;
     this.strikers.push({ e, until: this.t + sec });
+    e.n['went'] = 1;
     return true;
   }
 
@@ -1553,7 +1629,9 @@ export class World {
       e.vx = e.vy = 0;
     } else {
       e.animT += dt * slow;
-      e.n['clock'] = (e.n['clock'] ?? 0) + dt * slow;
+      // (Whoever has just hopped out of the way has its mind made up.)
+      const keen = !e.boss && !e.n['went'] && (e.n['hopped'] ? this.t - e.n['hopped'] < 1 : this.eager > 1 && e.age < 4);
+      e.n['clock'] = (e.n['clock'] ?? 0) + dt * slow * (keen ? Math.max(this.eager, e.n['hopped'] ? 3 : 1) : 1);
       if (e.brain && e.brain.next().done) e.brain = e.def.brain(e, this);
       e.def.onTick?.(e, this, dt * slow);
       if (e.dead) return;

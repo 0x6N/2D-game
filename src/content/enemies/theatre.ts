@@ -621,7 +621,7 @@ function* reel(e: Enemy, w: World, path: number[], c: Cross): Brain {
 
 /** Has your costume and your steps. Does what you did, the other way round, about a second late. */
 export const understudy: EnemyDef = {
-  id: 'understudy', name: 'Understudy', about: 'Does your last few lunges back at you. Cross her line.', kind: 'fluff', hp: 26, r: 14, mass: 1, speed: 150, weight: 8, contact: 0, cost: 4, loot: 2,
+  id: 'understudy', name: 'Understudy', about: 'Does your last few lunges back at you. Cross her line.', kind: 'fluff', hp: 26, r: 14, mass: 1, speed: 150, weight: 8, contact: 0, cost: 4, wary: true, loot: 2,
   onDeath: (e, w) => slacken(e, w),
   *brain(e, w) {
     const st = stageOf(w);
@@ -740,7 +740,7 @@ function* maypole(e: Enemy, w: World, c: Cross): Brain {
 
 /** Hops over anything on the floor. Her ribbons do not. */
 export const dancer: EnemyDef = {
-  id: 'dancer', name: 'Ribbon Dancer', about: 'Leave thread where her ribbon goes. She winds herself up in it.', kind: 'wing', hp: 20, r: 13, mass: 0.7, speed: 232, weight: 7, contact: 0, cost: 3, loot: 1.6, thread: 'over',
+  id: 'dancer', name: 'Ribbon Dancer', about: 'Leave thread where her ribbon goes. She winds herself up in it.', kind: 'wing', hp: 20, r: 13, mass: 0.7, speed: 232, weight: 7, contact: 0, cost: 3, wary: true, loot: 1.6, thread: 'over',
   *brain(e, w) {
     const st = stageOf(w);
     while (true) {
@@ -1179,7 +1179,7 @@ const post = (e: Enemy, w: World): { x: number; y: number } => {
 
 /** In a hooded box let into the floor. Feeds the others their lines; is all ears and no armour while doing it. */
 export const prompter: EnemyDef = {
-  id: 'prompter', name: 'Prompter', about: 'Shut tight, until somebody needs a line. That is your cue.', kind: 'steel', hp: 26, r: 18, mass: 6, speed: 0, weight: 9, contact: 0, cost: 4, loot: 2.4, thread: 'over',
+  id: 'prompter', name: 'Prompter', about: 'Shut tight, until somebody needs a line. That is your cue.', kind: 'steel', hp: 26, r: 18, mass: 6, speed: 0, weight: 9, contact: 0, cost: 4, wary: true, loot: 2.4, thread: 'over',
   guard: (e) => (e.guarding ? 'block' : 'ok'),
   *brain(e, w) {
     stageOf(w);
@@ -1335,7 +1335,7 @@ function* pratfall(e: Enemy, w: World, away: number): Brain {
 
 /** Works the flies. Keeps a sandbag over your head on the end of a long rope, and lets go. */
 export const stagehand: EnemyDef = {
-  id: 'stagehand', name: 'Stagehand', about: 'Hangs a sandbag over you on a rope. Lunge across the rope.', kind: 'fluff', hp: 52, r: 21, mass: 4, speed: 58, weight: 14, contact: 0, cost: 6, loot: 3, armor: 10, thread: 'over',
+  id: 'stagehand', name: 'Stagehand', about: 'Hangs a sandbag over you on a rope. Lunge across the rope.', kind: 'fluff', hp: 52, r: 21, mass: 4, speed: 58, weight: 14, contact: 0, cost: 6, wary: true, loot: 3, armor: 10, thread: 'over',
   *brain(e, w) {
     stageOf(w);
     e.armor = e.def.armor!;
@@ -1483,7 +1483,7 @@ const opinion = (h: Hazard, w: World, c: Cinch): void => {
  * unless there is a pattern in it. Show him one he has not seen and he is speechless.
  */
 export const critic: EnemyDef = {
-  id: 'critic', name: 'Critic', about: 'Plain work counts for half where he is looking. Draw something.', kind: 'fluff', hp: 28, r: 18, mass: 2.4, speed: 62, weight: 12, contact: 0, cost: 5, loot: 3, thread: 'over',
+  id: 'critic', name: 'Critic', about: 'Plain work counts for half where he is looking. Draw something.', kind: 'fluff', hp: 28, r: 18, mass: 2.4, speed: 62, weight: 12, contact: 0, cost: 5, wary: true, loot: 3, thread: 'over',
   *brain(e, w) {
     stageOf(w);
     while (true) {

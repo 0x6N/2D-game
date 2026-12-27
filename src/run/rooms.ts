@@ -28,6 +28,10 @@ export interface RoomSpec {
   hpScale: number;
   /** How many small creatures may be winding up at once. */
   nerve: number;
+  /** How much faster than they might they get to their first go. */
+  eager: number;
+  /** Some of them hop out of the needle's way, once. */
+  wary: boolean;
   /** How briskly they walk. */
   pace: number;
   /** Reach of a tear's breath, 0 for harmless. */
@@ -73,7 +77,12 @@ export const PRESS = {
   teeth: 8, teethMin: 3,
   /** From this depth a tear's breath knocks you down, out to this far, and a little farther with every step up. */
   breathFrom: 2.4, breath: 88, breathMore: 3.2,
+  /** From this depth they stop dawdling, and get to their first go at her so much faster with every step up. */
+  eagerFrom: 7, eager: 0.22,
+  /** And from this depth the quicker ones have begun to watch the needle: see World.startle. */
+  wary: 8.5,
 };
+export const eagerAt = (d: number): number => 1 + PRESS.eager * Math.max(0, d - PRESS.eagerFrom);
 /** Quick work is a square mended in under so many seconds, and so many more for every tear in it: twenty minutes off the night instead of thirty. */
 export const PAR = { base: 5, tear: 4.2 };
 export const breathAt = (d: number): number => (d < PRESS.breathFrom ? 0 : PRESS.breath + PRESS.breathMore * d);
@@ -182,11 +191,18 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
     }
     if (best) for (const [x, y] of set) props.push({ def: 'pearl', x: best.x + x, y: best.y + y });
   }
-  if (type === 'snarl' && src.elites.length) tears[Math.min(1, tears.length - 1)]!.burst.unshift(`*${rng.pick(src.elites)}`);
+  // A Snarl: something knotted lives there. It comes out of the first tear and holds it open, and that tear wants one figure and hardly feels the rest.
+  if (type === 'snarl') {
+    const t = tears[0]!, want = (src.figures ?? ['running', 'cross']) as readonly ShapeId[], ask: Record<ShapeId, number> = { running: 1.4, cross: 3, zigzag: 3, snowflake: 2.4, basket: 1.8, star: d > 12 ? 1.2 : 0.5 };
+    if (src.elites.length) t.burst.unshift(`*${rng.pick(src.elites)}`);
+    for (const q of tears) q.swatch = undefined;
+    t.swatch = want.length ? rng.weighted([...want], (q) => ask[q]) : 'cross';
+    t.stubborn = true;
+  }
   void EYELET_GAP;
   return {
     id: lay.id, biome: src.biome, type, seed, mask, start, props, furniture, tears, concurrency: d < 1 ? 1 : d < 9 ? 2 : 3,
-    hpScale: hpAt(d), nerve: nerveAt(d), pace: paceAt(d), breath: breathAt(d), rule, par: PAR.base + count * PAR.tear,
+    hpScale: hpAt(d), nerve: nerveAt(d), eager: eagerAt(d), wary: d >= PRESS.wary || type === 'snarl', pace: paceAt(d), breath: breathAt(d), rule, par: PAR.base + count * PAR.tear,
   };
 };
 
@@ -212,6 +228,8 @@ export const buildWorld = (spec: RoomSpec, defs: Map<string, EnemyDef>, props: R
   w.nerve = spec.nerve;
   w.pace = spec.pace;
   w.breath = spec.breath;
+  w.eager = spec.eager;
+  w.wary = spec.wary;
   w.autoClear = false;
   w.tearTotal = spec.tears.length;
   const p = w.player;

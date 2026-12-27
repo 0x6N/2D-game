@@ -15,7 +15,7 @@ import { PATTERNS, SHAPE_IDS, newStroke, readSet, readShape, type ShapeId, type 
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
 import { buildBoss, buildWorld, makeRoom, strainAt } from '../src/run/rooms.ts';
 import { crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource } from '../src/run/run.ts';
-import { activePatches, equip } from '../src/run/build.ts';
+import { activePatches, equip, signed } from '../src/run/build.ts';
 import { bandOf, currentBand, fourPatch, linkOf, reachable, seamOpen } from '../src/run/quilt.ts';
 import { NEEDLES } from '../src/content/needles.ts';
 import { THREADS } from '../src/content/threads.ts';
@@ -120,6 +120,70 @@ test('everything flies to the last thing you went through', () => {
   check(w.thread.anchor()?.ent === w.enemies.find((e) => e.def.id === 'thimble'), 'the thimble should be the end');
   go(w, 400, 150);
   check(w.thread.anchor()?.ent?.species === 'thimble', 'a dodge moved the end of the thread');
+});
+test('a lunge draws if it goes through anything at all', () => {
+  const w = bench();
+  still(w, 'lint', 0, 0);
+  w.player.x = -100;
+  go(w, 100, 0);
+  w.player.x = 0; w.player.y = -100;
+  go(w, 0, 100);
+  check(w.thread.beads.length === 1 && w.thread.shape?.id === 'cross', `${w.thread.shape?.id ?? 'nothing'}: the second one went through something she had already`);
+  // A star with one lunge of it through nothing at all is not a star, and somebody says so.
+  const star = (spots: number[]): { shape: string; nearly: string } => {
+    const v = bench(), R = 112, at = (k: number, r: number, a: number): [number, number] => [r * Math.cos(a + (k * 2 * Math.PI) / 5), r * Math.sin(a + (k * 2 * Math.PI) / 5)];
+    for (const k of spots) still(v, 'lint', ...at(k, 0.382 * R, Math.PI / 2));
+    [v.player.x, v.player.y] = at(0, R, -Math.PI / 2);
+    let nearly = '';
+    for (const k of [2, 4, 1, 3, 0]) {
+      go(v, ...at(k, R, -Math.PI / 2));
+      for (const e of v.events) if (e.e === 'nearly') nearly = e.id;
+    }
+    return { shape: v.thread.shape?.id ?? '', nearly };
+  };
+  check(star([0, 1, 3]).shape === 'star', `${star([0, 1, 3]).shape}: that was a star`);
+  check(star([0, 1]).shape !== 'star', 'a star out of thin air');
+});
+test('some of them watch the needle', () => {
+  const at = (o: (w: World) => void, x = 80, y = 0): World => {
+    const w = bench();
+    w.wary = true;
+    const e = w.spawn('understudy', x, y);
+    e.brain = null;
+    o(w);
+    go(w, x + 100, y);
+    return w;
+  };
+  const w = at(() => undefined);
+  check(w.thread.beads.length === 0 && (w.enemies[0]!.n['hopped'] ?? 0) > 0, 'it did not see that coming');
+  const e = w.enemies[0]!;
+  w.player.x = e.x - 90;
+  w.player.y = e.y;
+  go(w, e.x + 100, e.y);
+  check(w.thread.beads.length === 1, 'it hopped twice');
+  check(at((v) => void (v.enemies[0]!.stun = 9)).thread.beads.length === 1, 'dazed, and it hopped');
+  check(at((v) => void (v.enemies[0]!.n['went'] = 1)).thread.beads.length === 1, 'it had its mind on something else, and it hopped');
+  check(at((v) => void (v.wary = false)).thread.beads.length === 1, 'nobody watches the needle down there');
+});
+test('the sum adds up', () => {
+  for (let s = 0; s < 6; s++) {
+    const all = [...PATCHES.values()], rng = new Rng(s + 40), w = buildWorld(makeRoom(900 + s, 'patch', 3 * s, roomSource(BIOMES[BAND_ORDER[Math.min(3, s >> 1)]!]!)), ENEMIES, PROP_DEFS, BIOMES[BAND_ORDER[Math.min(3, s >> 1)]!]!.furnish);
+    const night = { buttons: 60, mended: 9, clock: 260, count: () => 3, hp: 4 };
+    equip(w, [], [THREADS[s % THREADS.length]!.hooks(), NEEDLES[s % NEEDLES.length]!.hooks, ...Array.from({ length: 12 }, () => { const d = rng.pick(all); return signed(`patch.${d.id}`, d.make({ matched: rng.chance(0.5), lv: 1, mem: {}, night })); })]);
+    const bot = new Bot(BOTS['skilled']!, s);
+    const heard = new Set<number>();
+    let n = 0, off = '';
+    for (let k = 0; k < 120 * 20 && !w.cleared && w.player.state !== 'dead'; k++) {
+      w.step(bot.update(w));
+      for (const e of w.events) if (e.e === 'pull' && !heard.has(e.id)) {
+        heard.add(e.id);
+        n++;
+        const q = e.sum, things = q.parts.reduce((a, p) => a + p.chips, 0), mult = (1 + q.parts.reduce((a, p) => a + p.mult, 0)) * q.parts.reduce((a, p) => a * p.times, 1);
+        if (Math.abs(things - q.chips) > 0.5 || Math.abs(mult / q.mult - 1) > 0.02 || Math.abs((q.chips * q.mult) / Math.max(1, q.total) - 1) > 0.05 + 1 / Math.max(1, q.total)) off ||= `${things.toFixed(1)} of ${q.chips.toFixed(1)}, times ${mult.toFixed(2)} of ${q.mult.toFixed(2)}, for ${q.total}`;
+      }
+    }
+    check(n > 0 && !off, `fight ${s}, ${n} pulls: ${off}`);
+  }
 });
 test('a hit drops the thread, and it can be picked up', () => {
   const w = bench();
@@ -348,8 +412,8 @@ test('loose threads', () => {
   const src = { patch: () => null, memory: () => '', rule: () => '' };
   const at = (n: number): RunState => newRun({ seed: 5, night: 9, looseThreads: n }, src);
   check(LOOSE.length === 10 && new Set(LOOSE.map((t) => t.name)).size === 10, 'there should be ten, all different');
-  check(at(3).hpMax === at(0).hpMax && at(4).hpMax === at(0).hpMax - 1, 'Thin Stuffing');
-  check(mercy(at(6)).seam === mercy(at(0)).seam && mercy(at(7)).seam === mercy(at(0)).seam - 1, 'Cold Tea');
+  check(at(5).hpMax === at(0).hpMax && at(6).hpMax === at(0).hpMax - 1, 'Thin Stuffing');
+  check(mercy(at(7)).seam === mercy(at(0)).seam && mercy(at(8)).seam === mercy(at(0)).seam - 1, 'Cold Tea');
   check(nightOf(at(8)) === NIGHT && nightOf(at(9)) < NIGHT, 'Early Light');
   const room = (n: number): World => {
     const w = buildWorld(makeRoom(3, 'patch', 1, roomSource(BIOMES.garden)), ENEMIES, PROP_DEFS, BIOMES.garden.furnish);
@@ -357,12 +421,20 @@ test('loose threads', () => {
     equip(w, [], [looseHooks(at(n))]);
     return w;
   };
-  const first = (n: number): number => { const w = room(n); for (let i = 0; i < 400 && !w.tears.length; i++) w.step(noInput()); return w.tears[0]?.maxStrain ?? 0; };
-  check(first(1) > first(0) * 1.1, `Tired Elastic: ${first(0)} and ${first(1)}`);
-  check(room(2).breath === 0 && room(3).breath > 0, 'A Draught');
-  check(room(5).nerve === room(4).nerve + 1 && room(5).pace > room(4).pace, 'No Manners');
-  check(room(6).stats.spool === room(5).stats.spool - 1, 'Short Measure');
-  check(raised(7) === 0 && raised(8) > 0, 'Raised Voices');
+  check(room(0).breath === 0 && room(1).breath > 0, 'A Draught');
+  check(raised(1) === 0 && raised(2) > 0, 'Raised Voices');
+  const eyes = (n: number): boolean => { const w = room(n), e = w.spawn('snippet', 0, 0); e.brain = null; return w.dodges(e); };
+  check(!eyes(2) && eyes(3), 'Eyes in Their Heads');
+  const hung = (n: number): number => {
+    const w = bench(), b = w.spawn('understudy', 60, 0);
+    b.stun = 1e9;
+    w.hooks = [looseHooks(at(n))];
+    go(w, 170, 0);
+    for (let k = 0; k < 120 * 4; k++) w.step(noInput());
+    return w.thread.beads.length;
+  };
+  check(hung(4) === 1 && hung(5) === 0, `Teeth: ${hung(4)} and ${hung(5)}`);
+  check(room(7).nerve === room(6).nerve + 1 && room(7).pace > room(6).pace, 'No Manners');
   check(room(10).stats.buttonGain > room(0).stats.buttonGain * 1.5, 'it should pay');
 });
 

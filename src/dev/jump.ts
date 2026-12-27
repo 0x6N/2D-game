@@ -77,7 +77,7 @@ export const install = (app: App, game: Game): void => {
     }
     if (what === 'map') {
       lived();
-      const r = goodNight(6, n, n ? 3 : 4, (rng, band) => (rng.chance(0.4) ? rng.pick([...RULES.values()].filter((x) => x.bands.includes(band)))?.id ?? '' : ''));
+      const r = goodNight(6, n, n ? 3 : 4, (rng, band, type) => ((type === 'patch' || type === 'snarl') && rng.chance(0.4) ? rng.pick([...RULES.values()].filter((x) => x.bands.includes(band)))?.id ?? '' : ''));
       r.buttons = 84;
       r.notions = NOTIONS.slice(0, 2).map((x) => x.id);
       r.bindings = BINDINGS.slice(0, n).map((x) => x.id);

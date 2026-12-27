@@ -32,11 +32,12 @@ export const MERCY = { hp: 6, seam: 3, tea: 3, mushroom: 2 };
 export const STALL = { notion: 2.2, slip: 40, mushroom: 45, recover: 30, thread: 60, climb: 0.35 };
 export const stallPrice = (base: number, band: number): number => Math.round(base * (1 + STALL.climb * band));
 
-const stuffing = (o: NewRun): number => Math.max(1, (o.hp ?? MERCY.hp) - ((o.looseThreads ?? 0) >= 4 ? 1 : 0));
+const stuffing = (o: NewRun): number => Math.max(1, (o.hp ?? MERCY.hp) - ((o.looseThreads ?? 0) >= 6 ? 1 : 0));
 /** What comes back tonight, with whatever is hanging loose taken into account. */
 export const mercy = (run: RunState): { seam: number; tea: number; mushroom: number } => {
-  const k = run.looseThreads >= 7 ? 1 : 0;
-  return { seam: MERCY.seam - k, tea: MERCY.tea - k, mushroom: MERCY.mushroom - k };
+  // (And on a night that does not end there is a little less of everything with each quilt that is folded away.)
+  const k = (run.looseThreads >= 8 ? 1 : 0) + (run.quilts ?? 0), some = (n: number): number => Math.max(0, n - k);
+  return { seam: some(MERCY.seam), tea: Math.max(1, some(MERCY.tea)), mushroom: Math.max(1, some(MERCY.mushroom)) };
 };
 
 export const newRun = (o: NewRun, src: QuiltSource): RunState => ({
@@ -58,7 +59,9 @@ export const progress = (run: RunState): number => run.squares.filter((q) => q.s
 export const depthAt = (run: RunState, r: number): number => {
   const band = bandOf(r), row = r % BAND_ROWS;
   const extra = run.squares.filter((q) => q.state === 'mended' && bandOf(q.r) === band).length - row;
-  return 4.6 * band + 1.2 * row + 0.35 * Math.max(0, extra) + (run.quilts ?? 0) * 14;
+  // (On a night that does not end, what is folded underneath goes on working, so what is on top grows a little faster every time.)
+  const q = run.quilts ?? 0;
+  return 4.6 * band + 1.2 * row + 0.35 * Math.max(0, extra) + q * 14 + q * (q - 1);
 };
 /** Depth of the seam above a band. */
 export const seamDepth = (run: RunState, band: number): number => depthAt(run, band * BAND_ROWS + BAND_ROWS - 1) + 0.8;
@@ -73,7 +76,7 @@ export const mendSquare = (run: RunState, q: Square, quick: boolean): { lost: Sq
   if (saved) run.buttons += 4;
   run.clock += quick ? QUICK_COST : SQUARE_COST;
   run.quick = quick;
-  const fray = spreadFray(run, turnRng(run, 'fray'), run.looseThreads >= 2 ? 2 : 1);
+  const fray = spreadFray(run, turnRng(run, 'fray'), run.looseThreads >= 4 ? 2 : 1);
   if (run.clock >= nightOf(run) && run.seams < BANDS && run.mode !== 'sleepless') run.over = 'dawn';
   return { ...fray, four: fourPatch(run, q) };
 };
@@ -99,6 +102,10 @@ export const nextQuilt = (run: RunState, src: QuiltSource): void => {
   run.at = -1;
   run.mem = {};
   run.over = '';
+  // Nobody can stay up for ever. Two more threads left hanging every time, and a little less of her.
+  run.looseThreads = Math.min(10, run.looseThreads + 2);
+  run.hpMax = Math.max(1, run.hpMax - 1);
+  run.hp = Math.min(run.hp, run.hpMax);
 };
 
 /** Simple weighted patch source: plain squares mostly offer plain patches, snarls fine ones. */

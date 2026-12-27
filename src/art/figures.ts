@@ -42,6 +42,18 @@ export const defineFigures = (a: Atlas): void => {
       e.bead(-4, -28, 3.6, 0xe9b44c);
     });
   }
+  // The same, from a tear that will not take anything else: on red felt, hemmed all round, and pinned at both corners.
+  for (const id of SHAPES) a.define(`order/${id}`, (e) => {
+    const T = (p: S.Shape): S.Shape => S.xf(p, { rot: -0.04 });
+    e.fabric(T(S.rect(-32, -32, 64, 64, 6)), { color: 0xc23a34, weave: Weave.Felt, puff: 6, lift: 0.9, shadow: 1 });
+    e.blanket(T(S.rect(-31, -31, 62, 62, 6)), 0xf6e6c4, { w: 2, depth: 6, spacing: 6.6 });
+    e.fabric(T(S.rect(-22, -22, 44, 44, 3)), { color: 0xf6ecd6, weave: Weave.Linen, puff: 3, lift: 0.8, shadow: 0.6, pitch: 1.5 });
+    figure(e, id, 0, 0, 14.5, 0xd2332e, 3.2);
+    for (const sd of [-1, 1]) {
+      e.line(sd * 25, -33, sd * 20, -20, 0xd5dde6, { w: 1.8, shadow: 0.9 });
+      e.bead(sd * 25.5, -34, 4, 0xe9b44c);
+    }
+  });
   a.define('fig/?', (e) => {
     e.satin(S.ellipse(0, 0, 11, 11), 0x2a1822, 0.4, { w: 1.8, shadow: 0 });
     e.stem(S.curve(S.pts(-4.5, -4, -2, -8, 3, -7.5, 4.5, -3.5, 0, 0, 0, 3)), 0xffd27a, { w: 2.6 });

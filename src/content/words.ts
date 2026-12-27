@@ -20,12 +20,13 @@ export const addWords = (w: { convos?: readonly Convo[]; memories?: readonly Mem
 export const memoryLine = (id: string): string => byId.get(id)?.line ?? '';
 
 /** Deals memories without repeats, in their proper band. */
-export const memorySource = (): ((rng: Rng, band: number) => string) => {
+/** `known`: what she has seen already. The rest turn up three times as often. */
+export const memorySource = (known: readonly string[] = []): ((rng: Rng, band: number) => string) => {
   const used = new Set<string>();
   return (rng, band) => {
     const pool = MEMORY_LIST.filter((m) => m.band === band && !used.has(m.id));
     if (!pool.length) return '';
-    const m = rng.pick(pool);
+    const m = rng.weighted(pool, (q) => (known.includes(q.id) ? 1 : 3));
     used.add(m.id);
     return m.id;
   };

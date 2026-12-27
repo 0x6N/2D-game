@@ -1,6 +1,8 @@
 // Merit badges, as awarded to small persons who can light a fire, tie a reef knot or keep a rabbit alive.
 // Each is a fact about what has been done, checked against the box's memory and the night in hand.
-import type { Meta } from './meta.ts';
+import { type Meta, upWith } from './meta.ts';
+import { NEEDLES } from '../content/needles.ts';
+import { THREADS } from '../content/threads.ts';
 import type { RunState } from './types.ts';
 import { linkOf } from './quilt.ts';
 import { SHAPE_IDS } from '../sim/patterns.ts';
@@ -43,6 +45,8 @@ export const BADGES: Badge[] = [
   { id: 'late', name: 'Ten to Six', text: 'Finish a night with under half an hour to spare.', got: (_m, r) => finished(r) && r.clock > 570 },
   { id: 'loose', name: 'Loose Living', text: 'Finish a night with five threads left hanging.', got: (_m, r) => finished(r) && r.looseThreads >= 5 },
   { id: 'frayed', name: 'Holding On', text: 'Finish a night with all ten.', got: (_m, r) => finished(r) && r.looseThreads >= 10 },
+  { id: 'each', name: 'One of Each', text: 'Finish a night with every needle there is.', got: (m) => NEEDLES.every((n) => upWith(m, 'needle', n.id) >= 0) },
+  { id: 'colours', name: 'Every Colour', text: 'Finish a night with every thread there is.', got: (m) => THREADS.every((n) => upWith(m, 'thread', n.id) >= 0) },
   { id: 'trials', name: 'For Dame Agnes', text: 'Do every one of her trials.', got: (m) => Object.keys(m.trials).length >= COUNTS.trials },
   { id: 'onego', name: 'Measure Twice', text: 'Do fifteen trials at the first go.', got: (m) => Object.values(m.trials).filter((t) => t === 1).length >= 15 },
   { id: 'tin', name: 'A Full Tin', text: 'Bring home every button.', got: (m) => m.tin.length >= COUNTS.buttons },

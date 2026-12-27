@@ -243,6 +243,7 @@ const worth = (s: Scene, seq: readonly Cand[]): Score => {
     for (let i = 0; i < c.hits.length; i++) {
       const o = objs[c.hits[i]!]!, u = c.us[i]!;
       th.touch(o.ent, u, 0, 0);
+      st.loaded = true;
       if (on & o.bit) continue;
       if (ring & o.bit) {
         ring &= ~o.bit;
@@ -251,10 +252,10 @@ const worth = (s: Scene, seq: readonly Cand[]): Score => {
       on |= o.bit;
       f |= o.bit;
       th.beads.push({ ent: o.ent, how: 'pierced', k, u, hx: o.x, hy: o.y, t: 0 });
-      st.loaded = true;
       st.hits++;
     }
     for (const q of c.rips) {
+      st.loaded = true;
       const r = s.rips[q.t]!, t = r.ent;
       let bi = -1, bd = 1600;
       for (let i = 0; i < r.n; i++) {

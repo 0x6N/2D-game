@@ -1,6 +1,7 @@
 // Shapes of a night. Everything in RunState is plain JSON so a night can be put down and picked up again.
 import type { Hooks } from '../sim/hooks.ts';
 import type { PatternId, PatternLevels } from '../sim/patterns.ts';
+import type { Sum } from '../sim/sum.ts';
 
 export type Fabric = 'cotton' | 'denim' | 'silk' | 'velvet' | 'wool' | 'lace';
 export const FABRICS: readonly Fabric[] = ['cotton', 'denim', 'silk', 'velvet', 'wool', 'lace'];
@@ -36,6 +37,11 @@ export interface RunStats {
   pulls: number;
   best: number;
   bestHand: string;
+  /** How the best one tonight was made up, and the last one. */
+  bestSum?: Sum;
+  lastSum?: Sum;
+  /** What each patch has put into the pulls it was there for: shares of a pull, added up, and how many pulls that was. */
+  did?: Record<string, [share: number, pulls: number]>;
   beads: number;
   kills: number;
   sewn: number;

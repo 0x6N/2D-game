@@ -2,6 +2,8 @@
 import type { RunState } from './types.ts';
 import type { Cond, Convo, NpcId, Range } from '../content/text/types.ts';
 import { Rng } from '../core/rng.ts';
+import { type Sum, share } from '../sim/sum.ts';
+import { nightOf } from './quilt.ts';
 
 export interface Meta {
   v: 1;
@@ -47,6 +49,8 @@ export interface Meta {
   met: string[];
   /** How each boss said it the last time they met. */
   leant: Record<string, number>;
+  /** Keepsakes that have been gone through, and the last night that was. */
+  kept: Record<string, number>;
   petted: number;
   last: LastNight | null;
   bestPull: number;
@@ -54,6 +58,8 @@ export interface Meta {
   totals: { kills: number; pulls: number; beads: number; hurt: number; mended: number; time: number; sewn: number; buttons: number };
   /** Finished quilts, newest first: enough to redraw them. */
   gallery: QuiltRecord[];
+  /** Inch's chart. 'needle/thread' for every pair that has taken a quilt all the way up: how many threads were left hanging the hardest time, and one more. */
+  chart: Record<string, number>;
   /** Where she fell, and the thread still hanging there. */
   hanging: { band: number; path: number[]; beads: number } | null;
   daily: Record<string, number>;
@@ -81,12 +87,21 @@ export interface QuiltRecord {
   best: number;
   /** Threads left hanging that night. */
   loose?: number;
+  /** What it was made with. */
+  needle?: string;
+  thread?: string;
+  strips?: string[];
+  /** Seconds of fighting, and stuffing lost. */
+  time?: number;
+  hurt?: number;
+  /** How many things were on the thread for the best pull, and what counted for most in it. */
+  hand?: { n: number; by: string[] };
 }
 
 export const newMeta = (): Meta => ({
   v: 1, nights: 0, full: 0, words: [], best: 0, done: false, buttons: 0, heard: {}, talked: {}, said: {}, tin: [], memories: [], patterns: {}, book: {}, patches: [], rag: [], foes: {},
   needles: ['sharp'], threads: ['cotton'], pins: [], worn: [], coats: [], coat: '', needle: 'sharp', thread: 'cotton', pack: null, looseThreads: 0, maxLoose: 0, trials: {}, medals: [], learned: [], met: [], leant: {}, petted: 0, last: null,
-  bestPull: 0, bestHand: '', totals: { kills: 0, pulls: 0, beads: 0, hurt: 0, mended: 0, time: 0, sewn: 0, buttons: 0 }, gallery: [], hanging: null, daily: {}, sleepless: 0, seed: 1 + Math.floor(Math.random() * 2e9),
+  bestPull: 0, bestHand: '', totals: { kills: 0, pulls: 0, beads: 0, hurt: 0, mended: 0, time: 0, sewn: 0, buttons: 0 }, gallery: [], chart: {}, kept: {}, hanging: null, daily: {}, sleepless: 0, seed: 1 + Math.floor(Math.random() * 2e9),
 });
 
 const ADJ = ['Patient', 'Lopsided', 'Stubborn', 'Moonlit', 'Unlikely', 'Second-Best', 'Borrowed', 'Rainy', 'Upstairs', 'Quarrelsome', 'Buttoned', 'Mended', 'Sleepless', 'Small Hours', 'Crooked', 'Brave', 'Threadbare', 'Sunday', 'Unfinished', 'Homemade', 'Left-Handed', 'Draughty', 'Slightly Singed', 'Two-Kettle'];
@@ -148,6 +163,13 @@ export const hasNews = (m: Meta, all: readonly Convo[], who: NpcId): boolean => 
 /** What a night of Tonight's Post is worth: how far, how well, how fast, how whole. */
 export const score = (run: RunState): number => run.stats.mended * 100 + run.seams * 400 + (run.over === 'finished' ? 2000 + Math.max(0, 600 - run.clock) * 4 : 0) + Math.min(3000, Math.round(Math.sqrt(run.stats.best) * 25)) + Math.round(run.hp * 60 * Math.min(1, run.stats.mended / 5));
 
+/** What counted for most in a pull, leaving out the things themselves: three at the outside. */
+const telling = (s: Sum): string[] => s.parts.filter((p) => p.by !== 'things' && p.by !== 'many' && share(s, p) > 0.04).sort((a, b) => share(s, b) - share(s, a)).slice(0, 3).map((p) => p.by);
+
+/** With how many threads left hanging this needle, or this thread, has gone all the way up, at the best: -1 if it never has. */
+export const upWith = (m: Meta, kind: 'needle' | 'thread', id: string): number =>
+  Object.entries(m.chart).reduce((a, [k, n]) => (k.split('/')[kind === 'needle' ? 0 : 1] === id ? Math.max(a, n - 1) : a), -1);
+
 /** Folds a finished night into the box's memory. */
 export const bank = (m: Meta, run: RunState, by: string): void => {
   const s = run.stats, t = m.totals;
@@ -176,10 +198,15 @@ export const bank = (m: Meta, run: RunState, by: string): void => {
   if (run.mode === 'sleepless') m.sleepless = Math.max(m.sleepless, s.mended);
   if (run.over === 'finished' && run.mode === 'night') {
     m.full++;
-    if (run.looseThreads >= m.maxLoose) m.maxLoose = Math.min(10, run.looseThreads + 1);
+    // One more thread to leave hanging, if it was done with all there were; two if there were two hours to spare, and one again if she came home nearly whole.
+    if (run.looseThreads >= m.maxLoose) m.maxLoose = Math.min(10, run.looseThreads + 1 + (nightOf(run) - run.clock >= 120 ? 1 : 0) + (s.hurt <= 3 ? 1 : 0));
+    const pair = `${run.needle}/${run.thread}`;
+    m.chart[pair] = Math.max(m.chart[pair] ?? 0, run.looseThreads + 1);
   }
   m.gallery.unshift({
     night: m.nights, name: quiltName(run.seed), seams: run.seams, end: run.over, best: s.best, ...(run.looseThreads ? { loose: run.looseThreads } : {}),
+    needle: run.needle, thread: run.thread, strips: [...run.bindings], time: Math.round(s.time), hurt: s.hurt,
+    ...(s.bestSum ? { hand: { n: s.bestSum.n, by: telling(s.bestSum) } } : {}),
     squares: run.squares.filter((q) => q.state === 'mended').map((q) => ({ c: q.c, r: q.r, f: q.fabric, p: q.patch, m: q.memory, s: q.stitch })),
   });
   m.gallery.length = Math.min(m.gallery.length, 30);

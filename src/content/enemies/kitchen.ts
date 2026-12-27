@@ -221,6 +221,9 @@ const echo = (e: Enemy, w: World, dx: number, dy: number): void => w.after(0.4, 
   });
 });
 
+/** The higher up, the quicker they are to find their places. (Saying it takes as long as it ever did.) */
+const brisk = (w: World): number => 1 + (w.eager - 1) * 0.55;
+
 /** Finds a sentence with room in it, or somebody to begin one with. */
 const join = (w: World, e: Enemy): Sentence | null => {
   const all = talk.get(w) ?? [];
@@ -262,7 +265,7 @@ const stepSentence = (w: World, s: Sentence): void => {
   // Pull words out of it and the rest carry on regardless, until there is only one of them.
   if (s.words.length < 2) return endSentence(w, s);
   if (lost && s.st === 'form') measure(s);
-  const dt = beat(w);
+  const dt = beat(w) * (s.st === 'form' ? brisk(w) : 1);
   s.t += dt;
   if (s.st === 'form') {
     const ox = s.x - p.x, oy = s.y - p.y, flat = Math.abs(ox) > Math.abs(oy) * 1.15 + s.half * 0.4;
@@ -333,7 +336,7 @@ const follow = (w: World, e: Enemy, s: Sentence): void => {
     return;
   }
   e.setAnim(s.st === 'breath' ? 'breath' : 'walk');
-  const v = Math.min(s.st === 'breath' ? 90 : 290, d * 9);
+  const v = s.st === 'breath' ? Math.min(90, d * 9) : Math.min(290, d * 9) * brisk(w);
   go(e, w, dx, dy, v, 18);
 };
 
@@ -450,7 +453,8 @@ const cross = (id: string, name: string, r: number, hp: number, about: string): 
 });
 export const WORDS: EnemyDef[] = [
   cross('word-well', '"Well"', 20, 9, 'Starts sentences. Hear it out and every word counts double.'),
-  cross('word-no', '"No"', 15, 8, 'Counts double after a "well". Words like to be in order.'),
+  // The first time you ask, it is no.
+  { ...cross('word-no', '"No"', 15, 8, 'Counts double after a "well". Words like to be in order.'), wary: true },
   cross('word-so', '"So"', 14, 7, 'Gathers company, then comes straight at you. Step aside.'),
   cross('word-fine', '"Fine"', 18, 9, 'Has the last word. Counts double after any of the others.'),
 ];
@@ -685,7 +689,7 @@ function* splutter(e: Enemy, w: World): Brain {
 }
 
 export const kettle: EnemyDef = {
-  id: 'kettle', name: 'The Kettle', about: 'Worth more the hotter she gets. Pull before she boils over.', kind: 'steel', hp: 36, r: 20, mass: 2.4, speed: 56, weight: 7, contact: 0, cost: 5, loot: 3,
+  id: 'kettle', name: 'The Kettle', about: 'Worth more the hotter she gets. Pull before she boils over.', kind: 'steel', hp: 36, r: 20, mass: 2.4, speed: 56, weight: 7, contact: 0, cost: 5, wary: true, loot: 3,
   *brain(e, w) {
     e.n['h'] ??= w.rng.range(0.2, 0.5);
     let due = w.rng.range(0.3, 1);
@@ -1052,7 +1056,7 @@ function* half(e: Enemy, w: World): Brain {
 }
 
 export const wishbone: EnemyDef = {
-  id: 'wishbone', name: 'Wishbone', about: 'Two feet, one thread. Pull both at once and make a wish.', kind: 'wing', hp: 17, r: 12, mass: 0.9, speed: 100, weight: 6, contact: 0, cost: 5, loot: 1.6,
+  id: 'wishbone', name: 'Wishbone', about: 'Two feet, one thread. Pull both at once and make a wish.', kind: 'wing', hp: 17, r: 12, mass: 0.9, speed: 100, weight: 6, contact: 0, cost: 5, wary: true, loot: 1.6,
   *brain(e, w) {
     if (!num(e, 'twin') && !num(e, 'lost')) {
       // Comes out folded. The other foot was behind this one.

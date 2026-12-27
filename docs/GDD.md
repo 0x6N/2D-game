@@ -57,17 +57,18 @@ In the morning, somebody unpicks it.
 
 ### Figures and sets (the hands)
 
-Read when a lunge ends. Only strokes that went through something new draw. Two strokes cross when they meet well inside both, at thirty degrees or more.
+Read when a lunge ends. Every stroke that went through *something* draws: a creature, furniture, a tear, a boss, and it need not be anything new (so a star can be drawn round a boss). A lunge through
+nothing holds and catches but draws nothing, and is shown as basting; if it was all that a figure lacked, the game says what that would have been. Two strokes cross when they meet well inside both, at thirty degrees or more.
 One figure and one set count: "Matched Star". While aiming, a dotted line shows the next lunge; if it would finish a better figure it turns gold and shows its mark (or a **?** if you have never sewn it).
 
 | Figure | How | Adds | Also |
 |---|---|---|---|
 | Running Stitch | 3+ in a single lunge | +0.9, +0.3 each | ignores armour, and carries on past the end |
 | Cross-Stitch | two lunges that cross | +1 | the crossing bursts and nails what is there |
-| Zigzag | four in a row: left, right, left | +2 | long stun |
-| Snowflake | three that all cross each other | +2.8 | wipes out shots, chills the room |
-| Basketweave | two across two | +3.6 | leaves a woven mat nothing gets through |
-| Star | a pentagram in five lunges | +7 | drags in the whole room |
+| Zigzag | four in a row: left, right, left | +2.3 | long stun |
+| Snowflake | three that all cross each other | +3.5 | wipes out shots, chills the room |
+| Basketweave | two across two | +4.5 | leaves a woven mat nothing gets through |
+| Star | a pentagram in five lunges | +9 | drags in the whole room |
 
 | Set | How | Adds | Also |
 |---|---|---|---|

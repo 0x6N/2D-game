@@ -203,6 +203,39 @@ const SET: Record<string, Badge> = {
     p.under(S.rect(12.6, -2.6, 5.6, 6, 1.6), 1, INK).cloth(S.rect(12.6, -2.6, 5.6, 6, 1.6), GOLD, 1.5, { weave: Weave.Silk, gloss: 1 });
     p.band(S.pts(15.4, 3, 15.8, 12.4), 5, INK).band(S.pts(15.4, 3.4, 15.8, 11.6), 2.8, GOLD);
   }),
+  // One of Each. Everything she owns, stuck in the same tomato.
+  each: on(0xd9c79f, BOTTLE, (p) => {
+    const eye = (x: number, y: number, r: number): void => void p.line(x - Math.sin(r) * 1.7, y + Math.cos(r) * 1.7, x + Math.sin(r) * 1.7, y - Math.cos(r) * 1.7, INK, 1.4, 0);
+    // The Sharp, with something in it; the bodkin; the hook; the curved one, for getting round the back of things.
+    p.stem(S.curve(S.pts(-15.6, -11.4, -20, -8, -17.4, -3, -20.4, 2.6)), RED, 1.9);
+    for (const [q, c] of [
+      [S.pts(-4.6, 2, -16.8, -13.4, -16.4, -15.4, -14.4, -15.2, -2.6, 1), STEEL],
+      [S.pts(-2.4, 2, -5.4, -17.4, -3, -19.4, -0.4, -17.4, 1.8, 2), 0xe6ecf2],
+      [strip(S.curve(S.pts(3.6, 2, 7, -11, 8.6, -16.4, 5.4, -18.4, 3.8, -15.4)), (t) => 2.9 - t * 0.7), 0xc8a2b4],
+      [strip(S.curve(S.pts(6.4, 2, 14.4, -3, 17.8, -9.4, 16.8, -15.6)), (t) => 3 - t * 1.7), STEEL],
+    ] as const) p.under([...q], 1.1, INK).satin([...q], c, 0.6, 1.2);
+    eye(-14.9, -13.2, -0.66);
+    p.satin(S.ellipse(-2.9, -16.2, 0.95, 1.9), INK, 0, 1, { shadow: 0 });
+    // The tomato.
+    const body = S.blob(S.pts(-15.4, 6.6, -11, -1.6, 0, -3.4, 11, -1.6, 15.4, 6.6, 10.8, 15.4, 0, 17.4, -10.8, 15.4));
+    p.under(body, 1.5, INK).cloth(body, 0xcf3b34, 8, { weave: Weave.Silk, gloss: 0.7, lift: 1.1 });
+    for (const x of [-9.6, -3.4, 3.4, 9.6]) p.stem(S.curve(S.pts(x * 0.24, -2.6, x, 4.4, x * 0.72, 15.6)), 0x8f1f22, 1.3, { shadow: 0.1 });
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + ((i - 2) * TAU) / 7.4;
+      p.satin(S.leaf(Math.cos(a) * 5.4, -1.8 + Math.sin(a) * -2.6, 8.4, 3.9, Math.atan2(Math.sin(a) * -2.6, Math.cos(a) * 5.4)), 0x4d7a4b, a, 1.2);
+    }
+  }),
+  // Every Colour. All eight of them, off the one reel.
+  colours: on(DUSK, IVORY, (p) => {
+    const all: Rgb[] = [0xd2332e, 0xf08a3c, 0xf2c451, 0x9ccf9a, 0xa8d3ea, 0x7a5fa6, 0xe7b9c4];
+    p.under(strip(S.arc(0, 9, 11.4, 11.4, Math.PI, TAU, 26), 17.6), 1.4, INK);
+    all.forEach((c, i) => void p.stem(S.arc(0, 9, 19 - i * 2.5, 19 - i * 2.5, Math.PI, TAU, 26), c, 2.75, { shadow: 0.15 }));
+    for (const x of [-11.4, 11.4]) {
+      const top = S.rect(x - 9.6, 7.4, 19.2, 3.8, 1.6), foot = S.rect(x - 9.6, 14.4, 19.2, 3.8, 1.6), core = S.rect(x - 7, 10.4, 14, 5, 0.6);
+      p.under(top, 1.1, INK).under(foot, 1.1, INK).under(core, 1.1, INK).satin(core, x < 0 ? 0xd2332e : 0xf2c451, 0, 1.2);
+      for (const q of [top, foot]) p.cloth(q, WOOD, 1.8, { weave: Weave.Corduroy });
+    }
+  }),
   // Heavy Duty.
   big: on(BRICK, OAT, (p) => {
     const w = S.pts(-9.6, -8, 9.6, -8, 16.8, 15.4, -16.8, 15.4), ring = strip(S.arc(0, -11.6, 5, 5, 0.72 * Math.PI, 2.28 * Math.PI, 20), 3.2);

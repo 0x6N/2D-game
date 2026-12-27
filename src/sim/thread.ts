@@ -97,6 +97,8 @@ export class Thread {
   /** Clean crossings of loaded strokes: the ones that count. */
   crossings: Crossing[] = [];
   shape: Shape | null = null;
+  /** Figures that would have been there but for a lunge through nothing, and that have been mentioned. */
+  missed = new Set<string>();
   loops: Loop[] = [];
   ends: Touch[] = [];
   tally: Tally | null = null;

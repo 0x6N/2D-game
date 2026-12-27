@@ -2,6 +2,7 @@
 import { h, type UI } from './kit.ts';
 import { buttonIcon, heartIcon, mendedIcon, pinIcon, shieldIcon, tearIcon } from './icons.ts';
 import type { World } from '../sim/world.ts';
+import { type Sum, share } from '../sim/sum.ts';
 
 const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -51,7 +52,7 @@ export class Hud {
     this.worn.clear();
     for (const p of list) this.worn.set(p.id, [...(this.worn.get(p.id) ?? []), p.el]);
     for (const p of list) p.el.classList.toggle('matched', p.on);
-    this.strip.replaceChildren(...list.map((p) => p.el));
+    this.strip.replaceChildren(...list.map((p) => h('span', { class: 'worn' }, p.el)));
   }
   set showStrip(on: boolean) {
     this.strip.style.display = on ? '' : 'none';
@@ -62,6 +63,23 @@ export class Hud {
       void e.offsetWidth;
       e.classList.add('fire');
     }
+  }
+
+  /** What each of them put into the pull there has just been: up it hops, one after the other along the hem, and says how much. */
+  added(sum: Sum): void {
+    const at = Array.from(this.strip.children), mine = sum.parts.filter((p) => p.by.startsWith('patch.')).map((p) => ({ p, k: share(sum, p), el: this.worn.get(p.by.slice(6))?.[0]?.parentElement ?? null }));
+    // Two or three carry it, as a rule, and the rest help. Only so many can be read at once.
+    const heard = mine.filter((q) => q.el && q.k > 0.015).sort((a, b) => b.k - a.k).slice(0, 8).sort((a, b) => at.indexOf(a.el!) - at.indexOf(b.el!));
+    let up = false;
+    heard.forEach(({ p, el }, i) => {
+      // Next-door neighbours do not talk over each other: one of them stands on tiptoe.
+      up = i > 0 && at.indexOf(el!) - at.indexOf(heard[i - 1]!.el!) < 2 && !up;
+      el!.querySelector('b')?.remove();
+      const say = p.times !== 1 ? `×${p.times.toFixed(2).replace(/0$/, '').replace(/\.0?$/, '')}` : Math.abs(p.mult) >= 0.05 ? `${p.mult > 0 ? '+' : '−'}${Math.abs(p.mult).toFixed(1).replace(/\.0$/, '')}` : `${p.chips > 0 ? '+' : '−'}${Math.round(Math.abs(p.chips))}`;
+      const b = h('b', { class: `${Math.abs(p.mult) >= 0.05 || p.times !== 1 ? 'gold' : ''} ${up ? 'up' : ''}`, style: `animation-delay:${i * 45}ms` }, say);
+      b.onanimationend = () => b.remove();
+      el!.append(b);
+    });
   }
 
   /** How much of the time for quick work is left, 0 to 1; `won` once it has been. Null where there is no such thing. */

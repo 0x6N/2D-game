@@ -7,6 +7,7 @@ import { SWELL, type World } from '../sim/world.ts';
 import type { Cinch } from '../sim/cinch.ts';
 import { type Stroke, pieces } from '../sim/patterns.ts';
 import type { Enemy, Prop, Shot, Tear } from '../sim/ents.ts';
+import { times } from '../sim/sum.ts';
 import type { SimEvent } from '../sim/events.ts';
 import { EYELET_GAP } from '../sim/ents.ts';
 import { TAU, clamp, clamp01, damp, dist, lerp, smoothstep } from '../core/math.ts';
@@ -240,6 +241,21 @@ export class WorldView {
         c.poke(e.x, e.y, 50, 70);
         this.tallyPunch = 0.7;
         break;
+      case 'hop':
+        fx.fluff(e.x, e.y + e.ent.r * 0.6, 4, 0xe9e0cc, 110, 0.7);
+        c.poke(e.x, e.y, 60, -160);
+        this.numbers.add('!', e.x, e.y - e.ent.r - 26, 21, 0xf6ead2, { life: 0.55 });
+        break;
+      case 'nearly': {
+        // So close: the lunge that went through nothing blinks, and it says what it would have been.
+        for (const k of e.strokes) {
+          const q = this.w.thread.strokes[k];
+          if (q) this.blanks.push({ x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1, t: 0 });
+        }
+        this.toasts = this.toasts.filter((q) => !q.small);
+        this.toasts.push({ id: e.id, mult: 0, x: e.x, y: e.y - 22, t: 0, life: 1.5, small: true, nearly: true });
+        break;
+      }
       case 'shape': {
         // The figure closes: its strokes flash gold and its mark jumps to the needle.
         this.figT = 1;
@@ -334,6 +350,8 @@ export class WorldView {
         if (py - (lines.length - 1) * 30 < this.cam.y - vh + 70) py = Math.max(e.ay + 84, this.cam.y - vh + 70) + (lines.length - 1) * 30;
         this.toasts = this.toasts.filter((q) => !q.small);
         lines.forEach((l, i) => this.toasts.push({ ...l, x: px, y: py - i * 30, t: -i * 0.09, life: 1.25, small: false }));
+        // And underneath, the sum: what it was all worth, times what. It adds up while the thread winds in.
+        if (e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / Math.max(1, e.sum.chips), up: lines.length };
         break;
       }
       case 'cross':
@@ -434,7 +452,7 @@ export class WorldView {
           this.whips.push({ x: t.x, y: t.y, dx: t.dx, dy: t.dy, len: t.len, t: 0, n: 0 });
           this.toasts = this.toasts.filter((q) => q.id !== 'whipstitch');
         }
-        if (e.swatch && t.swatch) this.snipped.push({ n: `swatch/${t.swatch}`, x: this.tagX, y: this.tagY, t: 0 });
+        if (e.swatch && t.swatch) this.snipped.push({ n: `${t.stubborn ? 'order' : 'swatch'}/${t.swatch}`, x: this.tagX, y: this.tagY, t: 0 });
         break;
       }
       case 'shotEnd':
@@ -586,7 +604,27 @@ export class WorldView {
   /** Patches that have just done something, popping up where they did it. */
   private pats: { n: string; x: number; y: number; t: number }[] = [];
   private readonly patAt = new Map<string, number>();
-  private toasts: { id: PatternId; and?: PatternId; mult: number; x: number; y: number; t: number; life: number; small: boolean }[] = [];
+  private toasts: { id: PatternId; and?: PatternId; mult: number; x: number; y: number; t: number; life: number; small: boolean; /** What it would have been. */ nearly?: boolean }[] = [];
+  /** What the last pull came to: so many, times so much. */
+  private adding: { x: number; y: number; t: number; dur: number; chips: number; mult: number; up: number } | null = null;
+  private drawSum(b: Renderer['batch'], dt: number, down: number): void {
+    const q = this.adding;
+    if (!q) return;
+    q.t += dt;
+    if (q.t > 1.45) {
+      this.adding = null;
+      return;
+    }
+    const on = this.shown(), k = clamp01(q.t / q.dur), a = Math.min(1, q.t / 0.06) * clamp01((1.45 - q.t) / 0.3), pop = Math.max(0, 1 - Math.abs(q.t - q.dur) / 0.1), s = 0.56 * (1 + 0.24 * pop);
+    const c = String(Math.round(q.chips * (1 - (1 - k) ** 2))), m = times(1 + (q.mult - 1) * clamp01((k - 0.25) / 0.75) ** 1.4), x = '×';
+    const cw = textWidth(String(Math.round(q.chips)), s), mw = textWidth(times(q.mult), s), xw = textWidth(x, s * 1.45) + 16 * s, half = (cw + mw + xw) / 2;
+    const px = clamp(q.x, on.x0 + half + 6, Math.max(on.x0 + half + 6, on.x1 - half - 6)), y = q.y - Math.min(q.t, 1.25) * 16 + down, mid = px + (cw - mw) / 2;
+    this.backing(b, px, y, half * 2, s, 0.42 * a);
+    drawText(b, c, mid - xw / 2 - textWidth(c, s) / 2, y, s, 0xfff1d6, a, 0, 0.1 + pop * 0.6);
+    drawText(b, x, mid, y + 5 * s, s * 1.45, 0xfff1d6, a, 0, 0.1);
+    drawText(b, m, mid + xw / 2 + textWidth(m, s) / 2, y, s, 0xffc46a, a, 0, 0.25 + pop * 0.8);
+  }
+  private blanks: { x0: number; y0: number; x1: number; y1: number; t: number }[] = [];
   /** What to call out: "Matched Star ×7", and WHIPSTITCH on a line of its own. */
   private callLines(hits: readonly PatternHit[]): { id: PatternId; and?: PatternId; mult: number }[] {
     const of = (k: string): PatternHit | undefined => hits.find((h) => PATTERNS[h.id].kind === k);
@@ -879,19 +917,19 @@ export class WorldView {
   };
 
   private emergeK(e: Enemy): number {
-    if (e.toss) return e.scale * (0.45 + 0.55 * smoothstep(0, 0.45, 1 - e.emerge / e.toss.dur));
-    return e.scale * (e.emerge > 0 ? 0.35 + 0.65 * smoothstep(0.55, 0, e.emerge) : 1);
+    if (e.toss && !e.toss.hop) return e.scale * (0.45 + 0.55 * smoothstep(0, 0.45, 1 - e.emerge / e.toss.dur));
+    return e.scale * (e.emerge > 0 && !e.toss ? 0.35 + 0.65 * smoothstep(0.55, 0, e.emerge) : 1);
   }
   /** Height above the cloth while being thrown out of a tear. */
   private loft(e: Enemy): number {
-    return e.toss ? Math.sin(Math.PI * clamp01(1 - e.emerge / e.toss.dur)) * 74 : 0;
+    return e.toss ? Math.sin(Math.PI * clamp01(1 - e.emerge / e.toss.dur)) * (e.toss.hop ? 26 : 74) : 0;
   }
 
   private drawEnemy(e: Enemy, x: number, y: number): void {
     const b = this.r.batch, art = CREATURE_ART.get(e.def.id);
     const k = this.emergeK(e);
     const st = e.stun > 0 && !e.yank ? Math.sin(this.t * 34 + e.id) * 0.1 : 0;
-    const strung = e.strung > 0 ? Math.sin(this.t * 22 + e.id * 3) * 1.3 : 0;
+    const strung = e.strung > 0 ? Math.sin(this.t * 22 + e.id * 3) * (1.3 + 3.4 * Math.min(1, e.n['fuse'] ?? 0)) : 0;
     const spin = e.yank ? this.t * 13 + e.id : st;
     const flash = e.flash > 0 ? e.flash / 0.12 : 0;
     y -= this.loft(e);
@@ -973,6 +1011,16 @@ export class WorldView {
     }
   }
 
+  /** A lunge that went through nothing: basting. It holds, and it catches, but it draws no figure, and it looks it. */
+  private baste(rb: Ribbons, col: Rgb): void {
+    for (let i = 0; i + 1 < this.bn; i += 2) {
+      const j = Math.min(this.bn - 1, i + 1);
+      rb.strandShadow(this.buf.subarray(i * 2, j * 2 + 2), 2, 1.2, 3, 8, 0.26);
+      rb.strand(this.buf.subarray(i * 2, j * 2 + 2), 2, 1.3, mix(col, 0xf3e6cf, 0.3), 0.85, 0);
+    }
+    this.bn = 0;
+  }
+
   private emit(rb: Ribbons, hw: number, col: Rgb, glow: number): void {
     if (this.bn < 2) return;
     rb.strandShadow(this.buf, this.bn, hw, 4, 11, 0.34);
@@ -1014,8 +1062,10 @@ export class WorldView {
         continue;
       }
       if (q && !(drawing && i === line.length - 2 && !q.ent)) {
-        const p1 = at(q);
+        const p1 = at(q), idle = !drawing && !st.loaded;
+        if (idle) this.emit(rb, 1.75, col, this.threadGlow + heat * 0.12);
         this.seg(p0[0], p0[1], p1[0], p1[1], sl, 0.55);
+        if (idle) this.baste(rb, col);
       } else if (!q || drawing) {
         this.seg(p0[0], p0[1], ex, ey + 6, sl, Math.max(0.25, this.lunge * 0.9));
         break;
@@ -1186,7 +1236,8 @@ export class WorldView {
     const th = this.w.thread, a = th.anchor();
     for (const t of this.w.tears) {
       if (!t.swatch || !t.open || t.dead || (t.gape < 0.2 && !t.mending)) continue;
-      const side = t.dy > 0 ? -1 : 1, d = t.len / 2 + 34, on = th.shape?.id === t.swatch;
+      // The stubborn kind shakes its head at anything else that is brought to it.
+      const side = t.dy > 0 ? -1 : 1, d = t.len / 2 + (t.stubborn ? 42 : 34), on = th.shape?.id === t.swatch, card = `${t.stubborn ? 'order' : 'swatch'}/${t.swatch}`, no = t.stubborn && !on && a?.ent === t && th.beads.length > 1;
       let x = t.x + t.dx * d * side, y = t.y + t.dy * d * side;
       const q = this.w.arena.resolve(x, y, 26);
       x = q.x;
@@ -1195,8 +1246,8 @@ export class WorldView {
         this.tagX = x;
         this.tagY = y;
       }
-      b.shadow(`swatch/${t.swatch}`, x + 4, y + 6, {}, 0.4, 2);
-      b.draw(`swatch/${t.swatch}`, x, y, { rot: Math.sin(this.t * 1.3 + t.id) * 0.05, sx: on ? 1.14 + 0.05 * Math.sin(this.t * 14) : 1, glow: on ? 0.35 : 0.1 });
+      b.shadow(card, x + 4, y + 6, {}, 0.4, 2);
+      b.draw(card, x + (no ? Math.sin(this.t * 19) * 4 : 0), y, { rot: Math.sin(this.t * 1.3 + t.id) * 0.05 + (no ? Math.sin(this.t * 19) * 0.09 : 0), sx: on ? 1.14 + 0.05 * Math.sin(this.t * 14) : 1, glow: on ? 0.35 : 0.1 });
     }
     const id = a && a.ent ? a.ent.id : 0;
     if (id !== this.anchorId) {
@@ -1309,6 +1360,16 @@ export class WorldView {
       rb.strand(this.buf, m + 1, 1.8, this.threadColor, 1, 0.04);
     }
     if (this.going.length) this.going = this.going.filter((q) => q.t < 0.18);
+    for (const q of this.blanks) {
+      q.t += dt;
+      const a = Math.max(0, 1 - q.t / 1.3) * (0.55 + 0.45 * Math.cos(q.t * 16)), n = Math.max(3, Math.round(dist(q.x0, q.y0, q.x1, q.y1) / 22));
+      for (let i = 0; i < n; i++) {
+        const u0 = (i + 0.2) / n, u1 = (i + 0.8) / n;
+        this.buf.set([lerp(q.x0, q.x1, u0), lerp(q.y0, q.y1, u0) - 6, lerp(q.x0, q.x1, u1), lerp(q.y0, q.y1, u1) - 6]);
+        rb.strand(this.buf, 2, 3, 0xfff6e4, a, 0.35);
+      }
+    }
+    if (this.blanks.length) this.blanks = this.blanks.filter((q) => q.t < 1.3);
     for (const s of this.strands) {
       s.t += dt;
       const k = Math.exp(-5 * dt);
@@ -1536,9 +1597,11 @@ export class WorldView {
         b.draw(`w/${q.and}`, x + (aw - 10 * s) / 2, y, { sx: ws, a, glow: 0.3 });
         x += aw;
       }
-      b.draw(`w/${q.id}`, x + ww / 2, y, { sx: ws, a, glow: 0.3 });
+      b.draw(`w/${q.id}`, x + ww / 2, y, { sx: ws, a: q.nearly ? a * 0.6 : a, glow: q.nearly ? 0 : 0.3 });
+      if (q.nearly) b.draw('w/nearly', x + ww / 2, y - 19 * s, { sx: ws * 0.72, a: a * 0.9, glow: 0.1 });
       if (m) drawText(b, m, x + ww + mw / 2 + 4 * s, y, ms, 0xffc46a, a, 0, 0.4);
     }
     this.toasts = this.toasts.filter((q) => q.t < q.life);
+    this.drawSum(b, dt, down);
   }
 }

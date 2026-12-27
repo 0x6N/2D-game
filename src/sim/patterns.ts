@@ -40,10 +40,10 @@ export interface PatternInfo {
 export const PATTERNS: Record<PatternId, PatternInfo> = {
   running: { id: 'running', kind: 'shape', name: 'Running Stitch', how: 'Three or more in a single lunge.', does: 'Goes straight through armour, and carries on past the end.', base: 0.9, per: 0.3, max: 5 },
   cross: { id: 'cross', kind: 'shape', name: 'Cross-Stitch', how: 'Two lunges that cross.', does: 'The crossing bursts, and nails whatever is there.', base: 1, per: 0.2, max: 6 },
-  zigzag: { id: 'zigzag', kind: 'shape', name: 'Zigzag', how: 'Four lunges in a row, turning left, right, left.', does: 'Everything on the thread is jerked off its feet.', base: 2, per: 0.4, max: 4 },
-  snowflake: { id: 'snowflake', kind: 'shape', name: 'Snowflake', how: 'Three lunges that all cross each other.', does: 'Wipes the air clean of shots, and chills the room.', base: 2.8, per: 0.5, max: 3 },
-  basket: { id: 'basket', kind: 'shape', name: 'Basketweave', how: 'Four lunges, two across two.', does: 'Leaves a woven mat behind. Nothing gets through it.', base: 3.6, per: 0.5, max: 3 },
-  star: { id: 'star', kind: 'shape', name: 'Star', how: 'A five-pointed star in five lunges.', does: 'Drags in the whole room.', base: 7, per: 1, max: 2 },
+  zigzag: { id: 'zigzag', kind: 'shape', name: 'Zigzag', how: 'Four lunges in a row, turning left, right, left.', does: 'Everything on the thread is jerked off its feet.', base: 2.3, per: 0.4, max: 4 },
+  snowflake: { id: 'snowflake', kind: 'shape', name: 'Snowflake', how: 'Three lunges that all cross each other.', does: 'Wipes the air clean of shots, and chills the room.', base: 3.5, per: 0.5, max: 3 },
+  basket: { id: 'basket', kind: 'shape', name: 'Basketweave', how: 'Four lunges, two across two.', does: 'Leaves a woven mat behind. Nothing gets through it.', base: 4.5, per: 0.5, max: 3 },
+  star: { id: 'star', kind: 'shape', name: 'Star', how: 'A five-pointed star in five lunges.', does: 'Drags in the whole room.', base: 9, per: 1, max: 2 },
   matched: { id: 'matched', kind: 'set', name: 'Matched', how: 'Four or more of one material, and at most one odd one out.', does: 'Pays in buttons.', base: 1, per: 0.5, max: 8 },
   sampler: { id: 'sampler', kind: 'set', name: 'Sampler', how: 'Fluff, steel, wing and button, all on one thread.', does: 'Every pin comes back.', base: 1.5, per: 0.25, max: 5 },
   whipstitch: { id: 'whipstitch', kind: 'finish', name: 'WHIPSTITCH', how: 'Lace every eyelet of a tear in one thread, with five or more strung, and finish on it.', does: 'A third as much again to the tear, and it cannot spring back.', base: 0, per: 0, max: 9 },
@@ -59,7 +59,7 @@ export interface Stroke {
   y1: number;
   /** New things pierced during this lunge. */
   hits: number;
-  /** Went through at least one new body, so it draws. Stays true if that body dies. */
+  /** Went through something: a body, a boss, a tear, so it draws. Stays true if that something is gone. */
   loaded?: boolean;
   /** Corner points between start and end, for needles that bend: [x,y,...]. Usually empty. */
   mid: number[];

@@ -474,6 +474,8 @@ export class Game {
     const tip = by === 'tear' ? 'It swells before it blows. Go through it, or get outside the ring.' : BOSSES.has(by) ? BOSSES.get(by)!.enemies[0]?.about ?? '' : beast?.about ?? '';
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : by === 'gave-up' ? 'You went back to bed.' : who ? `You came apart. (${who}, mostly.)${tip ? `\n${tip}` : ''}` : 'You came apart.';
     const s = run.stats, rec = this.meta.gallery[0]!, rows: [string, string][] = [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]];
+    const most = Object.entries(s.did ?? {}).sort((a, b) => b[1][0] - a[1][0])[0];
+    if (most && most[1][0] > 1 && PATCHES.has(most[0])) rows.splice(3, 0, ['What did the most', PATCHES.get(most[0])!.name]);
     if (run.mode === 'daily') rows.unshift([`Tonight's Post, ${run.day ?? new Date().toISOString().slice(0, 10)}`, score(run).toLocaleString('en-GB')]);
     void (run.over === 'finished' ? this.app.audio.sting('sting_win', 0.04, 5.2) : this.app.audio.sting('sting_fall', 0.15, 3));
     this.app.audio.play('dawn');

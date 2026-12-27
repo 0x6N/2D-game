@@ -236,7 +236,7 @@ export const VELVET: PatchDef[] = [
   {
     // BUTTONS, COMFORT: the hardest thing to do in a fight is nothing.
     id: 'take-a-bow', name: 'Take a Bow', fabric: 'velvet', rarity: 'plain',
-    text: 'Stand still for 1 second after shutting a tear and {5} buttons are thrown to you.', matched: 'And nothing can touch you while you do.',
+    text: 'Sew a tear in the cloth shut, then stand still for 1 second, and {5} buttons are thrown to you.', matched: 'And nothing can touch you while you do.',
     make: (c) => {
       let due = 0, by = 0, held = 0, at = -1, beat = 0;
       const bowing = (w: World): boolean => w.player.state === 'free' && !w.player.moving && w.player.hurtT > 0.25;

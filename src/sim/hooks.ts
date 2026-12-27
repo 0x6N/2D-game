@@ -56,6 +56,8 @@ export interface MendCtx {
 }
 
 export interface Hooks {
+  /** Whose these are, for the sum at the end of a pull: 'patch.fuse-cord', 'needle.bodkin'. */
+  by?: string;
   stats?(s: Stats): void;
   roomStart?(w: World): void;
   tick?(w: World, dt: number): void;

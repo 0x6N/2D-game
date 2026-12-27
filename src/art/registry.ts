@@ -9,8 +9,10 @@ import * as S from './shape.ts';
 import { mix } from '../core/color.ts';
 import { defineWords } from '../view/sewnwords.ts';
 import { defineFigures } from './figures.ts';
+import { defineKeepsakes } from './places/keepsake.ts';
 import { defineStall } from './places/stall.ts';
 import { TEA_ART } from './places/tea.ts';
+import { NEAR } from './places/tea_tables.ts';
 
 export const CRY = 'WHIPSTITCH', CRY_SIZE = 66;
 
@@ -47,9 +49,12 @@ export const registerArt = (a: Atlas): void => {
   defineGlyphs(a);
   defineWords(a);
   defineFigures(a);
+  defineKeepsakes(a);
   defineStall(a);
   for (const [name, r, k] of TEA_ART) a.define(name, r, k);
+  for (const [p, r] of Object.entries(NEAR)) a.define(`tea/${p}/by`, r, 0.5);
   // The name of the game, a letter at a time, for whoever finishes with the stitch it is named after.
   for (const ch of new Set(CRY)) a.define(`cry/${ch}`, (e) => letter(e, FONT, ch, 0, CRY_SIZE * 0.355, { size: CRY_SIZE, color: 0xd2332e, outline: 0x7d1a1e, under: 0x7d1a1e, align: 'center', angle: -0.35, w: 2.5, outlineW: 2.6 }));
+  a.define('w/nearly', (e) => letter(e, FONT, 'nearly', 0, 0, { size: 27, color: 0xe6dff0, outline: 0x2a1822, align: 'center', w: 1.7, outlineW: 1.9, shadow: 0.5 }));
   for (const p of Object.values(PATTERNS)) a.define(`w/${p.id}`, (e) => letter(e, FONT, p.name, 0, 0, { size: 27, color: 0xf6ead2, outline: 0x2a1822, outlineW: 2.4, angle: -0.35, w: 1.5, under: 0x2a1822, align: 'center' }));
 };

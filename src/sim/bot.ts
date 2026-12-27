@@ -3,11 +3,11 @@
 // doll standing, and picks one, through a filter of reaction time, aim error, greed and caution.
 // Used to balance the game from novice to expert, to fuzz it, and to run the attract mode.
 import { Rng } from '../core/rng.ts';
-import { TAU, angleDiff, clamp, dist, len, segDist2, segIntersect } from '../core/math.ts';
+import { TAU, angleDiff, clamp, dist, len, lerp, segDist2, segIntersect } from '../core/math.ts';
 import { DT, type Ent, type PlayerInput, noInput } from './types.ts';
-import { materialOf, type World } from './world.ts';
+import { asked, materialOf, type World } from './world.ts';
 import type { Tear } from './ents.ts';
-import { readSet } from './patterns.ts';
+import { PATTERNS, readSet, type ShapeId } from './patterns.ts';
 
 export interface BotSkill {
   name: string;
@@ -108,12 +108,13 @@ export class Bot {
   }
 
   /** What everything on the thread is worth right now, against whatever wants closing or beating. */
-  private worth(w: World, total: number, laced: (t: Tear) => number, on: Ent | null): number {
+  private worth(w: World, total: number, laced: (t: Tear) => number, on: Ent | null, figure: ShapeId | null = null): number {
     let best = 0;
     for (const t of w.tears) {
       if (!t.open || t.dead || t.mending) continue;
       const held = t.warden && !t.warden.dead && !w.thread.has(t.warden) ? 0.3 : 1;
-      const p = (total * (1 + (0.8 * laced(t)) / t.eyelets.length)) / t.need(w.stats.bite);
+      // (What a tear asks for is there to be read, by anybody with an eye for it.)
+      const p = (total * (1 + (0.8 * laced(t)) / t.eyelets.length) * (t.swatch === null ? 1 : lerp(1, asked(t, figure), this.skill.flair))) / t.need(w.stats.bite);
       const here = on === t ? 1 : 0.72;
       best = Math.max(best, Math.min(1.25, p) ** 1.25 * here * held);
     }
@@ -157,7 +158,7 @@ export class Bot {
     }
 
     // ---- imagine lunges
-    const now = tl ? this.worth(w, tl.total, (t) => th.lacedOf(t), anchor?.ent ?? null) : 0;
+    const now = tl ? this.worth(w, tl.total, (t) => th.lacedOf(t), anchor?.ent ?? null, th.shape?.id ?? null) : 0;
     let plan: Plan | null = null, gain = 0;
     if (p.charges > 0 && p.state === 'free') {
       const L = w.stats.lungeDist, cand: Plan[] = [];
@@ -269,7 +270,7 @@ export class Bot {
     const p = w.player, sk = this.skill, th = w.thread, tl = th.tally, st = w.stats;
     const cx = Math.cos(c.ang), cy = Math.sin(c.ang), L = w.leap(p.x, p.y, cx, cy, c.reach);
     if (L < 60) return -1;
-    let ex = p.x + cx * L, ey = p.y + cy * L, bad = 0, hits = 0, chips = tl?.chips ?? st.chips, n = tl?.beads ?? 0;
+    let ex = p.x + cx * L, ey = p.y + cy * L, bad = 0, hits = 0, thru = false, chips = tl?.chips ?? st.chips, n = tl?.beads ?? 0;
     const kinds = { ...(tl?.kinds ?? { fluff: 0, steel: 0, wing: 0, button: 0 }) };
     let on: Ent | null = th.anchor()?.ent ?? null, heavy = -1;
     // Strokes that will slip off the far end take their beads with them.
@@ -297,6 +298,7 @@ export class Bot {
         heavy = h;
         on = e;
       }
+      if (e.etype !== 'shot') thru = true;
       if (en?.boss) continue;
       const pin = e.etype === 'prop' ? (e as unknown as { def: { pin?: boolean }; n: Record<string, number> }) : null;
       if (pin?.def.pin) {
@@ -305,6 +307,8 @@ export class Bot {
       }
       const had = th.beads.find((b) => b.ent === e);
       if (had?.how === 'pierced') continue;
+      // This one is watching. A careful player knows that it will not be there.
+      if (en && sk.care >= 0.5 && w.dodges(e as unknown as Parameters<World['dodges']>[0])) continue;
       chips += e.weight * (had ? 1 - st.snagWeight : 1) * st.beadWeight;
       if (had) continue;
       n += e.etype === 'shot' ? 0.4 : 1;
@@ -318,6 +322,7 @@ export class Bot {
       const hx = (t.dx * t.len) / 2, hy = (t.dy * t.len) / 2, h = segIntersect(p.x, p.y, ex + cx * 20, ey + cy * 20, t.x - hx, t.y - hy, t.x + hx, t.y + hy);
       if (!h) continue;
       on = t;
+      thru = true;
       const X = p.x + (ex - p.x) * h.t, Y = p.y + (ey - p.y) * h.t;
       for (let k = 0; k < t.eyelets.length; k++) {
         const q = t.eyeletPos(k);
@@ -328,17 +333,23 @@ export class Bot {
         }
       }
     }
-    if (!hits && !fresh && on === (th.anchor()?.ent ?? null)) return -1;
+    // Through something already caught, and ending where it ends now: only worth it for what it draws.
+    const same = !hits && !fresh && on === (th.anchor()?.ent ?? null);
+    if (same && (!thru || sk.flair <= 0)) return -1;
     // The figure, if this player can see it coming.
-    let shape = th.shape?.mult ?? 0;
-    if (hits && sk.flair > 0) {
+    let shape = th.shape?.mult ?? 0, id = th.shape?.id ?? null;
+    if (thru && sk.flair > 0) {
       const s = w.foresee(c.ang, c.reach, Math.ceil(hits));
-      if (s.better) shape += (({ running: 0.9, cross: 1, zigzag: 2, snowflake: 2.8, basket: 3.6, star: 7 })[s.shape!] - shape) * sk.flair;
+      if (same && !s.better) return -1;
+      if (s.better) {
+        shape += (PATTERNS[s.shape!].base - shape) * sk.flair;
+        id = s.shape;
+      }
     }
     const mult = 1 + st.mult + st.perBead * Math.max(0, n - 1) + shape + (readSet(kinds)?.mult ?? 0);
     const k = tl && tl.beads > 0 ? tl.total / Math.max(1, tl.chips * (1 + st.mult + st.perBead * Math.max(0, tl.beads - 1) + (tl.shape?.mult ?? 0) + (tl.set?.mult ?? 0))) : 1;
     const total = n > 0.5 ? chips * mult * clamp(k, 0.5, 6) : 0;
-    const U = this.worth(w, total, (t) => th.lacedOf(t) + (t === lace ? 1 : 0), on);
+    const U = this.worth(w, total, (t) => th.lacedOf(t) + (t === lace ? 1 : 0), on, id);
     let v = U - now;
     // Early on nothing moves the needle much; take what is there.
     v += hits * 0.07 + (fresh && n >= 2 ? 0.05 : 0);

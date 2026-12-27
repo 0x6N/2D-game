@@ -35,6 +35,8 @@ export interface EnemyDef {
   kind?: Material;
   flying?: boolean;
   fixed?: boolean;
+  /** Has begun to watch the needle: from the middle of the quilt up it hops out of the way of it, once. See World.startle. */
+  wary?: boolean;
   /** Flat reduction of every hit. Running Stitch ignores it. */
   armor?: number;
   /**
@@ -107,7 +109,7 @@ export class Enemy implements Ent {
   brain: Brain | null = null;
   scale = 1;
   /** Being thrown into the room by a tear: harmless, already stringable. */
-  toss: { x0: number; y0: number; x1: number; y1: number; dur: number } | null = null;
+  toss: { x0: number; y0: number; x1: number; y1: number; dur: number; /** Off its own bat, and not far. */ hop?: boolean } | null = null;
   /** Drops nothing: it is only here because a tear was left open. */
   poor = false;
 
@@ -283,6 +285,8 @@ export interface TearOpts {
   gust?: number;
   /** Wants closing with this figure: half as much again if you do. */
   swatch?: ShapeId | null;
+  /** And will hardly give to anything else. */
+  stubborn?: boolean;
 }
 
 export const EYELET_GAP = 46;
@@ -326,6 +330,8 @@ export class Tear implements Ent {
   spawned = 0;
   gust: number;
   swatch: ShapeId | null;
+  /** Hardly feels anything but the figure it asks for. */
+  stubborn: boolean;
   /** Seconds since it ripped open. */
   openT = 0;
   /** Pulls that have ended on it. */
@@ -356,6 +362,7 @@ export class Tear implements Ent {
     this.first = o.first ?? 0.5;
     this.gust = o.gust ?? 4;
     this.swatch = o.swatch ?? null;
+    this.stubborn = o.stubborn ?? false;
     this.spawnT = this.burst.length ? 0.3 : this.first;
   }
 

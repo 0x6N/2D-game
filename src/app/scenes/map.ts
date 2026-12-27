@@ -15,7 +15,7 @@ import type { UiAction } from '../input.ts';
 
 export const TYPE_TEXT: Record<SquareType, [string, string]> = {
   patch: ['', ''],
-  snarl: ['Snarl', 'Something knotted lives here. Harder, and the patch is finer for it.'],
+  snarl: ['Snarl', 'Something knotted lives here, holding a tear that will only give to one figure. Harder; and there is something in it for you besides the patch.'],
   stall: ['Mr. Pomfret\'s Stall', 'Buttons spent here are buttons well spent, says the owner.'],
   tea: ['Tea', 'Sit down for half an hour. Get some stuffing back, or see to a patch.'],
   keepsake: ['Keepsake', 'Something somebody meant to throw away.'],
@@ -46,6 +46,8 @@ export interface MapOpts {
   bird?: boolean;
   /** Square just mended, to celebrate on arrival. */
   fresh?: number;
+  /** Has never turned up on a square she has mended: worth pointing out, once there are not many left. */
+  unseen?: (memory: string) => boolean;
   /** Said before anything else: what all this is for. */
   intro?: readonly string[];
   /** Lessons learned so far (mutated): the map says one thing at a time, once each. */
@@ -59,7 +61,6 @@ interface Tip {
 }
 /** In order of usefulness. At most one a visit, and never the same one twice in a lifetime. */
 const TIPS: Tip[] = [
-  { id: 'map.choose', when: (r) => r.stats.mended === 0, text: 'Choose a square and mend it. Its **patch** is yours until morning' },
   { id: 'map.match', when: (r, o) => r.stats.mended > 0 && reachable(r).some((q) => previewLink(r, q, isHeirloom(o.patches)).matched), text: 'A patch works harder *beside its own cloth*. The card says how much' },
   { id: 'map.seam', when: (r) => seamOpen(r), text: 'The seam is within reach, and something is holding it. Go now, or mend a little more first' },
   { id: 'map.behind', when: (r) => r.seams > 0 && r.squares.some((q) => q.state === 'loose' && bandOf(q.r) < r.seams), text: 'What you left behind is **coming loose**. One more of it, if you like, and then it is gone' },
@@ -225,6 +226,7 @@ export class MapScene implements Scene {
     if (tt) kids.push(h('p', { class: 'small dim' }, tt));
     const rule = q.rule ? this.o.rule(q.rule) : null;
     if (rule && q.state !== 'mended') kids.push(h('p', { class: 'small rule' }, h('b', null, `${rule.name}. `), rule.text, (rule.pay ?? 1) > 1.05 ? ` Buttons ×${(rule.pay ?? 1).toFixed(2).replace(/\.?0+$/, '')}.` : ''));
+    if (q.state !== 'mended' && this.o.unseen?.(q.memory)) kids.push(h('p', { class: 'small dim' }, 'The picture on it is one you have not seen.'));
     if (q.state === 'loose') kids.push(h('p', { class: 'small red' }, 'Coming loose. It will be gone after the next square.'));
     if (q.state === 'mended') kids.push(h('div', { class: 'stitch' }), h('p', { class: 'small' }, h('em', null, this.o.memory(q.memory))));
     this.card.replaceChildren(...kids.filter((k): k is Node => k !== null), ...(go ? [go] : []));
