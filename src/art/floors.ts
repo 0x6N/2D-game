@@ -246,15 +246,15 @@ export const LINEN_FLOOR: FloorPalette = {
   accent: [{ color: 0xf0e9da }],
   binding: { color: 0xd9ceb8, weave: Weave.Linen },
   quilting: 0xfffaf0,
-  scatterCount: 46,
+  scatterCount: 120,
   plain: true,
   scatter: (e, x, y, r) => {
     // Short unpicked lines: pairs of tiny holes, nothing left in them.
     const a = r.angle(), n = r.int(3, 9), st = r.range(6, 9);
     for (let i = 0; i < n; i++) {
       const px = x + Math.cos(a) * st * i + r.spread(0.8), py = y + Math.sin(a) * st * i + r.spread(0.8);
-      e.knot(px, py, 1.35, 0xfffaf0, { shadow: 0.15, lift: 0.3 });
-      e.knot(px, py, 0.8, 0x9c9188, { shadow: 0, lift: 0.1 });
+      e.knot(px, py, 1.7, 0xfffaf0, { shadow: 0.25, lift: 0.4 });
+      e.knot(px, py, 1.15, 0x7d726c, { shadow: 0, lift: 0.1 });
     }
   },
 };

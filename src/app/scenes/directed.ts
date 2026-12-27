@@ -35,6 +35,8 @@ export abstract class Directed implements Scene {
   private side: Beat[] = [];
   private cap: HTMLElement | null = null;
   private capT = -1;
+  /** 'ink' for scenes played on white cloth. */
+  protected tone = '';
   private tip: HTMLElement | null = null;
   private tipKey = '';
   private holdT = 0;
@@ -100,7 +102,7 @@ export abstract class Directed implements Scene {
       setTimeout(() => old.remove(), 420);
     }
     if (!text) return;
-    this.cap = h('div', { class: `caption story rise ${cls}` }, rich(text));
+    this.cap = h('div', { class: `caption story rise ${this.tone} ${cls}` }, rich(text));
     this.app.ui.root.append(this.cap);
     this.capT = 0;
   }
@@ -113,7 +115,7 @@ export abstract class Directed implements Scene {
     this.tip?.remove();
     this.tip = null;
     if (!text) return;
-    this.tip = h('div', { class: 'prompt rise story' }, rich(text.replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action))));
+    this.tip = h('div', { class: `prompt rise story ${this.tone}` }, rich(text.replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action))));
     // With no buttons to press, the words themselves are the button.
     const ask = /\{(pull|interact)\}/.exec(text);
     if (d === 'touch' && ask) {

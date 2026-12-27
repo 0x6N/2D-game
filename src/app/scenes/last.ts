@@ -128,9 +128,10 @@ export abstract class LastStage extends Directed {
 
   constructor(app: App, mood: Mood, thread: { color: number; glow: number }) {
     super(app, mood);
+    this.tone = 'ink';
     const w = (this.w = linenWorld(31));
     w.player.x = w.player.px = 0;
-    w.player.y = w.player.py = 330;
+    w.player.y = w.player.py = 150;
     w.player.aim = -1.2;
     this.view = new WorldView(app.r, w, LINEN_FLOOR, 404);
     this.view.faded = 0;

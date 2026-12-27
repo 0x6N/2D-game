@@ -32,6 +32,7 @@ import { LAST_Y } from '../view/mapview.ts';
 import { ANSWERS } from '../content/story.ts';
 import { pickPuzzle, puzzleWorld, type PullPuzzle } from '../content/trials.ts';
 import { Thread } from '../sim/thread.ts';
+import { lessonWorld } from '../content/lesson.ts';
 import { segIntersect } from '../core/math.ts';
 import { NELL } from '../content/bosses/nell.ts';
 import { dressLinen } from './scenes/last.ts';
@@ -296,8 +297,10 @@ export class Night {
     if (q.type === 'onepull') return this.onePull(q);
     const run = this.run, biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
     const spec = makeRoom(q.seed, q.type, depthAt(run, q.r), { ...roomSource(biome), figures: this.known() }, q.rule, run.looseThreads);
-    const w = buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
-    const rule = RULES.get(q.rule);
+    // The very first square is a lesson, though it does not say so.
+    const lesson = this.meta.nights === 0 && run.stats.mended === 0 && !this.meta.learned.includes('mend');
+    const w = lesson ? lessonWorld(ENEMIES) : buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
+    const rule = lesson ? undefined : RULES.get(q.rule);
     if (rule) {
       rule.start?.(w, spec);
       if (rule.tick) w.hooks.push({ tick: rule.tick });

@@ -46,6 +46,9 @@ export class HeartScene extends Tableau {
   private note = 0;
   private open = 0;
   private page: HTMLElement | null = null;
+  /** The camera leans in a little with every pull: 0 the whole doll, 1 the coat pocket. */
+  private near = 0;
+  private wish = 0;
 
   constructor(app: App, private readonly o: { thread: { color: number; glow: number }; onDone: () => void; onPause: () => void }) {
     super(app, { ...LAMPLIGHT, keyK: 0.1, ambientK: 0.05 }, (e) => {
@@ -63,14 +66,20 @@ export class HeartScene extends Tableau {
     a.define('dollX/arm', dollArm, 7);
     a.define('dollX/leg', dollLeg, 6);
     a.define('story/pocket', pocket, 1.4);
-    this.cam.zoom = this.fit(900, 600);
-    this.cam.y = 40;
+    this.frame();
     this.begin(this.perform());
   }
 
   override dispose(): void {
     super.dispose();
     this.page?.remove();
+  }
+
+  private frame(): void {
+    const k = this.near;
+    this.cam.x = lerp(0, 34, k);
+    this.cam.y = lerp(-72, 4, k);
+    this.cam.zoom = this.fit(lerp(1040, 700, k), lerp(748, 470, k));
   }
 
   /** Where the heart is, on the coat. */
@@ -80,6 +89,8 @@ export class HeartScene extends Tableau {
 
   protected paint(b: Batch, rb: Ribbons, cv: CamVec): void {
     const q = this.pose, j = this.jerk;
+    this.near += (this.wish - this.near) * Math.min(1, this.dt * 1.1);
+    this.frame();
     q.t = this.t;
     q.x = Math.sin(this.t * 60) * j * 3;
     q.y = -20 + j * 5;
@@ -145,6 +156,7 @@ export class HeartScene extends Tableau {
       this.also(this.tween(0.7, (k) => (this.jerk = 1 - k), easeOut));
       yield* this.tween(0.5, (k) => (this.slack = i + k), easeOut);
       this.pulled = i + 1;
+      this.wish = (i + 1) * 0.3;
       if (i < 2) yield* this.wait(1.1 + i * 0.5);
     }
     yield* this.tween(1.5, (k) => (this.slide = k), (k) => k * k);
@@ -154,6 +166,7 @@ export class HeartScene extends Tableau {
     yield* this.tween(2.2, (k) => (this.note = k));
     yield* this.wait(0.8);
     a.sfx('ui.page', { gain: 1, rate: 1 });
+    this.wish = 0.35;
     yield* this.tween(0.9, (k) => (this.open = k));
     yield* this.wait(0.5);
     // Read it at her pace, then at yours.

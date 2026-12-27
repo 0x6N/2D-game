@@ -183,7 +183,7 @@ const palmFlesh = (s: Skeleton): Limb[] => {
   out.push(limb(t0.p, t1.p, 1.25, 1.2, 1.02, 0.8), limb(step(tm(0.15), t0.n, -0.4), step(tm(0.7), t0.n, -0.3), 1.1, 1.15, 0.85, 0.8), limb(tm(0.45), im(0.5), 0.85, 0.8, 0.85, 0.9), limb(tm(0.78), im(0.74), 0.55, 0.42, 0.55, 0.9));
   for (let i = 0; i < 3; i++) {
     const a = s.digit[i]!, b = s.digit[i + 1]!;
-    out.push(limb(step(a.j[0].p, a.j[0].d, a.len[0] * 0.3), step(b.j[0].p, b.j[0].d, b.len[0] * 0.34), 0.62, 0.56, 0.6, 0.5));
+    out.push(limb(step(a.j[0].p, a.j[0].d, a.len[0] * 0.36), step(b.j[0].p, b.j[0].d, b.len[0] * 0.42), 0.7, 0.62, 0.66, 0.5));
   }
   for (const r of [0.98, -0.98]) out.push(limb(at(2, r, -0.4), onArm(s, 0.6, r, 0), 1.5, 1.58, 1.62, 0.9), limb(onArm(s, 0.6, r, 0), onArm(s, 1.5, r, 0), 1.62, 1.64, 1.66, 0.9));
   out.push(limb(onArm(s, 1.2, -1.5, 1), onArm(s, 1.9, -1.45, 0.9), 0.72, 0.74, 0.7, 0.9)); // the knob of the ulna
@@ -371,37 +371,35 @@ const read = (g: Sight, f: Float32Array, x: number, y: number, id: number): numb
 
 /** The silhouette of some flesh as the eye sees it, walked round once and cut to at most `max` points. */
 const silhouette = (q: Flesh, max = 116): S.Shape => {
-  // Nearest the line of sight ever comes to the skin; negative inside. The nearest depth drifts slowly as we walk, so follow
-  // it from step to step and only search the whole line now and then.
-  let zc = q.c[2], fresh = true;
+  // Nearest the line of sight ever comes to the skin, negative inside, and the depth where it does.
+  let zc = 0;
   const f = (x: number, y: number): number => {
     let best = 1e9;
-    if (fresh) for (let z = q.c[2] + q.r; z > q.c[2] - q.r; ) {
+    for (let z = q.c[2] + q.r; z > q.c[2] - q.r; ) {
       const d = fleshDist(q, x, y, z);
       if (d < best) [best, zc] = [d, z];
-      z -= Math.max(0.16, Math.abs(d) * 0.85);
+      z -= Math.max(0.2, Math.abs(d) * 0.85);
     }
-    fresh = false;
-    for (let h = 0.3; h > 0.05; h *= 0.4) {
+    for (let h = 0.18; h > 0.03; h *= 0.35) {
       const m = fleshDist(q, x, y, zc), a = fleshDist(q, x, y, zc - h), b = fleshDist(q, x, y, zc + h), c = a + b - 2 * m;
-      best = Math.min(best, m, a, b);
       zc += clamp(c > 1e-6 ? ((a - b) * h) / (2 * c) : a < b ? -h : h, -h, h);
     }
-    return best;
+    return Math.min(best, fleshDist(q, x, y, zc));
   };
   let x = -1e9, y = 0;
   for (const l of q.limbs) for (const p of [l.a, l.b]) if (p[0] > x) [x, y] = [p[0], p[1]];
   while (f(x, y) < 0) x += 0.04;
-  const out: S.Shape = [], h = 0.03, ds = 0.1, sx = x, sy = y;
-  for (let i = 0; i < 2000; i++) {
-    fresh = i % 12 === 0;
-    const d = f(x, y);
-    let gx = f(x + h, y) - d, gy = f(x, y + h) - d;
+  const out: S.Shape = [], h = 0.02, ds = 0.1, sx = x, sy = y;
+  for (let i = 0; i < 2400; i++) {
+    // At the nearest depth the depth itself does not matter to first order, so two more looks give the way out.
+    const d = f(x, y), here = fleshDist(q, x, y, zc);
+    let gx = fleshDist(q, x + h, y, zc) - here, gy = fleshDist(q, x, y + h, zc) - here;
     const l = Math.hypot(gx, gy) || 1;
     gx /= l;
     gy /= l;
-    x += -gy * ds - gx * d;
-    y += gx * ds - gy * d;
+    const back = clamp(d, -0.15, 0.15);
+    x += -gy * ds - gx * back;
+    y += gx * ds - gy * back;
     out.push(x * U, y * U);
     if (i > 20 && Math.hypot(x - sx, y - sy) < ds * 0.8) break;
   }
@@ -421,7 +419,7 @@ interface Laid {
   id: number;
   seed: number;
 }
-const FLOSS = 2.4;
+const FLOSS = 2.05;
 
 /** Long-and-short stitch: evenly spaced lines combed along the bones, cut into staggered lengths and shaded. `bare` leaves some lit linen showing. */
 const comb = (g: Sight, rnd: () => number, take: Take, bare: (x: number, y: number) => number, len = 24): Laid[] => {
@@ -495,6 +493,14 @@ const comb = (g: Sight, rnd: () => number, take: Take, bare: (x: number, y: numb
   };
   sweep();
   for (const l of lines) {
+    // Sew each row from the end nearer the window, so that the starts left showing are the lit ones.
+    const last = l.p.length - 2;
+    if ((l.p[last]! - l.p[0]!) * KEY[0] + (l.p[last + 1]! - l.p[1]!) * KEY[1] > 0) {
+      const q: number[] = [];
+      for (let i = last; i >= 0; i -= 2) q.push(l.p[i]!, l.p[i + 1]!);
+      l.p = q;
+      l.id.reverse();
+    }
     const n = l.p.length / 2, per = len / 2.4, tn = Array.from({ length: n }, (_, i) => read(g, g.tone, l.p[i * 2]!, l.p[i * 2 + 1]!, l.id[i]!));
     let i = -Math.floor(rnd() * per);
     while (i < n - 1) {
@@ -526,7 +532,6 @@ class Hand {
   /** Linen for the palm and each finger, and the same a hair smaller: the line no stitch may cross. */
   readonly cut: S.Shape[];
   private readonly inner: S.Shape[];
-  private readonly web: S.Shape[];
   constructor(p: Pose, tool?: readonly Limb[]) {
     this.k = skeleton(p);
     this.b = new Body(this.k, tool);
@@ -540,13 +545,15 @@ class Hand {
     this.g = sight(this.b, box);
     this.cut = this.b.parts.filter((f) => f.id < 6).map((f) => silhouette(f));
     this.inner = this.cut.map((c) => S.offset(c, -1.1));
-    this.web = this.cut.map((c) => S.offset(c, 4));
   }
   private laid: Laid[] | null = null;
   get stitches(): Laid[] {
     const r = new Rng(1978);
     if (!this.laid) {
-      this.laid = comb(this.g, () => r.next(), (id, x, y) => this.owner(id, x, y) >= 0, (x, y) => (this.seams.some((f) => Math.abs(f(x, y)) < 26) ? 0 : 0.2));
+      const o = seen(this.k.o), A = this.k.A, g = this.g;
+      // Nobody will look up her sleeve.
+      const bare = (x: number, y: number): boolean => { const c = cell(g, x, y); return c < 0 || (x / U - o[0]) * A[0] + (y / U - o[1]) * A[1] + (g.z[c]! - o[2]) * A[2] < 0.7; };
+      this.laid = comb(this.g, () => r.next(), (id, x, y) => bare(x, y) && this.owner(id, x, y) >= 0, (x, y) => (this.seams.some((f) => Math.abs(f(x, y)) < 26) ? 0 : 0.2));
       for (const q of this.laid) q.id = this.owner(q.id, (q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2);
     }
     return this.laid;
@@ -556,7 +563,9 @@ class Hand {
     if (pointInPolygon(x, y, this.inner[id]!)) return id;
     if (id > 0) return pointInPolygon(x, y, this.inner[0]!) ? 0 : -1;
     for (let i = 1; i < 6; i++) if (pointInPolygon(x, y, this.inner[i]!)) return i;
-    return this.web.some((c) => pointInPolygon(x, y, c)) ? 0 : -1;
+    // in the crook between two fingers
+    for (const c of this.cut) for (let i = 0; i < c.length; i += 2) if ((c[i]! - x) ** 2 + (c[i + 1]! - y) ** 2 < 70) return 0;
+    return -1;
   }
   /** Lines along which layers change over; no linen is left bare near them. */
   seams: ((x: number, y: number) => number)[] = [];
@@ -1016,7 +1025,7 @@ const details = (e: Emb, h: Hand, id: number, over?: (e: Emb, h: Hand) => void):
 };
 const lay = (e: Emb, h: Hand, take: Take): void => {
   for (const q of h.stitches) if (take(q.id, (q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2)) {
-    e.line(q.x0, q.y0, q.x1, q.y1, q.c, { w: FLOSS, gloss: 0.3, shadow: 0.1, twist: 0.25 });
+    e.line(q.x0, q.y0, q.x1, q.y1, q.c, { w: FLOSS, gloss: 0.3, shadow: 0.05, twist: 0.14 });
     e.data[(e.n - 1) * STITCH_FLOATS + 6] = q.seed;
   }
 };
@@ -1684,6 +1693,8 @@ export const STORY_RECIPES: Record<string, Recipe> = {
 /** Everything here, as a pack. */
 export const NELL_ART: ArtPack = { extra: { ...NELL_RECIPES, ...STORY_RECIPES } };
 
+/** Skin keeps a little warmth of its own, so that she never looks cold, even by moonlight. */
+const WARM = { glow: 0.2, r: 1.03, g: 0.985, b: 0.95 };
 /**
  * Draws the hand at the rig's origin, which is the working point. She is never quite still: a slow breath comes down the arm, there is a very
  * fine tremor, and finger and thumb roll what they hold. `press` (0..1) leans her weight on it; a pinch takes -1..0 as well, which parts finger and thumb.
@@ -1694,10 +1705,10 @@ export const nellHand = (g: Rig, name: NellPose, t: number, press: number): void
   const lean = 0.007 * breath + 0.0016 * tremor + p * 0.045, dip = p * 5 + breath * 0.8;
   const C = Math.cos(lean), N = Math.sin(lean), dx = -Math.cos(arm) * dip, dy = -Math.sin(arm) * dip;
   /** Turns a part by `d` about (hx, hy), then leans it with everything else. `held` parts stay on the working point. */
-  const put = (part: string, x: number, y: number, d: number, hx: number, hy: number, k: number, held: boolean, cast: number): void => {
+  const put = (part: string, x: number, y: number, d: number, hx: number, hy: number, k: number, held: boolean, cast: number, skinny = false): void => {
     const c = Math.cos(d), n = Math.sin(d), X = hx + (x - hx) * c - (y - hy) * n + (held ? 0 : dx), Y = hy + (x - hx) * n + (y - hy) * c + (held ? 0 : dy);
     const px = X * C - Y * N, py = X * N + Y * C, r = d + lean;
-    if (cast <= 0) return g.part(part, px, py, r, k);
+    if (cast <= 0) return g.part(part, px, py, r, k, k, skinny ? WARM : undefined);
     // Her shadow meets her where she touches the cloth and falls away from her everywhere else.
     const a = cast * (1 - p * 0.35), ca = Math.cos(a), sa = Math.sin(a), sx = (px * ca - py * sa + cast * 34) * g.flip * g.s, sy = (px * sa + py * ca + cast * 48) * g.s, cr = Math.cos(g.rot), sr = Math.sin(g.rot);
     g.b.shadow(part, g.x + sx * cr - sy * sr, g.y + sx * sr + sy * cr, { rot: g.rot + (r + a) * g.flip, sx: g.flip * g.s * k, sy: g.s * k, a: g.base.a ?? 1 }, 0.17, 2.8);
@@ -1711,11 +1722,11 @@ export const nellHand = (g: Rig, name: NellPose, t: number, press: number): void
     return id === 5 ? -0.012 * rub - 0.02 * p - 0.11 * open : 0.012 * rub + 0.03 * p + 0.1 * open;
   };
   const all = (cast: number): void => {
-    put(`nell/${name}.back`, 0, 0, 0.004 * breath, wx * 0.5, wy * 0.5, 1, false, cast);
+    put(`nell/${name}.back`, 0, 0, 0.004 * breath, wx * 0.5, wy * 0.5, 1, false, cast, true);
     const fingers = (under: boolean): void => {
       for (const [id, j, u, low] of q.free) if (!!low === under) {
         const J = h.k.digit[id - 1]!.j[j]!, c = seen(step(J.p, J.d, u + 0.25));
-        put(`nell/${name}.${DIGIT[id]}`, 0, 0, bend(id), c[0] * U, c[1] * U, 1, false, cast);
+        put(`nell/${name}.${DIGIT[id]}`, 0, 0, bend(id), c[0] * U, c[1] * U, 1, false, cast, true);
       }
     };
     fingers(true);
