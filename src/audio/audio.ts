@@ -14,6 +14,8 @@ interface CueInfo {
   key: string;
   /** [beat, pitch classes, bass pitch class] */
   chords: [number, number[], number][] | null;
+  /** Seconds into the loop where a new room may come in: the upbeat of the tune, then the tops of its other sections. */
+  doors?: number[];
 }
 interface Playing {
   name: string;
@@ -41,6 +43,8 @@ export class Audio {
   private readonly buffers = new Map<string, Promise<AudioBuffer | null>>();
   private playing: Playing | null = null;
   private wanted: string | null = null;
+  /** How often each cue has been begun. */
+  private readonly begun = new Map<string, number>();
   private levels: Record<string, number> = { base: 1, main: 1, tune: 0, drive: 0, lift: 0 };
   private last = new Map<string, number>();
   private voices = 0;
@@ -156,11 +160,11 @@ export class Audio {
 
   // ------------------------------------------------------------------ music
 
-  /** Cross-fades to a cue. Unknown names fade to silence. */
-  play(name: string | null, fade = 1.1): void {
+  /** Cross-fades to a cue; `wait` holds the new one back for that many seconds (for a sting that wants silence round it). Unknown names fade to silence. */
+  play(name: string | null, fade = 1.1, wait = 0): void {
     this.wanted = name;
     if (!this.ctx || (this.playing && this.playing.name === name)) return;
-    void this.start(name, fade);
+    void this.start(name, fade, wait);
   }
 
   get current(): string | null {
@@ -177,9 +181,9 @@ export class Audio {
     });
   }
 
-  private async start(name: string | null, fade: number): Promise<void> {
+  private async start(name: string | null, fade: number, wait: number): Promise<void> {
     await this.ready;
-    const c = this.ctx!;
+    const c = this.ctx!, due = c.currentTime + wait;
     const info = name ? this.manifest[name] : undefined;
     const bufs = info ? await Promise.all(info.stems.map((s) => this.decode(`${name}.${s}.mp3`))) : [];
     if (this.wanted !== name) return;
@@ -194,11 +198,14 @@ export class Audio {
     const keep = new Set([name, old?.name, this.next]);
     for (const k of [...this.buffers.keys()]) if (k.endsWith('.mp3') && !k.startsWith('sting_') && !keep.has(k.slice(0, k.indexOf('.')))) this.buffers.delete(k);
     if (!info || !name) return;
-    const out = c.createGain(), t0 = c.currentTime + 0.06;
+    const out = c.createGain(), t0 = Math.max(c.currentTime + 0.06, due);
+    // A room lasts twenty seconds and a cue seventy. Each room comes in by the next door, or nobody would ever hear the second verse.
+    const doors = info.loop && info.doors?.length ? info.doors : [0], nth = this.begun.get(name) ?? 0, at = doors[nth % doors.length]!;
+    this.begun.set(name, nth + 1);
     out.gain.setValueAtTime(0.0001, t0);
     out.gain.setTargetAtTime(1, t0, old ? fade / 3.5 : 0.05);
     out.connect(this.music);
-    const p: Playing = { name, info, t0, out, stems: {}, src: [] };
+    const p: Playing = { name, info, t0: t0 - at, out, stems: {}, src: [] };
     info.stems.forEach((s, i) => {
       const b = bufs[i];
       if (!b) return;
@@ -211,7 +218,7 @@ export class Audio {
       }
       g.gain.value = info.stems.length === 1 ? 1 : (this.levels[s] ?? 1);
       src.connect(g).connect(out);
-      src.start(t0, info.loop ? LEAD : 0);
+      src.start(t0, info.loop ? LEAD + at : 0);
       p.stems[s] = g;
       p.src.push(src);
     });

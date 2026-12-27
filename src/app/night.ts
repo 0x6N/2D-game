@@ -379,7 +379,7 @@ export class Night {
   private async block(four: Square[] | null): Promise<void> {
     if (!four) return;
     for (const s of four) s.block = true;
-    void this.app.audio.sting('sting_clear', 0.45, 1.6);
+    void this.app.audio.sting('sting_clear', 0.2, 2.8);
     const s = await this.pickPatch('Four-Patch', 'Four squares, mended together. The corners hold. One of them can be reinforced: its numbers double.', (q) => four.includes(q) && q.level < 2);
     if (s) s.level = 2;
   }
@@ -587,7 +587,8 @@ export class Night {
     const w = buildBoss(b, seamDepth(run, run.seams) + raised(run.looseThreads), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES);
     if (w.boss) w.boss.name = words.saying;
     this.prepare(w);
-    this.app.audio.play(b.music);
+    // The sting has the room to itself first, down to the snip.
+    this.app.audio.play(b.music, 1.1, 2.3);
     void this.app.audio.sting('sting_boss', 0.3, 1.8);
     this.app.go(() => (this.app.warm(w.props.map((q) => q.def.id), spritesOf(b.id, true)), new RoomScene(this.app, w, {
       ...this.common(w), palette: b.floor ?? biome.floor, blooms: biome.blooms, mood: { ...(b.mood ?? biome.mood) }, seed: run.seams + 40, card: words.saying, lines: words.lines,
@@ -597,7 +598,7 @@ export class Night {
         feats(run)['band'] = 0;
         this.bank(r);
         this.meta.foes[b.id] = (this.meta.foes[b.id] ?? 0) + 1;
-        void this.app.audio.sting('sting_win', 0.2, 3);
+        void this.app.audio.sting('sting_win', 0.04, 5.2);
         void cross();
       },
     })));
@@ -607,7 +608,7 @@ export class Night {
   finale(words: readonly string[], then: () => void): void {
     const run = this.run, w = buildBoss(NELL, seamDepth(run, 3) + 1, (run.seed ^ 0x4e11) >>> 0, ENEMIES);
     this.prepare(w);
-    this.app.audio.play(NELL.music);
+    this.app.audio.play(NELL.music, 1.1, 2.3);
     void this.app.audio.sting('sting_boss', 0.3, 1.8);
     this.app.go(() => (dress(this.app.r.atlas, ''), this.app.warm([], spritesOf('nell', true)), new RoomScene(this.app, w, {
       ...this.common(w), palette: NELL.floor!, mood: { ...NELL.mood! }, seed: 404, card: NELL.saying, lines: NELL.lines, cut: true,

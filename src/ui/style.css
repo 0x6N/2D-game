@@ -95,7 +95,7 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .card .go{margin-top:calc(14*var(--u))} .card .go .btn{width:100%}
 /* Largest letters on a small screen: the card rolls under its own button. */
 .mapui.rolled{display:flex;flex-direction:column} .mapui.rolled .card{min-height:0;overflow-y:auto;scrollbar-width:thin;pointer-events:auto} .mapui.rolled .card .go{position:sticky;bottom:calc(-10*var(--u));z-index:1}
-@media (max-aspect-ratio:1/1){.maptip{display:none} .mapui{left:4vw;right:4vw;width:auto} .mapui .card{margin-top:auto} :root{--u:min(calc(100vw / 620),calc(100vh / 1000))}}
+@media (max-aspect-ratio:1/1){.maptip,.strip{display:none!important} .mapui{left:4vw;right:4vw;width:auto} .mapui .card{margin-top:auto} :root{--u:min(calc(100vw / 620),calc(100vh / 1000))}}
 
 /* ---- title */
 .titlemenu{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);display:flex;gap:calc(14*var(--u));flex-wrap:wrap;justify-content:center;width:92vw}
@@ -158,6 +158,7 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .neartag{bottom:12%} .rule{color:#6b3f6d}
 
 .prompt.ink{color:#4a2f36;text-shadow:0 0 calc(10*var(--u)) #f6ead2,0 0 calc(4*var(--u)) #f6ead2;bottom:15%;font-size:calc(27*var(--u)*var(--text))}
+@media (max-aspect-ratio:1/1){.prompt.ink{color:var(--cream);text-shadow:0 1px 4px #150e20,0 0 12px #150e20}}
 
 /* ---- story */
 .caption.story{bottom:7%;font-size:calc(30*var(--u)*var(--text))} .caption.leave{transition:opacity .38s;opacity:0}

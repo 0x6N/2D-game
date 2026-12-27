@@ -337,7 +337,7 @@ export class Game {
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : who ? `You came apart. (${who}.)` : 'You came apart.';
     const s = run.stats, rec = this.meta.gallery[0]!, rows: [string, string][] = [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]];
     if (run.mode === 'daily') rows.unshift([`Tonight's Post, ${new Date().toISOString().slice(0, 10)}`, score(run).toLocaleString('en-GB')]);
-    void this.app.audio.sting(run.over === 'finished' ? 'sting_win' : 'sting_fall', 0.15, 3);
+    void (run.over === 'finished' ? this.app.audio.sting('sting_win', 0.04, 5.2) : this.app.audio.sting('sting_fall', 0.15, 3));
     this.app.audio.play('dawn');
     void morningCard(this.app, {
       name: rec.name, how, picture: quiltPicture(rec, 22), found, share: quiltText(run, rec.name), scraps: scraps.map((p) => ({ name: p.name, text: p.text, cloth: p.rarity === 'heirloom' ? 'Heirloom' : FABRIC[p.fabric].name, icon: patchThumb(this.app, p.id, p.fabric) })), best: s.best > 0 && s.best >= this.meta.bestPull,
