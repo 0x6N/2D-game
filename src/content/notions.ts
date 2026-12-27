@@ -65,7 +65,8 @@ export const NOTIONS: NotionDef[] = [
   {
     id: 'tape', name: 'Sticking Plaster', price: 16, text: 'For the rest of this square, being hurt does not break your thread.',
     icon: (e) => { e.fabric(S.xf(S.rect(-16, -6, 32, 12, 6), { rot: -0.5 }), { color: 0xe3b48f, weave: Weave.Linen, puff: 5 }); e.fabric(S.xf(S.rect(-5, -4.5, 10, 9, 1), { rot: -0.5 }), { color: 0xf6ead2, weave: Weave.Linen, puff: 2 }); },
-    use: (w) => void w.hooks.push({ hurt: (_w, h) => void (h.keepThread = true) }),
+    // (First of all, so that nobody who is only good for one go a night thinks it is needed.)
+    use: (w) => void w.hooks.unshift({ hurt: (_w, h) => void (h.keepThread = true) }),
   },
   {
     id: 'chalk', name: 'Tailor\'s Chalk', price: 22, text: 'Draws a line under things. The world stands nearly still for two and a half seconds.',

@@ -179,7 +179,7 @@ export abstract class Directed implements Scene {
   }
 
   private skipping(dt: number): void {
-    if (!this.onSkip) return;
+    if (!this.onSkip || !this.play) return this.noSkip();
     const held = this.app.input.holding('interact');
     this.holdT = held ? this.holdT + dt : Math.max(0, this.holdT - dt * 3);
     if (this.t > 1.5 && !this.skipTag) {
@@ -192,7 +192,14 @@ export abstract class Directed implements Scene {
       this.onSkip = null;
       this.play = null;
       this.side = [];
+      this.noSkip();
+      this.cap?.remove();
       f();
     }
+  }
+  /** There is nothing left to skip, and nobody offers it. */
+  private noSkip(): void {
+    this.skipTag?.remove();
+    this.skipTag = null;
   }
 }
