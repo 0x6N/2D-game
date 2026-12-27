@@ -1,5 +1,6 @@
 // Velvet: drama. The biggest multipliers in the box, and not one of them for nothing: each is something you have to do in front of people.
 import type { PatchDef } from '../../run/types.ts';
+import { grown } from '../../run/say.ts';
 import type { World } from '../../sim/world.ts';
 import type { Enemy } from '../../sim/ents.ts';
 import { DT, type Ent } from '../../sim/types.ts';
@@ -450,6 +451,7 @@ export const VELVET: PatchDef[] = [
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +3/+7%, +8/+17%, +11/+22%. tools/patches.ts starts from nothing, and bots stop at enough.
     id: 'overdressed', name: 'Overdressed', fabric: 'velvet', rarity: 'fine',
     text: 'Shut a tear with twice what it needed and your pulls gain {+0.1} multiplier until morning.', matched: '{+0.2} each time.',
+    sofar: (m, c) => grown((m['n'] ?? 0) * (c.matched ? 0.2 : 0.1) * c.lv),
     make: (c) => {
       const grand = new WeakSet<Cinch>();
       let told: Thread | null = null;

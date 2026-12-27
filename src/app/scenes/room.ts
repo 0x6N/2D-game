@@ -220,7 +220,11 @@ export class RoomScene implements Scene {
       }
       this.foley.update(dt);
       this.view.heart = this.foley.heart;
-      if (this.o.puzzle) this.puzzling();
+      if (this.o.puzzle) {
+        this.puzzling();
+        // The upper half of the tune comes in as the thread fills: somebody is getting warmer.
+        app.audio.mix({ lift: Math.min(1, 0.1 + 0.18 * w.thread.beads.length + 0.12 * (w.thread.tally?.patterns.length ?? 0)) }, 0.35);
+      }
       this.flow(dt);
     }
     this.view.frame(live ? clamp(this.acc / DT, 0, 1) : 1, live ? dt : 0);
@@ -237,7 +241,10 @@ export class RoomScene implements Scene {
     } else if (e.e === 'clear') {
       this.endT = 0;
       // A puzzle has no tear to shut, but the colour comes back all the same.
-      if (this.o.puzzle) this.view.flourish(this.world.player.x, this.world.player.y);
+      if (this.o.puzzle) {
+        this.view.flourish(this.world.player.x, this.world.player.y);
+        void this.app.audio.sting('sting_clear', 0.12, 2.6);
+      }
       this.o.onWon?.(this.result());
     }
     else if (e.e === 'die!') this.deadT = 0;

@@ -610,6 +610,7 @@ export const SILK: PatchDef[] = [
     // Weight: Reach, not worth, and bots never pull in mid-lunge.
     id: 'seven-league', name: 'Seven-League Slippers', fabric: 'silk', rarity: 'fine',
     text: 'Shut a tear with a pull in mid-lunge and your lunges go {2.5%} further until morning.', matched: '{4%} each time.',
+    sofar: (m) => ((m['far'] ?? 0) > 0 ? `**${((100 * m['far']!) / 236).toFixed(1).replace(/\.0$/, '')}%** further` : ''),
     make: (c) => {
       const due = new Set<Tear>(), BASE = 236;
       let air = false, was = 0, last: Tear | null = null;

@@ -1,11 +1,11 @@
 // Everything she is carrying tonight, readable in the middle of a fight: the quilt so far as a list, and her pockets.
 import type { Emb } from '../art/emb.ts';
 import type { App } from './app.ts';
-import type { Fabric, RunState } from '../run/types.ts';
+import type { Fabric, PatchDef, RunState } from '../run/types.ts';
 import { FABRICS } from '../run/types.ts';
 import { h, rich } from '../ui/kit.ts';
 import { PATCHES } from '../content/index.ts';
-import { linkOf } from '../run/quilt.ts';
+import { idx, linkOf } from '../run/quilt.ts';
 import { isHeirloom } from '../run/build.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { emblem } from '../art/emblems.ts';
@@ -26,6 +26,10 @@ export const patchFace = (e: Emb, id: string, f: Fabric, s = 1): void => {
 };
 export const patchThumb = (app: App, id: string, f: Fabric): HTMLElement => app.ui.icon(`patch.${id}.${f}`, (e) => patchFace(e, id, f), 1.5);
 
+/** How far a patch that grows has got, if it is one and it has. */
+export const sofar = (run: RunState, q: RunState['squares'][number], d: PatchDef, matched: boolean): string =>
+  (q.state === 'mended' && d.sofar?.(run.mem[idx(q.c, q.r)] ?? {}, { matched, lv: q.level, mended: run.squares.filter((s) => s.state === 'mended').length })) || '';
+
 /** The patches at work, gathered by cloth. */
 export const patchList = (app: App, run: RunState): Node[] => {
   const wild = isHeirloom(PATCHES), out: Node[] = [];
@@ -36,8 +40,9 @@ export const patchList = (app: App, run: RunState): Node[] => {
     out.push(h('div', { class: 'grid two' }, ...mine.map((q) => {
       const d = PATCHES.get(q.patch!), l = linkOf(run, q, wild);
       if (!d) return null;
+      const far = sofar(run, q, d, l.matched);
       return h('div', { class: 'cell' }, patchThumb(app, d.id, f), h('b', null, d.name, q.level > 1 ? h('span', { class: 'red' }, ' ×2') : null, l.nine ? h('span', { class: 'gold' }, ' twice over') : null),
-        h('small', null, ...rich(say(d.text, q.level)), h('br', null), h('span', { class: `match ${l.matched ? 'yes' : ''}` }, h('b', null, 'Beside its own cloth: '), ...rich(say(d.matched, q.level)))));
+        h('small', null, ...rich(say(d.text, q.level)), h('br', null), h('span', { class: `match ${l.matched ? 'yes' : ''}` }, h('b', null, 'Beside its own cloth: '), ...rich(say(d.matched, q.level))), ...(far ? [h('br', null), h('span', { class: 'far' }, 'So far tonight: ', ...rich(far))] : [])));
     })));
   }
   const folded = run.folded ?? [];

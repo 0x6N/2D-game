@@ -9,6 +9,7 @@ import type { PatchDef, RunState, SquareType } from '../../run/types.ts';
 import { say } from '../../run/say.ts';
 import { idx, linkOf, nightOf, previewLink, reachable, ROWS, seamOpen } from '../../run/quilt.ts';
 import { isHeirloom } from '../../run/build.ts';
+import { sofar } from '../tonight.ts';
 import { emblem } from '../../art/emblems.ts';
 import type { UiAction } from '../input.ts';
 
@@ -211,6 +212,8 @@ export class MapScene implements Scene {
       kids.push(h('div', { class: 'chip', style: { background: look.label } }, def.rarity === 'heirloom' ? 'Heirloom - counts as every cloth' : `${look.name}${def.rarity === 'fine' ? ' - fine' : ''}`));
       kids.push(h('p', { class: 'fx' }, rich(say(def.text, q.level))));
       kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, 'Beside its own cloth: '), rich(say(def.matched, q.level))));
+      const far = sofar(this.run, q, def, link.matched);
+      if (far) kids.push(h('p', { class: 'small far' }, 'So far tonight: ', rich(far)));
       if (link.nine) kids.push(h('p', { class: 'small block' }, h('b', null, 'Nine-Patch. '), 'Mended all the way round: it works twice over.'));
     } else kids.push(h('div', { class: 'row place' }, u.icon(`type.${q.type}.l`, (e) => typeEmblem(e, q.type, 0, 0, 1.5)), h('h2', null, tn)));
     if (q.state !== 'mended' && link.four) kids.push(h('p', { class: 'small block' }, h('b', null, 'Makes a Four-Patch. '), 'You may reinforce one of the four.'));

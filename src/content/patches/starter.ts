@@ -1,6 +1,7 @@
 // The first patches. These set the pattern for the rest: one clear sentence, one clear matched bonus,
 // and always something you can feel in the hands rather than a hidden percentage.
 import type { PatchDef } from '../../run/types.ts';
+import { grown } from '../../run/say.ts';
 import type { Enemy } from '../../sim/ents.ts';
 
 const enemyHp = (e: { etype: string }): Enemy => e as unknown as Enemy;
@@ -29,6 +30,7 @@ export const STARTER: PatchDef[] = [
   {
     id: 'quilting-bee', name: 'Quilting Bee', fabric: 'cotton', rarity: 'fine',
     text: 'Pulls gain +0.03 multiplier for every square mended tonight.', matched: '+0.05 instead.',
+    sofar: (_m, c) => grown(c.mended * (c.matched ? 0.05 : 0.03) * c.lv),
     make: (c) => ({ tally: (_w, t) => void (t.mult += c.night.mended * (c.matched ? 0.05 : 0.03) * c.lv) }),
   },
   // ------------------------------------------------------------------ denim: anchors and weight

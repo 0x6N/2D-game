@@ -117,6 +117,8 @@ export interface PatchDef {
   text: string;
   /** What being matched adds. A short clause. */
   matched: string;
+  /** For the ones that grow: how far it has got tonight, out of what it has kept (`mem`). Empty when it has not begun. */
+  sofar?: (mem: Record<string, number>, c: { matched: boolean; lv: number; mended: number }) => string;
   make: (c: PatchCtx) => Hooks;
 }
 

@@ -7,6 +7,7 @@
 //   the heave     hang on before you pull: Double Knee, Tray Down the Trousers, Magnetic Clasp
 // "Furniture" is every prop that can be strung: reels, pots, crates, bollards, stoves.
 import type { PatchDef } from '../../run/types.ts';
+import { grown } from '../../run/say.ts';
 import type { World } from '../../sim/world.ts';
 import { DT, type Ent } from '../../sim/types.ts';
 import type { Enemy, Prop, Shot, Tear } from '../../sim/ents.ts';
@@ -535,6 +536,7 @@ export const DENIM: PatchDef[] = [
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +5/+5%, +14/+14%, +18/+18%. tools/patches.ts starts with no notches, bots do not look for them.
     id: 'notches', name: 'Belt Notches', fabric: 'denim', rarity: 'fine',
     text: 'The first pull tonight to end on each kind of thing is a notch in your belt: {+0.1} multiplier until morning.', matched: 'And 5 buttons each time.',
+    sofar: (m, c) => grown((m['n'] ?? 0) * 0.1 * c.lv),
     make: (c) => ({
       tally: (_w, t) => void (t.mult += (c.mem['n'] ?? 0) * 0.1 * c.lv),
       pull: (w, k) => {

@@ -1,5 +1,6 @@
 // Lace is about holes: how a tear is laced, how it is shut and what comes out of it; rings of thread; and things caught out of the air.
 import type { PatchCtx, PatchDef } from '../../run/types.ts';
+import { grown } from '../../run/say.ts';
 import type { World } from '../../sim/world.ts';
 import type { Ent } from '../../sim/types.ts';
 import type { Enemy, Shot, Tear } from '../../sim/ents.ts';
@@ -479,6 +480,7 @@ export const LACE: PatchDef[] = [
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +2/+3%, +2/+4%, +3/+5%. Only WHIPSTITCHes, one pull in eight for a bot: those are worth a third to two thirds more by the Kitchen.
     id: 'bottom-drawer', name: 'Bottom Drawer', fabric: 'lace', rarity: 'fine',
     text: 'Once a square, a WHIPSTITCH that shuts a tear adds {+0.4} multiplier to every later WHIPSTITCH until morning.', matched: '{+0.7} each time.',
+    sofar: (m, c) => ((m['put by'] ?? 0) ? `${grown(m['put by']! * (c.matched ? 0.7 : 0.4) * c.lv)} on every WHIPSTITCH` : ''),
     make: (c) => {
       let done = false;
       return {

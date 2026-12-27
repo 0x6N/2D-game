@@ -7,6 +7,7 @@
 // and what to do about a thread on the floor: run back for it (Darned Elbow, Visible Mending), or pull it from here (Mittens on a String).
 // For anyone who is never hit: hang on longer (Airing Cupboard), hoover (Static Cling), sew a crowd in (Bolster), and wear it all (Knit One).
 import type { PatchCtx, PatchDef } from '../../run/types.ts';
+import { grown } from '../../run/say.ts';
 import { DT, type Chalk, type Ent, type Pickup } from '../../sim/types.ts';
 import type { Enemy } from '../../sim/ents.ts';
 import type { Bead, Loop, Thread } from '../../sim/thread.ts';
@@ -522,6 +523,7 @@ export const WOOL: PatchDef[] = [
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +3/+5%, +9/+13%, +10/+15%. tools/patches.ts starts from nothing, bots are hit once in four squares.
     id: 'visible-mending', name: 'Visible Mending', fabric: 'wool', rarity: 'fine',
     text: 'Each dropped thread you pick back up is worth {+0.2} multiplier until morning, up to twice a square.', matched: '{+0.3} each time.',
+    sofar: (m, c) => grown((m['n'] ?? 0) * (c.matched ? 0.3 : 0.2) * c.lv),
     make: (c) => {
       let at = -1, done = 0;
       return {
