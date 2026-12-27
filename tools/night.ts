@@ -2,7 +2,7 @@
 // node tools/run.mjs tools/night.ts [nights] [skills,comma] [--verbose]
 import { BOTS, Bot } from '../src/sim/bot.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, roomSource } from '../src/content/index.ts';
-import { crossSeam, difficulty, mendSquare, newRun, patchSource } from '../src/run/run.ts';
+import { crossSeam, depthAt, mendSquare, newRun, patchSource, progress, seamDepth } from '../src/run/run.ts';
 import { activePatches, equip, isHeirloom } from '../src/run/build.ts';
 import { buildBoss, buildWorld, makeRoom } from '../src/run/rooms.ts';
 import { bandOf, currentBand, previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
@@ -25,7 +25,7 @@ for (const name of skills) {
       if (seamOpen(run) && (inBand >= 4 || !opts.length || run.clock > (run.seams + 1) * 150)) {
         const boss = [...BOSSES.values()].find((b) => b.band === run.seams);
         if (boss) {
-          const w = buildBoss(boss, difficulty(run), s + 1, ENEMIES);
+          const w = buildBoss(boss, seamDepth(run, run.seams), s + 1, ENEMIES);
           w.player.hp = run.hp;
           equip(w, activePatches(run, PATCHES));
           const bot = new Bot(sk, s * 7 + 1);
@@ -51,7 +51,7 @@ for (const name of skills) {
       if (!opts.length) break;
       // macro policy: matched power squares first, forward progress second
       const q = opts.map((o) => ({ o, s: (o.patch ? 1 : 0) + (o.patch && previewLink(run, o, wild).matched ? 1.4 : 0) + (o.r % 3) * 0.9 + (o.type === 'snarl' ? 0.2 : 0) + (o.type === 'tea' && run.hp <= 3 ? 3 : 0) + rng.next() * 0.8 })).sort((a, b) => b.s - a.s)[0]!.o;
-      const d = difficulty(run);
+      const d = depthAt(run, q.r), D = Math.round(d);
       if (q.type === 'tea') {
         run.hp = Math.min(6, run.hp + 3);
         mendSquare(run, q, false);
@@ -66,8 +66,8 @@ for (const name of skills) {
       const w = buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
       w.player.hp = run.hp;
       equip(w, activePatches(run, PATCHES));
-      const bot = new Bot(sk, s * 31 + d);
-      const r = (by[d] ??= { n: 0, t: 0, hit: 0, T: 0, max: 0, pulls: 0, beads: 0, died: 0, strain: 0, spool: 0 });
+      const bot = new Bot(sk, s * 31 + D);
+      const r = (by[D] ??= { n: 0, t: 0, hit: 0, T: 0, max: 0, pulls: 0, beads: 0, died: 0, strain: 0, spool: 0 });
       r.strain += spec.tears.reduce((a, t) => a + t.strain!, 0) / spec.tears.length;
       let steps = 0;
       while (!w.cleared && w.player.state !== 'dead' && steps++ < 120 * 180) {
@@ -81,9 +81,14 @@ for (const name of skills) {
       r.n++; r.t += w.t; rooms++; totalT += w.t; r.spool += w.stats.spool;
       run.hp = w.player.hp;
       if (!w.cleared) { r.died++; run.over = 'fell'; break; }
-      mendSquare(run, q, w.t < spec.par);
+      const four = mendSquare(run, q, w.t < spec.par).four;
+      if (four) {
+        for (const z of four) z.block = true;
+        const z = four.find((o) => o.patch && o.level < 2);
+        if (z) z.level = 2;
+      }
     }
-    far += difficulty(run);
+    far += progress(run);
     if (run.over === 'finished') fin++;
   }
   console.log(`\n== ${name}: finished ${fin}/${N}, average depth ${(far / N).toFixed(1)}, rooms ${rooms}, avg room ${(totalT / rooms).toFixed(0)}s, bosses ${bossN} avg ${(bossT / Math.max(1, bossN)).toFixed(0)}s hurt ${(bossHurt / Math.max(1, bossN)).toFixed(1)} died ${bossDied}`);

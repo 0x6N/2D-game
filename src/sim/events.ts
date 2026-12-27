@@ -1,6 +1,6 @@
 // The simulation narrates what happened; rendering, audio, haptics, achievements and bots listen.
 import type { Ent, DamageSource } from './types.ts';
-import type { PatternHit } from './patterns.ts';
+import type { PatternHit, ShapeId } from './patterns.ts';
 
 export type SimEvent =
   | { e: 'lunge'; x: number; y: number; dx: number; dy: number; dist: number }
@@ -17,11 +17,20 @@ export type SimEvent =
   | { e: 'deflect'; ent: Ent; x: number; y: number; dx: number; dy: number; hurt: boolean }
   | { e: 'stitch'; x: number; y: number; tear: Ent; have: number; need: number }
   | { e: 'crossing'; x: number; y: number; n: number }
-  | { e: 'loop'; poly: number[]; x: number; y: number }
+  | { e: 'loop'; poly: number[]; x: number; y: number; n: number }
+  /** The lunge that just ended completed a better figure. */
+  | { e: 'shape'; id: ShapeId; x: number; y: number; r: number; strokes: number[] }
+  | { e: 'thread'; what: 'dropped' | 'regrabbed' | 'lost'; x: number; y: number; n: number }
+  | { e: 'spear'; x: number; y: number; x2: number; y2: number }
+  | { e: 'spill'; x: number; y: number; x2: number; y2: number }
+  | { e: 'mat'; x: number; y: number; r: number }
+  | { e: 'zip'; x: number; y: number }
+  | { e: 'exhale'; ent: Ent; n: number }
+  | { e: 'held'; ent: Ent; x: number; y: number }
   | { e: 'snag'; ent: Ent; x: number; y: number; n: number }
   | { e: 'slip'; x: number; y: number; lost: number }
   | { e: 'snap'; x: number; y: number; lost: number; cause: 'hit' | 'cut' | 'break'; pts: number[] }
-  | { e: 'pull'; id: number; n: number; total: number; chips: number; mult: number; patterns: PatternHit[]; ax: number; ay: number; anchor: 'ent' | 'tear' | 'tack'; closes: boolean }
+  | { e: 'pull'; id: number; n: number; total: number; chips: number; mult: number; patterns: PatternHit[]; ax: number; ay: number; anchor: 'ent' | 'tear' | 'tack'; closes: boolean; flying: boolean }
   | { e: 'land'; id: number; ent: Ent; x: number; y: number; i: number; n: number; speed: number }
   | { e: 'knot'; id: number; x: number; y: number; n: number; total: number; r: number; anchor: 'ent' | 'tear' | 'tack' }
   | { e: 'cross'; x: number; y: number; r: number }
@@ -32,7 +41,7 @@ export type SimEvent =
   | { e: 'spawn'; ent: Ent; x: number; y: number; tear: number }
   | { e: 'tearOpen'; ent: Ent }
   | { e: 'tearHit'; ent: Ent; amount: number; left: number }
-  | { e: 'mend'; ent: Ent; x: number; y: number; clean: boolean; sewn: number; last: boolean }
+  | { e: 'mend'; ent: Ent; x: number; y: number; clean: boolean; sewn: number; last: boolean; swatch: boolean }
   | { e: 'shot'; x: number; y: number; kind: string }
   | { e: 'shotEnd'; x: number; y: number; kind: string; vx: number; vy: number }
   | { e: 'chalk'; x: number; y: number }

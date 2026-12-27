@@ -7,6 +7,7 @@ import type { EnemyDef, PropDef, TearOpts } from '../sim/ents.ts';
 import { EYELET_GAP } from '../sim/ents.ts';
 import type { Layout } from '../content/layouts.ts';
 import type { SquareType } from './types.ts';
+import type { ShapeId } from '../sim/patterns.ts';
 
 export interface TearSpec extends TearOpts {
   burst: string[];
@@ -25,6 +26,8 @@ export interface RoomSpec {
   /** How many may be open at once. */
   concurrency: number;
   hpScale: number;
+  /** How many small creatures may be winding up at once. */
+  nerve: number;
   rule: string;
   /** Seconds for a quick mend. */
   par: number;
@@ -45,12 +48,14 @@ export interface RoomSource {
   roster: Roster[];
   elites: string[];
   defs: Map<string, EnemyDef>;
+  /** Figures a tear may ask for: the ones the player has already sewn. */
+  figures?: readonly ShapeId[];
 }
 
-/** Strain of an ordinary tear at difficulty d (squares + seams finished). */
-export const strainAt = (d: number): number => 44 * Math.pow(1.165, d) + d * 3;
+/** Strain of an ordinary tear at depth d (see depthAt in run.ts: about 0 at the hem, 18 at the top). */
+export const strainAt = (d: number): number => 170 * Math.pow(1.15, d) + d * 10;
 /** Creature health multiplier at difficulty d. */
-export const hpAt = (d: number): number => Math.pow(1.105, d);
+export const hpAt = (d: number): number => Math.pow(1.1, d);
 
 const CELL = 160;
 
@@ -80,7 +85,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
   // First tears open away from the doll.
   slots.sort((a, b) => Math.hypot(b.x - start.x, b.y - start.y) - Math.hypot(a.x - start.x, a.y - start.y) + rng.spread(160));
 
-  const count = clamp(Math.round(2.7 + d * 0.13 + (type === 'snarl' ? 0.8 : 0)), 2, Math.min(6, slots.length + 2));
+  const count = clamp(Math.round(2.6 + d * 0.09 + (type === 'snarl' ? 0.6 : 0)), 2, Math.min(5, slots.length + 1));
   const roster = src.roster.filter((q) => q.from <= d);
   const tears: TearSpec[] = [];
   for (let k = 0; k < count; k++) {
@@ -103,7 +108,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
     if (!floor(s.i - 1, s.j)) cx += 34;
     if (!floor(s.i + 1, s.j)) cx -= 34;
     const eyelets = clamp(3 + (rng.chance(0.55 + d * 0.02) ? 1 : 0) + (d > 9 && rng.chance(0.4) ? 1 : 0), 3, 5);
-    const budget = 6 + d * 0.85 + (type === 'snarl' ? 2.5 : 0) + hard;
+    const budget = 9 + d * 0.8 + hard;
     const pick = (max: number): string => rng.weighted(roster.filter((q) => (src.defs.get(q.id)?.cost ?? 1) <= max), (q) => q.weight).id;
     const burst: string[] = [];
     let left = budget;
@@ -118,18 +123,46 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
       left -= src.defs.get(id)?.cost ?? 1;
     }
     const brood: string[] = [];
-    for (let i = 0; i < 5; i++) brood.push(pick(i === 2 ? 6 : 3));
+    // About one in eight of what keeps coming is something with teeth; the rest is there to be strung.
+    for (let i = 0; i < 16; i++) brood.push(pick(i % 8 === 5 ? 6 : 2));
     tears.push({
       x: cx, y: cy, ang, eyelets, burst, brood,
       strain: Math.round(strainAt(d) * (0.78 + eyelets * 0.07) * rng.range(0.92, 1.1) * (k === 0 ? 0.85 : 1)),
-      every: Math.max(1.3, 2.9 - d * 0.08), cap: 4 + Math.floor(d / 5), first: 2.2, opensAt: k === 0 ? 0.55 : 0.25,
+      every: Math.max(3, 4.8 - d * 0.09), cap: 8 + Math.floor(d / 6), gust: 4 + Math.floor(d / 8), first: 3.4, opensAt: k === 0 ? 0.55 : 0.25,
     });
+  }
+  // One tear a room is choosy about how it is closed.
+  if (d >= 1.5 && count >= 3) {
+    const want = (src.figures ?? ['running', 'cross']) as readonly ShapeId[], ease: Record<ShapeId, number> = { running: 3, cross: 3, zigzag: 2, snowflake: 1.6, basket: 1.2, star: 0.7 };
+    if (want.length) tears[rng.int(1, count - 1)]!.swatch = rng.weighted([...want], (q) => ease[q]);
+  }
+  // Now and then somebody has left pins in: set out like the corners of a figure, for whoever can see it.
+  if (d >= 1 && rng.chance(0.42)) {
+    const sets: [number, number][][] = [
+      Array.from({ length: 5 }, (_, i): [number, number] => [Math.cos(-Math.PI / 2 + (i * Math.PI * 2) / 5) * 122, Math.sin(-Math.PI / 2 + (i * Math.PI * 2) / 5) * 122]),
+      Array.from({ length: 6 }, (_, i): [number, number] => [Math.cos((i * Math.PI) / 3) * 116, Math.sin((i * Math.PI) / 3) * 116]),
+      [[-46, -112], [46, -112], [-46, 112], [46, 112], [-112, -46], [-112, 46], [112, -46], [112, 46]],
+    ];
+    const set = rng.pick(sets), busy = [...slots.map((s) => ({ x: s.x, y: s.y, r: 90 })), ...props.map((q) => ({ ...q, r: 60 })), ...furniture.map((q) => ({ ...q, r: 60 })), { ...start, r: 40 }];
+    let best: { x: number; y: number } | null = null, bs = 0;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (floor(i, j)) for (const [ox, oy] of [[0, 0], [CELL / 2, 0], [0, CELL / 2]] as const) {
+      const c = { x: pos(i, j).x + ox, y: pos(i, j).y + oy }, pts = set.map(([x, y]) => ({ x: c.x + x, y: c.y + y }));
+      const ok = pts.every((q) => floor(Math.round(q.x / CELL + (w - 1) / 2), Math.round(q.y / CELL + (h - 1) / 2)));
+      if (!ok) continue;
+      let v = 1 + rng.next() * 0.4;
+      for (const q of pts) for (const b of busy) if (Math.hypot(q.x - b.x, q.y - b.y) < b.r) v -= 0.3;
+      if (v > bs) {
+        bs = v;
+        best = c;
+      }
+    }
+    if (best) for (const [x, y] of set) props.push({ def: 'pearl', x: best.x + x, y: best.y + y });
   }
   if (type === 'snarl' && src.elites.length) tears[Math.min(1, tears.length - 1)]!.burst.unshift(`*${rng.pick(src.elites)}`);
   void EYELET_GAP;
   return {
     id: lay.id, biome: src.biome, type, seed, mask, start, props, furniture, tears, concurrency: d < 1 ? 1 : d < 9 ? 2 : 3,
-    hpScale: hpAt(d) * (1 + hard * 0.08), rule, par: 16 + count * 9,
+    hpScale: hpAt(d) * (1 + hard * 0.08), nerve: 2 + Math.floor(d / 7), rule, par: 8 + count * 8,
   };
 };
 
@@ -153,6 +186,7 @@ export function* director(w: World, spec: RoomSpec): Generator<void, void, void>
 export const buildWorld = (spec: RoomSpec, defs: Map<string, EnemyDef>, props: Record<string, PropDef>, furnish?: (w: World, spec: RoomSpec, rng: Rng) => void): World => {
   const w = new World(new Arena(spec.mask, CELL), spec.seed, defs);
   w.hpScale = spec.hpScale;
+  w.nerve = spec.nerve;
   w.autoClear = false;
   w.tearTotal = spec.tears.length;
   const p = w.player;
@@ -167,6 +201,7 @@ export const buildWorld = (spec: RoomSpec, defs: Map<string, EnemyDef>, props: R
 export const buildBoss = (b: import('../content/biomes/types.ts').BossDef, d: number, seed: number, defs: Map<string, EnemyDef>): World => {
   const w = new World(new Arena(b.mask, CELL), seed, defs);
   w.hpScale = hpAt(d);
+  w.nerve = 2 + Math.floor(d / 7);
   w.autoClear = false;
   w.player.x = w.player.px = b.start.x;
   w.player.y = w.player.py = b.start.y;

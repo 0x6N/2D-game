@@ -32,8 +32,58 @@ export interface FilmOpts {
   hp: number;
 }
 
+export const demoInput = noInput();
+/** Staged moments: id=star|basket|snowflake|fallen|loop. A few creatures and a fixed list of lunges. */
+const demo = (o: FilmOpts): World => {
+  const w = new World(new Arena(['########', '########', '########', '########', '########'], 160), o.seed, ENEMIES);
+  w.autoClear = false;
+  const R = 124, star = Array.from({ length: 6 }, (_, i) => [Math.cos(-Math.PI / 2 + (i * 4 * Math.PI) / 5) * R, Math.sin(-Math.PI / 2 + (i * 4 * Math.PI) / 5) * R] as [number, number]);
+  const paths: Record<string, [number, number][]> = {
+    star, fallen: star.slice(0, 4),
+    snowflake: [[-118, 10], [118, -10], [70, 96], [-60, -104], [-70, 100], [60, -100]],
+    basket: [[-50, -118], [-50, 118], [50, 118], [50, -118], [118, -50], [-118, -50], [-118, 50], [118, 50]],
+    loop: [[-130, 60], [90, 80], [110, -120], [-60, -110], [-40, 110]],
+  };
+  const p = paths[o.id] ?? star;
+  w.player.x = w.player.px = p[0]![0];
+  w.player.y = w.player.py = p[0]![1];
+  const ids = ['lint', 'lint', 'moth', 'lint', 'snippet', 'lint', 'lint'];
+  for (let i = 0; i + 1 < p.length; i++) {
+    const e = w.spawn(ids[i % ids.length]!, (p[i]![0] + p[i + 1]![0]) / 2, (p[i]![1] + p[i + 1]![1]) / 2);
+    e.stun = 99;
+  }
+  if (o.id === 'loop') for (const [x, y] of [[0, -20], [30, 20], [-10, 40]] as const) w.spawn('lint', x, y).stun = 99;
+  w.addTear({ x: 250, y: 60, ang: 1.3, eyelets: 4, strain: 300, swatch: o.id === 'fallen' || o.id === 'loop' ? 'cross' : (o.id as 'star') });
+  let k = 1, t = 0.4;
+  w.script = (function* (): Generator<void, void, void> {
+    while (k < p.length) {
+      if (w.t > t && w.player.state === 'free' && w.player.landT <= 0) {
+        const [x, y] = p[k]!, d = Math.hypot(x - w.player.x, y - w.player.y);
+        w.player.charges = 3;
+        w.player.aim = Math.atan2(y - w.player.y, x - w.player.x);
+        Object.assign(demoInput, { ax: x - w.player.x, ay: y - w.player.y, lunge: d > 50, reach: d, assist: 0 });
+        if (d <= 50) {
+          w.player.x = x;
+          w.player.y = y;
+        }
+        k++;
+        t = w.t + 0.22;
+      }
+      yield;
+    }
+    if (o.id === 'fallen') {
+      const end = w.t + 0.3;
+      while (w.t < end) yield;
+      w.hurt(1, w.player.x + 20, w.player.y);
+    }
+    while (true) yield;
+  })();
+  return w;
+};
+
 export const makeWorld = (o: FilmOpts): World => {
   let w: World;
+  if (o.kind === 'demo') return demo(o);
   if (o.kind === 'box') return boxWorld(['pomfret', 'agnes', 'reel', 'inch', 'tin', 'cat', 'unwin', 'wick']);
   if (o.kind === 'boss') w = buildBoss(BOSSES.get(o.id)!, o.d, o.seed, ENEMIES);
   else if (o.kind === 'zoo') {
@@ -81,7 +131,9 @@ export const start = (canvas: HTMLCanvasElement, o: FilmOpts): void => {
   const step = (dt: number, draw: boolean): string => {
     const n = Math.round(dt / DT);
     for (let i = 0; i < n; i++) {
-      w.step(bot ? bot.update(w) : still);
+      const asked = demoInput.lunge;
+      w.step(bot ? bot.update(w) : o.kind === 'demo' ? demoInput : still);
+      if (asked) demoInput.lunge = false;
       v.consume(w.events);
       w.events.length = 0;
     }

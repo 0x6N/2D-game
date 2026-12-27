@@ -90,6 +90,8 @@ export class Atlas {
     const at = this.place(w + PAD * 2, h + PAD * 2);
     const x = at.x + PAD, y = at.y + PAD;
     const gl = this.gl;
+    // Sprites are often first needed half-way through a frame: put everything back as it was.
+    const was = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null, vp = gl.getParameter(gl.VIEWPORT) as Int32Array;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.albedo, 0, at.layer);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, this.normal, 0, at.layer);
@@ -99,7 +101,8 @@ export class Atlas {
     gl.scissor(x, y, w, h);
     this.sr.draw(e, { x0: b.x0, y0: b.y0, x1: b.x0 + w / k, y1: b.y0 + h / k, ppu: k });
     gl.disable(gl.SCISSOR_TEST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+    gl.viewport(vp[0]!, vp[1]!, vp[2]!, vp[3]!);
     const S = this.size;
     const s: Sprite = { name, layer: at.layer, u0: x / S, v0: y / S, u1: (x + w) / S, v1: (y + h) / S, x0: b.x0, y0: b.y0, x1: b.x0 + w / k, y1: b.y0 + h / k };
     this.sprites.set(name, s);
@@ -124,6 +127,17 @@ export class Atlas {
     const r = { layer: best.layer, x: best.x, y: best.y };
     best.x += w;
     return r;
+  }
+
+  /** Stitches sprites ahead of time, so nothing hitches when it first appears. `match` tests names. */
+  warm(match: (name: string) => boolean, budget = Infinity): number {
+    let n = 0;
+    for (const [k, q] of this.recipes) if (!this.sprites.has(k) && match(k)) {
+      if (n >= budget) break;
+      this.bake(k, q.r, q.ppu);
+      n++;
+    }
+    return n;
   }
 
   /** Must run before drawing if anything new was baked. */

@@ -1,9 +1,8 @@
 // Threads change the physics of being caught.
 import type { Hooks } from '../sim/hooks.ts';
-import type { Enemy } from '../sim/ents.ts';
 import type { World } from '../sim/world.ts';
 import { Thread } from '../sim/thread.ts';
-import { pieces } from '../sim/patterns.ts';
+import { pieces, strokeLength } from '../sim/patterns.ts';
 import type { Rgb } from '../core/color.ts';
 
 export interface ThreadDef {
@@ -17,96 +16,85 @@ export interface ThreadDef {
   hooks: () => Hooks;
 }
 
-const foe = (e: { etype: string }): Enemy | null => (e.etype === 'enemy' ? (e as unknown as Enemy) : null);
-
-/** A copy of the live thread's shape with nothing on it. */
+/** A copy of the live thread's line with nothing on it. It catches, but it draws no figure. */
 export const shadowOf = (th: Thread, now: number): Thread => {
   const g = new Thread();
-  g.strokes = th.strokes.map((s) => ({ ...s, hits: 0, mid: s.mid.slice() }));
+  g.strokes = th.strokes.map((s) => ({ ...s, hits: 0, loaded: false, mid: s.mid.slice() }));
   g.born = g.strokes.map(() => now);
-  g.loops = th.loops.map((l) => ({ ...l, poly: l.poly.slice() }));
-  g.crossings = th.crossings.map((c) => ({ ...c }));
+  g.loops = th.loops.map((l) => ({ ...l, poly: l.poly.slice(), n: 0 }));
   return g;
 };
+const lengthOf = (th: Thread): number => th.strokes.reduce((a, s) => a + strokeLength(s), 0);
+const GOLD: Record<string, number> = { running: 1, cross: 1, zigzag: 2, snowflake: 3, basket: 4, star: 8 };
 
+// One law for all of them: nothing on the thread is spoiled before you pull it. Whatever a thread
+// does, it does along the line, at the pull.
 export const THREADS: ThreadDef[] = [
-  { id: 'cotton', name: 'Red Cotton', color: 0xd2332e, glow: 0, text: 'Workroom red. On the reel since anyone can remember.', how: 'Holds.', hooks: () => ({}) },
+  { id: 'cotton', name: 'Red Cotton', color: 0xd2332e, glow: 0, text: 'Workroom red. On the reel since anyone can remember.', how: 'Holds. Knocked out of your hand, it waits twice as long to be picked up.', hooks: () => ({ stats: (s) => void (s.dropTime *= 2) }) },
   {
-    id: 'fuse', name: 'Fuse Cord', color: 0xf08a3c, glow: 0.2, text: 'Off a firework that was never let off.', how: 'When you pull, the whole line burns: things on it catch fire, and the scorched path burns whatever stands in it.',
+    id: 'fuse', name: 'Fuse Cord', color: 0xf08a3c, glow: 0.2, text: 'Off a firework that was never let off.', how: 'The longer the thread, the bigger the bang: +7% for every hundred paces of it. Tears and tough things along the line are scorched.',
     hooks: () => ({
+      tally: (w, t) => void (t.final *= 1 + (lengthOf(w.thread) / 100) * 0.07),
       pull: (w, c, th) => {
-        for (const b of th.beads) {
-          const e = foe(b.ent);
-          if (e) e.burn = Math.max(e.burn, 3);
-        }
-        w.n['burnPower'] = Math.max(2, Math.round(c.total * 0.06));
-        for (const s of th.strokes) pieces(s, (ax, ay, bx, by) => {
-          w.hazard({
-            kind: 'embers', x: ax, y: ay, x2: bx, y2: by, r: 14, dur: 1.9, dmg: 0, data: Math.max(2, Math.round(c.total * 0.12)),
-            tick: (h, ww) => {
-              h.arm -= ww.dt;
-              if (h.arm > 0) return;
-              h.arm = 0.3;
-              for (const e of ww.enemies) if (!e.dead && !e.hidden && !e.yank && ww.nearLine(e.x, e.y, h, h.r + e.r * 0.6)) {
-                e.burn = Math.max(e.burn, 1.5);
-                ww.damage(e, h.data, 'burn');
-              }
-            },
-          });
-        });
+        const hot = c.total * 0.3;
+        for (const t of w.tears) if (t.open && !t.dead && !t.mending && c.anchor.ent !== t && th.touching(t.x, t.y, t.len * 0.5 + 10, w.t + 9, 0)) w.strain(t, Math.round(Math.min(t.strain - 1, hot)));
+        for (const e of w.enemies) if (!e.dead && !e.hidden && !e.yank && (e.tough || e.def.cost >= 3) && th.touching(e.x, e.y, e.r + 26, w.t + 9, 0)) w.damage(e, hot, 'burn');
+        for (const s of th.strokes) pieces(s, (ax, ay, bx, by) => void w.hazard({ kind: 'embers', x: ax, y: ay, x2: bx, y2: by, r: 14, dur: 1.1, dmg: 0 }));
       },
     }),
   },
   {
-    id: 'copper', name: 'Copper Wire', color: 0xe08a4a, glow: 0.12, text: 'From the inside of the wireless.', how: 'Things strung next to each other spark, over and over, for as long as you dare hold them.',
+    id: 'copper', name: 'Copper Wire', color: 0xe08a4a, glow: 0.12, text: 'From the inside of the wireless.', how: 'Things strung close together spark: +0.12 multiplier for each close pair, up to ten. When you pull, the sparks jump to whatever is near.',
     hooks: () => {
-      let t = 0;
+      const pairs = (w: World): number => {
+        const b = w.thread.beads;
+        let n = 0;
+        for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) if (Math.hypot(b[i]!.ent.x - b[j]!.ent.x, b[i]!.ent.y - b[j]!.ent.y) < 120) n++;
+        return Math.min(10, n);
+      };
       return {
-        tick: (w, dt) => {
-          const b = w.thread.beads;
-          if (b.length < 2) {
-            t = 0.35;
-            return;
-          }
-          t -= dt;
-          if (t > 0) return;
-          t = 0.6;
-          const dmg = Math.max(2, Math.round((w.thread.tally?.total ?? 0) * 0.09));
-          for (let i = 0; i + 1 < b.length; i++) {
-            const p = b[i]!.ent, q = b[i + 1]!.ent;
-            w.emit({ e: 'arc', x: p.x, y: p.y, x2: q.x, y2: q.y });
-            for (const x of [p, q]) {
-              const e = foe(x);
-              if (e) w.damage(e, dmg, 'shock');
-            }
+        tally: (w, t) => void (t.mult += pairs(w) * 0.12),
+        pull: (w, c, th) => {
+          let z = 0;
+          for (const b of th.beads) for (const e of w.enemies) {
+            if (z >= 8 || e.dead || e.hidden || e.yank || e.strung || Math.hypot(e.x - b.ent.x, e.y - b.ent.y) > 150) continue;
+            z++;
+            w.emit({ e: 'arc', x: b.ent.x, y: b.ent.y, x2: e.x, y2: e.y });
+            e.stun = Math.max(e.stun, 0.8);
+            w.damage(e, c.total * 0.25, 'shock');
           }
         },
       };
     },
   },
   {
-    id: 'spider', name: 'Spider Silk', color: 0xdfe6ea, glow: 0.06, text: 'Borrowed from the corner of the ceiling. The owner is out.', how: 'Everything sticks: fliers and heavies are snagged too, from further off, and snags count for more.',
+    id: 'spider', name: 'Spider Silk', color: 0xdfe6ea, glow: 0.06, text: 'Borrowed from the corner of the ceiling. The owner is out.', how: 'Everything sticks: fliers and heavies are snagged too, from further off, and what is snagged counts for more.',
     hooks: () => ({ stats: (s) => { s.sticky = true; s.snagRadius = 12; s.snagWeight += 0.3; } }),
   },
   {
-    id: 'elastic', name: 'Elastic', color: 0xe7b9c4, glow: 0.02, text: 'Out of a pair of plimsolls.', how: 'Pulls twang back. Half a second later everything that landed is struck again for 60%.',
+    id: 'elastic', name: 'Elastic', color: 0xe7b9c4, glow: 0.02, text: 'Out of a pair of plimsolls.', how: 'Pulls twang back. Half a second later everything that landed is struck again, for half; a tear you ended on is tugged again, for a quarter.',
     hooks: () => ({
       stats: (s) => void (s.reelSpeed *= 1.2),
       knot: (w, c) => {
-        const x = c.ax, y = c.ay, total = c.total, r = 120 + c.n * 6;
+        const x = c.ax, y = c.ay, total = c.total, r = 120 + c.n * 6, t = c.tear && !c.tear.closes ? c.tear.tear : null, tug = c.tear ? c.tear.net * 0.25 : 0;
         w.after(0.45, () => {
           w.emit({ e: 'twang', x, y, r });
-          w.areaDamage(x, y, r, total * 0.6, 'knot', 0, 420);
+          w.areaDamage(x, y, r, total * 0.5, 'knot', 0, 420);
+          if (t && !t.dead && tug >= 1) {
+            if (tug >= t.strain) w.mend(t, false, 0);
+            else w.strain(t, Math.round(tug));
+          }
         });
       },
     }),
   },
   {
-    id: 'ice', name: 'Ice Yarn', color: 0xa8d3ea, glow: 0.12, text: 'Unravelled from a mitten left out all night.', how: 'Caught things are chilled. Kill a chilled thing and it shatters over its neighbours.',
+    id: 'ice', name: 'Ice Yarn', color: 0xa8d3ea, glow: 0.12, text: 'Unravelled from a mitten left out all night.', how: 'Cold comes off it: loose things near your thread are slowed to a crawl. Chilled things shatter over their neighbours when they go.',
     hooks: () => ({
-      strung: (_w, b) => {
-        const e = foe(b.ent);
-        if (e) e.chill = Math.max(e.chill, 4);
+      tick: (w) => {
+        const th = w.thread;
+        if (th.empty) return;
+        for (const e of w.enemies) if (!e.dead && !e.hidden && !e.strung && !e.boss && e.chill < 0.4 && th.touching(e.x, e.y, 84, w.t, 0)) e.chill = 0.8;
       },
       kill: (w, k) => {
         if (k.enemy.chill <= 0 || k.sewn) return;
@@ -116,14 +104,14 @@ export const THREADS: ThreadDef[] = [
     }),
   },
   {
-    id: 'gold', name: 'Gold Thread', color: 0xf2c451, glow: 0.16, text: 'Theatre gold. Which is to say, not gold.', how: 'Every 12 buttons in your pocket make each pull worth 1 more. Things that die on the thread drop one extra.',
+    id: 'gold', name: 'Gold Thread', color: 0xf2c451, glow: 0.16, text: 'Theatre gold. Which is to say, not gold.', how: 'Figures pay: one button for the plain ones, eight for a Star. Every 12 buttons in your pocket make each pull worth 1 more.',
     hooks: () => ({
       tally: (w, t) => void (t.chips += Math.floor((w.purse + (w.n['buttons'] ?? 0)) / 12)),
-      kill: (w, k) => void ((k.src === 'cinch' || k.sewn) && w.dropButtons(k.enemy.x, k.enemy.y, 1)),
+      pull: (w, c) => void (c.tally.shape && c.n >= 2 && w.dropButtons(c.ax, c.ay, GOLD[c.tally.shape.id] ?? 1)),
     }),
   },
   {
-    id: 'shadow', name: 'Shadow Thread', color: 0x6a4f8c, glow: 0.05, text: 'It was behind the sewing box. It has always been behind the sewing box.', how: 'After a pull the shape you drew stays behind as a shadow, goes on catching things for three seconds, and then pulls itself.',
+    id: 'shadow', name: 'Shadow Thread', color: 0x6a4f8c, glow: 0.05, text: 'It was behind the sewing box. It has always been behind the sewing box.', how: 'After a pull your line stays behind as a shadow, goes on catching things for three seconds, and then pulls itself.',
     hooks: () => ({
       pull: (w, _c, th) => {
         if (w.ghosts.some((g) => g.th === th)) return;

@@ -51,23 +51,31 @@ export const seamOpen = (run: RunState): boolean => {
 
 export const isPower = (q: Square): boolean => q.patch !== null;
 
-/** Is there a 2x2 (or 3x3) of mended squares that includes this one? */
-const inBlock = (run: RunState, q: Square, n: number): boolean => {
-  for (let dr = 0; dr < n; dr++)
-    for (let dc = 0; dc < n; dc++) {
-      let all = true;
-      for (let j = 0; j < n && all; j++)
-        for (let i = 0; i < n && all; i++) if (at(run, q.c - dc + i, q.r - dr + j)?.state !== 'mended') all = false;
-      if (all) return true;
-    }
-  return false;
+/** A two-by-two of mended squares that includes this one and has not been counted yet. */
+export const fourPatch = (run: RunState, q: Square): Square[] | null => {
+  if (q.state !== 'mended') return null;
+  for (const [dc, dr] of [[0, 0], [-1, 0], [0, -1], [-1, -1]] as const) {
+    const four = [at(run, q.c + dc, q.r + dr), at(run, q.c + dc + 1, q.r + dr), at(run, q.c + dc, q.r + dr + 1), at(run, q.c + dc + 1, q.r + dr + 1)];
+    if (four.every((s): s is Square => s !== null && s.state === 'mended' && !s.block && bandOf(s.r) === bandOf(q.r))) return four;
+  }
+  return null;
+};
+
+/** Is this the middle of a mended three-by-three? */
+const middle = (run: RunState, q: Square): boolean => {
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (at(run, q.c + i, q.r + j)?.state !== 'mended') return false;
+  return true;
 };
 
 export const linkOf = (run: RunState, q: Square, heirloom: (id: string | null) => boolean = () => false): Link => {
-  const four = q.state === 'mended' && inBlock(run, q, 2), nine = q.state === 'mended' && inBlock(run, q, 3);
-  const wild = heirloom(q.patch);
-  const same = neighbours(run, q).some((n) => n.state === 'mended' && n.patch !== null && (n.fabric === q.fabric || wild || heirloom(n.patch)));
-  return { matched: same || four, four, nine };
+  const wild = heirloom(q.patch), bias = run.bindings.includes('bias');
+  const near = neighbours(run, q);
+  if (bias) for (const [dc, dr] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+    const s = at(run, q.c + dc, q.r + dr);
+    if (s) near.push(s);
+  }
+  const matched = near.some((n) => n.state === 'mended' && n.patch !== null && (n.fabric === q.fabric || wild || heirloom(n.patch)));
+  return { matched, four: q.block === true || fourPatch(run, q) !== null, nine: q.state === 'mended' && middle(run, q) };
 };
 
 /** How a square would link if it were mended right now, for map previews. */
@@ -123,17 +131,17 @@ export interface QuiltSource {
   rule: (rng: Rng, band: number, type: SquareType) => string;
 }
 
-export const makeSquares = (seed: number, src: QuiltSource): Square[] => {
+export const makeSquares = (seed: number, src: QuiltSource, cloths: readonly Fabric[] = FABRICS): Square[] => {
   const rng = new Rng(seed).fork('quilt');
   const out: Square[] = [];
   for (let b = 0; b < BANDS; b++) {
-    // Each band leans toward three fabrics so clusters form and routes matter.
-    const lean = rng.shuffle([...FABRICS]).slice(0, 3);
+    // Each band leans toward two or three of tonight's cloths, so clusters form and routes matter.
+    const lean = rng.shuffle([...cloths]).slice(0, rng.chance(0.5) ? 2 : 3);
     const cells: Square[] = [];
     for (let j = 0; j < BAND_ROWS; j++)
       for (let c = 0; c < COLS; c++) {
         const r = b * BAND_ROWS + j;
-        cells.push({ c, r, type: 'patch', fabric: rng.chance(0.74) ? rng.pick(lean) : rng.pick(FABRICS), patch: null, state: 'faded', level: 1, memory: '', stitch: null, rule: '', seed: Math.floor(rng.next() * 0x7fffffff) });
+        cells.push({ c, r, type: 'patch', fabric: rng.chance(0.78) ? rng.pick(lean) : rng.pick(cloths), patch: null, state: 'faded', level: 1, memory: '', stitch: null, rule: '', seed: Math.floor(rng.next() * 0x7fffffff) });
       }
     // Smooth once: half the time a square copies a neighbour, giving small islands of cloth.
     for (const q of cells) if (rng.chance(0.4)) {

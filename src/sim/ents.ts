@@ -1,5 +1,6 @@
 import type { Brain, Ent } from './types.ts';
 import type { World } from './world.ts';
+import type { Material, ShapeId } from './patterns.ts';
 
 export type Guard = 'ok' | 'block' | 'hurt';
 
@@ -23,6 +24,8 @@ export interface EnemyDef {
   rank?: 'fray' | 'elite' | 'boss';
   /** Defaults to id. */
   species?: string;
+  /** What it is made of, for sets. Defaults to 'wing' for fliers, otherwise 'fluff'. */
+  kind?: Material;
   flying?: boolean;
   fixed?: boolean;
   /** Flat reduction of every hit. Running Stitch ignores it. */
@@ -36,6 +39,8 @@ export interface EnemyDef {
   /** Asked when a needle comes in along (dx,dy). Default: always pierceable. */
   guard?: (e: Enemy, w: World, dx: number, dy: number) => Guard;
   onStrung?: (e: Enemy, w: World) => void;
+  /** Called every tick while it hangs on the thread, with how long it has been there. Live beads: scissors cut, fuses burn. */
+  onHeld?: (e: Enemy, w: World, held: number, dt: number) => void;
   /** This creature was reeled into something. */
   onLand?: (e: Enemy, w: World, into: Ent, power: number) => void;
   onHurt?: (e: Enemy, w: World, amount: number) => void;
@@ -93,8 +98,11 @@ export class Enemy implements Ent {
   /** Scratch space for brains and renderers. */
   n: Record<string, number> = {};
   brain: Brain | null = null;
-  /** Last direction this was moving when killed; used for unravel effects. */
   scale = 1;
+  /** Being thrown into the room by a tear: harmless, already stringable. */
+  toss: { x0: number; y0: number; x1: number; y1: number; dur: number } | null = null;
+  /** Drops nothing: it is only here because a tear was left open. */
+  poor = false;
 
   constructor(readonly id: number, readonly def: EnemyDef) {
     this.r = def.r;
@@ -175,7 +183,7 @@ export class Shot implements Ent {
     this.species = `shot:${this.kind}`;
     this.dmg = o.dmg ?? 1;
     this.life = o.life ?? 6;
-    this.weight = o.weight ?? 2;
+    this.weight = o.weight ?? 1;
     this.owner = o.owner ?? 0;
     this.solid = o.solid ?? false;
     this.spin = Math.atan2(o.vy, o.vx);
@@ -192,6 +200,10 @@ export interface PropDef {
   fixed: boolean;
   weight: number;
   mass: number;
+  /** What it is made of, for sets. Defaults to 'button'. */
+  kind?: Material;
+  /** A pearl-headed pin: bends the thread and gives a lunge back, but is not a body. */
+  pin?: boolean;
   /** Hits it can take before breaking; 0 = indestructible. */
   hp?: number;
   /** Cannot be pierced at all: lunges stop against it. */
@@ -250,11 +262,15 @@ export interface TearOpts {
   burst?: string[];
   /** Spawn list, cycled through afterwards. */
   brood?: string[];
-  /** Seconds between spawns. */
+  /** Seconds between breaths. */
   every?: number;
   /** Max creatures alive from this tear at once. */
   cap?: number;
   first?: number;
+  /** How many come out in one breath after the first. */
+  gust?: number;
+  /** Wants closing with this figure: half as much again if you do. */
+  swatch?: ShapeId | null;
 }
 
 export const EYELET_GAP = 46;
@@ -296,6 +312,16 @@ export class Tear implements Ent {
   first: number;
   spawnT: number;
   spawned = 0;
+  gust: number;
+  swatch: ShapeId | null;
+  /** Seconds since it ripped open. */
+  openT = 0;
+  /** Pulls that have ended on it. */
+  tugs = 0;
+  /** An elite tied to this tear by a cord: while it is loose, nothing you do here holds. */
+  warden: Enemy | null = null;
+  /** Last figure it threw its brood in. */
+  dealt = '';
   mending = false;
   /** True while the live thread would close it. */
   ready = false;
@@ -313,6 +339,8 @@ export class Tear implements Ent {
     this.every = o.every ?? 4;
     this.cap = o.cap ?? 4;
     this.first = o.first ?? 0.5;
+    this.gust = o.gust ?? 4;
+    this.swatch = o.swatch ?? null;
     this.spawnT = this.burst.length ? 0.3 : this.first;
   }
 
@@ -325,6 +353,18 @@ export class Tear implements Ent {
   eyeletPos(i: number): { x: number; y: number } {
     const u = (i - (this.eyelets.length - 1) / 2) * EYELET_GAP;
     return { x: this.x + this.dx * u, y: this.y + this.dy * u };
+  }
+  /** Its strain once patience has run out: from 25 seconds the cloth itself starts to give, until almost anything will shut it. */
+  get full(): number {
+    return this.maxStrain * Math.max(0.03, 1 - 0.02 * Math.max(0, this.openT - 25));
+  }
+  /** What every pull loses to springing back. */
+  spring(bite: number): number {
+    return Math.round(this.full * bite);
+  }
+  /** The number a pull has to beat. */
+  need(bite: number): number {
+    return Math.ceil(this.strain + this.spring(bite));
   }
   /** Eyelets not yet laced by the live thread. */
   get left(): number {

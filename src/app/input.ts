@@ -227,7 +227,7 @@ export class Input {
     out.my = my;
     out.ax = ax;
     out.ay = ay;
-    out.lunge = this.take('lunge') || this.swipe !== null || (this.holdToRepeat && this.held('lunge'));
+    out.lunge = this.take('lunge') || this.swipe !== null || (this.holdToRepeat && this.held('lunge') && (this.device !== 'kbm' || this.aimMode !== 'cursor' || len(ax, ay) > 34));
     out.pull = this.take('pull') || this.tapPull;
     out.notion = this.take('notion');
     this.swipe = null;

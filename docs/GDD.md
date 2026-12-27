@@ -33,43 +33,50 @@ In the morning, somebody unpicks it.
 5. **Red is hers. Cold white is danger.** Nothing else may use either (see 9).
 6. **Funny first, then true.** Warm, dry, specific. Never maudlin, never quippy.
 
-## 3. Core rules (locked)
+## 3. Core rules (locked, version 3: rebuilt after measurement)
 
 | | |
 |---|---|
 | **Move** | 252 u/s, snappy. Heroine hurtbox r=9. |
-| **Lunge** | 236 u in 0.155 s, invulnerable while moving. Lays one *stroke* of thread. Costs 1 of 3 **pins** (0.8 s each to regain). |
-| **Refund** | Piercing something *new*, lacing an eyelet, or crossing your own thread gives the pin back (once per lunge). |
-| **String** | Anything lunged through - creatures, shots, buttons, reels - is a **bead** (full weight). |
-| **Snag** | Creatures that touch a laid stroke are caught (half weight). Fliers and heavies pass over. |
-| **Loop** | Cross your own thread and the ring you closed holds whatever stands inside it (half weight when pulled). |
+| **Lunge** | Up to 236 u in 0.155 s, to wherever the cursor is (at least 96; always out the far side of a body). **Safe only while travelling.** 0.06 s on the ground after a catch, 0.13 s after a miss. Costs 1 of 3 **pins** (0.8 s each to regain). May leap gaps in the quilt. |
+| **Refund** | Going through something *new*, lacing an eyelet, or finishing a better figure gives a pin back. Any one thing gives a pin back once per thread, bosses included. |
+| **String** | Anything lunged through is a **bead**. Shots are beads too, but light, and they never make figures or sets. |
+| **Snag** | Creatures that blunder into a laid stroke are caught (half weight). Fliers and heavies pass over. |
+| **Loop** | Close a ring with your thread and everything standing in it is caught there and then (half weight). |
+| **Under the cloth** | Thread only shows, crosses, cuts and catches where you *lunged*. Between lunges it runs beneath the cloth. |
 | **Spool** | 7 strokes. Beyond that the far end slips loose, taking the oldest beads. The game never blocks a lunge. |
-| **Pull** | Everything flies along the thread to its **end**: the last thing the last lunge went through, or where it stopped. |
-| **Tally** | (sum of bead weights) x (1 + 0.35 per bead after the first + patterns). Shown live at the needle. Everything on the thread takes it; the **anchor** takes it twice. |
-| **Tears** | Have **Strain** and 3-6 **eyelets**. Lunge across at an eyelet to lace it. A pull laced to a tear strikes it for tally x (1 + fraction laced), halved if the thread does not end on it. At 0 it shuts; anything reeled into a closing tear is **sewn in** for good. |
-| **Getting hit** | Lose 1 stuffing (of 6) and *the whole thread*. Greed is always at stake. |
+| **Pull** | Everything flies to **whatever your last lunge went through** (a tear first, then the heaviest). A dodge into empty cloth never moves the end. Pulling in mid-lunge goes off on landing: the Flying Knot. |
+| **Tally** | (sum of weights) x (1 + 0.25 per bead after the first + **best figure** + **best set** + patches). Shown live at the needle. Everything on the thread takes it; the **anchor** takes it twice. |
+| **Tears** | Have **Strain**. A pull that ends on one strikes it for tally x (1 + 0.8 x fraction laced). Every pull loses the first tenth to springing back, and strain creeps back slowly: bring something big. After 25 s the cloth begins to give. Creatures on a pull that shuts it are **sewn in**. |
+| **Getting hit** | Lose 1 stuffing (of 6) and *drop* the thread. It lies there for 1.7 s with everything still on it. Run back and pick it up. |
+| **Humming** | From the fourth bead the thread hums, and loose creatures come faster. Some beads do not hang quietly: scissors cut themselves down. |
+| **Nothing dies on the thread.** | Whatever hurts a strung creature is held over until the pull. |
+| **Bosses** | Are never beads, only anchors: you deal what you bring. One pull takes at most a third. |
 | **Mended** | When the last tear shuts, the remaining Fray unravel. |
 
-### Patterns (the hands)
+### Figures and sets (the hands)
 
-Only strokes that hold something count toward shapes. Patterns stack. Each also *does* something.
+Read when a lunge ends. Only strokes that went through something new draw. Two strokes cross when they meet well inside both, at thirty degrees or more.
+One figure and one set count: "Matched Star". While aiming, a dotted line shows the next lunge; if it would finish a better figure it turns gold and shows its mark (or a **?** if you have never sewn it).
 
-| Pattern | How | Multiplier | Also |
+| Figure | How | Adds | Also |
 |---|---|---|---|
-| Running Stitch | 3+ in a single lunge | +0.6, +0.3 each | the pull ignores armour |
-| Zigzag | 3+ sharp alternating turns | +0.6, +0.3 | long stun |
-| Cross-Stitch | thread crosses itself | +0.4 each (max 4) | every crossing bursts |
-| Star | 5+ crossings | +1.5, +0.25 | drags in the whole room |
-| Eyelet | something inside a closed loop | +0.5, +0.25 | the ring is caught too |
-| Matched Set | 3+ of a kind | +0.5, +0.25 | pays buttons |
-| Sampler | 4+ different kinds | +0.9, +0.45 | refills every pin |
-| Garland | 7+ beads | +0.8, +0.2 | the knot bursts wide |
-| **WHIPSTITCH** | lace a whole tear, 5+ strung, end on the tear | +3, +0.5 | shuts the tear outright |
+| Running Stitch | 3+ in a single lunge | +0.9, +0.3 each | ignores armour, and carries on past the end |
+| Cross-Stitch | two lunges that cross | +1 | the crossing bursts and nails what is there |
+| Zigzag | four in a row: left, right, left | +2 | long stun |
+| Snowflake | three that all cross each other | +2.8 | wipes out shots, chills the room |
+| Basketweave | two across two | +3.6 | leaves a woven mat nothing gets through |
+| Star | a pentagram in five lunges | +7 | drags in the whole room |
 
-Pattern **Slips** found in the night raise a pattern's level (+50% each).
+| Set | How | Adds | Also |
+|---|---|---|---|
+| Matched | 4+ of one material, at most one odd one | +1, +0.5 each | pays buttons |
+| Sampler | fluff, steel, wing and button on one thread | +1.5 | refills every pin |
 
-**Novelty.** The first time each pattern is sewn in a night it is embroidered on the sampler with a flourish and
-a handful of buttons.
+**WHIPSTITCH**: every eyelet laced in one thread, 5+ strung, finishing on the tear: a third as much again, and none of it springs back.
+**Swatches**: one tear a room has a figure pinned beside it. Close it with that figure for half as much again, and the mend counts as quick.
+**Pearl pins** stand in some rooms: a lunge through one comes back, and it bends the thread, but it is not a body.
+**Pattern Slips** found in the night raise a figure or set (+50% each).
 
 ## 4. The night (run structure)
 
@@ -81,8 +88,10 @@ a handful of buttons.
   of those you could reach now.
 * **The Fray spreads.** After each square, one threatened square in the band rots into a hole; the next one
   begins to loosen, visibly, a turn ahead. It never cuts off the way up.
-* **Matched**: a patch touching another mended patch of the same fabric has its bold bonus on.
-  **Four-Patch** (a mended 2x2) matches all four whatever their cloth. **Nine-Patch** (3x3) doubles all nine.
+* Difficulty comes from *where* a square is, not from how many you have mended: detours cost time and stuffing, and make you stronger.
+* Each night's quilt is cut from **four cloths**: the one you packed, and three the night picks.
+* **Matched**: a patch sharing an edge with a mended patch of the same cloth has its bold bonus on.
+  **Four-Patch**: mend a 2x2 and reinforce one of the four. **Nine-Patch**: the middle of a mended 3x3 works twice.
 * Square types: *patch* (most), *Snarl* (elite; finer patch), *Haberdasher* (shop), *Tea* (rest or reinforce),
   *Keepsake* (a small story with a choice), *One Pull* (a puzzle: everything in a single thread).
 * A run is 25-35 minutes. If dawn comes early, or you come apart, morning comes anyway.
@@ -94,8 +103,8 @@ a handful of buttons.
 |---|---|---|
 | Cotton | catching more, spool, snags | gingham pink / cream |
 | Denim | anchors, knots, weight, armour | indigo |
-| Silk | lunges, pins, crossings, speed | teal / jade |
-| Velvet | patterns, big multipliers, drama, living dangerously | plum |
+| Silk | lunges, pins, crossing figures, speed | teal / jade |
+| Velvet | figures and sets, big multipliers, drama, living dangerously | plum |
 | Wool | stuffing, shielding, chill, keeping your thread | oatmeal / moss |
 | Lace | tears, loops, shots, holes | ivory |
 

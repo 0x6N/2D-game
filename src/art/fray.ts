@@ -165,6 +165,13 @@ export const GARDEN_ART: ArtPack = {
     { id: 'moth', colors: [0xe2d8c6, 0xb9ae9f, 0x6b6072], recipes: pick('moth/'), rig: enemyRigs['moth']! },
   ],
   props: [
+    {
+      id: 'pearl', recipes: {}, shadow: 0.7,
+      draw: (g, p, t, w) => {
+        const spent = (p.n['cool'] ?? 0) > w.t, wb = Math.sin(p.wobble * 20) * p.wobble * 0.5;
+        g.part(spent ? 'pin/spent' : 'pin/pearl', 0, -8, wb, spent ? 0.9 : 1 + 0.04 * Math.sin(t * 3 + p.id), undefined, { glow: spent ? 0 : 0.12 });
+      },
+    },
     { id: 'reel', recipes: pick('prop/reel'), draw: (g, p) => g.part('prop/reel', 0, -10, Math.sin(p.wobble * 16) * p.wobble * 0.16) },
     { id: 'bigbutton', recipes: pick('prop/bigbutton'), draw: (g, p, t) => g.part('prop/bigbutton', 0, -2, Math.sin(p.wobble * 16) * p.wobble * 0.16 + (p.yank ? t * 9 : 0)) },
   ],

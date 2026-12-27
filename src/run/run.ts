@@ -1,7 +1,7 @@
 // The rules of a night: starting one, mending a square, crossing a seam, running out of dark.
 import { Rng, hashString } from '../core/rng.ts';
-import type { PatchDef, RunState, Square } from './types.ts';
-import { BANDS, NIGHT, QUICK_COST, SEAM_COST, SQUARE_COST, idx, makeSquares, spreadFray, type QuiltSource } from './quilt.ts';
+import { FABRICS, type Fabric, type PatchDef, type RunState, type Square } from './types.ts';
+import { BANDS, BAND_ROWS, NIGHT, QUICK_COST, SEAM_COST, SQUARE_COST, bandOf, fourPatch, idx, makeSquares, spreadFray, type QuiltSource } from './quilt.ts';
 
 export interface NewRun {
   seed: number;
@@ -13,23 +13,43 @@ export interface NewRun {
   mode?: RunState['mode'];
   gentle?: number;
   hp?: number;
+  /** The cloth she packed: always in tonight's quilt. */
+  pack?: Fabric;
 }
+
+/** Four cloths a night: the one you packed, and three the night picks. */
+export const clothsOf = (seed: number, pack?: Fabric): Fabric[] => {
+  const r = new Rng(seed).fork('cloth'), rest = r.shuffle(FABRICS.filter((f) => f !== pack));
+  return pack ? [pack, ...rest.slice(0, 3)] : rest.slice(0, 4);
+};
 
 export const newRun = (o: NewRun, src: QuiltSource): RunState => ({
   v: 1, seed: o.seed, night: o.night, mode: o.mode ?? 'night', clock: 0, hp: o.hp ?? 6, hpMax: o.hp ?? 6, buttons: 0, bindings: [],
-  squares: makeSquares(o.seed, src), at: -1, seams: 0, bosses: [], biomes: [],
+  cloths: clothsOf(o.seed, o.pack), squares: makeSquares(o.seed, src, clothsOf(o.seed, o.pack)), at: -1, seams: 0, bosses: [], biomes: [],
   needle: o.needle ?? 'sharp', thread: o.thread ?? 'cotton', notions: [], slips: {}, mem: {}, sewn: [], pins: o.pins ?? [],
   looseThreads: o.looseThreads ?? 0, gentle: o.gentle ?? 0,
   stats: { mended: 0, pulls: 0, best: 0, bestHand: '', beads: 0, kills: 0, sewn: 0, hurt: 0, buttons: 0, time: 0, patterns: {} },
   seen: [], over: '',
 });
 
-/** Difficulty: how much of the night's work is behind you. */
-export const difficulty = (run: RunState): number => run.squares.filter((q) => q.state === 'mended').length + run.seams;
+/** How much of the night's work is behind you. */
+export const progress = (run: RunState): number => run.squares.filter((q) => q.state === 'mended').length + run.seams;
 
-export const turnRng = (run: RunState, label: string): Rng => new Rng((run.seed ^ hashString(`${label}:${difficulty(run)}`)) >>> 0);
+/**
+ * How hard a row is. Depth comes from where you are, not from how much you have done, so going out of
+ * your way costs time and stuffing but really does make you stronger.
+ */
+export const depthAt = (run: RunState, r: number): number => {
+  const band = bandOf(r), row = r % BAND_ROWS;
+  const extra = run.squares.filter((q) => q.state === 'mended' && bandOf(q.r) === band).length - row;
+  return 4.6 * band + 1.2 * row + 0.35 * Math.max(0, extra);
+};
+/** Depth of the seam above a band. */
+export const seamDepth = (run: RunState, band: number): number => depthAt(run, band * BAND_ROWS + BAND_ROWS - 1) + 0.8;
 
-export const mendSquare = (run: RunState, q: Square, quick: boolean): { lost: Square[]; loosened: Square[] } => {
+export const turnRng = (run: RunState, label: string): Rng => new Rng((run.seed ^ hashString(`${label}:${progress(run)}`)) >>> 0);
+
+export const mendSquare = (run: RunState, q: Square, quick: boolean): { lost: Square[]; loosened: Square[]; four: Square[] | null } => {
   const saved = q.state === 'loose';
   q.state = 'mended';
   run.at = idx(q.c, q.r);
@@ -38,7 +58,7 @@ export const mendSquare = (run: RunState, q: Square, quick: boolean): { lost: Sq
   run.clock += quick ? QUICK_COST : SQUARE_COST;
   const fray = spreadFray(run, turnRng(run, 'fray'), run.looseThreads >= 6 ? 2 : 1);
   if (run.clock >= NIGHT && run.seams < BANDS) run.over = 'dawn';
-  return fray;
+  return { ...fray, four: fourPatch(run, q) };
 };
 
 export const crossSeam = (run: RunState): void => {

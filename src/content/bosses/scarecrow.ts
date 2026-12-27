@@ -11,7 +11,7 @@ export const cane: PropDef = { id: 'cane', r: 13, solid: true, fixed: true, weig
 
 /** Cloth crow. Crosses the bed in a straight line, turns, crosses again. Made to be strung. */
 export const crow: EnemyDef = {
-  id: 'crow', name: 'Cloth Crow', hp: 14, r: 14, mass: 0.5, speed: 300, weight: 5, contact: 1, cost: 2, loot: 0.4, flying: true,
+  id: 'crow', name: 'Cloth Crow', kind: 'wing', hp: 14, r: 14, mass: 0.5, speed: 300, weight: 5, contact: 1, cost: 2, loot: 0.4, flying: true,
   *brain(e, w) {
     let passes = 0;
     while (passes++ < 4) {
@@ -41,6 +41,12 @@ export const crow: EnemyDef = {
 
 const say = (w: World, i: number): void => w.emit({ e: 'say', id: `boss.${i}`, x: 0, y: 0 });
 
+/** Straw and stuffing: soft, slow, and just what a needle wants. */
+const shed = (e: Enemy, w: World): void => {
+  const a = w.rng.angle(), q = w.arena.resolve(e.x + Math.cos(a) * w.rng.range(150, 230), e.y + Math.sin(a) * w.rng.range(130, 200), 18), l = w.spawn('lint', e.x, e.y, { emerge: 0.5 });
+  l.toss = { x0: e.x, y0: e.y, x1: q.x, y1: q.y, dur: 0.5 };
+};
+
 function* hop(e: Enemy, w: World, tx: number, ty: number, air: number): Generator<void, void, void> {
   const q = w.arena.resolve(tx, ty, 60), x = q.x, y = q.y, r = 104;
   w.chalkCircle(e.id, x, y, r, air + 0.28);
@@ -61,6 +67,8 @@ function* hop(e: Enemy, w: World, tx: number, ty: number, air: number): Generato
   e.n['air'] = 0;
   e.setAnim('land');
   w.emit({ e: 'strike', x, y, kind: 'slam', r });
+  // Something always shakes loose when it lands.
+  for (let i = 0; i < 2 && w.enemies.length < 14; i++) shed(e, w);
   if (dist(w.player.x, w.player.y, x, y) < r) w.hurt(1, x, y);
   for (const q2 of w.enemies) if (q2 !== e && !q2.dead && !q2.strung && dist(q2.x, q2.y, x, y) < r) {
     const d = dist(q2.x, q2.y, x, y) || 1;
@@ -89,7 +97,7 @@ function* sweep(e: Enemy, w: World): Generator<void, void, void> {
 }
 
 export const scarecrow: EnemyDef = {
-  id: 'scarecrow', name: 'Because I Said So', hp: 100, r: 36, mass: 60, speed: 0, weight: 4, contact: 1, cost: 99, loot: 30, rank: 'boss', thread: 'over',
+  id: 'scarecrow', name: 'Because I Said So', hp: 100, r: 36, mass: 60, speed: 0, weight: 0, contact: 1, cost: 99, loot: 30, rank: 'boss', thread: 'over',
   *brain(e, w) {
     e.setAnim('stand');
     yield* wait(e, 1.3);
@@ -141,7 +149,7 @@ export const SCARECROW: BossDef = {
   setup: (w, d) => {
     for (const [x, y] of [[-430, -150], [430, -150], [-430, 150], [430, 150]] as const) w.addProp(cane, x, y);
     const e = w.spawn('scarecrow', 0, -120);
-    e.maxHp = e.hp = Math.round(strainAt(d) * 15);
+    e.maxHp = e.hp = Math.round(strainAt(d) * 14.5);
     w.boss = { name: 'Because I said so', hp: e.hp, max: e.maxHp, phase: 0 };
     e.n['boss'] = 1;
   },
@@ -161,19 +169,15 @@ export const SCARECROW: BossDef = {
         // The stuffing starts to go: more to string, and more to dodge.
         for (let i = 0; i < 4 + ph * 2; i++) {
           const a = (i / (4 + ph * 2)) * 6.283;
-          const q = w.spawn('lint', e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40, { emerge: 0.4 });
-          q.kx = Math.cos(a) * 330;
-          q.ky = Math.sin(a) * 330;
+          const q = w.spawn('lint', e.x, e.y, { emerge: 0.5 }), to = w.arena.resolve(e.x + Math.cos(a) * 210, e.y + Math.sin(a) * 190, 18);
+          q.toss = { x0: e.x, y0: e.y, x1: to.x, y1: to.y, dur: 0.5 };
         }
       }
       // Never leave her with nothing to throw.
       lint -= w.dt;
       if (lint <= 0) {
-        lint = 3.4;
-        if (w.enemies.length < 5) for (let i = 0; i < 2; i++) {
-          const a = w.rng.angle(), q = w.arena.resolve(e.x + Math.cos(a) * 260, e.y + Math.sin(a) * 200, 24);
-          w.spawn('lint', q.x, q.y, { emerge: 0.5 });
-        }
+        lint = 2.6;
+        for (let i = 0; i < 4 && w.enemies.length < 9; i++) shed(e, w);
       }
       yield;
     }

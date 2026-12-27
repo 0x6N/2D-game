@@ -29,8 +29,18 @@ export interface Stats {
   impact: number;
   knotRadius: number;
   knotDamage: number;
+  /** Seconds of safety after a lunge lands. Zero by default: only the travel itself is safe. */
   iframes: number;
+  /** Seconds on the ground before the next lunge: after catching something, and after a miss. */
+  landing: number;
+  whiff: number;
   hurtIframes: number;
+  /** How long a thread knocked out of your hand lies there to be picked up. */
+  dropTime: number;
+  /** Share of a tear's full strain that every pull loses to springing back. */
+  bite: number;
+  /** Extra speed of loose creatures per bead from the fourth: the thread hums, and they hear it. */
+  hum: number;
   /** Pickup radius. */
   reach: number;
   buttonGain: number;
@@ -39,8 +49,6 @@ export interface Stats {
   reelSpeed: number;
   crossDamage: number;
   crossRadius: number;
-  /** Seconds of safety granted by crossing your own thread. */
-  crossGuard: number;
   /** How far from the thread loose things are tugged when it tightens. */
   gather: number;
   pierceRadius: number;
@@ -75,7 +83,7 @@ export const baseStats = (): Stats => ({
   maxHp: 6,
   chips: 0,
   mult: 0,
-  perBead: 0.35,
+  perBead: 0.25,
   laceChips: 0,
   snagWeight: 0.5,
   final: 1,
@@ -84,8 +92,13 @@ export const baseStats = (): Stats => ({
   impact: 0.4,
   knotRadius: 62,
   knotDamage: 0.5,
-  iframes: 0.02,
+  iframes: 0,
+  landing: 0.06,
+  whiff: 0.13,
   hurtIframes: 1.15,
+  dropTime: 1.7,
+  bite: 0.1,
+  hum: 0.08,
   reach: 96,
   buttonGain: 1,
   luck: 0,
@@ -93,7 +106,6 @@ export const baseStats = (): Stats => ({
   reelSpeed: 1,
   crossDamage: 0.4,
   crossRadius: 58,
-  crossGuard: 0.22,
   gather: 92,
   pierceRadius: 11,
   beadWeight: 1,

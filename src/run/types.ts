@@ -24,6 +24,8 @@ export interface Square {
   memory: string;
   /** The thread path of the pull that closed the last tear: [x,y,...] in 0..1 square space. */
   stitch: number[] | null;
+  /** Already part of a Four-Patch (each square only counts toward one). */
+  block?: boolean;
   /** Special rule in force in this room, or ''. */
   rule: string;
   seed: number;
@@ -53,6 +55,8 @@ export interface RunState {
   hp: number;
   hpMax: number;
   buttons: number;
+  /** The four cloths tonight's quilt is cut from. */
+  cloths: Fabric[];
   squares: Square[];
   /** Bindings taken from crossed seams. */
   bindings: string[];
@@ -83,7 +87,7 @@ export interface RunState {
 }
 
 export interface PatchCtx {
-  /** Touching another mended patch of the same cloth (or part of a Four-Patch). */
+  /** Touching another mended patch of the same cloth. */
   matched: boolean;
   /** 1, or 2 once reinforced. Multiply your numbers by this where it makes sense. */
   lv: number;
@@ -107,7 +111,10 @@ export interface PatchDef {
 
 /** What a mended neighbour does to a square. */
 export interface Link {
+  /** Shares an edge with a mended patch of the same cloth. */
   matched: boolean;
+  /** Would finish (or sits in) a Four-Patch. */
   four: boolean;
+  /** The middle of a mended three-by-three: works twice. */
   nine: boolean;
 }

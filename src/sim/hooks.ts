@@ -1,7 +1,8 @@
 // Patches, threads, needles and notions all speak to the simulation through these hooks.
 import type { Ent, DamageSource } from './types.ts';
 import type { World } from './world.ts';
-import type { Bead, Tally, Thread } from './thread.ts';
+import type { Bead, Loop, Tally, Thread } from './thread.ts';
+import type { Shape } from './patterns.ts';
 import type { Cinch, Flight } from './cinch.ts';
 import type { Enemy, Tear } from './ents.ts';
 import type { Stats } from './stats.ts';
@@ -46,9 +47,12 @@ export interface KillCtx {
 }
 export interface MendCtx {
   tear: Tear;
+  /** Closed in a single pull. */
   clean: boolean;
   sewn: number;
   last: boolean;
+  /** Closed with the figure it asked for. */
+  swatch: boolean;
 }
 
 export interface Hooks {
@@ -70,5 +74,11 @@ export interface Hooks {
   mend?(w: World, c: MendCtx): void;
   hurt?(w: World, c: HurtCtx): void;
   snap?(w: World, lost: Bead[], cause: 'hit' | 'cut' | 'break'): void;
+  /** A lunge just completed a better figure than the thread held before. */
+  shape?(w: World, s: Shape): void;
+  /** A loop closed; `n` things were caught in it. */
+  loop?(w: World, l: Loop): void;
+  /** A dropped thread was picked back up. */
+  regrab?(w: World, n: number): void;
   clear?(w: World): void;
 }

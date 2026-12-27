@@ -1,11 +1,13 @@
-// A synthetic player. It imagines a couple of dozen possible lunges, scores where each would leave it
-// and what each would add to the hand, and picks one - through a filter of reaction time, aim error,
-// greed and caution. Used to balance the game across novices and experts, to fuzz it, and to run the
-// attract mode.
+// A synthetic player. It imagines a couple of dozen possible lunges, asks what each would make its
+// hand worth to the nearest tear (or boss), what figure it would draw and where it would leave the
+// doll standing, and picks one, through a filter of reaction time, aim error, greed and caution.
+// Used to balance the game from novice to expert, to fuzz it, and to run the attract mode.
 import { Rng } from '../core/rng.ts';
-import { TAU, clamp, dist, len, pointInPolygon, segDist2, segIntersect } from '../core/math.ts';
-import { DT, type PlayerInput, noInput } from './types.ts';
-import type { World } from './world.ts';
+import { TAU, clamp, dist, len, segDist2, segIntersect } from '../core/math.ts';
+import { DT, type Ent, type PlayerInput, noInput } from './types.ts';
+import { materialOf, type World } from './world.ts';
+import type { Tear } from './ents.ts';
+import { readSet } from './patterns.ts';
 
 export interface BotSkill {
   name: string;
@@ -13,22 +15,27 @@ export interface BotSkill {
   react: number;
   /** Aim error in radians. */
   aim: number;
-  /** Beads wanted before cashing in. */
+  /** Share of a tear it wants one pull to be worth before cashing in. */
   greed: number;
   /** 0 ignores danger, 1 respects every telegraph. */
   care: number;
   /** Seconds between lunges. */
   tempo: number;
-  /** Taste for shapes: how much crossings and loops are valued. */
+  /** How well it sees figures: 0 draws them only by accident. */
   flair: number;
 }
 
 export const BOTS: Record<string, BotSkill> = {
-  novice: { name: 'novice', react: 0.5, aim: 0.22, greed: 2.4, care: 0.3, tempo: 0.72, flair: 0 },
-  average: { name: 'average', react: 0.33, aim: 0.12, greed: 3.6, care: 0.58, tempo: 0.4, flair: 0.4 },
-  skilled: { name: 'skilled', react: 0.23, aim: 0.06, greed: 5, care: 0.8, tempo: 0.2, flair: 0.9 },
-  expert: { name: 'expert', react: 0.15, aim: 0.03, greed: 6.5, care: 0.95, tempo: 0.08, flair: 1.3 },
+  novice: { name: 'novice', react: 0.42, aim: 0.11, greed: 0.35, care: 0.4, tempo: 0.55, flair: 0 },
+  average: { name: 'average', react: 0.28, aim: 0.06, greed: 0.6, care: 0.62, tempo: 0.37, flair: 0.45 },
+  skilled: { name: 'skilled', react: 0.23, aim: 0.045, greed: 0.85, care: 0.82, tempo: 0.28, flair: 0.8 },
+  expert: { name: 'expert', react: 0.18, aim: 0.03, greed: 1, care: 0.95, tempo: 0.21, flair: 1 },
 };
+
+interface Plan {
+  ang: number;
+  reach: number;
+}
 
 export class Bot {
   private rng: Rng;
@@ -39,7 +46,6 @@ export class Bot {
   private noticed = new Map<object, number>();
   private clock = 0;
   private idle = 0;
-  private lastN = -1;
 
   constructor(readonly skill: BotSkill, seed: number) {
     this.rng = new Rng(seed ^ 0x5bd1e995);
@@ -69,11 +75,29 @@ export class Bot {
       if (segDist2(x, y, s.x, s.y, s.x + s.vx * 0.34, s.y + s.vy * 0.34) < (s.r + 18) ** 2) d += 2;
     }
     for (const e of w.enemies) {
-      if (e.strung || e.stun > 0 || e.hidden || e.def.contact <= 0) continue;
-      const q = dist(x, y, e.x, e.y);
-      if (q < e.r + 44) d += 1.6 * (1 - q / (e.r + 44)) + 0.4;
+      if (e.strung || e.stun > 0 || e.hidden || e.def.contact <= 0 || e.emerge > 0.1) continue;
+      const q = dist(x, y, e.x, e.y), r = e.r + (e.boss ? 60 : 40);
+      if (q < r) d += 1.5 * (1 - q / r) + 0.3;
     }
     return d;
+  }
+
+  /** What everything on the thread is worth right now, against whatever wants closing or beating. */
+  private worth(w: World, total: number, laced: (t: Tear) => number, on: Ent | null): number {
+    let best = 0;
+    for (const t of w.tears) {
+      if (!t.open || t.dead || t.mending) continue;
+      const held = t.warden && !t.warden.dead && !w.thread.has(t.warden) ? 0.3 : 1;
+      const p = (total * (1 + (0.8 * laced(t)) / t.eyelets.length)) / t.need(w.stats.bite);
+      const here = on === t ? 1 : 0.72;
+      best = Math.max(best, Math.min(1.25, p) ** 1.25 * here * held);
+    }
+    for (const e of w.enemies) if (e.boss && !e.dead && !e.hidden) {
+      const p = (total * 2) / (e.maxHp * 0.12);
+      best = Math.max(best, Math.min(1.6, p) * (on === e ? 1 : 0.7));
+    }
+    if (!w.tears.some((t) => t.open && !t.dead) && !w.boss) best = Math.min(0.6, total / (40 * w.hpScale));
+    return best;
   }
 
   update(w: World): PlayerInput {
@@ -81,27 +105,71 @@ export class Bot {
     this.clock += DT;
     i.lunge = i.pull = false;
     i.assist = 0.08;
+    i.reach = undefined;
     this.cool -= DT;
     this.think -= DT;
     if (this.think > 0) return i;
     this.think = 0.04;
     const here = this.threat(w, p.x, p.y) * sk.care;
-    const tl = th.tally, beads = tl?.beads ?? 0;
-    const open = w.tears.filter((t) => t.open && !t.dead && !t.mending);
+    const tl = th.tally, beads = tl?.beads ?? 0, anchor = th.anchor();
+
+    // ---- a dropped thread is worth going back for
+    const f = w.fallen;
+    if (f && p.state === 'free' && f.dur - f.t > sk.react && f.th.beads.length >= 2) {
+      const d = dist(p.x, p.y, f.x, f.y);
+      if (this.threat(w, f.x, f.y) * sk.care < 2.6) {
+        i.mx = (f.x - p.x) / (d || 1);
+        i.my = (f.y - p.y) / (d || 1);
+        if (d > 110 && this.cool <= 0 && p.charges > 0) {
+          i.ax = i.mx;
+          i.ay = i.my;
+          i.reach = d;
+          i.lunge = true;
+          this.cool = sk.tempo;
+        }
+        return i;
+      }
+    }
+
+    // ---- imagine lunges
+    const now = tl ? this.worth(w, tl.total, (t) => th.lacedOf(t), anchor?.ent ?? null) : 0;
+    let plan: Plan | null = null, gain = 0;
+    if (p.charges > 0 && p.state === 'free') {
+      const L = w.stats.lungeDist, cand: Plan[] = [];
+      const add = (x: number, y: number, past: number): void => {
+        const d = dist(p.x, p.y, x, y);
+        if (d < L + 40) cand.push({ ang: Math.atan2(y - p.y, x - p.x), reach: clamp(d + past, 96, L) });
+      };
+      for (const e of w.enemies) if (!e.dead && !e.hidden && !e.yank) add(e.x, e.y, e.r + 30);
+      for (const t of w.tears) if (t.open && !t.dead && !t.mending) for (let k = 0; k < t.eyelets.length; k++) if (t.eyelets[k] === 0) {
+        const q = t.eyeletPos(k);
+        add(q.x, q.y, 44);
+      }
+      const extra = Math.round(3 + sk.flair * 9), off = this.rng.angle();
+      for (let k = 0; k < extra; k++) cand.push({ ang: off + (k / extra) * TAU, reach: L });
+      for (const c of cand) {
+        const v = this.imagine(w, c, now);
+        if (v > gain) {
+          gain = v;
+          plan = c;
+        }
+      }
+    }
 
     // ---- cash in?
     if (th.empty) this.idle = 0;
-    else if (beads + th.laces.length !== this.lastN) this.idle = 0;
     else this.idle += 0.04;
-    this.lastN = beads + th.laces.length;
-    if (tl && this.cool <= 0.03 && (beads > 0 || th.laces.length > 0)) {
-      const ready = open.some((t) => t.ready);
-      const lacing = th.laces.length > 0 && !ready && open.some((t) => th.lacedOf(t) > 0 && t.left > 0);
-      let dies = 0;
-      for (const b of th.beads) if (b.ent.etype === 'enemy' && (b.ent as { hp?: number }).hp! <= tl.total) dies++;
-      const good = beads >= sk.greed || (beads >= sk.greed * 0.6 && dies >= beads * 0.8);
-      const near = open.some((t) => tl.total * 2 >= t.strain * 0.8);
-      if (ready || (good && !lacing && !(near && sk.flair > 0.3 && this.idle < 0.8)) || (here > 1.4 && beads >= 2 && sk.care > 0.5) || this.idle > 0.8 + sk.greed * 0.18) {
+    if (tl && beads > 0 && this.cool <= 0.04) {
+      const hit = w.strikes(th, tl, anchor);
+      const live = th.beads.some((b) => b.ent.etype === 'enemy' && (b.ent as unknown as { def: { onHeld?: unknown } }).def.onHeld !== undefined && w.t - b.t > 1.7);
+      const boss = anchor?.ent?.etype === 'enemy' && (anchor.ent as { boss?: boolean }).boss === true;
+      const share = hit ? hit.net / Math.max(1, hit.tear.strain) : boss ? now : 0;
+      const good = (hit !== null && hit.closes) || (share >= sk.greed && gain < 0.12) || (boss && now >= sk.greed * 0.9);
+      const scared = here > 1.5 && beads >= 3 && sk.care > 0.5 && gain < 0.3;
+      const stale = this.idle > 1 + sk.greed * 3.4 && gain < 0.2;
+      const cheap = sk.flair === 0 && beads >= 2 + Math.floor(this.rng.next() * 3) && this.idle > 0.5 && this.rng.chance(0.25);
+      const nothing = !w.tears.some((t) => t.open && !t.dead) && !w.boss && gain < 0.1 && this.idle > 1.2;
+      if (good || scared || stale || cheap || nothing || (live && gain < 0.35)) {
         i.pull = true;
         this.cool = 0.05 + sk.react * 0.3;
         this.idle = 0;
@@ -109,49 +177,31 @@ export class Bot {
       }
     }
 
-    // ---- imagine lunges
-    if (this.cool <= 0 && p.charges > 0 && p.state !== 'lunge') {
-      const L = w.stats.lungeDist;
-      const cand: number[] = [];
-      for (const e of w.enemies) if (!e.dead && !e.hidden && !e.yank && dist(p.x, p.y, e.x, e.y) < L + 40) cand.push(Math.atan2(e.y - p.y, e.x - p.x));
-      for (const t of open) for (let k = 0; k < t.eyelets.length; k++) if (t.eyelets[k] === 0) {
-        const q = t.eyeletPos(k);
-        if (dist(p.x, p.y, q.x, q.y) < L + 10) cand.push(Math.atan2(q.y - p.y, q.x - p.x));
-      }
-      const extra = Math.round(4 + sk.flair * 8), off = this.rng.angle();
-      for (let k = 0; k < extra; k++) cand.push(off + (k / extra) * TAU);
-      let best = 0, bs = 0.4;
-      for (const a of cand) {
-        const s = this.value(w, a, L);
-        if (s > bs) {
-          bs = s;
-          best = a;
+    if (this.cool <= 0 && plan && gain > 0.03) {
+      const a = plan.ang + this.rng.gauss() * sk.aim;
+      i.ax = Math.cos(a);
+      i.ay = Math.sin(a);
+      i.reach = plan.reach * (1 + this.rng.gauss() * sk.aim);
+      i.lunge = true;
+      this.cool = sk.tempo + this.rng.range(0, sk.react * 0.4);
+      return i;
+    }
+    // ---- get out of the way
+    if (here > 1.6 && p.charges > 0 && p.state === 'free' && this.cool <= 0 && this.rng.chance(sk.care)) {
+      let ba = 0, b2 = Infinity;
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * TAU, L = w.leap(p.x, p.y, Math.cos(a), Math.sin(a), 220);
+        const s = this.threat(w, p.x + Math.cos(a) * L, p.y + Math.sin(a) * L) + (L < 90 ? 2 : 0);
+        if (s < b2) {
+          b2 = s;
+          ba = a;
         }
       }
-      if (bs > 0.4) {
-        best += this.rng.gauss() * sk.aim;
-        i.ax = Math.cos(best);
-        i.ay = Math.sin(best);
-        i.lunge = true;
-        this.cool = sk.tempo + this.rng.range(0, sk.react * 0.4);
-        return i;
-      }
-      if (here > 1.6 && this.rng.chance(sk.care)) {
-        let ba = 0, b2 = Infinity;
-        for (let k = 0; k < 12; k++) {
-          const a = (k / 12) * TAU, x = p.x + Math.cos(a) * 220, y = p.y + Math.sin(a) * 220;
-          const s = this.threat(w, x, y) + (w.arena.inside(x, y) ? 0 : 2);
-          if (s < b2) {
-            b2 = s;
-            ba = a;
-          }
-        }
-        i.ax = Math.cos(ba);
-        i.ay = Math.sin(ba);
-        i.lunge = true;
-        this.cool = sk.tempo + sk.react;
-        return i;
-      }
+      i.ax = Math.cos(ba);
+      i.ay = Math.sin(ba);
+      i.lunge = true;
+      this.cool = sk.tempo + sk.react;
+      return i;
     }
 
     // ---- walk
@@ -164,11 +214,11 @@ export class Bot {
         gy = y;
       }
     };
-    for (const e of w.enemies) if (!e.hidden && !e.strung) goal(e.x, e.y, e.spiky ? 200 : 0);
-    for (const t of open) for (let k = 0; k < t.eyelets.length; k++) if (t.eyelets[k] === 0) {
-      const q = t.eyeletPos(k);
-      goal(q.x - t.dy * 90, q.y + t.dx * 90, 60);
-      goal(q.x + t.dy * 90, q.y - t.dx * 90, 60);
+    for (const e of w.enemies) if (!e.hidden && !e.strung) goal(e.x, e.y, e.spiky || e.boss ? 200 : 0);
+    for (const t of w.tears) if (t.open && !t.dead && !t.mending) for (let k = 0; k < t.eyelets.length; k++) if (t.eyelets[k] === 0) {
+      const q = t.eyeletPos(k), b = beads >= 3 ? -120 : 90;
+      goal(q.x - t.dy * 90, q.y + t.dx * 90, b);
+      goal(q.x + t.dy * 90, q.y - t.dx * 90, b);
     }
     if (gd === Infinity) goal(0, 0, 0);
     let best = 0, bs = Infinity;
@@ -176,7 +226,7 @@ export class Bot {
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * TAU, x = p.x + Math.cos(a) * 62, y = p.y + Math.sin(a) * 62;
       let s = this.threat(w, x, y) * sk.care * 2 + (w.arena.inside(x, y, 14) ? 0 : 1.5);
-      const dx = gx - p.x, dy = gy - p.y, l = len(dx, dy) || 1, want = gd > 150 ? 1 : -0.4;
+      const dx = gx - p.x, dy = gy - p.y, l = len(dx, dy) || 1, want = l > 150 ? 1 : -0.4;
       s -= ((Math.cos(a) * dx + Math.sin(a) * dy) / l) * 0.7 * want;
       s -= ((-Math.sin(a) * dx + Math.cos(a) * dy) / l) * 0.35 * this.strafe;
       if (s < bs) {
@@ -189,60 +239,87 @@ export class Bot {
     return i;
   }
 
-  /** What would a lunge along `a` be worth? */
-  private value(w: World, a: number, L: number): number {
-    const p = w.player, sk = this.skill, th = w.thread, tl = th.tally;
-    const c = Math.cos(a), s = Math.sin(a), ex = p.x + c * L, ey = p.y + s * L;
-    let v = 0, gain = 0;
-    for (const e of w.enemies) {
-      if (e.dead || e.hidden || e.yank) continue;
-      if (segDist2(e.x, e.y, p.x, p.y, ex + c * 20, ey + s * 20) > (e.r + 9) ** 2) continue;
-      if (e.spiky) {
-        v -= 9 * sk.care;
+  /** How much better off would this lunge leave us? */
+  private imagine(w: World, c: Plan, now: number): number {
+    const p = w.player, sk = this.skill, th = w.thread, tl = th.tally, st = w.stats;
+    const cx = Math.cos(c.ang), cy = Math.sin(c.ang), L = w.leap(p.x, p.y, cx, cy, c.reach);
+    if (L < 60) return -1;
+    let ex = p.x + cx * L, ey = p.y + cy * L, bad = 0, hits = 0, chips = tl?.chips ?? st.chips, n = tl?.beads ?? 0;
+    const kinds = { ...(tl?.kinds ?? { fluff: 0, steel: 0, wing: 0, button: 0 }) };
+    let on: Ent | null = th.anchor()?.ent ?? null, heavy = -1;
+    // Strokes that will slip off the far end take their beads with them.
+    if (th.strokes.length >= st.spool) for (const b of th.beads) if (b.k < th.strokes.length - st.spool + 1) {
+      chips -= b.ent.weight * (b.how === 'pierced' ? st.beadWeight : st.snagWeight);
+      n--;
+      const m = materialOf(b.ent);
+      if (m) kinds[m]--;
+    }
+    for (const list of [w.enemies, w.props, w.shots] as Ent[][]) for (const e of list) {
+      if (e.dead || e.yank) continue;
+      const en = e.etype === 'enemy' ? (e as unknown as { hidden: boolean; spiky: boolean; guarding: boolean; face: number; boss: boolean }) : null;
+      if (en?.hidden || (e.etype === 'shot' && (e as unknown as { solid: boolean }).solid)) continue;
+      if (segDist2(e.x, e.y, p.x, p.y, ex + cx * 20, ey + cy * 20) > (e.r + st.pierceRadius - 2) ** 2) continue;
+      if (en?.spiky) {
+        bad += 1.4 * sk.care;
         continue;
       }
-      if (e.guarding) {
-        const d = Math.abs(Math.atan2(Math.sin(a + Math.PI - e.face), Math.cos(a + Math.PI - e.face)));
-        if (d < 1.2) {
-          v -= 7 * sk.care;
-          continue;
-        }
+      if (en?.guarding && Math.abs(Math.atan2(Math.sin(c.ang + Math.PI - en.face), Math.cos(c.ang + Math.PI - en.face))) < 1.2) {
+        bad += 1 * sk.care;
+        continue;
+      }
+      const h = e.etype === 'prop' && (e as unknown as { def: { pin?: boolean } }).def.pin ? -2 : en?.boss ? 1e6 : e.etype === 'prop' && e.fixed ? 1e5 : e.etype === 'shot' ? 0 : e.mass;
+      if (h >= heavy) {
+        heavy = h;
+        on = e;
+      }
+      if (en?.boss) continue;
+      const pin = e.etype === 'prop' ? (e as unknown as { def: { pin?: boolean }; n: Record<string, number> }) : null;
+      if (pin?.def.pin) {
+        if ((pin.n['cool'] ?? 0) <= w.t) hits += 0.5;
+        continue;
       }
       const had = th.beads.find((b) => b.ent === e);
-      if (had && had.how === 'pierced' && !e.boss) continue;
-      gain += (had ? 0.5 : 1) * (2 + e.weight * 0.35);
+      if (had?.how === 'pierced') continue;
+      chips += e.weight * (had ? 1 - st.snagWeight : 1) * st.beadWeight;
+      if (had) continue;
+      n += e.etype === 'shot' ? 0.4 : 1;
+      if (e.etype !== 'shot') hits++;
+      const m = materialOf(e);
+      if (m) kinds[m]++;
     }
-    for (const q of w.shots) if (!q.dead && !q.solid && !q.strung && segDist2(q.x, q.y, p.x, p.y, ex, ey) < (q.r + 9) ** 2) gain += 0.8;
+    let lace: Tear | null = null, fresh = false;
     for (const t of w.tears) {
       if (!t.open || t.dead || t.mending) continue;
-      const hx = (t.dx * t.len) / 2, hy = (t.dy * t.len) / 2;
-      const h = segIntersect(p.x, p.y, ex, ey, t.x - hx, t.y - hy, t.x + hx, t.y + hy);
+      const hx = (t.dx * t.len) / 2, hy = (t.dy * t.len) / 2, h = segIntersect(p.x, p.y, ex + cx * 20, ey + cy * 20, t.x - hx, t.y - hy, t.x + hx, t.y + hy);
       if (!h) continue;
-      const cx = p.x + (ex - p.x) * h.t, cy = p.y + (ey - p.y) * h.t;
+      on = t;
+      const X = p.x + (ex - p.x) * h.t, Y = p.y + (ey - p.y) * h.t;
       for (let k = 0; k < t.eyelets.length; k++) {
-        if (t.eyelets[k] !== 0) continue;
         const q = t.eyeletPos(k);
-        if (dist(q.x, q.y, cx, cy) > 34) continue;
-        const worth = tl ? clamp((tl.total * 2) / t.strain, 0.15, 1.4) : 0.15;
-        const quiet = w.enemies.length < 2 ? 1.2 : 0;
-        gain += (th.lacedOf(t) > 0 ? 1.4 : 0.4) + worth * 3.4 + quiet;
-        break;
+        if (t.eyelets[k] === 0 && dist(q.x, q.y, X, Y) < 36) {
+          lace = t;
+          fresh = true;
+          break;
+        }
       }
     }
-    if (sk.flair > 0)
-      for (let k = 0; k < th.strokes.length - 1; k++) {
-        const q = th.strokes[k]!, h = segIntersect(p.x, p.y, ex, ey, q.x0, q.y0, q.x1, q.y1);
-        if (!h || p.crossRefunds >= w.stats.spool) continue;
-        gain += 1.1 * sk.flair;
-        const X = p.x + (ex - p.x) * h.t, Y = p.y + (ey - p.y) * h.t, poly = [X, Y];
-        for (let m = k; m < th.strokes.length; m++) poly.push(th.strokes[m]!.x1, th.strokes[m]!.y1);
-        for (const e of w.enemies) if (!e.strung && !e.dead && pointInPolygon(e.x, e.y, poly)) gain += 1.2 * sk.flair;
-      }
-    v += gain;
-    if (gain <= 0) return -1;
-    if (th.strokes.length >= w.stats.spool) v -= 2.5;
-    v -= this.threat(w, ex, ey) * sk.care * 1.5;
-    if (!w.arena.inside(ex, ey, 10)) v -= 0.5;
+    if (!hits && !fresh && on === (th.anchor()?.ent ?? null)) return -1;
+    // The figure, if this player can see it coming.
+    let shape = th.shape?.mult ?? 0;
+    if (hits && sk.flair > 0) {
+      const s = w.foresee(c.ang, c.reach, Math.ceil(hits));
+      if (s.better) shape += (({ running: 0.9, cross: 1, zigzag: 2, snowflake: 2.8, basket: 3.6, star: 7 })[s.shape!] - shape) * sk.flair;
+    }
+    const mult = 1 + st.mult + st.perBead * Math.max(0, n - 1) + shape + (readSet(kinds)?.mult ?? 0);
+    const k = tl && tl.beads > 0 ? tl.total / Math.max(1, tl.chips * (1 + st.mult + st.perBead * Math.max(0, tl.beads - 1) + (tl.shape?.mult ?? 0) + (tl.set?.mult ?? 0))) : 1;
+    const total = n > 0.5 ? chips * mult * clamp(k, 0.5, 6) : 0;
+    const U = this.worth(w, total, (t) => th.lacedOf(t) + (t === lace ? 1 : 0), on);
+    let v = U - now;
+    // Early on nothing moves the needle much; take what is there.
+    v += hits * 0.07 + (fresh && n >= 2 ? 0.05 : 0);
+    if (hits || fresh) v += p.charges < st.pins ? 0.03 : 0;
+    v -= bad;
+    v -= this.threat(w, ex, ey) * sk.care * 0.16;
     return v;
   }
 }

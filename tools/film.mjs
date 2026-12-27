@@ -13,7 +13,7 @@ for (const k of ['seed', 'd', 'warm', 'frames', 'every', 'cols', 'zoom', 'w', 'h
 const base = process.env.FILM_DIR ?? '/tmp/claude-0/s/388758625760/scratchpad';
 const out = `${base}/${o.tag}`;
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
-const r = await build({ entryPoints: ['src/dev/harness.ts'], bundle: true, write: false, format: 'iife', target: 'es2022', loader: { '.json': 'json' } });
+const r = await build({ entryPoints: ['src/dev/harness.ts'], bundle: true, write: false, format: 'iife', target: 'es2022', loader: { '.json': 'json', '.css': 'empty', '.woff2': 'empty' } });
 const b = await launch();
 const p = await b.newPage({ viewport: { width: o.w, height: o.h } });
 p.on('console', (m) => { if (!m.text().includes('GPU stall')) console.log('[page]', m.text()); });

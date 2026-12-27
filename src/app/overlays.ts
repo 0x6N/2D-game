@@ -150,6 +150,7 @@ export const settings = (app: App, onClose: () => void = () => undefined): void 
       choice(app, 'Gentle nights', [[0, 'Off'], [1, 'A little'], [2, 'Some'], [3, 'Plenty'], [4, 'Lots'], [5, 'Can\'t be hurt']] as const, () => s.gentle, (v) => (s.gentle = v), 'Softens the Fray. Change it whenever you like; nothing is locked away for using it.'),
       choice(app, 'Strong thread', ONOFF, () => s.strongThread, (v) => (s.strongThread = v), 'Being hurt does not break your thread'),
       slider(app, 'Game speed', () => s.speed, (v) => (s.speed = Math.max(0.5, v)), 1),
+      choice(app, 'Aiming line', ONOFF, () => s.aimLine, (v) => (s.aimLine = v), 'Shows where a lunge will land, and any figure it would finish'),
       slider(app, 'Aim help', () => s.assist, (v) => (s.assist = v)),
     ]],
     ['Controls', () => [

@@ -20,14 +20,16 @@ export interface Settings {
   gentle: number;
   /** Getting hurt does not break the thread. */
   strongThread: boolean;
+  /** Dotted line showing the next lunge. */
+  aimLine: boolean;
   speed: number;
   showTimer: boolean;
   binds: Bindings;
 }
 
 export const defaultSettings = (): Settings => ({
-  master: 0.8, music: 0.75, sfx: 0.9, shake: 1, flash: 1, textScale: 1, assist: 0.5, aimMode: 'cursor', holdRepeat: false, quality: 'auto',
-  calm: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, rumble: true, gentle: 0, strongThread: false, speed: 1, showTimer: false,
+  master: 0.8, music: 0.75, sfx: 0.9, shake: 1, flash: 1, textScale: 1, assist: 0.5, aimMode: 'cursor', holdRepeat: true, quality: 'auto',
+  calm: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, rumble: true, gentle: 0, strongThread: false, aimLine: true, speed: 1, showTimer: false,
   binds: structuredClone(DEFAULT_BINDS),
 });
 

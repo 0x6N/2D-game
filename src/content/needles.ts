@@ -14,7 +14,7 @@ export interface NeedleDef {
 export const NEEDLES: NeedleDef[] = [
   { id: 'sharp', name: 'The Sharp', cost: 0, text: 'A good plain needle. Goes where you point it.', how: 'Straight lunges. Nothing up its sleeve.', hooks: {} },
   {
-    id: 'twin', name: 'Twin Needle', cost: 60, text: 'Two needles on one shank, for hems.', how: 'Every lunge sews a second line beside the first. Lunges are a little shorter.',
+    id: 'twin', name: 'Twin Needle', cost: 60, text: 'Two needles on one shank, for hems.', how: 'Every lunge sews a second line beside the first. The second line catches; only the first one draws.',
     hooks: { stats: (s) => { s.twin = 62; s.lungeDist *= 0.88; } },
   },
   {
@@ -30,8 +30,8 @@ export const NEEDLES: NeedleDef[] = [
     hooks: { stats: (s) => { s.steps = 3; s.lungeDist *= 1.24; s.lungeTime *= 1.3; s.spool -= 1; } },
   },
   {
-    id: 'bodkin', name: 'The Bodkin', cost: 220, text: 'Blunt, heavy, for threading elastic through a waistband.', how: 'Wide, slow lunges that shove what they catch. Everything pierced weighs half as much again. Five strokes.',
-    hooks: { stats: (s) => { s.pierceRadius = 27; s.shove = 430; s.beadWeight *= 1.5; s.lungeTime *= 1.25; s.lungeDist *= 0.9; s.spool -= 2; } },
+    id: 'bodkin', name: 'The Bodkin', cost: 220, text: 'Blunt, heavy, for threading elastic through a waistband.', how: 'Wide, slow lunges that shove what they catch. Everything pierced weighs a fifth more. Six strokes.',
+    hooks: { stats: (s) => { s.pierceRadius = 20; s.shove = 430; s.beadWeight *= 1.2; s.lungeTime *= 1.2; s.lungeDist *= 0.9; s.spool -= 1; } },
   },
   {
     id: 'darner', name: 'Darning Needle', cost: 280, text: 'Long-eyed and patient. Has done a lot of socks.', how: 'Wherever you stop, a little darn catches everything close by.',

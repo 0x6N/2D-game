@@ -5,13 +5,13 @@ import { angleDiff } from '../../core/math.ts';
 
 /** Lint: harmless alone, bead fodder. Exists to be strung by the handful. */
 export const lint: EnemyDef = {
-  id: 'lint', name: 'Lint', hp: 9, r: 13, mass: 0.5, speed: 92, weight: 3, contact: 1, cost: 1, loot: 0.6,
+  id: 'lint', name: 'Lint', kind: 'fluff', hp: 6, r: 13, mass: 0.5, speed: 92, weight: 3, contact: 1, cost: 1, loot: 0.6,
   *brain(e, w) {
     yield* wander(e, w, w.rng.range(0.2, 0.7));
     while (true) {
       yield* chase(e, w, w.rng.range(1.2, 2.4));
       // little hop of intent before pouncing
-      if (w.toPlayer(e).d < 150) {
+      if (w.toPlayer(e).d < 150 && w.mayStrike(e, 1)) {
         stop(e);
         e.setAnim('ready');
         yield* wait(e, 0.42);
@@ -27,7 +27,12 @@ export const lint: EnemyDef = {
 
 /** Snippet: a pair of scissors with ambitions. Its dash cuts your thread. */
 export const snippet: EnemyDef = {
-  id: 'snippet', name: 'Snippet', hp: 24, r: 15, mass: 0.9, speed: 130, weight: 6, contact: 1, cost: 3, loot: 1.5,
+  id: 'snippet', name: 'Snippet', kind: 'steel', hp: 19, r: 15, mass: 0.9, speed: 130, weight: 6, contact: 1, cost: 3, loot: 1.5,
+  // Scissors do not hang quietly. After a couple of seconds it cuts itself down, and everything older than it goes too.
+  onHeld: (e, w, held) => {
+    e.setAnim(held > 1.5 ? 'snip' : 'open');
+    if (held > 2.6) w.cutDown(e);
+  },
   *brain(e, w) {
     while (true) {
       e.setAnim('walk');
@@ -61,7 +66,7 @@ export const snippet: EnemyDef = {
 
 /** Pincushion: bristles, then bares itself. Needles bounce off the pins. */
 export const pincushion: EnemyDef = {
-  id: 'pincushion', name: 'Pincushion', hp: 36, r: 20, mass: 1.8, speed: 56, weight: 8, contact: 1, cost: 4, loot: 2,
+  id: 'pincushion', name: 'Pincushion', kind: 'fluff', hp: 28, r: 20, mass: 1.8, speed: 56, weight: 8, contact: 1, cost: 4, loot: 2,
   guard: (e) => (e.spiky ? 'hurt' : 'ok'),
   *brain(e, w) {
     e.spiky = false;
@@ -91,7 +96,7 @@ export const pincushion: EnemyDef = {
 
 /** Thimble: tin-hatted bruiser. Blocks from the front; magnificent as an anchor or a wrecking ball. */
 export const thimble: EnemyDef = {
-  id: 'thimble', name: 'Thimble', hp: 64, r: 22, mass: 4, speed: 62, weight: 14, contact: 1, cost: 6, loot: 3, armor: 10, thread: 'over',
+  id: 'thimble', name: 'Thimble', kind: 'steel', hp: 52, r: 22, mass: 4, speed: 62, weight: 14, contact: 1, cost: 6, loot: 3, armor: 10, thread: 'over',
   guard: (e, _w, dx, dy) => (e.guarding && frontal(e, dx, dy) ? 'block' : 'ok'),
   *brain(e, w) {
     e.guarding = true;
@@ -133,7 +138,7 @@ export const thimble: EnemyDef = {
 
 /** Moth: flutters after lamplight, spits dust. Hard to line up, sweet to string. */
 export const moth: EnemyDef = {
-  id: 'moth', name: 'Clothes Moth', hp: 15, r: 13, mass: 0.4, speed: 118, weight: 5, contact: 0, cost: 2, loot: 1, flying: true,
+  id: 'moth', name: 'Clothes Moth', kind: 'wing', hp: 12, r: 13, mass: 0.4, speed: 118, weight: 5, contact: 0, cost: 2, loot: 1, flying: true,
   *brain(e, w) {
     const ph = w.rng.angle();
     while (true) {

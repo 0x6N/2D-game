@@ -28,8 +28,8 @@ export const STARTER: PatchDef[] = [
   },
   {
     id: 'quilting-bee', name: 'Quilting Bee', fabric: 'cotton', rarity: 'fine',
-    text: 'Pulls gain +0.1 multiplier for every square mended tonight.', matched: '+0.16 instead.',
-    make: (c) => ({ tally: (_w, t) => void (t.mult += c.night.mended * (c.matched ? 0.16 : 0.1) * c.lv) }),
+    text: 'Pulls gain +0.03 multiplier for every square mended tonight.', matched: '+0.05 instead.',
+    make: (c) => ({ tally: (_w, t) => void (t.mult += c.night.mended * (c.matched ? 0.05 : 0.03) * c.lv) }),
   },
   // ------------------------------------------------------------------ denim: anchors and weight
   {
@@ -74,14 +74,14 @@ export const STARTER: PatchDef[] = [
   },
   {
     id: 'featherstitch', name: 'Featherstitch', fabric: 'silk', rarity: 'fine',
-    text: 'Every lunge that catches something, without a miss between, adds +0.12 multiplier to your next pull.', matched: '+0.2 each.',
-    make: (c) => ({ tally: (w, t) => void (t.mult += Math.min(10, w.player.flow) * (c.matched ? 0.2 : 0.12) * c.lv) }),
+    text: 'Every lunge that catches something, without a miss between, adds +0.07 multiplier to your next pull.', matched: '+0.11 each.',
+    make: (c) => ({ tally: (w, t) => void (t.mult += Math.min(10, w.player.flow) * (c.matched ? 0.11 : 0.07) * c.lv) }),
   },
   // ------------------------------------------------------------------ velvet: patterns and drama
   {
     id: 'curtain-call', name: 'Curtain Call', fabric: 'velvet', rarity: 'fine',
-    text: 'A pull showing three or more patterns is worth half as much again.', matched: 'Two or more.',
-    make: (c) => ({ tally: (_w, t) => void (t.patterns.length >= (c.matched ? 2 : 3) && (t.final *= 1 + 0.5 * c.lv)) }),
+    text: 'A pull with both a figure and a set in it is worth a quarter as much again.', matched: 'Two fifths.',
+    make: (c) => ({ tally: (_w, t) => void (t.shape !== null && t.set !== null && (t.final *= 1 + (c.matched ? 0.4 : 0.25) * c.lv)) }),
   },
   {
     id: 'stage-fright', name: 'Stage Fright', fabric: 'velvet', rarity: 'plain',
@@ -90,8 +90,8 @@ export const STARTER: PatchDef[] = [
   },
   {
     id: 'loud-shirt', name: 'Loud Shirt', fabric: 'velvet', rarity: 'plain',
-    text: 'Every pattern in a pull adds a further +0.25 multiplier.', matched: '+0.4.',
-    make: (c) => ({ tally: (_w, t) => void (t.mult += t.patterns.length * (c.matched ? 0.4 : 0.25) * c.lv) }),
+    text: 'Figures are worth a quarter more.', matched: 'Two fifths more.',
+    make: (c) => ({ tally: (_w, t) => void (t.shape !== null && (t.mult += t.shape.mult * (c.matched ? 0.4 : 0.25) * c.lv)) }),
   },
   // ------------------------------------------------------------------ wool: keeping warm, keeping hold
   {
@@ -128,16 +128,16 @@ export const STARTER: PatchDef[] = [
   },
   {
     id: 'picot', name: 'Picot Edge', fabric: 'lace', rarity: 'plain',
-    text: 'Every eyelet your thread is laced through is worth 3.', matched: 'And +0.15 multiplier.',
+    text: 'Every eyelet your thread is laced through is worth 2.', matched: 'And +0.08 multiplier.',
     make: (c) => ({ tally: (w, t) => {
       const n = w.thread.laces.length;
-      if (w.thread.beads.length) t.chips += n * 3 * c.lv;
-      if (c.matched) t.mult += n * 0.15 * c.lv;
+      if (w.thread.beads.length) t.chips += n * 2 * c.lv;
+      if (c.matched) t.mult += n * 0.08 * c.lv;
     } }),
   },
   {
     id: 'drawstring', name: 'Drawstring', fabric: 'lace', rarity: 'fine',
-    text: 'Things caught inside a loop count in full, and each adds +0.3 multiplier.', matched: '+0.5.',
-    make: (c) => ({ tally: (_w, t) => void (t.hand.ringed > 0 && ((t.mult += t.hand.ringed * (c.matched ? 0.5 : 0.3) * c.lv), (t.chips += t.hand.ringed * 3 * c.lv))) }),
+    text: 'Things caught by closing a loop round them count in full, and each adds +0.2 multiplier.', matched: '+0.35.',
+    make: (c) => ({ tally: (_w, t) => void (t.ringed > 0 && ((t.mult += t.ringed * (c.matched ? 0.35 : 0.2) * c.lv), (t.chips += t.ringed * 2 * c.lv))) }),
   },
 ];

@@ -17,7 +17,8 @@ import { Numbers, drawText, textWidth } from './numbers.ts';
 import { Rig, drawDoll, type DollPose } from './rigs.ts';
 import { CREATURE_ART, HAZARD_ART, PROP_ART, SHOT_ART } from '../art/creatures/index.ts';
 import { type FloorPalette, quiltFloor } from '../art/floors.ts';
-import { PATTERNS, type PatternId } from '../sim/patterns.ts';
+import { MATERIALS, PATTERNS, type PatternHit, type PatternId, type ShapeId } from '../sim/patterns.ts';
+import type { Thread } from '../sim/thread.ts';
 
 export const RED: Rgb = 0xd2332e;
 const HOT: Rgb = 0xff8a5c;
@@ -81,6 +82,17 @@ export class WorldView {
   lamps: ((r: Renderer, t: number) => void) | null = null;
   threadColor: Rgb = RED;
   threadGlow = 0;
+  /** Shows where the next lunge would go and what figure it would finish. */
+  aimLine = true;
+  /** How far the next lunge is asked to carry; undefined for all the way. */
+  aimReach: number | undefined;
+  /** Figures sewn before; the others show as a question. */
+  known: ReadonlySet<string> | null = null;
+  private anchorId = 0;
+  private anchorT = 0;
+  private figT = 0;
+  private figId = '';
+  private regrab = 0;
   faded = 1;
 
   constructor(readonly r: Renderer, readonly w: World, readonly pal: FloorPalette, seed = 1) {
@@ -143,7 +155,8 @@ export class WorldView {
         c.pinch(e.x, e.y, 90, 260);
         break;
       case 'loop': {
-        this.loopFlash = 1;
+        if (e.n > 0) this.loopFlash = 1;
+        if (e.n > 0) this.numbers.add(`×${e.n}`, e.poly.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / (e.poly.length / 2), e.poly.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / (e.poly.length / 2) - 20, 24, 0xffd27a, { life: 0.8 });
         let cx = 0, cy = 0;
         const m = e.poly.length / 2;
         for (let i = 0; i < m; i++) {
@@ -174,6 +187,66 @@ export class WorldView {
         c.poke(e.x, e.y, 50, 70);
         this.tallyPunch = 0.7;
         break;
+      case 'shape': {
+        // The figure closes: its strokes flash gold and its mark jumps to the needle.
+        this.figT = 1;
+        fx.stitchRing(e.x, e.y, 6, Math.max(40, e.r * 0.9), [0xe9b44c, 0xfff1d6], 0.42, 1);
+        fx.burst(e.x, e.y, 6, [0xe9b44c, 0xf3e6cf, RED], 170, { up: 120 });
+        c.pinch(e.x, e.y, 110, 320);
+        this.toasts = this.toasts.filter((q) => !q.small);
+        this.toasts.push({ id: e.id, mult: 0, x: e.x, y: e.y - 22, t: 0, life: 0.9, small: true });
+        break;
+      }
+      case 'thread':
+        if (e.what === 'regrabbed') {
+          this.regrab = 1;
+          fx.stitchRing(e.x, e.y, 60, 12, [RED, 0xf3e6cf], 0.3, 1);
+          c.pinch(e.x, e.y, 110, 420);
+          this.numbers.add(`+${e.n}`, e.x, e.y - 34, 22, 0xffd27a, { life: 0.8 });
+        } else if (e.what === 'dropped') {
+          for (let i = 0; i < 3; i++) fx.stitchRing(e.x, e.y, 6 + i * 6, 46 + i * 10, [RED, HOT], 0.4 + i * 0.08, 0.8);
+        }
+        break;
+      case 'spear': {
+        const d = dist(e.x, e.y, e.x2, e.y2), an = Math.atan2(e.y2 - e.y, e.x2 - e.x);
+        for (let i = 0; i < 5; i++) {
+          const u = (i + 0.5) / 5;
+          fx.spark({ kind: Glow.Streak, x: lerp(e.x, e.x2, u), y: lerp(e.y, e.y2, u) - 6, w0: d * 0.16, h0: 5, h1: 0.5, rot: an, color: 0xffb27a, life: 0.2, delay: i * 0.02, hdr: 1.8 });
+        }
+        this.looseStrand(e.x, e.y, e.x2, e.y2, 0.7, this.threadColor);
+        c.drag((e.x + e.x2) / 2, (e.y + e.y2) / 2, 110, Math.cos(an) * 420, Math.sin(an) * 420);
+        break;
+      }
+      case 'spill': {
+        // A running stitch hurries from one tear to the next.
+        const d = dist(e.x, e.y, e.x2, e.y2), an = Math.atan2(e.y2 - e.y, e.x2 - e.x), m = Math.max(3, Math.round(d / 30));
+        for (let i = 0; i < m; i++) {
+          const u = (i + 0.5) / m;
+          fx.spark({ kind: Glow.Streak, x: lerp(e.x, e.x2, u), y: lerp(e.y, e.y2, u) - 4, w0: 12, h0: 3, h1: 2, rot: an, color: 0xffd27a, life: 0.22, delay: 0.05 + u * 0.35, hdr: 1.6 });
+        }
+        break;
+      }
+      case 'mat':
+        fx.stitchRing(e.x, e.y, 10, e.r, [RED, 0xe9b44c], 0.4, 1.1);
+        c.pinch(e.x, e.y, e.r * 1.6, 520);
+        break;
+      case 'zip':
+        c.drag(e.x, e.y, 90, 0, -200);
+        fx.fluff(e.x, e.y + 10, 5, 0xe9e0cc, 120, 0.8);
+        break;
+      case 'exhale': {
+        const t = e.ent as Tear;
+        c.pinch(t.x, t.y, t.len, -520);
+        fx.fluff(t.x, t.y, 6, 0x6a5f86, 190, 1.2);
+        this.bump(0.1);
+        break;
+      }
+      case 'held': {
+        const t = e.ent as Tear;
+        c.pinch(t.x, t.y, t.len, -300);
+        for (let i = 0; i < 4; i++) fx.spark({ kind: Glow.Glint, x: t.x + t.dx * (i - 1.5) * 24, y: t.y + t.dy * (i - 1.5) * 24, w0: 12, w1: 2, rot: 0.4, color: COLD, life: 0.25, hdr: 1.4 });
+        break;
+      }
       case 'crossing':
         fx.burst(e.x, e.y, 3, [RED, 0xe9b44c], 110, { life: 0.4, up: 90 });
         c.poke(e.x, e.y, 42, 120);
@@ -194,12 +267,14 @@ export class WorldView {
         c.pinch(e.ax, e.ay, 170 + e.n * 24, 420 + e.n * 90);
         // Announce the hand: above the knot if there is room under the top of the frame, below it if not.
         const vw = this.r.viewW / this.cam.zoom / 2, vh = this.r.viewH / this.cam.zoom / 2, n = e.patterns.length;
-        const px = clamp(e.ax, this.cam.x - vw + 150, this.cam.x + vw - 150);
+        void n;
+        const lines = this.callLines(e.patterns);
+        const half = lines.reduce((q, l) => Math.max(q, textWidth(PATTERNS[l.id].name + (l.and ? PATTERNS[l.and].name + '  ' : ''), 0.62) / 2 + 46), 60);
+        const px = clamp(e.ax, this.cam.x - vw + half, this.cam.x + vw - half);
         let py = Math.min(e.ay - 112, this.cam.y + vh - 90);
-        if (py - (n - 1) * 27 < this.cam.y - vh + 70) py = Math.max(e.ay + 84, this.cam.y - vh + 70) + (n - 1) * 27;
-        e.patterns.forEach((p, i) => {
-          this.toasts.push({ id: p.id, mult: p.mult, x: px, y: py - i * 27, t: -i * 0.075, life: 1.25 });
-        });
+        if (py - (lines.length - 1) * 30 < this.cam.y - vh + 70) py = Math.max(e.ay + 84, this.cam.y - vh + 70) + (lines.length - 1) * 30;
+        this.toasts = this.toasts.filter((q) => !q.small);
+        lines.forEach((l, i) => this.toasts.push({ ...l, x: px, y: py - i * 30, t: -i * 0.09, life: 1.25, small: false }));
         break;
       }
       case 'cross':
@@ -409,7 +484,16 @@ export class WorldView {
     }
   }
 
-  private toasts: { id: PatternId; mult: number; x: number; y: number; t: number; life: number }[] = [];
+  private toasts: { id: PatternId; and?: PatternId; mult: number; x: number; y: number; t: number; life: number; small: boolean }[] = [];
+  /** What to call out: "Matched Star ×7", and WHIPSTITCH on a line of its own. */
+  private callLines(hits: readonly PatternHit[]): { id: PatternId; and?: PatternId; mult: number }[] {
+    const of = (k: string): PatternHit | undefined => hits.find((h) => PATTERNS[h.id].kind === k);
+    const set = of('set'), shape = of('shape'), out: { id: PatternId; and?: PatternId; mult: number }[] = [];
+    if (shape) out.push({ id: shape.id, and: set?.id, mult: shape.mult + (set?.mult ?? 0) });
+    else if (set) out.push({ id: set.id, mult: set.mult });
+    if (of('finish')) out.push({ id: 'whipstitch', mult: 0 });
+    return out;
+  }
 
   // ------------------------------------------------------------------ frame
 
@@ -474,8 +558,9 @@ export class WorldView {
       this.cam.y = ty;
       this.cam.zoom = this.fixedCam?.zoom ?? zoomT;
     }
-    this.cam.x = damp(this.cam.x, tx, 5.2, dt);
-    this.cam.y = damp(this.cam.y, ty, 5.2, dt);
+    const calm = !this.fixedCam && (lunging || p.sinceLunge < 0.07) ? 1.1 : 4.4;
+    this.cam.x = damp(this.cam.x, tx, calm, dt);
+    this.cam.y = damp(this.cam.y, ty, calm, dt);
     this.shake = Math.max(0, this.shake - dt * 1.9);
     this.kickX = damp(this.kickX, 0, 13, dt);
     this.kickY = damp(this.kickY, 0, 13, dt);
@@ -532,7 +617,13 @@ export class WorldView {
 
     for (const hz of w.hazards) {
       const art = HAZARD_ART.get(hz.kind);
-      if (!art || hz.dead) continue;
+      if (hz.dead) continue;
+      if (hz.kind === 'mat') {
+        const k = hz.r / 60, left = hz.dur - hz.t, z = Math.min(1, hz.t / 0.16) * (left < 0.4 ? left / 0.4 : 1);
+        b.draw('fx/mat', hz.x, hz.y, { sx: k * (0.7 + 0.3 * z), a: z, rot: 0.2 });
+        continue;
+      }
+      if (!art) continue;
       this.rig.at(b, hz.x, hz.y, 1, 1, 0, {});
       art.draw(this.rig, hz, this.t, w);
     }
@@ -555,6 +646,16 @@ export class WorldView {
     b.flush(cv);
 
     // thread
+    for (const hz of w.hazards) if (hz.kind === 'embers' && !hz.dead) {
+      const k = 1 - hz.t / hz.dur, d = dist(hz.x, hz.y, hz.x2, hz.y2), m = Math.max(1, Math.round(d / 13));
+      for (let i = 0; i < m; i++) {
+        const u0 = (i + 0.2) / m, u1 = (i + 0.8) / m, f = 0.5 + 0.5 * Math.sin(this.t * 17 + i * 2.1 + hz.x);
+        this.buf.set([lerp(hz.x, hz.x2, u0), lerp(hz.y, hz.y2, u0) - 3, lerp(hz.x, hz.x2, u1), lerp(hz.y, hz.y2, u1) - 3 - f * 3]);
+        rb.strand(this.buf, 2, 1.6 + f * 1.4 * k, mix(0x7d1a1e, 0xffb14a, f * k), k, 0.3 * k);
+      }
+    }
+    for (const t of w.tears) if (t.warden && !t.warden.dead && !t.dead && !t.warden.yank) this.cord(rb, t.x, t.y, X(t.warden), Y(t.warden));
+    if (w.fallen) this.drawFallen(rb, w.fallen, alpha);
     this.drawThread(rb, px, py, alpha);
     this.drawFigures(rb);
     rb.flush(cv);
@@ -569,6 +670,7 @@ export class WorldView {
       const nm = k.kind === 'button' ? (k.value >= 5 ? 'pick/button5' : 'pick/button1') : 'pick/stuffing';
       list.push({ y: Y(k), f: () => b.draw(nm, X(k), Y(k) - 3 - hop + Math.sin(this.t * 3 + k.seed * 9) * 1.5, { rot: Math.sin(this.t * 2 + k.seed * 20) * 0.25, sx: Math.min(1, k.t * 6), glow: 0.12 }) });
     }
+    this.drawTags(b);
     list.push({ y: py + 14, f: () => this.drawPlayer(px, py) });
     list.sort((m, n) => m.y - n.y);
     this.fx.drawBits(b, false);
@@ -580,7 +682,10 @@ export class WorldView {
     rb.flush(cv);
     this.fx.drawBits(b, true);
     this.numbers.draw(b);
-    if (opts.hud !== false) this.drawTally(b, px, py, dt);
+    if (opts.hud !== false) {
+      this.drawAim(b, px, py);
+      this.drawTally(b, px, py, dt);
+    }
     this.drawToasts(b, dt);
     this.overlay?.(b, this.t);
     b.flush(cv);
@@ -598,7 +703,12 @@ export class WorldView {
   };
 
   private emergeK(e: Enemy): number {
+    if (e.toss) return e.scale * (0.45 + 0.55 * smoothstep(0, 0.45, 1 - e.emerge / e.toss.dur));
     return e.scale * (e.emerge > 0 ? 0.35 + 0.65 * smoothstep(0.55, 0, e.emerge) : 1);
+  }
+  /** Height above the cloth while being thrown out of a tear. */
+  private loft(e: Enemy): number {
+    return e.toss ? Math.sin(Math.PI * clamp01(1 - e.emerge / e.toss.dur)) * 74 : 0;
   }
 
   private drawEnemy(e: Enemy, x: number, y: number): void {
@@ -608,7 +718,8 @@ export class WorldView {
     const strung = e.strung > 0 ? Math.sin(this.t * 22 + e.id * 3) * 1.3 : 0;
     const spin = e.yank ? this.t * 13 + e.id : st;
     const flash = e.flash > 0 ? e.flash / 0.12 : 0;
-    this.rig.at(b, x + strung, y, k, Math.cos(e.face) < 0 ? -1 : 1, spin, { flash: flash * (e.boss ? 0.22 : 0.6), fade: 0, a: e.emerge > 0.45 ? (0.55 - e.emerge) * 10 : 1 });
+    y -= this.loft(e);
+    this.rig.at(b, x + strung, y, k, Math.cos(e.face) < 0 ? -1 : 1, spin, { flash: flash * (e.boss ? 0.22 : 0.6), fade: 0, a: e.toss ? 1 : e.emerge > 0.45 ? (0.55 - e.emerge) * 10 : 1 });
     if (art) art.rig(this.rig, e, this.t, this.w);
     else this.rig.part('lint/body', 0, -4);
     if (e.hp < e.maxHp && e.tough && !e.boss) this.hpBar(x, y - e.r * e.scale - 22, e.hp / e.maxHp, e.r * 1.5);
@@ -711,6 +822,17 @@ export class WorldView {
       const at = (q: (typeof line)[number]): [number, number] => (q.ent ? [lerp(q.ent.px, q.ent.x, alpha), lerp(q.ent.py, q.ent.y, alpha)] : [q.x, q.y]);
       const p0 = at(a), q = line[i + 1];
       const drawing = th.drawing && a.k === strokes.length - 1;
+      if (q?.under) {
+        // Between lunges the thread runs beneath the cloth: a faint dashed ridge that never counts.
+        this.emit(rb, 1.75, col, this.threadGlow + heat * 0.12);
+        const p1 = at(q), d = dist(p0[0], p0[1], p1[0], p1[1]), m = Math.max(1, Math.round(d / 12));
+        for (let j = 0; j < m; j++) {
+          const u0 = (j + 0.25) / m, u1 = (j + 0.75) / m;
+          this.buf.set([lerp(p0[0], p1[0], u0), lerp(p0[1], p1[1], u0), lerp(p0[0], p1[0], u1), lerp(p0[1], p1[1], u1)]);
+          rb.strand(this.buf, 2, 1.1, mix(col, 0x3a2a36, 0.45), 0.5, 0);
+        }
+        continue;
+      }
       if (q && !(drawing && i === line.length - 2 && !q.ent)) {
         const p1 = at(q);
         this.seg(p0[0], p0[1], p1[0], p1[1], sl, 0.55);
@@ -801,6 +923,95 @@ export class WorldView {
     this.yanks = this.yanks.filter((y) => !y.c.done && y.t < 3);
   }
 
+  /** The cord by which an elite holds its tear open. */
+  private cord(rb: Ribbons, x0: number, y0: number, x1: number, y1: number): void {
+    const m = 22;
+    for (let k = 0; k < 2; k++) {
+      for (let i = 0; i <= m; i++) {
+        const u = i / m, s = Math.sin(u * Math.PI), o = Math.sin(this.t * 3 + u * 9 + k * Math.PI) * 5 * s, d = dist(x0, y0, x1, y1) || 1;
+        this.buf[i * 2] = lerp(x0, x1, u) - ((y1 - y0) / d) * o;
+        this.buf[i * 2 + 1] = lerp(y0, y1, u) + ((x1 - x0) / d) * o - 5 + s * 10;
+      }
+      if (!k) rb.strandShadow(this.buf, m + 1, 2.6, 3, 9, 0.3);
+      rb.strand(this.buf, m + 1, 2.2, k ? 0x8d7fc4 : 0x4a3d72, 1, 0.06);
+    }
+  }
+
+  /** A thread knocked out of her hand: slack, and its loose end beckons. */
+  private drawFallen(rb: Ribbons, f: NonNullable<World['fallen']>, alpha: number): void {
+    const line = f.th.polyline(), k = clamp01(f.t / f.dur), blink = f.t < 0.6 ? 0.55 + 0.45 * Math.sin(this.t * 34) : 1, col = mix(this.threadColor, 0xffb070, 0.25);
+    this.bn = 0;
+    for (let i = 0; i + 1 < line.length; i++) {
+      const p = line[i]!, q = line[i + 1]!;
+      const X = (n: typeof p): number => (n.ent ? lerp(n.ent.px, n.ent.x, alpha) : n.x), Y = (n: typeof p): number => (n.ent ? lerp(n.ent.py, n.ent.y, alpha) : n.y);
+      if (q.under) {
+        if (this.bn > 1) rb.strand(this.buf, this.bn, 1.7, col, blink, 0.08);
+        this.bn = 0;
+        continue;
+      }
+      this.seg(X(p), Y(p), X(q), Y(q), { t0: this.t - 9, amp: 0, seed: i * 1.7 }, 0);
+    }
+    if (this.bn > 1) {
+      rb.strandShadow(this.buf, this.bn, 1.7, 2, 5, 0.3);
+      rb.strand(this.buf, this.bn, 1.7, col, blink, 0.08);
+    }
+    this.bn = 0;
+    // The end to grab: a curl of thread, and a ring that closes as time runs out.
+    for (let i = 0; i <= 12; i++) {
+      const a = i * 0.62 + this.t * 2.4, r = 3 + i * 1.1;
+      this.buf[i * 2] = f.x + Math.cos(a) * r;
+      this.buf[i * 2 + 1] = f.y - 6 + Math.sin(a) * r * 0.75;
+    }
+    rb.strand(this.buf, 13, 2.4, HOT, 1, 0.35);
+    const n = 20, R = 16 + 26 * k;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * TAU + this.t * 0.8, a1 = a0 + (TAU / n) * 0.55;
+      this.buf.set([f.x + Math.cos(a0) * R, f.y + Math.sin(a0) * R * 0.9, f.x + Math.cos(a1) * R, f.y + Math.sin(a1) * R * 0.9]);
+      rb.strand(this.buf, 2, 2.1, 0xffe2b0, blink, 0.25);
+    }
+  }
+
+  /** Swatches pinned beside choosy tears, and the knot on whatever the thread ends on. */
+  private drawTags(b: Renderer['batch']): void {
+    const th = this.w.thread, a = th.anchor();
+    for (const t of this.w.tears) {
+      if (!t.swatch || !t.open || t.dead || t.gape < 0.2) continue;
+      const side = t.dy > 0 ? -1 : 1, d = t.len / 2 + 34, on = th.shape?.id === t.swatch;
+      let x = t.x + t.dx * d * side, y = t.y + t.dy * d * side;
+      const q = this.w.arena.resolve(x, y, 26);
+      x = q.x;
+      y = q.y;
+      b.shadow(`swatch/${t.swatch}`, x + 4, y + 6, {}, 0.4, 2);
+      b.draw(`swatch/${t.swatch}`, x, y, { rot: Math.sin(this.t * 1.3 + t.id) * 0.05, sx: on ? 1.14 + 0.05 * Math.sin(this.t * 14) : 1, glow: on ? 0.35 : 0.1 });
+    }
+    const id = a && a.ent ? a.ent.id : 0;
+    if (id !== this.anchorId) {
+      this.anchorId = id;
+      this.anchorT = 1;
+    }
+    this.anchorT = damp(this.anchorT, 0, 9, 1 / 60);
+    if (a?.ent && th.beads.length > 0) {
+      const e = a.ent, lift = e.etype === 'tear' ? 0 : (e.etype === 'enemy' && (e as Enemy).def.flying ? 40 : 22) + e.r * 0.7;
+      b.draw('fx/anchor', a.x, a.y - lift - this.anchorT * 10, { sx: 0.92 + this.anchorT * 0.8, rot: this.t * 1.2, glow: 0.35 });
+    }
+  }
+
+  /** Where the next lunge goes, whom it takes, and whether it finishes a figure. */
+  private drawAim(b: Renderer['batch'], px: number, py: number): void {
+    const w = this.w, p = w.player;
+    if (!this.aimLine || p.state !== 'free' || w.cleared || this.fixedCam) return;
+    const f = w.foresee(p.aim, this.aimReach ?? w.stats.lungeDist), d = dist(px, py, f.x, f.y), m = Math.floor(d / 17);
+    const gold = f.better, c = gold ? 0xffd27a : 0xfff1d6, R = ((c >> 16) & 255) / 255, G = ((c >> 8) & 255) / 255, B = (c & 255) / 255, ready = p.charges > 0;
+    for (let i = 2; i <= m; i++) {
+      const u = i / m, x = lerp(px, f.x, u), y = lerp(py, f.y, u) - 6;
+      b.draw('fx/dash', x, y, { rot: Math.atan2(f.y - py, f.x - px), sx: gold ? 1.25 : 0.95, r: R, g: G, b: B, a: (gold ? 0.85 : 0.34) * (ready ? 1 : 0.35), glow: gold ? 0.4 : 0.1 });
+    }
+    if (gold && f.shape) {
+      const known = !this.known || this.known.has(f.shape), pulse = 1 + 0.08 * Math.sin(this.t * 11);
+      b.draw(known ? `fig/${f.shape}` : 'fig/?', f.x + Math.cos(p.aim) * 20, f.y + Math.sin(p.aim) * 20 - 8, { sx: 1.05 * pulse, glow: 0.4 });
+    }
+  }
+
   /** Bright stitches over each strung body so what is caught is never in doubt. */
   private drawStitchMarks(rb: Ribbons): void {
     const th = this.w.thread;
@@ -823,6 +1034,7 @@ export class WorldView {
   private drawFigures(rb: Ribbons): void {
     const th = this.w.thread;
     for (const l of th.loops) {
+      if (l.n === 0) continue;
       const m = l.poly.length / 2;
       for (let i = 0; i < m; i++) {
         const j = (i + 1) % m, x0 = l.poly[i * 2]!, y0 = l.poly[i * 2 + 1]!, x1 = l.poly[j * 2]!, y1 = l.poly[j * 2 + 1]!;
@@ -833,6 +1045,18 @@ export class WorldView {
           rb.strand(this.buf, 2, 1.5 + this.loopFlash, mix(0xe9b44c, 0xfff0cf, this.loopFlash * 0.5), 0.95, 0.03 + this.loopFlash * 0.12);
         }
       }
+    }
+    // The strokes that make the figure carry a gold thread alongside the red.
+    this.figT = damp(this.figT, 0, 2.6, 1 / 60);
+    const sh = th.shape;
+    if (sh && sh.id !== 'running') for (const k of sh.strokes) {
+      const q = th.strokes[k];
+      if (!q) continue;
+      pieces(q, (ax, ay, bx, by) => {
+        const l = dist(ax, ay, bx, by) || 1, nx = (-(by - ay) / l) * 3.4, ny = ((bx - ax) / l) * 3.4;
+        this.buf.set([ax + nx, ay + ny - 6, bx + nx, by + ny - 6]);
+        rb.strand(this.buf, 2, 0.9 + this.figT * 1.6, mix(0xe9b44c, 0xfff1d6, this.figT * 0.6), 0.75 + this.figT * 0.25, 0.04 + this.figT * 0.25);
+      });
     }
     for (const c of th.crossings) {
       const r = 7.5;
@@ -890,7 +1114,7 @@ export class WorldView {
       }
       if (!t.mending) {
         const s = 0.52 * (1 + 0.5 * t.flash) * (t.ready ? 1.12 + 0.06 * Math.sin(this.t * 16) : 1);
-        drawText(b, String(Math.ceil(t.strain)), t.x, t.y + 9, s, t.ready ? 0xffd27a : 0xe9f4ff, clamp01((t.gape - 0.2) * 3), 0, t.ready ? 0.8 : 0.35);
+        drawText(b, String(t.need(this.w.stats.bite)), t.x, t.y + 9, s, t.ready ? 0xffd27a : 0xe9f4ff, clamp01((t.gape - 0.2) * 3), 0, t.ready ? 0.8 : 0.35);
       }
     }
   }
@@ -928,18 +1152,34 @@ export class WorldView {
     void TAU;
   }
 
-  /** The running tally that hangs off the needle: what a pull would be worth right now. */
+  /** What hangs off the needle: what a pull would be worth right now, the figure it makes, and what it is made of. */
   private drawTally(b: Renderer['batch'], px: number, py: number, dt: number): void {
-    const t = this.w.thread.tally;
+    const th = this.w.thread, t = th.tally;
     this.tallyPunch = damp(this.tallyPunch, 0, 9, dt);
+    this.regrab = damp(this.regrab, 0, 4, dt);
     if (!t || t.beads < 1) {
       this.tallyShown = 0;
+      this.figId = '';
       return;
     }
-    this.tallyShown = this.tallyShown < t.total ? Math.min(t.total, this.tallyShown + Math.max(1, (t.total - this.tallyShown) * 14 * dt)) : t.total;
-    const heat = clamp01((t.beads - 2) / 7), s = 0.5 + heat * 0.38 + this.tallyPunch * 0.24;
-    const col = mix(0xfff1d6, 0xffb14a, heat);
-    drawText(b, String(Math.round(this.tallyShown)), px, py - 62 - heat * 8, s, col, 1, Math.sin(this.t * 9) * 0.02 * heat, 0.25 + heat * 0.5);
+    // Ending on a tear, the number is what the tear will feel, so it can be read straight against the tear's own.
+    const hit = this.w.strikes(th, t, th.anchor()), v = hit ? hit.dmg : t.total, closes = hit?.closes ?? false;
+    this.tallyShown = this.tallyShown < v ? Math.min(v, this.tallyShown + Math.max(1, (v - this.tallyShown) * 14 * dt)) : v;
+    const heat = clamp01((t.beads - 2) / 7), s = 0.5 + heat * 0.32 + this.tallyPunch * 0.24 + (closes ? 0.08 + 0.05 * Math.sin(this.t * 14) : 0);
+    const col = closes ? 0xffd27a : mix(0xfff1d6, 0xffb14a, heat), y = py - 64 - heat * 8, txt = String(Math.round(this.tallyShown)), tw = textWidth(txt, s);
+    drawText(b, txt, px, y, s, col, 1, Math.sin(this.t * 9) * 0.02 * heat, closes ? 0.9 : 0.25 + heat * 0.4);
+    const id = t.shape?.id ?? '';
+    if (id !== this.figId) {
+      this.figId = id;
+      if (id) this.figT = 1;
+    }
+    if (id) b.draw(`fig/${id}`, px - tw / 2 - 19, y - 9, { sx: 0.95 + this.figT * 0.7, rot: this.figT * 0.4, glow: 0.3 + this.figT * 0.5 });
+    // The hand itself: one mark per thing caught, grouped by what it is made of.
+    const n = MATERIALS.reduce((q, m) => q + t.kinds[m], 0);
+    if (n < 2) return;
+    const gap = Math.min(11, 96 / n);
+    let x = px - ((n - 1) * gap) / 2;
+    for (const m of MATERIALS) for (let i = 0; i < t.kinds[m]; i++, x += gap) b.draw(`mat/${m}`, x, y + 11, { sx: t.set ? 1.15 : 0.95, glow: t.set ? 0.45 : 0.15 });
   }
 
   private drawToasts(b: Renderer['batch'], dt: number): void {
@@ -947,12 +1187,17 @@ export class WorldView {
       q.t += dt;
       if (q.t < 0) continue;
       const u = q.t / q.life, a = u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1;
-      const k = clamp01(q.t / 0.1), s = (0.6 + 0.4 * k) * (1 + 0.4 * Math.max(0, 1 - q.t / 0.14));
-      const m = `×${(1 + q.mult).toFixed(1).replace(/\.0$/, '')}`;
-      const ws = s * 0.92, ms = 0.5 * s, ww = textWidth(PATTERNS[q.id].name, (ws * 27) / 40), mw = textWidth(m, ms), gap = 9 * s;
-      const x0 = q.x - (ww + gap + mw) / 2, y = q.y - q.t * 16;
-      b.draw(`w/${q.id}`, x0 + ww / 2, y, { sx: ws, a, glow: 0.3 });
-      drawText(b, m, x0 + ww + gap + mw / 2, y, ms, 0xffc46a, a, 0, 0.4);
+      const k = clamp01(q.t / 0.1), s = (0.6 + 0.4 * k) * (1 + 0.4 * Math.max(0, 1 - q.t / 0.14)) * (q.small ? 0.72 : 1);
+      const m = q.mult > 0 ? `+${q.mult.toFixed(1).replace(/\.0$/, '')}` : '';
+      const ws = s * 0.92, ms = 0.5 * s, W = (id: PatternId): number => textWidth(PATTERNS[id].name, (ws * 27) / 40), ww = W(q.id), aw = q.and ? W(q.and) + 10 * s : 0, mw = m ? textWidth(m, ms) + 9 * s : 0;
+      let x = q.x - (aw + ww + mw) / 2;
+      const y = q.y - q.t * 16;
+      if (q.and) {
+        b.draw(`w/${q.and}`, x + (aw - 10 * s) / 2, y, { sx: ws, a, glow: 0.3 });
+        x += aw;
+      }
+      b.draw(`w/${q.id}`, x + ww / 2, y, { sx: ws, a, glow: 0.3 });
+      if (m) drawText(b, m, x + ww + mw / 2 + 4 * s, y, ms, 0xffc46a, a, 0, 0.4);
     }
     this.toasts = this.toasts.filter((q) => q.t < q.life);
   }

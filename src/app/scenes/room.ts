@@ -25,6 +25,8 @@ export interface RoomOpts {
   onEvents?: (e: readonly SimEvent[], w: World) => void;
   /** Lessons learned so far (mutated), and how many squares have ever been entered. */
   coach?: { learned: string[]; rooms: number };
+  /** Figures sewn before: the others show as a question mark while aiming. */
+  known?: ReadonlySet<string>;
   notions?: () => { id: string; name: string; icon: (e: import('../../art/emb.ts').Emb) => void }[];
   thread?: { color: number; glow: number };
   /** Title card shown at the start of a boss. */
@@ -37,6 +39,8 @@ export interface RoomResult {
   time: number;
   /** The thread path that shut the last tear, in 0..1 space. */
   stitch: number[] | null;
+  /** A tear was shut with the figure it asked for: that alone counts as quick work. */
+  quick: boolean;
 }
 
 export class RoomScene implements Scene {
@@ -51,6 +55,7 @@ export class RoomScene implements Scene {
   private caption: HTMLElement | null = null;
   private pts: number[] | null = null;
   private won: number[] | null = null;
+  private quick = false;
   private coach: Coach | null = null;
   private card: HTMLElement | null = null;
   private cardT = 0;
@@ -63,6 +68,8 @@ export class RoomScene implements Scene {
     app.r.mood = { ...o.mood };
     this.view = new WorldView(app.r, world, o.palette, o.seed);
     this.view.shakeScale = app.settings.shake;
+    this.view.aimLine = app.settings.aimLine;
+    this.view.known = o.known ?? null;
     this.hud = new Hud(app.ui, o.buttons);
     this.foley = new Foley(app.audio, world, () => app.r.cam.x, () => app.r.viewW / 2);
     if (o.coach) this.coach = new Coach(app, o.coach.learned, o.coach.rooms);
@@ -92,14 +99,14 @@ export class RoomScene implements Scene {
   }
 
   private result(): RoomResult {
-    return { world: this.world, time: this.time, stitch: this.won };
+    return { world: this.world, time: this.time, stitch: this.won, quick: this.quick };
   }
 
   update(dt: number): void {
     const w = this.world, app = this.app, live = !this.paused && !app.ui.modal;
     if (live) {
-      const [sx, sy] = app.toScreen(w.player.x, w.player.y - 8);
-      app.input.sample(this.inp, sx, sy);
+      app.hands(this.inp, w);
+      this.view.aimReach = this.inp.reach;
       this.acc += dt * app.settings.speed;
       let n = 0;
       while (this.acc >= DT && n++ < 12) {
@@ -142,7 +149,8 @@ export class RoomScene implements Scene {
 
   private on(e: SimEvent): void {
     if (e.e === 'pull') this.pts = this.world.cinches.find((c) => c.id === e.id)?.pts ?? null;
-    else if (e.e === 'mend' && e.last && this.pts) {
+    if (e.e === 'mend' && e.swatch) this.quick = true;
+    if (e.e === 'mend' && e.last && this.pts) {
       const a = this.world.arena, k = 1 / Math.max(a.w, a.h);
       this.won = this.pts.map((v) => Math.round((v * k + 0.5) * 1000) / 1000);
     } else if (e.e === 'clear') this.endT = 0;

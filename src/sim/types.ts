@@ -46,6 +46,8 @@ export interface PlayerInput {
   notion: boolean;
   /** Half-angle of aim magnetism in radians: small for mouse, larger for stick and touch. */
   assist: number;
+  /** How far the lunge should carry, in world units (the cursor's distance). Omitted: as far as it goes. */
+  reach?: number;
 }
 
 export const noInput = (): PlayerInput => ({ mx: 0, my: 0, ax: 1, ay: 0, lunge: false, pull: false, notion: false, assist: 0.08 });

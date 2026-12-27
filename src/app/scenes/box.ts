@@ -74,8 +74,7 @@ export class BoxScene implements Scene {
     const w = this.world, app = this.app;
     this.t += dt;
     if (!app.ui.modal) {
-      const [sx, sy] = app.toScreen(w.player.x, w.player.y - 8);
-      app.input.sample(this.inp, sx, sy);
+      app.hands(this.inp, w);
       if (this.view.asleep) {
         if (this.t > 0.9 && (this.inp.mx || this.inp.my || this.inp.lunge)) this.view.asleep = false;
         this.inp.mx = this.inp.my = 0;

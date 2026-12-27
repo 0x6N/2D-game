@@ -3,7 +3,7 @@ import type { App } from './app.ts';
 import { MapScene } from './scenes/map.ts';
 import { RoomScene, type RoomResult } from './scenes/room.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../content/index.ts';
-import { crossSeam, difficulty, mendSquare, newRun, patchSource, type NewRun } from '../run/run.ts';
+import { crossSeam, depthAt, mendSquare, newRun, patchSource, progress, seamDepth, type NewRun } from '../run/run.ts';
 import { activePatches, equip } from '../run/build.ts';
 import { buildBoss, buildWorld, makeRoom } from '../run/rooms.ts';
 import { bandOf, idx } from '../run/quilt.ts';
@@ -15,7 +15,7 @@ import { THREADS, threadById } from '../content/threads.ts';
 import { NOTIONS, notionById } from '../content/notions.ts';
 import { BINDINGS, bindingById } from '../content/bindings.ts';
 import { PIN_DEFS } from '../content/pins.ts';
-import { PATTERNS, PATTERN_IDS, type PatternId } from '../sim/patterns.ts';
+import { PATTERNS, PATTERN_IDS, SHAPE_IDS, type PatternId, type ShapeId } from '../sim/patterns.ts';
 import { choose, notice, type ChoiceOpt } from './overlays.ts';
 import type { World } from '../sim/world.ts';
 import type { Meta } from '../run/meta.ts';
@@ -59,7 +59,7 @@ export class Night {
   }
 
   private rng(label: string): Rng {
-    return new Rng((this.run.seed ^ hashString(`${label}:${difficulty(this.run)}:${this.run.buttons}`)) >>> 0);
+    return new Rng((this.run.seed ^ hashString(`${label}:${progress(this.run)}:${this.run.buttons}`)) >>> 0);
   }
 
   map(fresh?: number): void {
@@ -166,6 +166,12 @@ export class Night {
     }
   };
 
+  /** Figures this player has sewn at least once: the only ones a tear may ask for. */
+  private known(): ShapeId[] {
+    const k = SHAPE_IDS.filter((s) => this.meta.patterns[s] || this.run.stats.patterns[s]);
+    return k.length ? k : ['running'];
+  }
+
   private bank(r: RoomResult): void {
     const run = this.run;
     run.hp = Math.max(0, r.world.player.hp);
@@ -181,6 +187,7 @@ export class Night {
       buttons: this.run.buttons, onPause: () => this.onPause(), onEvents: this.watch, thread: { color: th.color, glow: th.glow },
       notions: () => this.run.notions.map((n) => notionById(n)!).filter(Boolean),
       coach: { learned: this.meta.learned, rooms: this.meta.totals.mended + this.run.stats.mended },
+      known: new Set<string>([...Object.keys(this.meta.patterns), ...Object.keys(this.run.stats.patterns)]),
       onDeath: (r: RoomResult) => {
         this.bank(r);
         this.run.over = 'fell';
@@ -195,7 +202,7 @@ export class Night {
     if (q.type === 'stall') return void this.stall(q);
     if (q.type === 'keepsake') return void this.keepsake(q);
     const run = this.run, biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
-    const spec = makeRoom(q.seed, q.type, difficulty(run), roomSource(biome), q.rule, run.looseThreads);
+    const spec = makeRoom(q.seed, q.type, depthAt(run, q.r), { ...roomSource(biome), figures: this.known() }, q.rule, run.looseThreads);
     const w = buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
     const rule = RULES.get(q.rule);
     if (rule) {
@@ -210,11 +217,18 @@ export class Night {
         this.bank(r);
         q.stitch = r.stitch;
         if (!this.meta.memories.includes(q.memory)) this.meta.memories.push(q.memory);
-        const rng = this.rng('drop');
-        mendSquare(run, q, r.time < spec.par);
-        void this.spoils(q, rng).then(() => this.map(idx(q.c, q.r)));
+        const rng = this.rng('drop'), { four } = mendSquare(run, q, r.quick || r.time < spec.par);
+        void this.spoils(q, rng).then(() => this.block(four)).then(() => this.map(idx(q.c, q.r)));
       },
     }));
+  }
+
+  /** Two by two: one of the four may be reinforced. */
+  private async block(four: Square[] | null): Promise<void> {
+    if (!four) return;
+    for (const s of four) s.block = true;
+    const s = await this.pickPatch('Four-Patch', 'Four squares, mended together. The corners hold. One of them can be reinforced: its numbers double.', (q) => four.includes(q) && q.level < 2);
+    if (s) s.level = 2;
   }
 
   /** Small extras after a square. */
@@ -240,8 +254,8 @@ export class Night {
 
   private done(q: Square): void {
     if (!this.meta.memories.includes(q.memory)) this.meta.memories.push(q.memory);
-    mendSquare(this.run, q, false);
-    this.map(idx(q.c, q.r));
+    const { four } = mendSquare(this.run, q, false);
+    void this.block(four).then(() => this.map(idx(q.c, q.r)));
   }
 
   private async pickPatch(title: string, text: string, ok: (q: Square) => boolean = () => true): Promise<Square | null> {
@@ -415,7 +429,7 @@ export class Night {
       return;
     }
     const biome = BIOMES[BAND_ORDER[Math.min(3, b.band)]!];
-    const w = buildBoss(b, difficulty(run), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES);
+    const w = buildBoss(b, seamDepth(run, run.seams), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES);
     this.prepare(w);
     this.app.audio.play(b.music);
     void this.app.audio.sting('sting_boss', 0.3, 1.8);

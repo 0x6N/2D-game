@@ -2,7 +2,7 @@
 import type { World } from '../sim/world.ts';
 import type { Hooks } from '../sim/hooks.ts';
 import type { Fabric, PatchDef, RunState } from './types.ts';
-import { idx, linkOf, neighbours } from './quilt.ts';
+import { idx, linkOf } from './quilt.ts';
 
 export const isHeirloom = (patches: Map<string, PatchDef>) => (id: string | null): boolean => id !== null && patches.get(id)?.rarity === 'heirloom';
 
@@ -26,8 +26,6 @@ export const activePatches = (run: RunState, patches: Map<string, PatchDef>): Ac
     const def = patches.get(q.patch);
     if (!def) continue;
     const l = linkOf(run, q, wild), k = idx(q.c, q.r);
-    // Bias Binding: any mended neighbour will do.
-    if (!l.matched && run.bindings.includes('bias') && neighbours(run, q).some((n) => n.state === 'mended' && n.patch !== null)) l.matched = true;
     const mem = (run.mem[k] ??= {});
     out.push({ square: k, def, matched: l.matched, nine: l.nine, lv: q.level, hooks: def.make({ matched: l.matched, lv: q.level, mem, night }) });
   }

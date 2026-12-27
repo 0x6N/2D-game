@@ -118,8 +118,7 @@ export class TitleScene implements Scene {
     const w = this.w, app = this.app;
     this.t += dt;
     if (!app.ui.modal) {
-      const [sx, sy] = app.toScreen(w.player.x, w.player.y - 8);
-      app.input.sample(this.inp, sx, sy);
+      app.hands(this.inp, w);
       if (!this.awake) {
         if (this.inp.lunge || this.inp.pull || this.inp.mx || this.inp.my) {
           this.awake = true;

@@ -86,6 +86,17 @@ export class App {
     return [sx * k, sy * k];
   }
 
+  /** Reads the player's hands for a world: where the cursor is also says how far to lunge. */
+  hands(inp: PlayerInput, w: World): PlayerInput {
+    const p = w.player, [sx, sy] = this.toScreen(p.x, p.y - 8);
+    this.input.sample(inp, sx, sy);
+    if (this.input.device === 'kbm' && this.input.aimMode === 'cursor') {
+      const perPx = this.r.viewH / this.r.cam.zoom / window.innerHeight;
+      inp.reach = Math.hypot(this.input.mouseX - sx, this.input.mouseY - sy) * perPx;
+    } else inp.reach = undefined;
+    return inp;
+  }
+
   /** Fade out, swap, fade in. */
   go(make: () => Scene, speed = 1): void {
     this.fadeTo = 1;

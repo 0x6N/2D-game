@@ -37,12 +37,15 @@ export interface Cinch {
   total: number;
   /** The thread as it was, for the renderer. */
   pts: number[];
+  /** Direction the last lunge that caught something was going. */
+  dx: number;
+  dy: number;
   forms: Partial<Record<PatternId, number>>;
   popped: number;
   landed: number;
   started: boolean;
-  /** Tears struck by this pull, and whether each will close. */
-  tears: { tear: Tear; dmg: number; closes: boolean; clean: boolean }[];
+  /** The tear this pull ends on, what it takes off it, and whether that is enough. */
+  tear: { tear: Tear; dmg: number; net: number; closes: boolean; clean: boolean; swatch: boolean } | null;
   sewn: number;
   done: boolean;
 }
@@ -50,17 +53,24 @@ export interface Cinch {
 export const stepCinch = (w: World, c: Cinch, dt: number): void => {
   c.t += dt;
   if (c.t < c.taut) return;
-  const rt = c.t - c.taut, st = w.stats;
+  const rt = c.t - c.taut, st = w.stats, ae = c.anchor.ent;
+  // Bosses do not stand still for it.
+  if (ae && ae.etype === 'enemy' && (ae as Enemy).boss && !ae.dead) {
+    c.ax = ae.x;
+    c.ay = ae.y;
+  }
   if (!c.started) {
     c.started = true;
     gather(w, c);
   }
   // Crossings pop one after another as the thread straightens.
-  const xs = c.tally.hand.crossings;
+  const xs = c.tally.crossings, shaped = c.forms.cross !== undefined;
   while (c.popped < xs.length && rt > c.popped * 0.03) {
     const q = xs[c.popped++]!;
     w.emit({ e: 'cross', x: q.x, y: q.y, r: st.crossRadius });
     w.areaDamage(q.x, q.y, st.crossRadius, c.total * st.crossDamage, 'knot', c.id);
+    // Cross-Stitch proper: nailed to the cloth.
+    if (shaped) for (const e of w.enemies) if (!e.dead && !e.boss && !e.yank && dist(e.x, e.y, q.x, q.y) < st.crossRadius + e.r) e.stun = Math.max(e.stun, 2);
   }
   for (const f of c.flights) {
     if (f.landed) continue;
@@ -125,6 +135,14 @@ const gather = (w: World, c: Cinch): void => {
     e.ky += (dy / d) * 420 * k;
     e.stun = Math.max(e.stun, 0.3);
   }
+  const s = c.tally.shape;
+  if (!s) return;
+  if (s.id === 'snowflake') {
+    const r = 200 + s.r;
+    w.emit({ e: 'shatter', x: s.x, y: s.y, r });
+    for (const q of w.shots) if (!q.dead && !q.yank && dist(q.x, q.y, s.x, s.y) < r) w.endShot(q);
+    for (const e of w.enemies) if (!e.dead && !e.boss && dist(e.x, e.y, s.x, s.y) < r + 80) e.chill = Math.max(e.chill, 3.5);
+  } else if (s.id === 'basket') w.mat(s.x, s.y, Math.max(74, s.r + 34), 6);
 };
 
 /** Reeled things batter whatever they pass through. */
@@ -155,7 +173,7 @@ const land = (w: World, c: Cinch, f: Flight): void => {
   f.landed = true;
   const i = c.landed++, e = f.ent, a = c.anchor;
   w.emit({ e: 'land', id: c.id, ent: e, x: e.x, y: e.y, i, n: c.flights.length, speed: f.len / Math.max(0.01, f.at) });
-  const sealing = a.kind === 'tear' && c.tears.some((t) => t.tear === a.ent && t.closes);
+  const sealing = c.tear !== null && c.tear.closes;
   if (e === a.ent) return; // a lone hooked thing: the knot deals with it
   if (a.ent && !a.ent.dead) {
     const share = (c.total * w.stats.anchor) / Math.max(1, c.flights.length);
@@ -170,7 +188,7 @@ const land = (w: World, c: Cinch, f: Flight): void => {
       c.sewn++;
       w.kill(en, 'mend', f.dx, f.dy, true);
     } else if (!en.dead) {
-      en.stun = Math.max(en.stun, c.forms.zigzag !== undefined ? 1.8 : 0.85);
+      en.stun = Math.max(en.stun, c.forms.zigzag !== undefined ? 2.4 : 0.85);
       const back = (a.ent ? a.ent.r : 6) + e.r * 0.9;
       const q = w.arena.resolve(c.ax - f.dx * back, c.ay - f.dy * back, e.r * 0.8);
       e.x = q.x;
@@ -197,7 +215,10 @@ const knot = (w: World, c: Cinch): void => {
     s.yank = 0;
     if (s.etype === 'enemy') w.damage(s as Enemy, c.total, 'cinch', 0, 0, ap);
   }
-  const r = (st.knotRadius + Math.min(70, c.n * 7)) * (c.forms.garland !== undefined ? 1.8 : 1);
+  // Force the anchor had no use for goes into the burst: nothing is wasted.
+  let over = 0;
+  if (a.ent?.etype === 'enemy' && !a.ent.dead) over = Math.max(0, c.total - (a.ent as Enemy).hp) / Math.max(1, (a.ent as Enemy).maxHp);
+  const r = st.knotRadius + Math.min(70, c.n * 7) + Math.min(110, Math.log2(1 + over) * 42);
   w.emit({ e: 'knot', id: c.id, x: c.ax, y: c.ay, n: c.n, total: c.total, r, anchor: a.kind });
   if (a.ent) {
     a.ent.yank = 0;
@@ -208,28 +229,60 @@ const knot = (w: World, c: Cinch): void => {
     } else if (a.ent.etype === 'shot') w.endShot(a.ent as Shot);
   }
   if (c.n > 1) w.areaDamage(c.ax, c.ay, r, c.total * st.knotDamage, 'knot', c.id, 200);
-  if (c.forms.matched !== undefined) w.dropButtons(c.ax, c.ay, c.forms.matched);
+  if (ap && c.n > 1) spear(w, c);
+  if (c.forms.matched !== undefined) w.dropButtons(c.ax, c.ay, 1 + c.forms.matched);
   if (c.forms.sampler !== undefined) {
     w.player.charges = st.pins;
     w.emit({ e: 'charge', n: st.pins });
   }
-  w.freeze(0.025 + Math.min(0.075, c.n * 0.009));
-  for (const t of c.tears) {
-    if (t.tear.dead) continue;
-    if (t.closes) w.mend(t.tear, t.clean, t.tear === a.ent ? c.sewn : 0);
-    else {
-      t.tear.strain = Math.max(1, t.tear.strain - t.dmg);
-      t.tear.flash = 1;
-      t.tear.mending = false;
-      w.emit({ e: 'tearHit', ent: t.tear, amount: t.dmg, left: t.tear.strain });
-    }
+  w.freeze(0.025 + Math.min(0.05, c.n * 0.006));
+  const t = c.tear;
+  if (t && !t.tear.dead) {
+    if (t.closes) {
+      const spare = t.net - t.tear.strain;
+      w.mend(t.tear, t.clean, c.sewn, t.swatch);
+      if (spare > 0) spill(w, t.tear, spare * 0.3);
+    } else w.strain(t.tear, t.net);
   }
   for (const h of w.hooks) h.knot?.(w, c);
 };
 
-/** How hard a pull of `total` strikes a tear. Finishing on it, and lacing more of it, both count. */
-export const tearDamage = (total: number, laced: number, eyelets: number, anchored: boolean): number =>
-  Math.round(total * (anchored ? 1 : 0.5) * (1 + laced / Math.max(1, eyelets)));
+/** Running Stitch does not stop at the end: it goes on through whatever is behind. */
+const spear = (w: World, c: Cinch): void => {
+  const L = 270, x2 = c.ax + c.dx * L, y2 = c.ay + c.dy * L;
+  w.emit({ e: 'spear', x: c.ax, y: c.ay, x2, y2 });
+  for (const e of w.enemies) {
+    if (e.dead || e.hidden || e === c.anchor.ent || segDist2(e.x, e.y, c.ax, c.ay, x2, y2) > (e.r + 16) ** 2) continue;
+    if (!e.boss) {
+      e.kx += c.dx * 380;
+      e.ky += c.dy * 380;
+      e.stun = Math.max(e.stun, 0.4);
+    }
+    w.damage(e, c.total * 0.6, 'knot', c.dx, c.dy, true);
+  }
+};
+
+/** What a closed tear did not need tugs at the next one. */
+const spill = (w: World, from: Tear, amount: number): void => {
+  let best: Tear | null = null, bd = Infinity;
+  for (const t of w.tears) {
+    if (t === from || t.dead || !t.open || t.mending) continue;
+    const d = dist(t.x, t.y, from.x, from.y);
+    if (d < bd) {
+      bd = d;
+      best = t;
+    }
+  }
+  const n = Math.round(Math.min(amount, best ? best.strain * 0.6 : 0));
+  if (best && n >= 1) {
+    w.emit({ e: 'spill', x: from.x, y: from.y, x2: best.x, y2: best.y });
+    w.strain(best, n);
+  }
+};
+
+/** How hard a pull of `total` strikes the tear it ends on: up to four fifths more when every eyelet is laced. */
+export const LACE = 0.8;
+export const tearDamage = (total: number, laced: number, eyelets: number): number => Math.round(total * (1 + (LACE * laced) / Math.max(1, eyelets)));
 
 export const launch = (w: World, c: Cinch): void => {
   const L = c.flights.reduce((m, f) => Math.max(m, f.len), 0);
@@ -241,5 +294,4 @@ export const launch = (w: World, c: Cinch): void => {
     prev = f.at;
   }
   c.dur = Math.max(dur, prev);
-  void dist;
 };

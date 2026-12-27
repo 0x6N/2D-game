@@ -3,10 +3,27 @@
 Read `docs/GDD.md` first (sections 1-3, 6, 7, 9). This file is how to build content against the engine. Everything is TypeScript, strict. Simulation code (`src/sim`, `src/content`, `src/run`) must never touch the DOM or import from `src/gfx`, `src/view`, `src/ui` or `src/art`.
 Randomness comes from `w.rng` only. Units are world units; the screen is about 1080 x 610 of them. y points down.
 
+## READ THIS IF YOU STARTED BEFORE THE RULES CHANGED (27 December)
+
+The core was rebuilt after it was measured. The API you know still works, but fights behave differently. What it means for creatures and bosses:
+
+* **Lunges are only safe while travelling.** No safety after landing, none for crossing your own thread. Attacks should be either *thin* (dangerous for 0.1 s or less: lunge through) or *thick* (0.24 s or more: be somewhere else). Avoid the middle.
+* **Everything gives a pin back once per thread**, bosses too. Nobody can live inside a boss any more.
+* **Bosses are never beads** (`weight` is ignored) and one pull takes at most 34% of `maxHp`. Damage is exactly what the player brings, so a boss lives or dies by its *supply*: keep at least 6 soft, stringable things (not shots) on the floor, topped up every 3 s or so, never a 4 s drought. Things knocked off the boss by its own attacks are the best supply. Set health from `strainAt(d) * k` and test with `tools/boss.ts`: average should take 50-80 s, novice may lose more than half the time, expert not under 30 s.
+* **Being hit drops the thread** (`w.fallen`), it does not destroy it. `w.thread` is replaced by a new object on every pull and every hit: never keep a reference across ticks.
+* **Crowds take turns.** Before a small creature winds up, ask `if (w.mayStrike(e, seconds))`; if it says no, keep moving. Elites and bosses never need to ask.
+* **`kind`** on `EnemyDef`/`PropDef`: `'fluff' | 'steel' | 'wing' | 'button'`, by silhouette, for sets. Defaults: fliers 'wing', other creatures 'fluff', props 'button'. Say it explicitly.
+* **`onHeld(e, w, held, dt)`** runs while a creature hangs on the thread: live beads. `w.cutDown(e)` cuts it (and everything older) loose.
+* **Nothing dies on the thread**: damage to a strung creature stops at 1 hp until the pull.
+* **Tears breathe out groups** thrown 120-260 units into the room in a formation (`src/sim/deal.ts`), not single file. To throw something yourself: spawn it with `emerge: 0.5` and set `e.toss = { x0, y0, x1, y1, dur: 0.5 }`.
+* Health by beads needed at d=0 (bead worth about 3-5, anchor takes double): fodder 6-9 (any pull), flier 12, common 18-28, heavy 50-60, elite x2.2.
+* Laid thread between lunges runs *under* the cloth. Only `thread.strokes` are really there.
+* Rooms are tested with `node tools/run.mjs tools/gates.ts <depths> <rooms> <who> <biome>`.
+
 ## The fight in thirty seconds (code names)
 
 `World` (`src/sim/world.ts`) holds `player, enemies, shots, props, tears, hazards, chalks, thread, cinches, ghosts, stats, hooks, rng, arena`. The player's lunge calls `pierce()` on what it passes, adding `Bead`s to `w.thread`. `pull()` makes a `Cinch` (`src/sim/cinch.ts`), which flies
-everything to the anchor and deals `total` damage to each (anchor twice). Tears are struck through `tearDamage`. Events (`src/sim/events.ts`) tell the view, audio and bots what happened: use `w.emit({ e: 'sfx', id, x, y })` for custom sounds.
+everything to the anchor and deals `total` damage to each (anchor twice). Tears are struck through `World.strikes`. Events (`src/sim/events.ts`) tell the view, audio and bots what happened: use `w.emit({ e: 'sfx', id, x, y })` for custom sounds.
 
 ## Creatures
 
@@ -24,7 +41,7 @@ Fairness rules, no exceptions:
 * Contact damage only from creatures that visibly mean it.
 * Use `e.setAnim(name)` for poses; the rig reads `e.anim` and `e.animT` (seconds in that anim).
 
-Numbers at difficulty 0 (health is multiplied by `hpAt(d)`; do not scale by hand): fodder hp 9-15 weight 3-5 cost 1-2; common hp 20-36 weight 6-8 cost 3-4; heavy hp 55-80 weight 12-16 cost 6-7 `armor` 8-14. Speeds: fodder 85-130, common 55-140, heavy 45-70. The player walks 252 and lunges 236 in 0.155 s.
+Numbers at difficulty 0 (health is multiplied by `hpAt(d)`; do not scale by hand): fodder hp 6-12 weight 3-5 cost 1-2; common hp 18-28 weight 6-8 cost 3-4; heavy hp 50-60 weight 12-16 cost 6-7 `armor` 8-14. Speeds: fodder 85-130, common 55-140, heavy 45-70. The player walks 252 and lunges up to 236 in 0.155 s.
 Weight is a gift to the player: annoying things should be worth stringing.
 
 ## Art

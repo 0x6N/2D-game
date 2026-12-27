@@ -20,16 +20,19 @@ interface Lesson {
 const LESSONS: Lesson[] = [
   { id: 'move', from: 0, when: () => true, text: (k) => (k('up') === 'stick' ? '[[Left stick]] to walk' : k('up') === 'thumb' ? '**Left thumb** to walk' : `[[${k('up')}]] [[${k('left')}]] [[${k('down')}]] [[${k('right')}]] to walk`), done: (_e, _w, c) => c.walked > 150, max: 9 },
   { id: 'string', from: 0, when: (w) => w.enemies.some((e) => e.emerge <= 0) && w.thread.beads.length < 2, text: (k) => `${k('lunge')} to lunge. Go *through* things to string them`, done: (e) => e.e === 'pierce' && e.n >= 2 },
-  { id: 'pull', from: 0, when: (w) => w.thread.beads.length >= 2, text: (k) => `${k('pull')} to pull. Everything flies to the *end* of your thread`, done: (e) => e.e === 'pull' && e.n >= 2 },
-  { id: 'greed', from: 0, when: (w, c) => c.knows('pull') && w.thread.beads.length === 1, text: () => 'Three on a thread are worth far more than three pulls of one', done: (e) => e.e === 'pull' && e.n >= 3, max: 8 },
-  { id: 'lace', from: 0, when: (w, c) => c.knows('pull') && w.tears.some((t) => t.open && !t.dead) && w.thread.laces.length === 0, text: () => 'That number is the tear\'s **strain**. Lunge across it, at an eyelet, to stitch your thread to it', done: (e) => e.e === 'stitch' },
-  { id: 'mend', from: 0, when: (w) => w.thread.laces.length > 0, text: (k) => `The number at your needle is what a pull is worth. Finish *on the tear* to strike it twice as hard, then ${k('pull')}`, done: (e) => e.e === 'mend', max: 16 },
-  { id: 'hurt', from: 0, when: (w) => w.player.hurtT < 1.5 && w.player.hp > 0, text: () => 'Being hurt breaks your thread. Lunging passes safely through almost anything', done: () => false, max: 5 },
+  { id: 'pull', from: 0, when: (w) => w.thread.beads.length >= 3, text: (k) => `${k('pull')} to pull. Everything flies to the last thing you went through`, done: (e) => e.e === 'pull' && e.n >= 2 },
+  { id: 'greed', from: 0, when: (w, c) => c.knows('pull') && w.thread.beads.length >= 1 && w.thread.beads.length < 4, text: () => 'Five on one thread are worth far more than five pulls of one', done: (e) => e.e === 'pull' && e.n >= 5, max: 9 },
+  { id: 'lace', from: 0, when: (w, c) => c.knows('pull') && w.tears.some((t) => t.open && !t.dead) && w.thread.beads.length >= 2 && w.thread.laces.length === 0, text: () => 'That number is the tear\'s **strain**. Fill your thread, then finish *across the tear*', done: (e) => e.e === 'stitch' },
+  { id: 'mend', from: 0, when: (w) => w.thread.laces.length > 0 && w.thread.beads.length > 0, text: (k) => `The number at your needle has to beat the tear\'s. When it turns gold, ${k('pull')}`, done: (e) => e.e === 'mend', max: 16 },
+  { id: 'spring', from: 0, when: (w, c) => c.knows('mend') && w.tears.some((t) => t.open && !t.dead && t.tugs >= 2 && t.strain > t.maxStrain * 0.7), text: () => 'Small pulls spring back. Bring it something big', done: (e) => e.e === 'mend', max: 7 },
+  { id: 'hurt', from: 0, when: (w) => w.fallen !== null, text: () => 'You dropped your thread. **Run back** and pick it up', done: (e) => e.e === 'thread' && e.what === 'regrabbed', max: 5 },
+  { id: 'safe', from: 0, when: (w) => w.player.hurtT < 1.5 && w.player.hp > 0 && w.fallen === null, text: () => 'Nothing can touch you *while you are lunging*. Landing is another matter', done: () => false, max: 5 },
   { id: 'anchor', from: 1, when: (w) => w.thread.beads.length >= 2 && w.enemies.some((e) => e.def.weight >= 6), text: () => 'Whatever you go through *last* takes the pull twice', done: (e) => e.e === 'pull' && e.anchor === 'ent' && e.n >= 3, max: 9 },
   { id: 'chalk', from: 1, when: (w) => w.chalks.length > 0, text: () => 'Tailor\'s chalk marks where something is about to land', done: () => false, max: 5 },
-  { id: 'cross', from: 2, when: (w) => w.thread.strokes.length >= 3 && w.thread.beads.length >= 1, text: () => 'Cross your own thread: your pin comes back, nothing can touch you for a moment, and the crossing bursts', done: (e) => e.e === 'crossing', max: 10 },
-  { id: 'loop', from: 3, when: (w, c) => c.knows('cross') && w.enemies.length >= 3, text: () => 'Close a loop around things and they are caught as well', done: (e, w) => e.e === 'pull' && e.patterns.some((p) => p.id === 'eyelet') && w !== null, max: 10 },
-  { id: 'spool', from: 2, when: (w) => w.thread.strokes.length >= w.stats.spool, text: () => 'Your thread is only so long. Past seven strokes the far end slips loose', done: () => false, max: 6 },
+  { id: 'cross', from: 2, when: (w) => w.thread.strokes.length >= 2 && w.thread.beads.length >= 2 && w.thread.shape === null, text: () => 'The *shape* of your thread counts. Cross two lunges and see', done: (e) => e.e === 'shape' && e.id !== 'running', max: 10 },
+  { id: 'swatch', from: 2, when: (w) => w.tears.some((t) => t.open && !t.dead && t.swatch !== null), text: () => 'A tear with a pattern pinned to it wants *that* figure: half as much again', done: (e) => e.e === 'mend' && e.swatch, max: 9 },
+  { id: 'loop', from: 3, when: (w, c) => c.knows('cross') && w.enemies.length >= 5, text: () => 'Close a loop around things and they are caught, all of them', done: (e) => e.e === 'loop' && e.n >= 2, max: 10 },
+  { id: 'spool', from: 2, when: (w) => w.thread.strokes.length >= w.stats.spool, text: () => 'Your thread is only so long. Past seven lunges the far end slips loose', done: () => false, max: 6 },
 ];
 
 export class Coach {

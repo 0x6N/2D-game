@@ -60,7 +60,27 @@ export class Foley {
       }
       case 'stitch': a.sfx('stitch', { pan: this.pan(e.x), rate: 0.92 + (e.have / Math.max(1, e.need)) * 0.24 }); break;
       case 'crossing': a.sfx('crossing', { pan: this.pan(e.x), rate: 1 + Math.min(0.5, e.n * 0.06), min: 0.05 }); break;
-      case 'loop': a.sfx('loop', { pan: this.pan(e.x), min: 0.2 }); break;
+      case 'loop': if (e.n > 0) a.sfx('loop', { pan: this.pan(e.x), min: 0.2 }); break;
+      // A figure closes: the top of the chord, spread.
+      case 'shape': {
+        const n = ['running', 'cross', 'zigzag', 'snowflake', 'basket', 'star'].indexOf(e.id);
+        a.sfx('loop', { pan: this.pan(e.x), rate: 1.12 + n * 0.05, gain: 0.8, min: 0.1 });
+        for (let i = 0; i <= 1 + Math.floor(n / 2); i++) a.note(4 + n + i * 2, 0.55, this.pan(e.x));
+        break;
+      }
+      case 'thread':
+        if (e.what === 'dropped') a.sfx('slip', { gain: 1.2, rate: 0.8 });
+        else if (e.what === 'regrabbed') {
+          a.sfx('taut', { rate: 1.25 });
+          for (let i = 0; i < Math.min(5, e.n); i++) a.note(i + 1, 0.6, this.pan(e.x));
+        }
+        break;
+      case 'zip': a.sfx('reel', { rate: 1.3 }); break;
+      case 'spear': a.sfx('swipe', { pan: this.pan(e.x), rate: 1.25 }); break;
+      case 'spill': a.sfx('stitch', { pan: this.pan(e.x2), rate: 1.2 }); break;
+      case 'mat': a.sfx('bloom', { pan: this.pan(e.x), rate: 0.8, gain: 0.7 }); break;
+      case 'exhale': a.sfx('spawn', { pan: this.pan(e.ent.x), rate: 0.8, gain: 1.1 }); break;
+      case 'held': a.sfx('dry', { rate: 0.8 }); break;
       case 'snag': a.sfx('snag', { pan: this.pan(e.x), min: 0.05 }); a.note(Math.max(0, e.n - 1), 0.45, this.pan(e.x)); break;
       case 'slip': a.sfx('slip'); break;
       case 'snap': a.sfx('snap', { pan: this.pan(e.x), gain: e.cause === 'hit' ? 1 : 0.85 }); a.dip(0.55, 0.35); break;
