@@ -42,7 +42,24 @@ export interface MapOpts {
   bird?: boolean;
   /** Square just mended, to celebrate on arrival. */
   fresh?: number;
+  /** Lessons learned so far (mutated): the map says one thing at a time, once each. */
+  learned?: string[];
 }
+
+interface Tip {
+  id: string;
+  when: (r: RunState, o: MapOpts) => boolean;
+  text: string;
+}
+/** In order of usefulness. At most one a visit, and never the same one twice in a lifetime. */
+const TIPS: Tip[] = [
+  { id: 'map.choose', when: (r) => r.stats.mended === 0, text: 'Choose a square and mend it. Its **patch** is yours until morning' },
+  { id: 'map.match', when: (r, o) => r.stats.mended > 0 && reachable(r).some((q) => previewLink(r, q, isHeirloom(o.patches)).matched), text: 'A patch works harder *beside its own cloth*: that is what **Matched** means' },
+  { id: 'map.seam', when: (r) => seamOpen(r), text: 'The seam is within reach, and something is holding it. Go now, or mend a little more first' },
+  { id: 'map.loose', when: (r) => r.squares.some((q) => q.state === 'loose'), text: 'One of these is **coming loose**. It will be gone once you have mended something else' },
+  { id: 'map.four', when: (r) => reachable(r).some((q) => previewLink(r, q).four), text: 'Four mended squares in a block make a **Four-Patch**, and one of them may be reinforced' },
+  { id: 'map.clock', when: (r) => r.clock > 220, text: 'It gets light at six. Not everything has to be mended: only far enough to reach the top' },
+];
 
 export class MapScene implements Scene {
   readonly view: MapView;
@@ -64,6 +81,12 @@ export class MapScene implements Scene {
     this.el = h('div', { class: 'mapui' }, this.bar, this.card);
     app.ui.root.append(this.el);
     this.drawBar();
+    const tip = o.learned ? TIPS.find((t) => !o.learned!.includes(t.id) && t.when(run, o)) : undefined;
+    if (tip) {
+      o.learned!.push(tip.id);
+      this.tip = h('div', { class: 'prompt rise maptip' }, rich(tip.text));
+      app.ui.root.append(this.tip);
+    }
     const first = this.first();
     this.view.hover = first;
     this.show(first);
@@ -83,11 +106,13 @@ export class MapScene implements Scene {
     app.canvas.addEventListener('pointerup', this.click);
   }
   private restore: () => void;
+  private tip: HTMLElement | null = null;
 
   dispose(): void {
     this.restore();
     this.app.canvas.removeEventListener('pointerup', this.click);
     this.el.remove();
+    this.tip?.remove();
     this.view.dispose();
   }
   pause(): void {
@@ -191,6 +216,7 @@ export class MapScene implements Scene {
     // Down into the cloth, and the room comes up to meet you.
     this.view.dive = { ...(p.kind === 'seam' ? seamPos(p.band) : squarePos(p.q.c, p.q.r)), k: 0 };
     this.el.classList.add('leave');
+    this.tip?.remove();
     this.o.onGo(p);
   }
 

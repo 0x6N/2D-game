@@ -64,6 +64,8 @@ export class Night {
   private ruleSource() {
     return (rng: Rng, band: number, type: string): string => {
       if (type !== 'patch' && type !== 'snarl') return '';
+      // The first night has enough rules in it already.
+      if (this.meta.nights === 0 && band === 0) return '';
       const pool = [...RULES.values()].filter((r) => r.bands.includes(band));
       if (!pool.length || !rng.chance(type === 'snarl' ? 0.35 : 0.2)) return '';
       return rng.weighted(pool, (r) => r.weight).id;
@@ -97,7 +99,7 @@ export class Night {
     this.app.audio.prepare(BIOMES[BAND_ORDER[Math.min(3, run.seams)]!].music);
     this.app.go(() => new MapScene(this.app, run, {
       patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.bossFor(b)?.saying ?? '...'),
-      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done,
+      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, learned: this.meta.learned,
       onPause: () => this.onPause(), onPatches: () => this.onPatches(),
       onGo: (p) => {
         this.app.audio.sfx('map_go');
