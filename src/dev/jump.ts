@@ -50,6 +50,7 @@ export const install = (app: App, game: Game): void => {
       patches: [...PATCHES.keys()].filter((_, i) => i % 3 !== 0), foes: Object.fromEntries([...ENEMIES.keys()].filter((_, i) => i % 4 !== 3).map((k, i) => [k, 3 + i * 7])),
       patterns: { running: 120, cross: 60, zigzag: 14, star: 2, whipstitch: 9 }, book: { running: 90, 'matched.running': 8, cross: 44, 'sampler.cross': 3, zigzag: 12, star: 2 } });
     m.totals = { kills: 3120, pulls: 1480, beads: 7210, hurt: 212, mended: 101, time: 15240, sewn: 610, buttons: 1904 };
+    m.rag = [...PATCHES.keys()];
     m.gallery = [3, 7, 11].map((s) => { const run = goodNight(s); return { night: s, name: quiltName(run.seed), seams: run.seams, end: run.over, best: 900 * s, squares: run.squares.filter((q) => q.state === 'mended').map((q) => ({ c: q.c, r: q.r, f: q.fabric, p: q.patch, m: q.memory, s: q.stitch })) }; });
   };
   type Dev = { jump: (what: string, n?: number) => void; visit: (id: string) => void; square: (type: string) => boolean };

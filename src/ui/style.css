@@ -176,6 +176,8 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 
 .mapui.leave{transition:opacity .28s;opacity:0}
 
+.scraps{border-top:calc(2*var(--u)) dashed rgba(90,60,50,.28);margin-top:calc(8*var(--u))} .scraps small i{font-style:normal;color:var(--red)} .panel.morning{overflow-y:auto} .morning .pic canvas{max-height:44vh}
+
 /* ---- thumbs */
 .tbtn{position:absolute;display:grid;place-items:center;border-radius:50%;background:rgba(194,58,53,.82);border:calc(3*var(--u)) dashed rgba(251,233,207,.85);color:var(--cream);font-family:'Caprasimo';touch-action:none;user-select:none;-webkit-user-select:none}
 .tpull{right:calc(24px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));width:104px;height:104px;font-size:24px} .tpull:active{transform:scale(.93);filter:brightness(1.2)}

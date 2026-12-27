@@ -271,7 +271,7 @@ export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; o
 };
 
 /** The morning after: the quilt you made, as you made it, and what came home in her pockets. */
-export const morningCard = (app: App, o: { name: string; how: string; picture: HTMLElement; rows: [string, string][]; found: string[]; best: boolean }): Promise<void> => new Promise((done) => {
+export const morningCard = (app: App, o: { name: string; how: string; picture: HTMLElement; rows: [string, string][]; found: string[]; best: boolean; scraps?: { name: string; text: string; cloth: string; icon: HTMLElement }[] }): Promise<void> => new Promise((done) => {
   const u = app.ui, end = (): void => {
     close();
     done();
@@ -281,6 +281,7 @@ export const morningCard = (app: App, o: { name: string; how: string; picture: H
       ...o.rows.map(([a, b]) => h('div', { class: 'fig' }, h('span', null, a), h('b', null, b))),
       o.best ? h('p', { class: 'red small' }, 'Your best single pull so far.') : null,
       o.found.length ? h('p', { class: 'small' }, `In your pocket: a button off ${o.found.join('; one off ')}.`) : null)),
+    o.scraps?.length ? h('div', { class: 'scraps' }, h('h2', { class: 'fabhead' }, 'New in the ragbag', h('small', null, ' may turn up in any quilt from now on')), h('div', { class: `grid ${o.scraps.length > 2 ? 'three' : 'two'}` }, ...o.scraps.map((p) => h('div', { class: 'cell' }, p.icon, h('b', null, p.name), h('small', null, h('i', null, `${p.cloth}. `), ...rich(p.text)))))) : null,
     h('div', { class: 'row end' }, u.button('Morning', end)));
   const close = u.push(h('div', { class: 'layer veil on center' }, panel), end);
 });

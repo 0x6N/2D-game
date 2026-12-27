@@ -20,6 +20,7 @@ import { BUTTON_LIST, CONVOS, KEEPSAKE_LIST, MEMORY_LIST } from '../src/content/
 import { holds, newMeta, nextConvo } from '../src/run/meta.ts';
 import { Rng } from '../src/core/rng.ts';
 import { BADGES, earn } from '../src/run/badges.ts';
+import { inBag, newScraps } from '../src/run/ragbag.ts';
 
 const only = process.argv[2] ?? '';
 let bad = 0, good = 0;
@@ -286,6 +287,17 @@ test('puzzles are well made', () => {
     for (let i = 0; i < 30; i++) w.step(noInput());
     check(w.arena.inside(p.start.x, p.start.y, 8), `${p.id}: starts off the cloth`);
   }
+});
+test('the ragbag', () => {
+  const m = newMeta(), first = inBag(m, PATCHES).size;
+  check(first >= 12 && first < PATCHES.size, `${first} of ${PATCHES.size} to begin with`);
+  for (let i = 0; i < 80 && inBag(m, PATCHES).size < PATCHES.size; i++) {
+    const got = newScraps(m, PATCHES, 2);
+    check(got.length > 0 && !(m.nights < 3 && got.some((p) => p.rarity === 'heirloom')), `morning ${i}: ${got.map((p) => p.id)}`);
+    m.nights++;
+  }
+  check(inBag(m, PATCHES).size === PATCHES.size && new Set(m.rag).size === m.rag.length, 'some never turn up');
+  check(newScraps(m, PATCHES, 2).length === 0, 'more than there are');
 });
 test('badges', () => {
   const m = newMeta(), run = newRun({ seed: 3, night: 1 }, src);

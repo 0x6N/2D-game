@@ -36,6 +36,7 @@ import { Thread } from '../sim/thread.ts';
 import { lessonWorld } from '../content/lesson.ts';
 import { spritesOf } from '../art/creatures/index.ts';
 import { MOTIFS } from '../art/motifs/index.ts';
+import { inBag } from '../run/ragbag.ts';
 import { segIntersect } from '../core/math.ts';
 import { NELL } from '../content/bosses/nell.ts';
 import { dressLinen } from './scenes/last.ts';
@@ -53,7 +54,9 @@ export class Night {
   private readonly src: QuiltSource;
 
   constructor(private readonly app: App, private readonly meta: Meta, o: NewRun | null, resume?: RunState) {
-    this.src = { patch: patchSource(PATCHES), memory: memorySource(), rule: this.ruleSource() };
+    // The post is the same for everybody; otherwise a quilt is cut from what is in the ragbag.
+    const mode = resume?.mode ?? o?.mode ?? 'night';
+    this.src = { patch: patchSource(PATCHES, mode === 'daily' ? undefined : inBag(meta, PATCHES)), memory: memorySource(), rule: this.ruleSource() };
     this.run = resume ?? newRun(o!, this.src);
     app.run = this.run;
   }

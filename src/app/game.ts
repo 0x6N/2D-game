@@ -32,6 +32,9 @@ import { FABRICS, type Fabric } from '../run/types.ts';
 import { emblem } from '../art/emblems.ts';
 import { trials } from './neighbours.ts';
 import { COUNTS, earn } from '../run/badges.ts';
+import { newScraps } from '../run/ragbag.ts';
+import { patchThumb } from './tonight.ts';
+import type { PatchDef } from '../run/types.ts';
 import { MEMORY_LIST } from '../content/words.ts';
 import { PUZZLES } from '../content/trials.ts';
 
@@ -304,7 +307,7 @@ export class Game {
   }
 
   /** Puts a night away: what it earned, what was learned, what was in her pockets. */
-  private settle(run: RunState, by: string): string[] {
+  private settle(run: RunState, by: string): { found: string[]; scraps: PatchDef[] } {
     const m = this.meta;
     store.del('run');
     bank(m, run, by);
@@ -318,13 +321,14 @@ export class Game {
       m.tin.push(b.id);
       found.push(b.off);
     }
+    const scraps = newScraps(m, PATCHES, run.seams >= 2 ? 3 : 2);
     this.save();
     this.night = null;
-    return found;
+    return { found, scraps };
   }
 
   private morning(run: RunState, by: string): void {
-    const found = this.settle(run, by);
+    const { found, scraps } = this.settle(run, by);
     const who = by && by !== 'gave-up' ? (BOSSES.get(by)?.saying ?? ENEMIES.get(by)?.name ?? '') : '';
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : who ? `You came apart. (${who}.)` : 'You came apart.';
     const s = run.stats, rec = this.meta.gallery[0]!, rows: [string, string][] = [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]];
@@ -332,7 +336,7 @@ export class Game {
     void this.app.audio.sting(run.over === 'finished' ? 'sting_win' : 'sting_fall', 0.15, 3);
     this.app.audio.play('dawn');
     void morningCard(this.app, {
-      name: rec.name, how, picture: quiltPicture(rec, 22), found, best: s.best > 0 && s.best >= this.meta.bestPull,
+      name: rec.name, how, picture: quiltPicture(rec, 22), found, scraps: scraps.map((p) => ({ name: p.name, text: p.text, cloth: p.rarity === 'heirloom' ? 'Heirloom' : FABRIC[p.fabric].name, icon: patchThumb(this.app, p.id, p.fabric) })), best: s.best > 0 && s.best >= this.meta.bestPull,
       rows,
     }).then(() => this.box(true));
   }

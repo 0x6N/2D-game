@@ -16,6 +16,7 @@ import { BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
 import { Portraits } from '../view/portraits.ts';
 import { MOTIFS } from '../art/motifs/index.ts';
 import { BADGES } from '../run/badges.ts';
+import { inBag } from '../run/ragbag.ts';
 import { badge } from '../art/badges.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS } from '../run/types.ts';
@@ -115,13 +116,16 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
     const w = m.patterns['whipstitch'] ?? 0;
     return [...SHAPE_IDS.map((id) => h('div', { class: 'grid three' }, cell(id, ''), cell(id, 'matched.'), cell(id, 'sampler.'))), h('div', { class: `hand ${w ? '' : 'unseen'}` }, h('b', null, w ? 'WHIPSTITCH' : '?'), h('span', { class: 'mult' }, w ? String(w) : ''), h('p', null, w ? PATTERNS.whipstitch.how : 'Nobody has managed it yet.'))];
   }],
-  ['Patches', () => FABRICS.flatMap((f) => {
+  ['Patches', () => {
+    const bag = inBag(m, PATCHES);
+    return FABRICS.flatMap((f) => {
     const list = [...PATCHES.values()].filter((p) => p.fabric === f);
     return [h('h2', { class: 'fabhead' }, FABRIC[f].name, h('small', null, ` ${list.filter((p) => m.patches.includes(p.id)).length} of ${list.length}`)), h('div', { class: 'grid' }, ...list.map((p) => {
       const seen = m.patches.includes(p.id);
-      return h('div', { class: `cell ${seen ? '' : 'unseen'}` }, app.ui.icon(`patch.${p.id}`, (e) => { emblem(e, f, 1); patchIcon(p.id)?.(e, 0, 0, 0.62); }, 1.5), h('b', null, seen ? p.name : '...'), h('small', null, seen ? p.text : 'Not yet mended'));
+      return h('div', { class: `cell ${seen ? '' : 'unseen'}` }, app.ui.icon(`patch.${p.id}`, (e) => { emblem(e, f, 1); patchIcon(p.id)?.(e, 0, 0, 0.62); }, 1.5), h('b', null, seen ? p.name : '...'), h('small', null, seen ? p.text : bag.has(p.id) ? 'Not yet mended' : 'Not in the ragbag yet'));
     }))];
-  })],
+    });
+  }],
   ['The Fray', () => {
     const todo: [HTMLElement, string][] = [], out: Node[] = [];
     for (const k of BAND_ORDER) {
