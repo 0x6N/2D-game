@@ -1452,7 +1452,7 @@ export class WorldView {
     for (const t of this.w.tears) {
       if (!t.open || t.gape < 0.05 || t.mending || t.dead) continue;
       const c = this.counts.get(t.id), up = c ? c.big * clamp01((0.75 - c.t) / 0.25) : 0;
-      const s = 0.56 * (1 + 0.62 * up) * (t.ready ? 1.12 + 0.06 * Math.sin(this.t * 16) : 1), txt = String(t.need(this.w.stats.bite) + (c ? c.now - c.to : 0)), a = clamp01((t.gape - 0.2) * 3);
+      const s = 0.56 * (1 + 0.62 * up) * (t.ready ? 1.12 + 0.06 * Math.sin(this.t * 16) : 1), txt = String(Math.round(t.need(this.w.stats.bite) + (c ? c.now - c.to : 0))), a = clamp01((t.gape - 0.2) * 3);
       this.backing(b, t.x, t.y - 2, textWidth(txt, s), s, a * 0.62);
       drawText(b, txt, t.x, t.y + 9, s, t.ready ? 0xffd27a : c ? 0xffffff : 0xe9f4ff, a, 0, t.ready ? 0.8 : 0.35 + up * 0.5);
     }

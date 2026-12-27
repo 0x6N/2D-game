@@ -83,6 +83,11 @@ export const BLOOM = 900;
 /** How long a blow goes on throwing her before she hangs in the air. */
 const SHOVE = 0.08;
 
+/** Is this well inside the black of it? */
+const inMouth = (t: Tear, x: number, y: number): boolean => {
+  const hx = t.dx * (t.len / 2 - 8), hy = t.dy * (t.len / 2 - 8);
+  return segDist2(x, y, t.x - hx, t.y - hy, t.x + hx, t.y + hy) < (16 * t.gape) ** 2;
+};
 /** What it is to a tear to be given these figures: half as much again if the one it asked for is there, best of them or not, and precious little if it is not and it is the stubborn kind. */
 export const asked = (t: Tear, given: (id: ShapeId) => boolean): number => (t.swatch === null ? 1 : given(t.swatch) ? 1.5 : t.stubborn);
 
@@ -784,7 +789,7 @@ export class World {
       if ((e.etype === 'enemy' && (e as Enemy).boss) || (e.etype === 'prop' && (e as Prop).def.pin && (e.n['cool'] ?? 0) > this.t) || th.beads.some((b) => b.ent === e && b.how === 'pierced')) continue;
       if (hits === undefined) h++;
     }
-    if (!some) some = this.tears.some((t) => t.open && !t.mending && segIntersect(p.x, p.y, x + c * TIP, y + n * TIP, t.x - (t.dx * t.len) / 2, t.y - (t.dy * t.len) / 2, t.x + (t.dx * t.len) / 2, t.y + (t.dy * t.len) / 2) !== null);
+    if (!some) some = this.tears.some((t) => t.open && !t.mending && (segIntersect(p.x, p.y, x + c * TIP, y + n * TIP, t.x - (t.dx * t.len) / 2, t.y - (t.dy * t.len) / 2, t.x + (t.dx * t.len) / 2, t.y + (t.dy * t.len) / 2) !== null || [-0.3, 0, 0.3].some((k) => segDist2(t.x + t.dx * t.len * k, t.y + t.dy * t.len * k, p.x, p.y, x + c * TIP, y + n * TIP) < (16 * t.gape) ** 2)));
     const keep = th.strokes.length >= this.stats.spool ? th.strokes.slice(th.strokes.length - this.stats.spool + 1) : th.strokes;
     const read = some ? readShape([...keep, { x0: p.x, y0: p.y, x1: x, y1: y, hits: h, loaded: true, mid: [] }], this.levels) : null, r = read ? read.shape : th.shape;
     // The figure a tear is asking for is worth having, whatever else is on the thread.
@@ -821,10 +826,14 @@ export class World {
     for (const t of this.tears) {
       if (!t.open || t.mending || p.hits.has(t.id)) continue;
       const hx = t.dx * (t.len / 2 + 6), hy = t.dy * (t.len / 2 + 6);
-      const h = segIntersect(x0, y0, x1, y1, t.x - hx, t.y - hy, t.x + hx, t.y + hy);
+      let h = segIntersect(x0, y0, x1, y1, t.x - hx, t.y - hy, t.x + hx, t.y + hy);
+      // Into the black and no further, or down the length of it: that is going through a tear, as anybody would see it, whatever the line down the middle says.
+      const rest = p.lungeDist - p.lungeGone, crossed = h !== null;
+      if (!h && inMouth(t, x1, y1) && !segIntersect(x1, y1, x1 + p.ldx * rest, y1 + p.ldy * rest, t.x - hx, t.y - hy, t.x + hx, t.y + hy)) h = { t: 1, u: 0 };
       if (!h) continue;
       const cx = x0 + (x1 - x0) * h.t, cy = y0 + (y1 - y0) * h.t;
-      let bi = -1, bd = 40 * 40;
+      // (In at the narrow end, the first eyelet there is.)
+      let bi = -1, bd = crossed ? 40 * 40 : 80 * 80;
       for (let i = 0; i < t.eyelets.length; i++) {
         if (t.eyelets[i] !== 0) continue;
         const q = t.eyeletPos(i), d = dist2(cx, cy, q.x, q.y);
@@ -896,8 +905,9 @@ export class World {
     this.emit({ e: 'pierce', ent, x, y, dx: p.ldx, dy: p.ldy, n: th.beads.length, again: !fresh });
     const c: PierceCtx = { ent, x, y, dx: p.ldx, dy: p.ldy, nth: p.hits.size, again: !fresh };
     for (const h of this.hooks) h.pierce?.(this, c);
-    // Always come out the far side.
-    const need = (ent.x - p.x) * p.ldx + (ent.y - p.y) * p.ldy + (tear ? 34 : ent.r + p.bodyR + 6);
+    // Always come out the far side. (Which is a good way off, going down the length of a tear.)
+    const along = tear ? Math.abs(tear.dx * p.ldx + tear.dy * p.ldy) : 0;
+    const need = (ent.x - p.x) * p.ldx + (ent.y - p.y) * p.ldy + (tear ? (along > 0.85 ? tear.len / 2 + 20 : 34) : ent.r + p.bodyR + 6);
     const left = p.lungeDist - p.lungeGone;
     if (need > left) {
       const far = left + Math.min(need - left, 110);

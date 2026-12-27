@@ -173,7 +173,7 @@ export class MapScene implements Scene {
     return h('div', { class: 'legend' }, ...run.cloths.map((f) => {
       const k = run.squares.filter((q) => q.state === 'mended' && q.patch && q.fabric === f).length;
       return h('div', { class: `lg ${k ? '' : 'none'}` }, u.icon(`pack.${f}`, (e) => emblem(e, f, 1)), h('b', null, FABRIC[f].name, k ? ` ${k}` : ''), h('small', null, FABRIC[f].about));
-    }), n ? h('button', { class: 'lgall on', tabindex: '-1', onclick: () => this.o.onPatches() }, `All ${n === 1 ? 'one patch' : `${n} patches`}`, this.app.input.device === 'kbm' ? h('span', { class: 'key' }, 'Tab') : null) : null);
+    }), n ? h('button', { class: 'lgall on', tabindex: '-1', onclick: () => this.o.onPatches() }, `${n === 1 ? 'One patch' : `${n} patches`}, figures, sums`, this.app.input.device === 'kbm' ? h('span', { class: 'key' }, 'Tab') : null) : null);
   }
 
   /** A square with a lot to say gets the whole column: the cloths step aside, and if need be it is set smaller. */

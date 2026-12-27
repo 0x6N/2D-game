@@ -17,9 +17,11 @@ interface Lesson {
   max?: number;
   /** Something has just happened that makes no sense without it: said at once, over whatever else was being said. */
   now?: true;
+  /** Only learnt once it has been said: what shows that it has been understood also happens to people who have not. */
+  said?: true;
 }
 
-const LESSONS: Lesson[] = [
+export const LESSONS: Lesson[] = [
   { id: 'move', from: 0, when: () => true, text: (k) => (k('up') === 'stick' ? '[[Left stick]] to walk' : k('up') === 'thumb' ? '**Left thumb** to walk' : `[[${k('up')}]] [[${k('left')}]] [[${k('down')}]] [[${k('right')}]] to walk`), done: (_e, _w, c) => c.walked > 150, max: 9 },
   { id: 'string', from: 0, when: (w) => w.enemies.some((e) => e.emerge <= 0) && w.thread.beads.length < 2, text: (k) => `${k('lunge')} to lunge. Go *through* things to string them`, done: (e) => e.e === 'pierce' && e.n >= 2 },
   { id: 'pull', from: 0, when: (w) => w.thread.beads.length >= 3, text: (k) => `${k('pull')} to pull. Everything flies to the last thing you went through`, done: (e) => e.e === 'pull' && e.n >= 2 },
@@ -27,7 +29,7 @@ const LESSONS: Lesson[] = [
   { id: 'lace', from: 0, when: (w, c) => c.knows('pull') && w.tears.some((t) => t.open && !t.dead) && w.thread.beads.length >= 2 && w.thread.laces.length === 0, text: () => 'That number is the tear\'s **strain**. Fill your thread, then finish *across the tear*', done: (e) => e.e === 'stitch' },
   { id: 'mend', from: 0, when: (w) => w.thread.laces.length > 0 && w.thread.beads.length > 0, text: (k) => `The number at your needle has to beat the tear\'s. When it turns gold, ${k('pull')}`, done: (e) => e.e === 'mend', max: 16 },
   { id: 'eyelet', from: 1, when: (w, c) => c.knows('mend') && w.thread.laces.length === 1 && w.thread.beads.length > 0, text: () => 'The rings round a tear are **eyelets**. Go through more of them on one thread and it feels the pull more', done: (e, w) => e.e === 'stitch' && w.thread.laces.length >= 2, max: 7 },
-  { id: 'spring', from: 0, when: (w, c) => c.knows('mend') && w.tears.some((t) => t.open && !t.dead && t.tugs >= 2 && t.strain > t.maxStrain * 0.7), text: () => 'Small pulls spring back. Bring it something big', done: (e) => e.e === 'mend', max: 7 },
+  { id: 'spring', from: 0, when: (w, c) => c.knows('mend') && w.tears.some((t) => t.open && !t.dead && t.tugs >= 2 && t.strain > t.maxStrain * 0.3), text: () => 'Small pulls spring back. Bring it something big', said: true, done: (e) => e.e === 'mend', max: 7 },
   { id: 'hurt', from: 0, when: (w) => w.fallen !== null, text: () => 'You dropped your thread. **Run back** and pick it up', done: (e) => e.e === 'thread' && e.what === 'regrabbed', max: 5 },
   { id: 'safe', from: 0, when: (w) => w.player.hurtT < 1.5 && w.player.hp > 0 && w.fallen === null, text: () => 'That was **stuffing**, and you have only so much. Nothing can touch you *while you are lunging*', done: () => false, max: 5 },
   { id: 'anchor', from: 1, when: (w) => w.thread.beads.length >= 2 && w.enemies.some((e) => e.def.weight >= 6), text: () => 'Whatever you go through *last* takes the pull twice', done: (e) => e.e === 'pull' && e.anchor === 'ent' && e.n >= 3, max: 9 },
@@ -91,7 +93,8 @@ export class Coach {
     this.was = [p.x, p.y];
     for (const l of LESSONS) {
       if (this.knows(l.id)) continue;
-      for (const e of events) if (l.done(e, w, this)) this.learn(l.id);
+      // (Something that has to have been said first cannot be learnt by accident.)
+      if (!l.said || this.cur?.l === l) for (const e of events) if (l.done(e, w, this)) this.learn(l.id);
       if (l.id === 'move' && this.walked > 150) this.learn('move');
     }
     if (this.cur) {

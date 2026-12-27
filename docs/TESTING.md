@@ -46,6 +46,7 @@ the epilogue by itself, looking for anything that is stuck, empty or cut off.
     node tools/run.mjs tools/boss.ts smother 10           # one boss
     node tools/run.mjs tools/patches.ts denim 6 6         # what patches are worth inside real builds
     node tools/run.mjs tools/builds.ts                    # the same at three depths, in the builds people really end up with
+    node tools/run.mjs tools/lessons.ts 12                # which of the coach's lessons beginners ever get to see, and when
     node tools/run.mjs tools/solve.ts check all           # proves the One Pull puzzles can be done, and how hard they are to stumble on
 
 `newcomer`, `player` and `veteran` have a person's attention (they miss things); the others never miss a threat and flatter the game.
