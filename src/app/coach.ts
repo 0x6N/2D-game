@@ -5,7 +5,7 @@ import type { World } from '../sim/world.ts';
 import type { SimEvent } from '../sim/events.ts';
 import { h, rich } from '../ui/kit.ts';
 import { padName, type Action } from './input.ts';
-import { dist } from '../core/math.ts';
+import { clamp, dist } from '../core/math.ts';
 
 interface Lesson {
   id: string;
@@ -33,7 +33,7 @@ const big = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
 export const LESSONS: Lesson[] = [
   { id: 'move', from: 0, when: () => true, text: (k) => (k('up') === 'stick' ? '[[Left stick]] to walk' : k('up').endsWith('thumb') ? `**${k('up')}** to walk` : `[[${k('up')}]] [[${k('left')}]] [[${k('down')}]] [[${k('right')}]] to walk`), done: (_e, _w, c) => c.walked > 150, max: 9 },
   { id: 'string', from: 0, when: (w) => w.enemies.some((e) => e.emerge <= 0) && w.thread.beads.length < 2, text: (k) => `${k('lunge')} to lunge. Go *through* things to string them`, done: (e) => e.e === 'pierce' && e.n >= 2 },
-  { id: 'pull', from: 0, when: (w) => w.thread.beads.length >= 3, text: (k) => `${k('pull').startsWith('press ') ? big(k('pull')) : `${k('pull')} to pull`}. Everything flies to the last thing you went through`, done: (e) => e.e === 'pull' && e.n >= 2 },
+  { id: 'pull', from: 0, now: true, when: (w) => w.thread.beads.length >= 3, text: (k) => `${k('pull').startsWith('press ') ? big(k('pull')) : `${k('pull')} to pull`}. Everything flies to the last thing you went through`, done: (e) => e.e === 'pull' && e.n >= 2 },
   // (The moment there is a hole in the floor with a number on it. Not after she has pulled at nothing beside it.)
   { id: 'lace', from: 0, when: (w, c) => c.knows('pull') && w.tears.some((t) => t.open && !t.dead && t.gape > 0.4 && inSight(w, t)) && w.thread.laces.length === 0, text: () => 'That number is the tear\'s **strain**. Fill your thread, then finish *across the tear*', done: (e) => e.e === 'stitch' },
   { id: 'mend', from: 0, when: (w) => w.thread.laces.length > 0 && w.thread.beads.length > 0, text: (k) => `The number at your needle has to beat the tear\'s. When it turns gold, ${k('pull')}`, done: (e) => e.e === 'mend', max: 16 },
@@ -77,7 +77,8 @@ export class Coach {
   shape = 0;
   /** She has just pulled at a tear that somebody is holding open. */
   held = 0;
-  private cur: { l: Lesson; t: number; hands: string } | null = null;
+  /** `read`: how long anybody needs to have got the gist of it. Until then it stays, and nobody is taken to have understood it. */
+  private cur: { l: Lesson; t: number; read: number; hands: string } | null = null;
   private last = { id: '', t: 0 };
   /** What it is talking about, or was a moment ago: somebody may want to look it up. */
   get saying(): string {
@@ -153,7 +154,7 @@ export class Coach {
     for (const l of LESSONS) {
       if (this.knows(l.id)) continue;
       // (Something that has to have been said first cannot be learnt by accident.)
-      if (!l.said || this.cur?.l === l) for (const e of events) if (l.done(e, w, this)) this.learn(l.id);
+      if (!l.said || (this.cur?.l === l && this.cur.t > this.cur.read)) for (const e of events) if (l.done(e, w, this)) this.learn(l.id);
       if (l.id === 'move' && this.walked > 150) this.learn('move');
     }
     if (this.cur) {
@@ -163,7 +164,7 @@ export class Coach {
         this.cur.hands = this.app.input.hands;
         this.el.replaceChildren(...rich(this.cur.l.text(this.key)));
       }
-      const over = !!now || this.knows(this.cur.l.id) || this.cur.t > (this.cur.l.max ?? 40) || w.cleared || p.state === 'dead';
+      const over = !!now || (this.knows(this.cur.l.id) && this.cur.t > this.cur.read) || this.cur.t > (this.cur.l.max ?? 40) || w.cleared || p.state === 'dead';
       if (over) {
         // Things you were merely told count as told.
         if (this.cur.l.max && this.cur.t > this.cur.l.max) this.learn(this.cur.l.id);
@@ -179,7 +180,8 @@ export class Coach {
     if (this.rest > 0 || w.cleared || (hush && !now)) return;
     for (const l of now ? [now] : LESSONS) {
       if (!may(l)) continue;
-      this.cur = { l, t: 0, hands: this.app.input.hands };
+      const long = l.text(this.key).split(/\s+/).length;
+      this.cur = { l, t: 0, read: clamp(0.4 + long * 0.13, 0.8, 3.2), hands: this.app.input.hands };
       if (l.max) this.fresh.add(l.id);
       this.el.replaceChildren(...rich(l.text(this.key)));
       const up = this.el.classList.contains('high');

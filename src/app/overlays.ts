@@ -336,9 +336,9 @@ export type PauseTab = 'figures' | 'patches' | 'pockets' | 'sums';
 let lastTab: PauseTab = 'figures';
 export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; onAbandon?: () => void; tab?: PauseTab }): void => {
   const u = app.ui, run = o.run;
-  const figures = (): Node[] => [h('p', { class: 'small lead' }, rich('A pull is worth everything on the thread, added up, times your **multiplier**. A **figure** is a shape your lunges make; a **set** is several of a kind on one thread. Either adds this much to the multiplier. Every lunge of a figure has to go *through* something, and it need not be something new.')), ...PATTERN_IDS.map((id) => {
+  const figures = (): Node[] => [h('p', { class: 'small lead' }, rich('A pull is worth everything on the thread, added up, times your **multiplier**. A **figure** is a shape your lunges make; a **set** is several of a kind on one thread. Either adds this much to the multiplier, and the more there is of it, the more it adds. Every lunge of a figure has to go *through* something, and it need not be something new.')), ...PATTERN_IDS.map((id) => {
     const p = PATTERNS[id], lv = o.run?.slips[id] ?? 0;
-    return h('div', { class: 'hand' }, h('b', null, p.name, lv ? h('span', { class: 'red' }, ` +${lv}`) : null), h('span', { class: 'mult' }, id === 'whipstitch' ? `×${(1.33 + lv * 0.165).toFixed(2)}` : `+${(p.base * (1 + lv * 0.5)).toFixed(1).replace(/\.0$/, '')}`), h('p', null, p.how, ' ', h('em', null, p.does)));
+    return h('div', { class: 'hand' }, h('b', null, p.name, lv ? h('span', { class: 'red' }, ` +${lv}`) : null), h('span', { class: 'mult' }, id === 'whipstitch' ? `×${(1.33 + lv * 0.165).toFixed(2)}` : `+${[p.base, p.base + p.per * (p.max - 1)].map((v) => (v * (1 + lv * 0.5)).toFixed(1).replace(/\.0$/, '')).join('–')}`), h('p', null, p.how, ' ', h('em', null, p.does)));
   })];
   const n = run ? run.squares.filter((q) => q.state === 'mended' && q.patch).length : 0;
   const tabs: [PauseTab, string, () => Node[]][] = [['figures', 'Figures and sets', figures]];

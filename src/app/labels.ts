@@ -7,6 +7,8 @@ import { h } from '../ui/kit.ts';
 import { clamp } from '../core/math.ts';
 
 const READ = 4.6;
+/** Round the edge of the picture, clear of the hearts at the top and the hem at the bottom: across and down, 0..1. */
+const EDGES = [[0, 0.1], [0, 0.5], [0, 0.95], [1, 0.1], [1, 0.5], [1, 0.95], [0.3, 0], [0.7, 0]] as const;
 
 export class Labels {
   private readonly el = h('div', { class: 'pinned' });
@@ -59,19 +61,19 @@ export class Labels {
     return best;
   }
 
-  /** Somewhere beside it: not on top of it, never on top of her, and clear of what else is going on if that can be managed. */
+  /** Somewhere beside it (0..3), or if there is too much going on there, somewhere round the edge of the picture on a thread (4 and up): not on top of it, never on top of her, and clear of what else is going on if that can be managed. */
   private beside(w: World, ent: Enemy | Prop, side: number): { x: number; y: number; cost: number } {
     const a = this.app, z = (a.r.cam.zoom * window.innerHeight) / a.r.viewH, W = this.size.w / 2, H = this.size.h / 2;
-    const [ex, ey] = a.toScreen(ent.x, ent.y), r = ent.r * z;
-    const x = clamp(side === 2 ? ex + r + 14 + W : side === 3 ? ex - r - 14 - W : ex, W + 8, window.innerWidth - W - 8);
-    const y = clamp(side === 0 ? ey - r - 14 - 14 * z - H : side === 1 ? ey + r + 14 + H : ey, H + 58, window.innerHeight - H - 40);
+    const [ex, ey] = a.toScreen(ent.x, ent.y), r = ent.r * z, far = EDGES[side - 4];
+    const x = far ? W + 14 + far[0] * (window.innerWidth - W * 2 - 28) : clamp(side === 2 ? ex + r + 14 + W : side === 3 ? ex - r - 14 - W : ex, W + 8, window.innerWidth - W - 8);
+    const y = far ? H + 64 + far[1] * (window.innerHeight - H * 2 - 64 - 118) : clamp(side === 0 ? ey - r - 14 - 14 * z - H : side === 1 ? ey + r + 14 + H : ey, H + 58, window.innerHeight - H - 40);
     /** How much of something this wide and this high would be underneath. */
     const under = (wx: number, wy: number, rx: number, ry: number): number => {
       const [px, py] = a.toScreen(wx, wy);
       return Math.min(1, (Math.max(0, W + rx - Math.abs(px - x)) * Math.max(0, H + ry - Math.abs(py - y))) / (4 * rx * ry));
     };
     // (The bottom of the screen is where she is being told which button does what.)
-    let cost = side * 0.04 + (y + H > window.innerHeight * 0.8 ? 0.9 : 0) + under(w.player.x, w.player.y - 12, 34 * z, 42 * z) * 8 + under(ent.x, ent.y - 6, r + 4, r + 8) * 5;
+    let cost = (far ? 1.3 + Math.hypot(x - ex, y - ey) / 1500 : side * 0.04) + (y + H > window.innerHeight * 0.8 ? 0.9 : 0) + under(w.player.x, w.player.y - 12, 34 * z, 42 * z) * 8 + under(ent.x, ent.y - 6, r + 4, r + 8) * 5;
     for (const e of w.enemies) if (e !== ent && !e.dead && !e.hidden) cost += under(e.x, e.y, e.r * z, e.r * z) * 0.7;
     for (const t of w.tears) if (t.open && !t.dead) cost += under(t.x, t.y, t.len * 0.4 * z, 22 * z) * 1.4;
     // Nor on top of what the coach is saying, which is usually about the very same thing.
@@ -119,7 +121,7 @@ export class Labels {
       const hem = this.hem(w);
       let at: { x: number; y: number; cost: number } = hem ? { ...hem, cost: 0 } : this.beside(w, c.ent, c.side);
       if (at.cost > 1.2)
-        for (let s = 0; s < 4; s++) {
+        for (let s = 0; s < 4 + EDGES.length; s++) {
           const b = this.beside(w, c.ent, s);
           if (b.cost < at.cost - (c.t > 0.05 ? 1 : 0)) {
             at = b;
@@ -130,12 +132,13 @@ export class Labels {
       this.x += (at.x - this.x) * k;
       this.y += (at.y - this.y) * k;
       this.el.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px)`;
-      const show = hem && !gone;
+      const show = (hem || c.side > 3) && !gone;
       this.line.style.opacity = show ? '1' : '0';
       if (show) {
-        const [ex, ey] = this.app.toScreen(c.ent.x, c.ent.y), y0 = this.y - this.size.h / 2, dx = ex - this.x, dy = ey - y0;
-        this.line.style.width = `${Math.max(0, Math.hypot(dx, dy) - 10).toFixed(1)}px`;
-        this.line.style.transform = `translate(${this.x.toFixed(1)}px,${y0.toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(3)}rad)`;
+        // From wherever the edge of the card is on the way there.
+        const [ex, ey] = this.app.toScreen(c.ent.x, c.ent.y), dx = ex - this.x, dy = ey - this.y, t = Math.min(1, this.size.w / 2 / Math.max(1, Math.abs(dx)), this.size.h / 2 / Math.max(1, Math.abs(dy)));
+        this.line.style.width = `${Math.max(0, Math.hypot(dx, dy) * (1 - t) - 12).toFixed(1)}px`;
+        this.line.style.transform = `translate(${(this.x + dx * t).toFixed(1)}px,${(this.y + dy * t).toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(3)}rad)`;
       }
       return;
     }
