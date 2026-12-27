@@ -66,7 +66,7 @@ export const pockets = (run: RunState, notionKey = '[[Q]]'): Node[] => {
   }
   for (const p of run.pins) {
     const d = PIN_DEFS.find((q) => q.id === p);
-    if (d) out.push(row('pin', d.name, d.text));
+    if (d) out.push(row('worn', d.name, d.text));
   }
   for (const n of run.notions) {
     const d = notionById(n);

@@ -155,6 +155,13 @@ export class Game {
         this.title();
       },
       onAbandon: inRun && run && !run.over ? () => {
+        // Up the ladder and down again is not a night. Nothing is counted, and nothing comes home.
+        if (!run.stats.mended) {
+          store.del('run');
+          this.night = null;
+          this.save();
+          return this.box(false);
+        }
         run.over = 'fell';
         this.morning(run, 'gave-up');
       } : undefined,
@@ -180,7 +187,7 @@ export class Game {
   /** What each of them does, once you know them. */
   private trade(id: NpcId): string {
     const m = this.meta;
-    return id === 'pomfret' ? (m.nights >= 1 ? 'pins, on loan' : '') : id === 'agnes' ? (m.nights >= 2 ? 'trials' : '') : id === 'reel' ? 'needles and thread' : id === 'inch' ? 'records'
+    return id === 'pomfret' ? (m.nights >= 1 ? 'best pins, on loan' : '') : id === 'agnes' ? (m.nights >= 2 ? 'trials' : '') : id === 'reel' ? 'needles and thread' : id === 'inch' ? 'records'
       : id === 'tin' ? 'have a rummage' : id === 'unwin' ? (m.maxLoose > 0 && (m.done || m.heard['unwin.loose'] !== undefined) ? 'loose threads' : '') : id === 'wick' ? ((m.heard['wick.first'] ?? 1e9) < m.nights ? 'other nights' : '') : '';
   }
 
@@ -214,7 +221,7 @@ export class Game {
   private async nightShift(): Promise<void> {
     const m = this.meta, day = new Date().toISOString().slice(0, 10), best = m.daily[day];
     const i = await choose(this.app, { title: 'Other nights', text: 'Wick has been round the lamp a few times and has picked things up.', options: [
-      { label: 'Tonight\'s Post', note: `The same quilt for everybody, today only. The Sharp, red cotton, no pins, and whatever you find.${best ? ` Your best today: **${best.toLocaleString('en-GB')}**.` : ''}` },
+      { label: 'Tonight\'s Post', note: `The same quilt for everybody, today only. The Sharp, red cotton, nothing on loan, and whatever you find.${best ? ` Your best today: **${best.toLocaleString('en-GB')}**.` : ''}` },
       { label: 'Sleepless', note: `It does not get light. When you finish a quilt there is another one underneath.${m.sleepless ? ` You have managed **${m.sleepless}** squares.` : ''}` },
       { label: 'Just an ordinary night, thank you' },
     ] });
@@ -380,7 +387,9 @@ export class Game {
       m.tin.push(b.id);
       found.push(b.off);
     }
-    const scraps = newScraps(m, PATCHES, run.seams >= 2 ? 3 : 2);
+    // What turns up in the ragbag goes by how far she got, or setting out and turning back would be the quickest way to fill it.
+    const n = run.stats.mended;
+    const scraps = newScraps(m, PATCHES, run.seams >= 2 ? 3 : n >= 4 ? 2 : n >= 1 && by !== 'gave-up' ? 1 : 0);
     this.save();
     this.night = null;
     return { found, scraps };

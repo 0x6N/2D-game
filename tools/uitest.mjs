@@ -106,6 +106,21 @@ export default async (page, api) => {
       await fresh({ meta: '{"v":1,"nights":12,"words":["LINN' });
       ok(await page.evaluate(() => localStorage.getItem('whipstitch.meta.torn')?.includes('LINN')), 'a torn one is kept by');
     },
+    // The quiet squares: whatever has been chosen is had once, however suddenly somebody has to go.
+    async quiet() {
+      const night = () => page.evaluate(() => { const r = window.game.night.run; return { hp: r.hp, buttons: r.buttons, mended: r.squares.filter((q) => q.state === 'mended').length }; });
+      const card = async () => { for (let i = 0; i < 14 && !(await page.locator('.choose').count()); i++) { await ff(0.5); await wait(60); } await settled(); };
+      await fresh(); await jump('map', 1); await page.evaluate(() => { window.game.night.run.hp = 3; });
+      const was = await night();
+      await page.evaluate(() => window.square('tea')); await ff(0.5); await key('Escape'); await ff(3); await wait(200);
+      ok((await layers()).join() === 'Paused', 'pausing on the way in to the tea stops the way in', await layers());
+      await key('Escape'); await card(); await key('Enter', 60); await ff(0.3); await key('Escape'); await click('Save and stop'); await ff(2);
+      ok((await scene()) === 'TitleScene', 'and she can be left with her chin in the cup', await scene());
+      await click('Pick up'); await ff(2.6); await wait(200);
+      const now = await night();
+      ok(now.hp > was.hp && now.mended === was.mended + 1, 'the tea was had, once, and the square is mended', [was, now]);
+      ok((await scene()) === 'MapScene', 'and it is the map that comes up', await scene());
+    },
     async pad() {
       await fresh();
       await page.evaluate(() => { window.pad = { connected: true, mapping: 'standard', id: 'test', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.pad]; });
@@ -115,7 +130,9 @@ export default async (page, api) => {
       await wait(600);
       await press(9);
       ok((await layers()).join() === 'Tea', 'Start does not open the menu over a question', await layers());
-      await wait(400); await press(13); await press(13); await press(0); await ff(1.5);
+      await wait(400); await press(13); await press(13); await press(0);
+      for (let i = 0; i < 12 && (await scene()) !== 'MapScene'; i++) await ff(0.6);
+      await ff(1.5);
       ok((await scene()) === 'MapScene' && !(await layers()).includes('Tea'), 'and the question can be answered', [await scene(), await layers()]);
       await press(9);
       ok((await layers()).includes('Paused'), 'Start pauses on the map', await layers());

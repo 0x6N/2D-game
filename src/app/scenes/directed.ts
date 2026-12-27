@@ -36,7 +36,7 @@ export abstract class Directed implements Scene {
   private side: Beat[] = [];
   private cap: HTMLElement | null = null;
   private capT = -1;
-  /** Goes on living while a card is up. */
+  /** Goes on living while its own card is up beside it. (Anything else in front stops it like any other scene.) */
   protected through = false;
   /** 'ink' for scenes played on white cloth. */
   protected tone = '';
@@ -149,7 +149,7 @@ export abstract class Directed implements Scene {
 
   update(dt: number): void {
     const app = this.app;
-    this.dt = app.ui.modal && !this.through ? 0 : dt;
+    this.dt = app.ui.modal && !(this.through && app.ui.aside) ? 0 : dt;
     if (this.dt > 0) {
       this.t += dt;
       if (this.moodTo && this.moodFrom) {

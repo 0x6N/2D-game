@@ -449,10 +449,14 @@ export class Night {
 
   // ------------------------------------------------------------------ quiet squares
 
-  private done(q: Square): void {
+  /** Written down the moment it has been decided. There may be a good deal still to see; shutting the lid on that loses nothing, and brings nothing back to be had twice. */
+  private settled(q: Square): void {
     if (!this.meta.memories.includes(q.memory)) this.meta.memories.push(q.memory);
     this.mended(q, false);
     this.save();
+  }
+  private done(q: Square): void {
+    this.settled(q);
     this.map(idx(q.c, q.r));
   }
 
@@ -504,10 +508,11 @@ export class Night {
         }
       }
       this.app.audio.sfx('heal');
+      this.settled(q);
       await place.show(i);
       break;
     }
-    this.done(q);
+    this.map(idx(q.c, q.r));
   }
 
   private async stall(q: Square): Promise<void> {
@@ -546,8 +551,9 @@ export class Night {
         void place.show(i);
       } else this.app.audio.sfx('ui.no');
     }
+    this.settled(q);
     await place.show(-1);
-    this.done(q);
+    this.map(idx(q.c, q.r));
   }
 
   private async keepsake(q: Square): Promise<void> {
@@ -555,25 +561,26 @@ export class Night {
     const pool = KEEPSAKE_LIST.filter((k) => (k.band === undefined || k.band === band) && !run.seen.includes(k.id));
     if (!pool.length) return this.done(q);
     const k = rng.pick(pool);
-    run.seen.push(k.id);
     this.app.audio.play('keepsake');
     const place = await this.visit(() => new KeepsakeScene(this.app, k.id, BAND_ORDER[band]!, k.choices.map((o) => o.effects), q.seed));
     const i = await choose(this.app, { title: k.title, text: k.text, aside: true, on: (o) => (place.at = o), options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${c.cost}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
     const c = k.choices[i]!, seen = place.show(i);
-    if (c.cost) run.buttons -= c.cost;
     // Anything that has to be asked about waits until everybody has seen what happened. The rest is told while it happens.
     if (c.effects.some((e) => /^patch:(reinforce|lose)|matched/.test(e))) await seen;
+    run.seen.push(k.id);
+    if (c.cost) run.buttons -= c.cost;
     const notes: string[] = [];
     for (const e of c.effects) {
       const n = await this.effect(e, rng);
       if (n) notes.push(n);
     }
+    const alive = run.hp > 0;
+    if (alive) this.settled(q);
     await notice(this.app, '', `${c.result}${notes.length ? `\n\n*${notes.join(' ')}*` : ''}`, 'Go on', 'linen', undefined, true);
     await seen;
-    if (run.hp <= 0) {
-      run.over = 'fell';
-      this.by = 'keepsake';
-    }
+    if (alive) return this.map(idx(q.c, q.r));
+    run.over = 'fell';
+    this.by = 'keepsake';
     this.done(q);
   }
 

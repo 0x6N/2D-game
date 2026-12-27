@@ -188,6 +188,10 @@ export class UI {
   get modal(): boolean {
     return this.nav.length > 0;
   }
+  /** The card in front stands beside a place, and does not stop it. */
+  get aside(): boolean {
+    return this.nav[this.nav.length - 1]?.el.classList.contains('beside') ?? false;
+  }
 
   private focusables(el: HTMLElement): HTMLElement[] {
     return Array.from(el.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]),input,[data-nav],[tabindex="0"]')).filter((e) => e.offsetParent !== null);

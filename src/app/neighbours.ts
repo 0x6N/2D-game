@@ -38,7 +38,7 @@ export const pinShop = async (app: App, m: Meta): Promise<void> => {
   let i = 0;
   while (true) {
     i = await choose(app, {
-      at: i, title: 'Pins, on loan', cls: 'wide linen', text: `Wear up to three. ${purse(m)}`,
+      at: i, title: 'His best pins, on loan', cls: 'wide linen', text: `Wear up to three. (Not the ones you lunge with. Those are your own.) ${purse(m)}`,
       options: [...PIN_DEFS.map((p) => {
         const own = m.pins.includes(p.id), on = m.worn.includes(p.id);
         return {
