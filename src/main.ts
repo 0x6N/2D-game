@@ -2,6 +2,9 @@ import { App } from './app/app.ts';
 import { Game } from './app/game.ts';
 import './content/load.ts';
 import { Bot, BOTS } from './sim/bot.ts';
+import { install } from './dev/jump.ts';
+
+declare const __DEV__: boolean;
 
 const boot = async (): Promise<void> => {
   const stage = document.getElementById('stage')!;
@@ -18,6 +21,7 @@ const boot = async (): Promise<void> => {
     const b = new Bot(BOTS[skill] ?? BOTS['skilled']!, 7);
     app.autopilot = skill ? (w) => b.update(w) : null;
   };
+  if (__DEV__) install(app, game);
   game.title();
   app.start();
   document.getElementById('boot')?.remove();

@@ -83,6 +83,16 @@ export const LAST_NIGHT = {
 
 export const NOTE = ['Mum - look after Pocket.', 'Pocket - look after Mum.', 'I’ll ring when I’m brave.', 'L.'];
 
+/** After the credits. */
+export const EPILOGUE = [
+  'Finished quilts get sent.',
+  'You had it all worked out. Asleep in the third fold, where nobody would think to look.',
+  'But there is a note about that.',
+  'So you see it off from the table.',
+  'She has started another one. It is to use up the scraps.',
+  'She sings while she does it. All the way to the end.',
+];
+
 export const AFTER = {
   enter: ['The last square is taken. There is a small brown bird on it.', 'You sit with her until it gets light.'],
   dawn: ['She has started another one. She says it is to use up the scraps.', 'She says that every time.'],

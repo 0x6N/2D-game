@@ -12,8 +12,9 @@ import { SMOTHER_ART } from './smother.ts';
 import { PUPPETEER_ART } from './puppeteer.ts';
 import { SHEARS_ART } from './shears.ts';
 import { RULE_ART } from '../rules.ts';
+import { NELL_RECIPES, STORY_RECIPES } from '../nell.ts';
 
-const PACKS: ArtPack[] = [GARDEN_ART, GARDEN_MORE_ART, SCARECROW_ART, BOX_ART, HARBOUR_ART, SMOTHER_ART, THEATRE_ART, PUPPETEER_ART, KITCHEN_ART, SHEARS_ART, RULE_ART];
+const PACKS: ArtPack[] = [GARDEN_ART, GARDEN_MORE_ART, SCARECROW_ART, BOX_ART, HARBOUR_ART, SMOTHER_ART, THEATRE_ART, PUPPETEER_ART, KITCHEN_ART, SHEARS_ART, RULE_ART, { extra: { ...NELL_RECIPES, ...STORY_RECIPES } }];
 
 export const CREATURE_ART = new Map<string, CreatureArt>();
 export const PROP_ART = new Map<string, PropArt>();

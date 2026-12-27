@@ -1,0 +1,515 @@
+// The end. A pull on your own thread, a note, a bird, a telephone.
+import type { App } from '../app.ts';
+import { type Beat, ease, easeOut, mixMood } from './directed.ts';
+import { Tableau, type CamVec } from './tableau.ts';
+import { LINEN_DAWN, LINEN_NIGHT, LastStage } from './last.ts';
+import { DEFAULT_MOOD, type Mood } from '../../gfx/renderer.ts';
+import type { Batch } from '../../gfx/batch.ts';
+import type { Ribbons } from '../../gfx/ribbon.ts';
+import { drawDoll, type DollPose } from '../../view/rigs.ts';
+import { dollArm, dollBody, dollHead, dollKnot, dollLeg } from '../../art/doll.ts';
+import { Weave, type Emb } from '../../art/emb.ts';
+import * as S from '../../art/shape.ts';
+import type { Recipe } from '../../gfx/atlas.ts';
+import { ART_RECIPES } from '../../art/creatures/index.ts';
+import { Hand } from '../../view/hand.ts';
+import { EPILOGUE, NOTE } from '../../content/story.ts';
+import { h, rich } from '../../ui/kit.ts';
+import { mix, shade } from '../../core/color.ts';
+import { clamp, clamp01, lerp } from '../../core/math.ts';
+
+export const LAMPLIGHT: Mood = {
+  ...DEFAULT_MOOD, ambient: 0x7a7aa8, ambientK: 0.34, key: 0xffd29a, keyK: 0.78, keyDir: [-0.55, -0.55, 0.62], void0: 0x07060d, void1: 0x0f0c19, sat: 1.02, vignette: 0.62, bloom: 0.34,
+};
+
+/** A recipe, stopped part-way: the first `k` of its stitches, sewn exactly where they will always be. */
+export const unfinished = (r: Recipe, k: number): Recipe => (e) => {
+  r(e);
+  let left = Math.floor(e.n * k);
+  e.ops = e.ops.filter((o) => {
+    if (o.t === 'f') return left > 0;
+    if (left <= 0) return false;
+    o.count = Math.min(o.count, left);
+    left -= o.count;
+    return true;
+  });
+};
+
+// ------------------------------------------------------------------ the heart
+
+const BIGGER = 11;
+
+/** What the heart was sewn over: a pocket with something in it. */
+const pocket = (e: Emb): void => {
+  e.fabric(S.blob(S.pts(-33, -27, 33, -27, 35, 20, 24, 37, -24, 37, -35, 20), 5), { color: 0x24212d, weave: Weave.Denim, pitch: 5.5, puff: 9, lift: 0.8, shadow: 0.9 });
+  e.fabric(S.leaf(-31, -26, 62, 9, 0, 0.5), { color: 0x0d0b12, weave: Weave.Felt, puff: 2, shadow: 0 });
+  e.run(S.curve(S.pts(-31, -22, -32, 18, -22, 33, 0, 35, 22, 33, 32, 18, 31, -22)), 0xf3e6cf, { w: 2.6, len: 7, gap: 5 });
+  // The holes the red thread came out of.
+  for (const p of S.resample(S.heart(0, 2, 34), 13, true)) e.knot(p.x, p.y, 1.8, 0x0f0d14, { shadow: 0 });
+};
+
+export class HeartScene extends Tableau {
+  private readonly pose: DollPose = { x: 0, y: 0, aim: 0.7, face: 0, run: 0, walk: 0, lunge: 0, lungeAng: 0, land: 0, hurt: 0, pull: 0, dead: 0, t: 0, lean: 0, scale: BIGGER, bare: true, set: 'dollX' };
+  /** 0 sewn, 1..3 as it comes away. */
+  private pulled = 0;
+  private slide = 0;
+  private slack = 0;
+  private jerk = 0;
+  private lamp = 0;
+  private note = 0;
+  private open = 0;
+  private page: HTMLElement | null = null;
+
+  constructor(app: App, private readonly o: { thread: { color: number; glow: number }; onDone: () => void; onPause: () => void }) {
+    super(app, { ...LAMPLIGHT, keyK: 0.1, ambientK: 0.05 }, (e) => {
+      e.fabric(S.rect(-900, -620, 1800, 1240, 0), { color: 0xeee6d6, weave: Weave.Linen, pitch: 15, puff: 0, shadow: 0 });
+      for (let i = 0; i < 26; i++) {
+        const x = (e.rnd() - 0.5) * 1600, y = (e.rnd() - 0.5) * 1000, a = e.rnd() * 6.28;
+        for (let k = 0; k < 4; k++) e.knot(x + Math.cos(a) * k * 46, y + Math.sin(a) * k * 46, 7, 0xb9ac9a, { shadow: 0 });
+      }
+    }, [-900, -620, 1800, 1240], 5, 1);
+    this.onPause = o.onPause;
+    const a = app.r.atlas;
+    a.define('dollX/head', (e) => dollHead(e), 7);
+    a.define('dollX/knot', dollKnot, 6);
+    a.define('dollX/body', (e) => dollBody(e), 8);
+    a.define('dollX/arm', dollArm, 7);
+    a.define('dollX/leg', dollLeg, 6);
+    a.define('story/pocket', pocket, 1.4);
+    this.cam.zoom = this.fit(900, 600);
+    this.cam.y = 40;
+    this.begin(this.perform());
+  }
+
+  override dispose(): void {
+    super.dispose();
+    this.page?.remove();
+  }
+
+  /** Where the heart is, on the coat. */
+  private heart(): [number, number] {
+    return [this.pose.x + 5.6 * BIGGER, this.pose.y + (4 - 2.6) * BIGGER];
+  }
+
+  protected paint(b: Batch, rb: Ribbons, cv: CamVec): void {
+    const q = this.pose, j = this.jerk;
+    q.t = this.t;
+    q.x = Math.sin(this.t * 60) * j * 3;
+    q.y = -20 + j * 5;
+    q.lean = -j * 0.02;
+    b.shadow('dollX/body', q.x + 34, q.y + 80, { sx: BIGGER * 1.04 }, 0.4, 5);
+    b.shadow('dollX/head', q.x + 34, q.y - 170, { sx: BIGGER * 1.02 }, 0.4, 5);
+    drawDoll(this.rig, b, q, {});
+    const [x, y] = this.heart(), off = this.slide;
+    b.draw('story/pocket', x, y, { sx: 1.06 });
+    if (this.note > 0) {
+      const k = ease(this.note);
+      b.shadow('story/note', x + 10 + k * 40, y - 20 - k * 60, { sx: 1 + k * 0.5 }, 0.35 * k, 3);
+      b.draw('story/note', lerp(x, 40, k), lerp(y - 8, 70, k) - Math.sin(k * Math.PI) * 90, { rot: lerp(0.1, -0.12, k) + Math.sin(this.t * 1.7) * 0.02 * k, sx: 1 + k * 0.9, a: 1 - clamp01((this.open - 0.35) * 4) });
+    }
+    if (this.pulled < 3 || off < 1) {
+      const name = this.pulled >= 1 ? 'story/heartpatch_loose' : 'story/heartpatch', hx = x + off * 210, hy = y + off * off * 300 + off * 40, r = off * 1.5 + (this.pulled >= 2 ? 0.16 : 0) + j * 0.05;
+      b.shadow(name, hx + 8, hy + 12, { rot: r, sx: 0.84 }, 0.45, 2.4);
+      b.draw(name, hx, hy, { rot: r, sx: 0.84, a: 1 - clamp01((off - 0.75) * 4) });
+    }
+    b.flush(cv);
+    // The end of it: your own thread, going off to wherever you are holding it from.
+    if (this.pulled < 3 || off < 0.6) {
+      const n = 26, pts: number[] = [], L = 420 + this.slack * 160, sx = x + 26, sy = y + 24;
+      for (let i = 0; i <= n; i++) {
+        const u = i / n, wv = Math.sin(u * 7 + this.t * 1.3) * 16 * u * (1 - j) * (1 - this.slack * 0.5);
+        pts.push(sx + u * L, sy + u * 190 + wv + Math.sin(u * Math.PI) * 70 * (1 - j));
+      }
+      rb.strandShadow(pts, n + 1, 7, 14, 22, 0.35);
+      rb.strand(pts, n + 1, 6.4, this.o.thread.color === 0xd2332e ? 0xd2332e : mix(this.o.thread.color, 0xd2332e, 0.4), 1, 0.02);
+      rb.flush(cv);
+    }
+    if (this.open > 0) {
+      const k = easeOut(this.open);
+      b.shadow('story/note_open', 22, 74, { sx: 2.5 * k }, 0.4 * k, 3.4);
+      b.draw('story/note_open', 0, 40, { rot: -0.035, sx: lerp(0.6, 2.5, k), sy: lerp(0.3, 2.5, k), a: Math.min(1, k * 2.4) });
+    }
+  }
+
+  protected lamps(): void {
+    const r = this.app.r, [x, y] = this.heart(), k = this.lamp;
+    r.light(x - 90, y - 170, 190, 620, 0xffd9a0, 1.25 * k);
+    r.light(x, y, 90, 200, 0xffc890, 0.5 * k + this.jerk * 0.5);
+  }
+
+  private *perform(): Beat {
+    const a = this.app.audio;
+    // Nothing at all, for long enough to notice.
+    yield* this.wait(1.9);
+    this.also(this.tween(2.6, (k) => (this.lamp = k)));
+    this.light({ ...LAMPLIGHT }, 2.6);
+    yield* this.wait(3);
+    for (let i = 0; i < 3; i++) {
+      this.app.input.flush();
+      this.hint('{pull}');
+      yield* this.until(() => this.app.input.take('pull'));
+      this.hint('');
+      this.jerk = 1;
+      this.shake = 0.35 + i * 0.12;
+      a.sfx('taut', { gain: 0.8, rate: 0.8 + i * 0.1 });
+      a.sfx('slip', { gain: 0.7, rate: 0.7 });
+      a.note([4, 3, 5][i]!, 0.9);
+      this.app.input.rumble(0.3 + i * 0.2, 0.3, 160);
+      this.also(this.tween(0.7, (k) => (this.jerk = 1 - k), easeOut));
+      yield* this.tween(0.5, (k) => (this.slack = i + k), easeOut);
+      this.pulled = i + 1;
+      if (i < 2) yield* this.wait(1.1 + i * 0.5);
+    }
+    yield* this.tween(1.5, (k) => (this.slide = k), (k) => k * k);
+    this.slide = 1;
+    yield* this.wait(0.9);
+    a.sfx('ui.page', { gain: 1, rate: 0.8 });
+    yield* this.tween(2.2, (k) => (this.note = k));
+    yield* this.wait(0.8);
+    a.sfx('ui.page', { gain: 1, rate: 1 });
+    yield* this.tween(0.9, (k) => (this.open = k));
+    yield* this.wait(0.5);
+    // Read it at her pace, then at yours.
+    this.page = h('div', { class: 'notepage' });
+    this.app.ui.root.append(this.page);
+    for (const l of NOTE) {
+      this.page.append(h('p', { class: 'rise' }, rich(l)));
+      yield* this.wait(1 + l.length * 0.075);
+    }
+    yield* this.wait(1.6);
+    this.app.input.flush();
+    yield* this.until(() => this.app.input.take('interact') || this.app.input.take('lunge') || this.app.input.take('pull'), 14);
+    this.page.classList.add('leave');
+    this.also(this.tween(1.2, (k) => (this.lamp = 1 - k)));
+    this.light({ ...LAMPLIGHT, keyK: 0.05, ambientK: 0.02 }, 1.2);
+    yield* this.wait(1.3);
+    this.o.onDone();
+  }
+}
+
+// ------------------------------------------------------------------ the bird
+
+const STEPS = 6;
+
+export class TogetherScene extends LastStage {
+  private at = 0;
+  private pop = 0;
+  private portrait = 0;
+  private noteA = 1;
+  private noteOn: 'cloth' | 'hand' | 'gone' = 'cloth';
+  private lunged = 0;
+  private readonly bx = 60;
+  private readonly by = 30;
+
+  constructor(app: App, private readonly o: { words: readonly string[]; thread: { color: number; glow: number }; onDone: () => void; onPause: () => void }) {
+    super(app, LINEN_NIGHT, o.thread);
+    this.onPause = o.onPause;
+    const a = app.r.atlas, r = ART_RECIPES['story/linnet'], none: Recipe = (e) => void e.knot(0, 0, 1, 0xffffff);
+    for (let i = 1; i <= STEPS; i++) a.define(`linnet/${i}`, unfinished(r ?? none, i / STEPS), 1.2);
+    // Only the first word is left, and the holes where the rest was.
+    o.words.forEach((w, i) => this.put(w, i, i === 0 ? 'sewn' : 'holes'));
+    const w = this.w;
+    w.player.x = w.player.px = -150;
+    w.player.y = w.player.py = 60;
+    this.view.asleep = true;
+    this.free = false;
+    const under = this.view.ground!;
+    this.view.ground = (b, t, at) => {
+      under(b, t, at);
+      if (this.at > 0) {
+        const [x, y] = at(this.bx, this.by);
+        b.draw(`linnet/${this.at}`, x, y, { sx: 1.18 * (1 + this.pop * 0.05), glow: this.pop * 0.2 });
+      }
+      if (this.portrait > 0) {
+        const [x, y] = at(this.bx + 190, this.by + 78);
+        b.draw('story/dollmotif', x, y, { sx: 0.7 + 0.3 * this.portrait, a: this.portrait });
+      }
+      if (this.noteOn === 'cloth') {
+        b.shadow('story/note_open', -60, 72, { sx: 0.62, rot: 0.2 }, 0.3, 2);
+        b.draw('story/note_open', -66, 64, { sx: 0.62, rot: 0.2 });
+      }
+    };
+    const over = this.view.overlay!;
+    this.view.overlay = (b, t) => {
+      if (this.noteOn === 'hand') b.draw('story/note_open', this.hand.x - 30, this.hand.y + 22, { sx: 0.62, rot: 0.2 - 0.3 * (1 - this.noteA) });
+      over(b, t);
+    };
+    this.begin(this.perform());
+  }
+
+  protected override heard(e: import('../../sim/events.ts').SimEvent): void {
+    if (e.e === 'lungeEnd') this.lunged++;
+  }
+  protected override step(dt: number): void {
+    super.step(dt);
+    this.pop = Math.max(0, this.pop - dt * 1.4);
+  }
+
+  /** One more of the bird, by one of you. */
+  private grow(x: number): void {
+    this.at++;
+    this.pop = 1;
+    const a = this.app.audio;
+    a.sfx('stitch', { gain: 0.9, rate: 0.8 + this.at * 0.04 });
+    for (let i = 0; i < 3; i++) a.note(this.at + i * 2, 0.5, clamp(x / 640, -0.6, 0.6));
+    this.view.cloth.pinch(this.bx, this.by, 170, 420);
+    this.view.fx.burst(this.bx, this.by, 7, [0xd2332e, 0xe9b44c, 0xf3e6cf, 0x9a7a5a], 180, { up: 120 });
+  }
+
+  private *perform(): Beat {
+    const hd = this.hand, w = this.w, a = this.app.audio, p = w.player;
+    hd.pose = 'ripper';
+    hd.on = true;
+    hd.x = p.x + 70;
+    hd.y = p.y - 50;
+    this.window = 0;
+    // She has stopped.
+    yield* this.wait(3.4);
+    yield* this.leave(2.6);
+    yield* this.wait(1.4);
+    hd.pose = 'flat';
+    hd.away(120, 120);
+    hd.on = true;
+    yield* this.reach(118, 116, 2.4);
+    yield* this.wait(2.6);
+    yield* this.leave(1.8);
+    hd.pose = 'pinch';
+    hd.away(-30, 40);
+    hd.on = true;
+    yield* this.reach(-22, 40, 1.9);
+    hd.leaning = -1;
+    yield* this.wait(0.5);
+    hd.leaning = 0;
+    yield* this.wait(0.6);
+    this.noteOn = 'hand';
+    a.sfx('ui.page', { gain: 0.8, rate: 0.85 });
+    this.also(this.tween(2.4, (k) => (this.noteA = 1 - k)));
+    yield* this.reach(560, -640, 3.2);
+    hd.on = false;
+    this.noteOn = 'gone';
+    // Reading takes as long as it takes.
+    yield* this.line('So that is what was in there.', 3.6);
+    yield* this.wait(1.6);
+    a.play('ending', 0.6);
+    this.light(mixMood(LINEN_NIGHT, LINEN_DAWN, 0.45), 9);
+    this.also(this.tween(9, (k) => (this.window = k * 0.5)));
+    yield* this.line('You were not left behind. You were *posted*.', 4.6);
+    yield* this.wait(0.8);
+    this.view.asleep = false;
+    yield* this.wait(0.8);
+    hd.pose = 'needle';
+    hd.away(this.bx + 120, this.by - 60);
+    hd.on = true;
+    yield* this.reach(this.bx + 120, this.by - 60, 2.4);
+    yield* this.wait(0.7);
+    this.free = true;
+    while (this.at < STEPS) {
+      // You.
+      const n = this.lunged;
+      this.hint(this.at === 0 ? '{lunge}' : '');
+      yield* this.until(() => this.lunged > n);
+      this.hint('');
+      this.grow(p.x);
+      yield* this.wait(0.5);
+      if (this.at >= STEPS) break;
+      // Her.
+      for (let k = 0; k < 4; k++) {
+        const t = this.at * 1.1 + k * 1.5;
+        yield* this.reach(this.bx + Math.cos(t) * 62, this.by + Math.sin(t) * 46, 0.34);
+        hd.leaning = 1;
+        yield* this.wait(0.13);
+        hd.leaning = 0;
+        a.sfx('stitch', { gain: 0.5, rate: 0.7 + k * 0.04 });
+      }
+      this.grow(hd.x);
+      yield* this.reach(this.bx + 130, this.by - 70, 0.6);
+    }
+    yield* this.wait(1.8);
+    // One more thing, that was not on the pattern.
+    yield* this.reach(this.bx + 190, this.by + 70, 1.4);
+    for (let k = 0; k < 5; k++) {
+      hd.leaning = 1;
+      yield* this.wait(0.14);
+      hd.leaning = 0;
+      this.portrait = (k + 1) / 5;
+      a.sfx('stitch', { gain: 0.5, rate: 0.85 + k * 0.04 });
+      yield* this.reach(this.bx + 190 + Math.cos(k * 1.9) * 16, this.by + 78 + Math.sin(k * 1.9) * 20, 0.28);
+    }
+    yield* this.leave(1.8);
+    yield* this.line('That was not on the pattern.', 3.2);
+    this.light(LINEN_DAWN, 7);
+    this.also(this.tween(7, (k) => (this.window = 0.5 + 0.5 * k)));
+    this.free = false;
+    this.view.sitting = true;
+    this.view.sproutAt(this.bx, this.by + 20, 420, 22);
+    yield* this.zoom(this.bx, this.by - 6, this.cam.zoom * 1.5, 7);
+    yield* this.wait(3.5);
+    this.o.onDone();
+  }
+}
+
+// ------------------------------------------------------------------ the telephone
+
+const HALL: Mood = {
+  ...DEFAULT_MOOD, ambient: 0xb9a6b4, ambientK: 0.46, key: 0xffd2a0, keyK: 0.86, keyDir: [0.6, -0.5, 0.6], void0: 0x140f16, void1: 0x2a1c20, sat: 1.04, vignette: 0.5, bloom: 0.36,
+};
+
+export class PhoneScene extends Tableau {
+  private readonly hand = new Hand();
+  private lamp = 0;
+  private words: HTMLElement | null = null;
+
+  constructor(app: App, private readonly o: { onDone: () => void; onPause: () => void }) {
+    super(app, HALL, (e) => {
+      // Wallpaper, a dado rail, and the top of a small table.
+      e.fabric(S.rect(-900, -560, 1800, 760, 0), { color: 0xb9b28e, weave: Weave.Silk, pitch: 3, puff: 0, shadow: 0, gloss: 0.2 });
+      for (let i = -8; i <= 8; i++) e.fabric(S.rect(i * 108 - 13, -560, 26, 760, 0), { color: 0xc9c3a2, weave: Weave.Silk, pitch: 3, puff: 4, shadow: 0.1, gloss: 0.4 });
+      for (let j = 0; j < 7; j++) for (let i = -8; i <= 8; i++) {
+        const x = i * 108 + 54, y = -500 + j * 104 + (i % 2 ? 52 : 0);
+        void e.sprig(S.curve(S.pts(x - 7, y + 20, x + 3, y + 4, x - 1, y - 14)), 0x7d8a62, 0x96a377, { leafLen: 15, every: 10, w: 2 });
+        e.flower(x - 1, y - 17, 9, 0xd9b9a2, 0xb98a6a, 5, { w: 1.7 });
+      }
+      e.fabric(S.rect(-900, 176, 1800, 24, 0), { color: 0x6b4630, weave: Weave.Corduroy, angle: Math.PI / 2, pitch: 3, puff: 9, lift: 1, shadow: 0.9 });
+      e.fabric(S.rect(-900, 200, 1800, 400, 0), { color: 0x7a5136, weave: Weave.Corduroy, pitch: 5, puff: 0, shadow: 0 });
+      for (let i = 0; i < 90; i++) e.line(-900 + e.rnd() * 1800, 210 + e.rnd() * 380, -900 + e.rnd() * 1800, 210 + e.rnd() * 380, shade(0x7a5136, (e.rnd() - 0.5) * 0.12), { w: 0.1 });
+    }, [-900, -560, 1800, 1160], 12, 1.2);
+    this.onPause = o.onPause;
+    this.cam.zoom = this.fit(880, 560);
+    this.cam.y = 40;
+    this.begin(this.perform());
+  }
+
+  override dispose(): void {
+    super.dispose();
+    this.words?.remove();
+  }
+
+  protected override step(dt: number): void {
+    this.hand.update(dt);
+  }
+
+  protected paint(b: Batch): void {
+    b.shadow('story/number', 262, -128, {}, 0.3, 2);
+    b.draw('story/number', 256, -136, { rot: 0.03, sx: 1.1 });
+    b.shadow('story/phone', -66, 150, { sx: 1.25 }, 0.5, 4);
+    b.draw('story/phone', -80, 120, { sx: 1.25 });
+    this.hand.draw(b, this.t);
+  }
+  protected lamps(): void {
+    const r = this.app.r;
+    r.light(380, -300, 220, 1000, 0xffc07a, 0.9 * this.lamp);
+    r.light(-80, 60, 150, 380, 0xffe0b0, 0.35 * this.lamp);
+  }
+
+  private *spoken(text: string, sec: number, cls = ''): Beat {
+    this.words?.remove();
+    this.words = h('div', { class: `spoken ${cls}` }, rich(text));
+    this.app.ui.root.append(this.words);
+    yield* this.wait(sec);
+    this.words.classList.add('leave');
+    yield* this.wait(0.5);
+  }
+
+  private *perform(): Beat {
+    const hd = this.hand, a = this.app.audio, cx = -80, cy = 128, R = 50;
+    this.also(this.tween(2.5, (k) => (this.lamp = k)));
+    yield* this.wait(2.6);
+    hd.pose = 'point';
+    hd.away(cx + 90, cy - 60);
+    hd.on = true;
+    const reach = (x: number, y: number, s: number): Beat => {
+      const x0 = hd.x, y0 = hd.y;
+      return this.tween(s, (k) => {
+        hd.x = lerp(x0, x, k);
+        hd.y = lerp(y0, y, k);
+      });
+    };
+    yield* reach(cx + 130, cy - 110, 2.6);
+    // She has known this number by heart for twenty years. She looks at the wall anyway.
+    yield* reach(250, -96, 1.4);
+    yield* this.wait(1.7);
+    yield* reach(cx + 110, cy - 90, 1.3);
+    yield* this.wait(0.8);
+    for (const [i, d] of [4, 4, 1, 7].entries()) {
+      const a0 = -0.62 - (d - 1) * 0.5, stop = 0.72, at = (k: number): [number, number] => {
+        const q = lerp(a0, stop, k);
+        return [cx + Math.cos(q) * R, cy + Math.sin(q) * R * 0.94];
+      };
+      yield* reach(...at(0), i ? 0.5 : 0.9);
+      hd.leaning = 1;
+      yield* this.wait(0.14);
+      a.sfx('reel', { gain: 0.55, rate: 0.62 + d * 0.02 });
+      yield* this.tween(0.28 + d * 0.06, (k) => ([hd.x, hd.y] = at(k)));
+      hd.leaning = 0;
+      a.sfx('reel', { gain: 0.35, rate: 0.95 });
+      yield* reach(cx + 82, cy - 40, 0.36 + d * 0.03);
+      if (i === 2) yield* this.wait(1.9);
+    }
+    yield* reach(cx + 200, cy - 170, 1.2);
+    yield* this.wait(1.2);
+    for (let i = 0; i < 3; i++) {
+      a.sfx('phone', { gain: 0.75, jitter: 0 });
+      yield* this.wait(i === 2 ? 1.5 : 2.7);
+    }
+    a.sfx('ui.ok', { gain: 0.8, rate: 0.7 });
+    yield* this.wait(1.1);
+    yield* this.spoken('Hello?', 3.2);
+    yield* this.wait(2.3);
+    yield* this.spoken('It’s only me.', 3.4, 'hers');
+    this.also(this.tween(2.4, (k) => (this.lamp = 1 - k)));
+    this.light({ ...HALL, ambientK: 0, keyK: 0, bloom: 0 }, 2.4);
+    yield* this.wait(3);
+    this.o.onDone();
+  }
+}
+
+// ------------------------------------------------------------------ after the credits
+
+export class EpilogueScene extends Tableau {
+  private readonly pose: DollPose = { x: 0, y: 0, aim: 0.8, face: 0, run: 0, walk: 0, lunge: 0, lungeAng: 0, land: 0, hurt: 0, pull: 0, dead: 0, t: 0, lean: 0, scale: 1.5, bare: true, set: 'dollL', sit: 1 };
+  private gone = 0;
+  private lamp = 0;
+
+  constructor(app: App, private readonly o: { onDone: () => void; onPause: () => void }) {
+    super(app, { ...HALL, key: 0xffe2b8, keyK: 0.98, ambientK: 0.58, vignette: 0.36 }, (e) => {
+      // The table under the window, in the morning.
+      e.fabric(S.rect(-900, -560, 1800, 1160, 0), { color: 0x9a6b45, weave: Weave.Corduroy, pitch: 6, puff: 0, shadow: 0 });
+      for (let j = 0; j < 6; j++) e.line(-900, -500 + j * 196, 900, -500 + j * 196, 0x6b4630, { w: 5, shadow: 0.2 });
+      for (let i = 0; i < 40; i++) {
+        const x = (e.rnd() - 0.5) * 1500, y = (e.rnd() - 0.5) * 900, a = e.rnd() * 6.28, l = 14 + e.rnd() * 40;
+        e.stem(S.curve(S.pts(x, y, x + Math.cos(a) * l * 0.5 + 5, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l + 6)), [0xd2332e, 0xe9b44c, 0x3f9a92, 0xf6eed6, 0x41608f][i % 5]!, { w: 1.7 });
+      }
+    }, [-900, -560, 1800, 1160], 8, 1.2);
+    this.onPause = o.onPause;
+    this.cam.zoom = this.fit(760, 480);
+    this.begin(this.perform());
+  }
+
+  protected paint(b: Batch): void {
+    const g = ease(this.gone);
+    b.draw('story/window', 60, -20, { sx: 2.4, a: 0.35 * this.lamp, glow: 0.25 * this.lamp });
+    b.shadow('story/parcel', -40 - g * 700, 70, { sx: 1.5 }, 0.5, 3.6);
+    b.draw('story/parcel', -50 - g * 700, 40 - Math.sin(g * Math.PI) * 60, { sx: 1.5, rot: -g * 0.12 });
+    const q = this.pose;
+    q.t = this.t;
+    q.x = 210;
+    q.y = 96;
+    b.shadow('blob', q.x + 4, q.y + 30, { sx: 2 }, 0.45, 1.6);
+    drawDoll(this.rig, b, q, {});
+  }
+  protected lamps(): void {
+    this.app.r.light(420, -330, 260, 1500, 0xffc488, 0.8 * this.lamp);
+  }
+
+  private *perform(): Beat {
+    this.also(this.tween(2.4, (k) => (this.lamp = k)));
+    yield* this.wait(1.8);
+    for (const [i, l] of EPILOGUE.entries()) {
+      if (i === 3) this.also(this.tween(3.4, (k) => (this.gone = k)));
+      yield* this.line(l, i === 1 ? 5.4 : 4);
+      yield* this.wait(0.5);
+    }
+    yield* this.wait(1.6);
+    this.o.onDone();
+  }
+}

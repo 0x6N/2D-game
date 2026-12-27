@@ -5,7 +5,7 @@ const dev = process.argv.includes('--dev');
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist', { recursive: true });
 const r = await build({
-  entryPoints: ['src/main.ts'], bundle: true, outfile: 'dist/game.js', format: 'iife', target: 'es2022', minify: !dev, sourcemap: dev ? 'inline' : false, metafile: true, legalComments: 'none',
+  entryPoints: ['src/main.ts'], bundle: true, outfile: 'dist/game.js', format: 'iife', target: 'es2022', minify: !dev, sourcemap: dev ? 'inline' : false, metafile: true, legalComments: 'none', define: { __DEV__: String(dev) },
   loader: { '.json': 'json', '.css': 'text', '.woff2': 'dataurl' }, plugins: [{
     // CSS is imported as text; inline its font urls ourselves.
     name: 'css-text', setup(b) {

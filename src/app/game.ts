@@ -14,7 +14,16 @@ import { looseThreads, needles, petCat, pinShop, records, tin } from './neighbou
 import { PIN_DEFS } from '../content/pins.ts';
 import { NOTIONS } from '../content/notions.ts';
 import { PATTERN_IDS } from '../sim/patterns.ts';
-import { ENEMIES, BOSSES } from '../content/index.ts';
+import { ENEMIES, BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
+import { threadById } from '../content/threads.ts';
+import { ANSWERS, SLOTS } from '../content/story.ts';
+import { patchIcon } from '../art/icons.ts';
+import { sewLast } from '../view/sewnwords.ts';
+import { LAST_Y } from '../view/mapview.ts';
+import { LastSquare } from './scenes/last.ts';
+import { DawnScene } from './scenes/dawn.ts';
+import { EpilogueScene, HeartScene, PhoneScene, TogetherScene } from './scenes/ending.ts';
+import { CreditsScene } from './scenes/credits.ts';
 
 const NAMES: Record<NpcId, string> = { pomfret: 'Mr. Pomfret', agnes: 'Dame Agnes', reel: 'Reel', inch: 'Inch', tin: 'The Button Tin', cat: 'Herringbone', unwin: 'Mr. Unwin', wick: 'Wick' };
 
@@ -41,13 +50,10 @@ export class Game {
       onBegin: () => (fresh ? this.setOut(true) : this.box(false)),
       onContinue: () => this.resume(),
       onSettings: () => settings(this.app),
-      onCredits: () => this.credits(),
+      onCredits: () => this.credits(false),
     }), fresh ? 0.5 : 1);
   }
 
-  private credits(): void {
-    void notice(this.app, 'Whipstitch', 'Designed, sewn, scored and written by Claude, for one person who asked for the best game it could make.\n\nMusic composed for the game and played by the *MuseScore General* soundfont (MIT), with percussion made of scissors.\n\nLettering in *Caprasimo*, *Alegreya* and *Caveat* (SIL Open Font Licence).', 'Back');
-  }
 
   private resume(): void {
     const s = store.get('run');
@@ -154,12 +160,79 @@ export class Game {
     n.map();
   }
 
-  /** The last square. Story scenes hang here. */
+  /** The top of the quilt. What happens there depends on how often you have been. */
   private last(run: RunState): void {
-    this.morning(run, '');
+    const m = this.meta, th = threadById(run.thread), thread = { color: th.color, glow: th.glow }, onPause = (): void => this.pause();
+    if (!m.done && m.full === 0) {
+      this.app.go(() => new LastSquare(this.app, { words: [], kind: 'first', thread, onPause, onDone: () => this.dawn(run) }), 0.6);
+      return;
+    }
+    if (!m.done && m.words.length < SLOTS.length) {
+      this.app.go(() => new LastSquare(this.app, {
+        words: m.words, kind: 'word', thread, onPause,
+        onDone: (w) => {
+          if (w) m.words.push(w);
+          this.morning(run, '');
+        },
+      }), 0.6);
+      return;
+    }
+    if (m.done) {
+      this.app.go(() => new LastSquare(this.app, { words: m.words, kind: 'after', thread, onPause, onDone: () => this.morning(run, '') }), 0.6);
+      return;
+    }
+    this.app.go(() => new LastSquare(this.app, { words: m.words, kind: 'final', thread, onPause, onDone: () => this.finale(run) }), 0.6);
   }
 
-  private morning(run: RunState, by: string): void {
+  /** The last fight, the heart, the bird, the telephone. */
+  private finale(run: RunState): void {
+    const m = this.meta, th = threadById(run.thread), thread = { color: th.color, glow: th.glow }, onPause = (): void => this.pause();
+    this.night!.finale(m.words, () => {
+      // A cut, not a fade: one snip, and the dark.
+      this.app.audio.play(null, 0.05);
+      this.app.go(() => new HeartScene(this.app, { thread, onPause, onDone: () => {
+        this.app.go(() => new TogetherScene(this.app, { words: m.words, thread, onPause, onDone: () => {
+          this.app.go(() => new PhoneScene(this.app, { onPause, onDone: () => {
+            m.done = true;
+            this.settle(run, '');
+            this.credits(true);
+          } }), 0.35);
+        } }), 0.5);
+      } }), 4);
+    });
+  }
+
+  /** The long way: with every quilt you made. */
+  private credits(first: boolean): void {
+    this.app.go(() => new CreditsScene(this.app, this.meta, { first, onDone: () => {
+      if (!first) return this.title();
+      this.app.go(() => new EpilogueScene(this.app, { onPause: () => this.pause(), onDone: () => this.title() }), 0.5);
+    } }), 0.5);
+  }
+
+  private dawn(run: RunState): void {
+    this.app.go(() => new DawnScene(this.app, {
+      run, patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), last: sewLast(this.meta.words, ANSWERS, LAST_Y),
+      onPause: () => this.pause(), onDone: () => this.morning(run, ''),
+    }), 0.5);
+  }
+
+  /** Development: straight to a moment. See src/dev/jump.ts. */
+  jump(what: string, run: RunState): void {
+    const thread = { color: 0xd2332e, glow: 0 }, onPause = (): void => this.pause(), back = (): void => this.title();
+    this.night = new Night(this.app, this.meta, null, run);
+    if (what === 'dawn') this.dawn(run);
+    else if (what === 'nell') this.finale(run);
+    else if (what === 'heart') this.app.go(() => new HeartScene(this.app, { thread, onPause, onDone: back }));
+    else if (what === 'bird') this.app.go(() => new TogetherScene(this.app, { words: this.meta.words, thread, onPause, onDone: back }));
+    else if (what === 'phone') this.app.go(() => new PhoneScene(this.app, { onPause, onDone: back }));
+    else if (what === 'credits') this.credits(false);
+    else if (what === 'epilogue') this.app.go(() => new EpilogueScene(this.app, { onPause, onDone: back }));
+    else this.last(run);
+  }
+
+  /** Puts a night away: what it earned, what was learned, what was in her pockets. */
+  private settle(run: RunState, by: string): string[] {
     const m = this.meta;
     store.del('run');
     bank(m, run, by);
@@ -174,6 +247,11 @@ export class Game {
     }
     this.save();
     this.night = null;
+    return found;
+  }
+
+  private morning(run: RunState, by: string): void {
+    const found = this.settle(run, by);
     const who = by && by !== 'gave-up' ? (BOSSES.get(by)?.saying ?? ENEMIES.get(by)?.name ?? '') : '';
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : who ? `You came apart. (${who}.)` : 'You came apart.';
     const s = run.stats;

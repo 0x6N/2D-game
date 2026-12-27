@@ -13,13 +13,14 @@ import { kitchen } from './biomes/kitchen.ts';
 import { SMOTHER } from './bosses/smother.ts';
 import { PUPPETEER } from './bosses/puppeteer.ts';
 import { SHEARS } from './bosses/shears.ts';
+import { NELL } from './bosses/nell.ts';
 import { RULE_DEFS } from './rules.ts';
 
 export const BIOMES: Record<BiomeId, BiomeDef> = { garden, harbour, theatre, kitchen };
 export const BAND_ORDER: BiomeId[] = ['garden', 'harbour', 'theatre', 'kitchen'];
 
 export const BOSSES = new Map<string, BossDef>();
-for (const b of [SCARECROW, SMOTHER, PUPPETEER, SHEARS] as (BossDef | null)[]) if (b) BOSSES.set(b.id, b);
+for (const b of [SCARECROW, SMOTHER, PUPPETEER, SHEARS, NELL] as (BossDef | null)[]) if (b) BOSSES.set(b.id, b);
 
 export const RULES = new Map<string, RuleDef>();
 for (const r of RULE_DEFS) RULES.set(r.id, r);

@@ -11,14 +11,17 @@ import { defineWords } from '../view/sewnwords.ts';
 import { defineFigures } from './figures.ts';
 
 export const registerArt = (a: Atlas): void => {
-  a.define('doll/head', (e) => dollHead(e));
-  a.define('doll/headB', (e) => dollHead(e, true));
-  a.define('doll/knot', dollKnot);
-  a.define('doll/body', (e) => dollBody(e));
-  a.define('doll/bodyB', (e) => dollBody(e, true));
-  a.define('doll/arm', dollArm);
-  a.define('doll/leg', dollLeg);
-  a.define('doll/needle', dollNeedle);
+  // Twice over: once at playing size, once closely enough sewn to be looked at with a face full of screen.
+  for (const [set, k] of [['doll', 1], ['dollL', 3.2]] as const) {
+    a.define(`${set}/head`, (e) => dollHead(e), k);
+    a.define(`${set}/headB`, (e) => dollHead(e, true), k);
+    a.define(`${set}/knot`, dollKnot, k);
+    a.define(`${set}/body`, (e) => dollBody(e), k);
+    a.define(`${set}/bodyB`, (e) => dollBody(e, true), k);
+    a.define(`${set}/arm`, dollArm, k);
+    a.define(`${set}/leg`, dollLeg, k);
+    a.define(`${set}/needle`, dollNeedle, k);
+  }
   for (const [k, r] of Object.entries(ART_RECIPES)) a.define(k, r);
   const fl = (c1: number, c2: number, n: number) => (e: import('./emb.ts').Emb): void => {
     e.satin(S.leaf(2, 4, 13, 6, 0.9), 0x6f9450, 1.4, { w: 1.6 });

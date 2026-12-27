@@ -27,6 +27,11 @@ import type { Enemy } from '../sim/ents.ts';
 import { patchIcon } from '../art/icons.ts';
 import { FABRICS } from '../run/types.ts';
 import { emblem } from '../art/emblems.ts';
+import { sewLast } from '../view/sewnwords.ts';
+import { LAST_Y } from '../view/mapview.ts';
+import { ANSWERS } from '../content/story.ts';
+import { NELL } from '../content/bosses/nell.ts';
+import { dressLinen } from './scenes/last.ts';
 
 const POCKETS = 2;
 
@@ -78,7 +83,7 @@ export class Night {
     this.app.audio.prepare(BIOMES[BAND_ORDER[Math.min(3, run.seams)]!].music);
     this.app.go(() => new MapScene(this.app, run, {
       patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.bossFor(b)?.saying ?? '...'),
-      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh,
+      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done),
       onPause: () => this.onPause(),
       onGo: (p) => {
         this.app.audio.sfx('map_go');
@@ -440,6 +445,24 @@ export class Night {
         this.meta.foes[b.id] = (this.meta.foes[b.id] ?? 0) + 1;
         void this.app.audio.sting('sting_win', 0.2, 3);
         void cross();
+      },
+    }));
+  }
+
+  /** The last square, on the last night. The hand comes while it is still dark. */
+  finale(words: readonly string[], then: () => void): void {
+    const run = this.run, w = buildBoss(NELL, seamDepth(run, 3) + 1, (run.seed ^ 0x4e11) >>> 0, ENEMIES);
+    this.prepare(w);
+    this.app.audio.play(NELL.music);
+    void this.app.audio.sting('sting_boss', 0.3, 1.8);
+    this.app.go(() => new RoomScene(this.app, w, {
+      ...this.common(w), palette: NELL.floor!, mood: { ...NELL.mood! }, seed: 404, card: NELL.saying, lines: NELL.lines, cut: true,
+      dress: (v) => dressLinen(v, w, words),
+      onClear: (r) => {
+        this.bank(r);
+        this.meta.foes['nell'] = (this.meta.foes['nell'] ?? 0) + 1;
+        run.stats.time += 0;
+        then();
       },
     }));
   }

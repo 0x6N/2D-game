@@ -33,6 +33,10 @@ export interface RoomOpts {
   card?: string;
   lines?: string[];
   hanging?: number[] | null;
+  /** Lets a special place draw on its own floor, over everybody's heads, and light itself. */
+  dress?: (v: WorldView, w: World) => void;
+  /** Ends the moment it is over: no caption, no lingering. */
+  cut?: boolean;
 }
 export interface RoomResult {
   world: World;
@@ -70,6 +74,7 @@ export class RoomScene implements Scene {
     this.view.shakeScale = app.settings.shake;
     this.view.aimLine = app.settings.aimLine;
     this.view.known = o.known ?? null;
+    o.dress?.(this.view, world);
     this.hud = new Hud(app.ui, o.buttons);
     this.foley = new Foley(app.audio, world, () => app.r.cam.x, () => app.r.viewW / 2);
     if (o.coach) this.coach = new Coach(app, o.coach.learned, o.coach.rooms);
@@ -171,6 +176,14 @@ export class RoomScene implements Scene {
   }
 
   private flow(dt: number): void {
+    if (this.endT >= 0 && this.o.cut) {
+      this.endT += dt;
+      if (!this.done && this.endT > 0.3) {
+        this.done = true;
+        this.o.onClear(this.result());
+      }
+      return;
+    }
     if (this.endT >= 0) {
       this.endT += dt;
       if (this.endT > 0.7 && !this.caption && this.o.caption) {

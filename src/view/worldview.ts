@@ -829,7 +829,7 @@ export class WorldView {
         for (let j = 0; j < m; j++) {
           const u0 = (j + 0.25) / m, u1 = (j + 0.75) / m;
           this.buf.set([lerp(p0[0], p1[0], u0), lerp(p0[1], p1[1], u0), lerp(p0[0], p1[0], u1), lerp(p0[1], p1[1], u1)]);
-          rb.strand(this.buf, 2, 1.1, mix(col, 0x3a2a36, 0.45), 0.5, 0);
+          rb.strand(this.buf, 2, 1.3, mix(col, 0x3a2a36, 0.35), 0.62, 0);
         }
         continue;
       }

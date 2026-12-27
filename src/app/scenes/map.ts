@@ -34,6 +34,8 @@ export interface MapOpts {
   rule: (id: string) => { name: string; text: string } | null;
   onGo: (p: NonNullable<Pick>) => void;
   onPause: () => void;
+  /** What is already sewn on the last square. */
+  last?: (e: import('../../art/emb.ts').Emb) => void;
   /** Square just mended, to celebrate on arrival. */
   fresh?: number;
 }
@@ -51,7 +53,7 @@ export class MapScene implements Scene {
 
   constructor(private readonly app: App, private readonly run: RunState, private readonly o: MapOpts) {
     app.r.mood = { ...DEFAULT_MOOD, ambientK: 0.7, keyK: 0.86, vignette: 0.42, void0: 0x0d0c18, void1: 0x1c1932 };
-    this.view = new MapView(app.r, run, o.patches, o.icons, o.bandNames);
+    this.view = new MapView(app.r, run, o.patches, o.icons, o.bandNames, { last: o.last });
     this.card = h('div', { class: 'card linen' });
     this.bar = h('div', { class: 'nightbar' });
     this.el = h('div', { class: 'mapui' }, this.bar, this.card);

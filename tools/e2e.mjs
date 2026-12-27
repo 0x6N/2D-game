@@ -20,7 +20,7 @@ page.on('pageerror', (e) => { errors.push(e.message); console.log('[pageerror]',
 await page.goto(`http://127.0.0.1:${port}/`);
 await page.waitForFunction(() => window.app, null, { timeout: 30000 });
 const api = {
-  shot: async (p) => { writeFileSync(p, await page.screenshot()); console.log(p); },
+  shot: async (p) => { writeFileSync(p, await page.screenshot({ timeout: 120000 })); console.log(p); },
   /** Freeze real time and step the app by hand: far faster and repeatable under software GL. */
   manual: () => page.evaluate(() => { window.app.manual = true; }),
   step: (sec, dt = 1 / 30) => page.evaluate(([s, d]) => { for (let t = 0; t < s; t += d) window.app.frame(d); }, [sec, dt]),

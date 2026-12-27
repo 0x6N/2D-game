@@ -33,6 +33,13 @@ export const seamPos = (band: number): { x: number; y: number } => {
 };
 export const LAST_Y = seamPos(BANDS - 1).y - SEAM / 2 - 120;
 
+export interface MapStage {
+  /** Threads are drawn live over the quilt instead of baked into it, so they can be pulled out. */
+  live?: boolean;
+  /** Embroidery already on the last square. */
+  last?: (e: Emb) => void;
+}
+
 export type Pick = { kind: 'square'; q: Square } | { kind: 'seam'; band: number } | null;
 
 export class MapView {
@@ -49,12 +56,26 @@ export class MapView {
   private doll = { x: 0, y: 0 };
   private from = { x: 0, y: 0, k: 1 };
   hover: Pick = null;
+  /** Story scenes take the camera, put the doll to sleep and draw over the top. */
+  cine: { x: number; y: number; zoom: number } | null = null;
+  sleeping = false;
+  hideDoll = false;
+  /** Near enough to need the finely sewn doll. */
+  closeUp = false;
+  /** Where the doll lies, when a scene has put her somewhere. */
+  lay: { x: number; y: number } | null = null;
+  /** How much of each square's thread has been drawn out, by index. */
+  readonly drawn = new Map<number, number>();
+  /** The far end of whatever is being drawn out just now: the point of the ripper. */
+  tip: { x: number; y: number } | null = null;
+  overlay: ((b: Renderer['batch'], rb: Ribbons, cv: readonly [number, number, number, number]) => void) | null = null;
+  lamps: ((r: Renderer) => void) | null = null;
   private readonly x0: number;
   private readonly y0: number;
   private readonly w: number;
   private readonly h: number;
 
-  constructor(private readonly r: Renderer, readonly run: RunState, private readonly patches: Map<string, PatchDef>, private readonly icons: (id: string) => Icon | null, private readonly bandNames: string[]) {
+  constructor(private readonly r: Renderer, readonly run: RunState, private readonly patches: Map<string, PatchDef>, private readonly icons: (id: string) => Icon | null, private readonly bandNames: string[], private readonly stage: MapStage = {}) {
     this.w = COLS * SQ + 170;
     this.y0 = LAST_Y - 150;
     this.h = SQ / 2 + 120 - this.y0;
@@ -104,6 +125,7 @@ export class MapView {
     // the last square
     e.fabric(S.rect(-110, LAST_Y - 100, 220, 200, 6), { color: 0xf7f2e6, weave: Weave.Linen, puff: 26, lift: 0.6, shadow: 0.7 });
     e.run(S.rect(-94, LAST_Y - 84, 188, 168, 6), 0xb7c4d8, { w: 1.6, closed: true, len: 7, gap: 6 });
+    this.stage.last?.(e);
 
     for (const q of run.squares) {
       const p = squarePos(q.c, q.r), h = SQ / 2;
@@ -118,7 +140,7 @@ export class MapView {
       const look = FABRIC[q.fabric], on = q.state === 'mended';
       e.fabric(S.rect(p.x - h, p.y - h, SQ, SQ, 5), { ...look.cloth, puff: 24, lift: 0.62, shadow: 0.35, fray: q.state === 'loose' ? 5 : 0 });
       e.run(S.rect(p.x - h + 9, p.y - h + 9, SQ - 18, SQ - 18, 8), on ? 0xfff4e2 : look.thread, { w: 1.7, closed: true });
-      if (on && q.stitch && q.stitch.length >= 4) {
+      if (on && !this.stage.live && q.stitch && q.stitch.length >= 4) {
         const k = SQ * 0.9, pts: number[] = [];
         for (let i = 0; i < q.stitch.length; i += 2) pts.push(p.x + (q.stitch[i]! - 0.5) * k, p.y + (q.stitch[i + 1]! - 0.5) * k);
         e.stem(pts, RED, { w: 2.1, len: 8 });
@@ -206,6 +228,11 @@ export class MapView {
     c.zoom = tall ? Math.min(0.8, r.viewW / (this.w + 10)) : 0.88;
     c.x = tall ? 0 : (r.viewW / c.zoom) * 0.156;
     c.y = this.cam.y;
+    if (this.cine) {
+      c.x = this.cine.x;
+      c.y = this.cine.y;
+      c.zoom = this.cine.zoom;
+    }
     c.sx = c.sy = 0;
     r.post.aberration = 0;
     r.post.hurt = 0;
@@ -214,8 +241,9 @@ export class MapView {
     this.uploadMask();
     r.drawFloor(this.floor, this.cloth, 1, EMPTY, 0, { tex: this.mask, x0: -COLS * SQ * 0.5, y0: LAST_Y - 100, w: COLS * SQ, h: SQ / 2 + 120 - (LAST_Y - 100) });
 
+    if (this.stage.live) this.threads(rb);
     // basting round every square you could reach
-    const can = reachable(run);
+    const can = this.cine ? [] : reachable(run);
     const dash = (x0: number, y0: number, x1: number, y1: number, col: Rgb, w: number, g: number): void => {
       const n = Math.round(Math.hypot(x1 - x0, y1 - y0) / 17), o = (this.t * 1.1) % 1;
       for (let i = 0; i < n; i++) {
@@ -233,7 +261,7 @@ export class MapView {
       const p = squarePos(q.c, q.r), hot = this.hover?.kind === 'square' && this.hover.q === q;
       box(p.x, p.y, SQ / 2 - 3, SQ / 2 - 3, hot ? 0xfff0cf : 0xe9b44c, hot ? 2.7 : 1.9, hot ? 0.1 : 0.03);
     }
-    if (seamOpen(run)) {
+    if (!this.cine && seamOpen(run)) {
       const s = seamPos(run.seams), hot = this.hover?.kind === 'seam' && this.hover.band === run.seams;
       box(s.x, s.y, COLS * SQ * 0.5, SEAM / 2 - 2, hot ? 0xfff0cf : RED, hot ? 3 : 2.3, 0.1);
     }
@@ -243,26 +271,88 @@ export class MapView {
     }
     rb.flush(cv);
 
-    b.shadow('blob', this.doll.x + 3, this.doll.y + 27, { sx: 1.4, sy: 1.3 }, 0.45, 1.6);
+    if (this.lay) Object.assign(this.doll, this.lay);
+    if (!this.hideDoll) b.shadow('blob', this.doll.x + 3, this.doll.y + 27, { sx: 1.4, sy: 1.3 }, 0.45, 1.6);
     const q = this.pose;
     q.x = this.doll.x;
     q.y = this.doll.y - 4;
+    q.dead = this.sleeping ? 0.6 : 0;
+    q.bare = this.sleeping;
+    q.set = this.closeUp ? 'dollL' : 'doll';
     q.t = this.t;
     q.run = this.from.k < 1 ? 1 : 0;
     q.walk = this.t * 240;
     q.aim = this.from.k < 1 ? Math.atan2(to.y - this.from.y, to.x - this.from.x) : 0.7;
     this.fx.drawBits(b, false);
-    drawDoll(this.rig, b, q, {});
+    if (!this.hideDoll) drawDoll(this.rig, b, q, {});
     this.fx.drawBits(b, true);
+    this.overlay?.(b, rb, cv);
     b.flush(cv);
     r.light(this.doll.x, this.doll.y - 20, 130, 330, 0xffd9a0, 0.34);
     if (this.hover?.kind === 'square') {
       const p = squarePos(this.hover.q.c, this.hover.q.r);
       r.light(p.x, p.y, 90, 210, 0xffe0b0, 0.4);
     }
+    this.lamps?.(r);
     this.fx.drawSparks(r);
 
     r.finish();
+  }
+
+  /** A square's own thread path, in world units. */
+  path(i: number): number[] {
+    const q = this.run.squares[i]!, p = squarePos(q.c, q.r), k = SQ * 0.9;
+    const s = q.stitch && q.stitch.length >= 4 ? q.stitch : [0.16, 0.2, 0.84, 0.2, 0.84, 0.8, 0.16, 0.8, 0.16, 0.2];
+    return s.map((v, j) => (j % 2 ? p.y : p.x) + (v - 0.5) * k);
+  }
+
+  /** The night's threads, each lying where it was sewn, except whatever has been picked out so far. */
+  private threads(rb: Ribbons): void {
+    const buf: number[] = [];
+    this.run.squares.forEach((q, i) => {
+      const gone = this.drawn.get(i) ?? (q.state === 'mended' ? 0 : 1);
+      if (gone >= 1 || !q.stitch) return;
+      const pts = this.path(i);
+      let L = 0;
+      for (let j = 2; j < pts.length; j += 2) L += Math.hypot(pts[j]! - pts[j - 2]!, pts[j + 1]! - pts[j - 1]!);
+      // Sewn thread: short stitches with the cloth showing between.
+      const step = 10, m = Math.max(2, Math.floor(L / step)), at = (d: number): [number, number] => {
+        let left = d;
+        for (let j = 2; j < pts.length; j += 2) {
+          const l = Math.hypot(pts[j]! - pts[j - 2]!, pts[j + 1]! - pts[j - 1]!);
+          if (left <= l || j + 2 >= pts.length) {
+            const u = l > 0 ? Math.min(1, left / l) : 1;
+            return [lerp(pts[j - 2]!, pts[j]!, u), lerp(pts[j - 1]!, pts[j + 1]!, u)];
+          }
+          left -= l;
+        }
+        return [pts[0]!, pts[1]!];
+      };
+      for (let k = Math.ceil(gone * m); k < m; k++) {
+        const a = at((k + 0.08) * step), z = at((k + 0.92) * step);
+        rb.strand([a[0], a[1], z[0], z[1]], 2, 2.1, RED, 1, 0);
+      }
+      // The part already out hangs from the ripper.
+      if (gone > 0 && this.tip) {
+        const s = at(gone * L), e = this.tip, n = 14;
+        buf.length = 0;
+        for (let k = 0; k <= n; k++) {
+          const u = k / n, w = Math.sin(u * Math.PI);
+          buf.push(lerp(s[0], e.x, u) + Math.sin(this.t * 3 + u * 8) * 5 * w, lerp(s[1], e.y, u) + w * 16);
+        }
+        rb.strandShadow(buf, n + 1, 2, 5, 9, 0.3);
+        rb.strand(buf, n + 1, 1.9, RED, 1, 0.03);
+      }
+    });
+  }
+
+  /** The colour goes out of a square. */
+  wilt(i: number): void {
+    const q = this.run.squares[i]!, p = squarePos(q.c, q.r);
+    this.drawn.set(i, 1);
+    q.state = 'faded';
+    this.cloth.poke(p.x, p.y, 130, -160);
+    this.fx.fluff(p.x, p.y, 3, 0xd9d0c0, 60, 0.7);
   }
 
   private uploadMask(): void {
