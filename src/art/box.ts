@@ -371,6 +371,8 @@ const drawAgnes = (g: Rig, p: Prop, t: number, w: World): void => {
 
 /** She has been empty for twenty years. Then, one evening, she is not. */
 export const REEL = { wound: false };
+/** Whether Mr. Unwin has still got mornings to be ashamed of. Afterwards he ties all the ends together, and it makes a ball. */
+export const UNWIN = { heap: true };
 const PINE: Rgb = 0xc79660;
 /** Bare wood by thread: long stitches laid along the grain, toned by where they are. */
 const grain = (e: Emb, sh: S.Shape, c: (x: number, y: number) => Rgb, ang = 0, w = 1.9): void =>
@@ -746,6 +748,22 @@ const unwin: Record<string, Recipe> = {
     e.fabric(S.pts(-1.5, 0, 1.5, 0, 3, 19.4, 0.3, 16.8, -2.4, 20.6), { color: 0x2a2434, weave: Weave.Silk, puff: 1.6, lift: 1.1, gloss: 1, shadow: 0.8, pitch: 1.6 });
     e.stem(S.curve(S.pts(0.5, 2, 1, 9, 1.4, 15)), 0x716886, { w: 0.8, shadow: 0, gloss: 1 });
   },
+  /** Every end there ever was, tied to the next one and wound up. */
+  'unwin/ball': (e) => {
+    const c = [0xd2332e, 0xd9a24a, 0x6f8fb0, 0xe9dcc0, 0x7f9a68, 0xb08ac0, 0xe0a9a0];
+    e.fabric(S.ellipse(0, 0, 11, 10.4), { color: 0xb98d6a, weave: Weave.Felt, puff: 13, lift: 1.4, shadow: 0.9 });
+    // Round and round, one way and then another, in whatever colour came next.
+    for (let i = 0; i < 26; i++) {
+      const a = i * 1.13 + (i % 3) * 0.5, k = -8 + (i % 9) * 2, h = Math.sqrt(Math.max(4, 108 - k * k)) * 0.98, q: number[] = [];
+      for (let j = 0; j <= 6; j++) {
+        const u = -1 + (j / 6) * 2, x = u * h, y = k + (1 - u * u) * 2.6;
+        q.push(x * Math.cos(a) - y * Math.sin(a), (x * Math.sin(a) + y * Math.cos(a)) * 0.95);
+      }
+      e.stem(S.curve(q), c[i % c.length]!, { w: 1.5, shadow: 0, gloss: 0.3 });
+    }
+    // And the end of it, which nobody is going to pull.
+    e.stem(S.curve(S.pts(9, 5, 14, 9, 19, 7, 22, 10)), 0xd2332e, { w: 1.4, shadow: 0.5 });
+  },
   /** This morning's work, swept into a tidy heap. He would rather you did not look. */
   'unwin/snips': (e) => {
     const c = [0xd2332e, 0xb9462f, 0xd9a24a, 0x6f8fb0, 0xe9dcc0, 0x7f9a68, 0xb08ac0, 0xd2332e, 0xe0a9a0];
@@ -762,7 +780,8 @@ const drawUnwin = (g: Rig, p: Prop, t: number, w: World): void => {
   // He bows as she arrives, a little too low and a little too long, and moves to stand in front of the heap.
   const c = m.met, bow = c > 0 ? smoothstep(0.1, 0.55, c) * smoothstep(1.75, 1.2, c) : 0, side = m.x < 0 ? -1 : 1;
   const br = wave(t, 1.4) * 0.008, lean = side * (0.045 + bow * 0.3) + wave(t, 0.7) * 0.012, x0 = -5 + m.near * 13;
-  g.part('unwin/snips', 21, 16);
+  if (UNWIN.heap) g.part('unwin/snips', 21, 16);
+  else g.part('unwin/ball', 23, 13, wave(t, 0.5) * 0.05);
   const sy = 1 + br - s * 0.035;
   g.part('unwin/handle', x0, 18, lean, 1 + s * 0.02, sy);
   const nx = x0 + Math.sin(lean) * 49.5 * sy, ny = 18 - Math.cos(lean) * 49.5 * sy, ha = lean * 0.9 + side * (0.1 + bow * 0.42 + s * 0.1);

@@ -179,6 +179,11 @@ export class Night {
       const h = PIN_DEFS.find((q) => q.id === p)?.hooks?.();
       if (h) out.push(signed(`pin.${p}`, h));
     }
+    if (run.pins.includes('duck') && !run.seen.includes('pin.duck')) out.push({ hurt: (w, h) => {
+      if (run.seen.includes('pin.duck') || w.thread.beads.length < 2) return;
+      run.seen.push('pin.duck');
+      h.keepThread = true;
+    } });
     if (run.pins.includes('safety') && !run.seen.includes('pin.safety')) out.push({ hurt: (w, h) => {
       if (run.seen.includes('pin.safety') || w.player.hp - h.amount > 0) return;
       run.seen.push('pin.safety');

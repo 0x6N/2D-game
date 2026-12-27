@@ -534,6 +534,17 @@ const UNWIN: Convo[] = [
     ],
   },
   {
+    id: 'unwin.ends', who: 'unwin', when: { done: true, later: 'unwin.welcome' }, weight: 7.7,
+    lines: [
+      "I've tied all the ends together, miss. It made a ball.",
+      pocket("What's it for?"),
+      "It isn't *for* anything. I'd never made something before.",
+      pocket("Can you spare any?"),
+      "I could leave you some hanging. Up to ten, once you've the knack. It would make everything a good deal worse.",
+      pocket("Go on, then."),
+    ],
+  },
+  {
     id: 'unwin.guesses', who: 'unwin', when: { done: true, after: 'unwin.why' }, weight: 7,
     lines: [
       "I was got out this morning, miss. I thought, here we go again. But it was that coat.",

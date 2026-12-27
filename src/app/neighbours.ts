@@ -6,7 +6,7 @@ import { choose, keepFocus } from './overlays.ts';
 import { BoxScene } from './scenes/box.ts';
 import { NEEDLES } from '../content/needles.ts';
 import { THREADS } from '../content/threads.ts';
-import { PIN_DEFS } from '../content/pins.ts';
+import { PIN_DEFS, type PinDef } from '../content/pins.ts';
 import { bindingById } from '../content/bindings.ts';
 import { BUTTON_LIST, MEMORY_LIST, memoryLine } from '../content/words.ts';
 import { PATTERNS, SHAPE_IDS, type PatternId, type ShapeId } from '../sim/patterns.ts';
@@ -38,10 +38,11 @@ const purse = (m: Meta): string => `You have **${m.buttons.toLocaleString('en-GB
 
 export const pinShop = async (app: App, m: Meta): Promise<void> => {
   let i: number | null = null;
+  const list = PIN_DEFS.filter((p) => !p.gift || m.pins.includes(p.id));
   while (true) {
     i = await choose(app, {
       at: i, title: 'His best pins, on loan', cls: 'wide linen', text: `Wear up to three. (Not the ones you lunge with. Those are your own.) ${purse(m)}`,
-      options: [...PIN_DEFS.map((p) => {
+      options: [...list.map((p) => {
         const own = m.pins.includes(p.id), on = m.worn.includes(p.id);
         return {
           label: `${p.name}${on ? ' - *wearing*' : ''}`, note: `${own ? '' : `**${p.cost}** buttons. `}${p.text}`, disabled: !own && m.buttons < p.cost,
@@ -49,7 +50,7 @@ export const pinShop = async (app: App, m: Meta): Promise<void> => {
         };
       }), { label: 'Done' }],
     });
-    const p = PIN_DEFS[i];
+    const p: PinDef | undefined = list[i];
     if (!p) return;
     if (!m.pins.includes(p.id)) {
       m.buttons -= p.cost;

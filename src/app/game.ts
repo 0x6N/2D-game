@@ -40,7 +40,7 @@ import { COUNTS, earn } from '../run/badges.ts';
 import { newScraps } from '../run/ragbag.ts';
 import { say } from '../run/say.ts';
 import { said } from '../content/meant.ts';
-import { REEL } from '../art/box.ts';
+import { REEL, UNWIN } from '../art/box.ts';
 import { quiltText } from '../run/share.ts';
 import { patchThumb } from './tonight.ts';
 import type { PatchDef } from '../run/types.ts';
@@ -236,6 +236,7 @@ export class Game {
     const m = this.meta;
     this.app.coat = m.coat;
     REEL.wound = m.done;
+    UNWIN.heap = !m.done;
     this.app.run = null;
     this.save();
     if (this.asked) this.nowhere();
@@ -307,6 +308,13 @@ export class Game {
       m.heard[c.id] = m.nights;
       if (!c.again) {
         spoke(m, c);
+        // Somebody has been given something.
+        const pin = PIN_DEFS.find((p) => p.gift === c.id && !m.pins.includes(p.id));
+        if (pin) {
+          m.pins.push(pin.id);
+          if (m.worn.length < 3) m.worn.push(pin.id);
+          await notice(this.app, `Through your coat: ${pin.name}`, pin.text);
+        }
         // A scene ends where it ends. Whatever they do for a living will still be there when you come back.
         award(this.app, earn(m, null));
         return this.save();

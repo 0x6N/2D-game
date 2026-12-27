@@ -7,6 +7,8 @@ export interface PinDef {
   name: string;
   text: string;
   cost: number;
+  /** Not for hire: whoever has it came by it in this conversation. */
+  gift?: string;
   head: Rgb;
   hooks?: () => Hooks;
   /** Changes how the night starts. */
@@ -32,4 +34,6 @@ export const PIN_DEFS: PinDef[] = [
     t.strain = Math.min(t.strain, t.maxStrain);
   } }) },
   { id: 'cloak', name: 'Cloak Pin', cost: 400, head: 0x4a6b53, text: 'After being hurt, nothing can touch you for twice as long.', hooks: () => ({ stats: (s) => void (s.hurtIframes += 1.1) }) },
+  // (What he does is in src/app/night.ts, beside the Safety Pin: it is once a night, and not once a square.)
+  { id: 'duck', name: 'Him with the Duck', cost: 0, gift: 'pomfret.poppedout', head: 0xf2c14e, text: 'He likes to have hold of something. Once a night, when you are hurt, he has hold of your thread.' },
 ];

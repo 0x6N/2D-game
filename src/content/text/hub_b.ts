@@ -469,7 +469,7 @@ const REEL: Convo[] = [
 
   // ---- afterwards
   {
-    id: 'reel.wound', who: 'reel', weight: 8, when: { done: true },
+    id: 'reel.wound', who: 'reel', weight: 9.2, when: { done: true },
     lines: [
       "There was some over, when it was finished. She looked about for somewhere to put it.",
       "She looked at the card.",
@@ -928,6 +928,17 @@ const INCH: Convo[] = [
       "Fourteen.",
       ['pocket', "Fourteen what?"],
       "You *know* what.",
+    ],
+  },
+  {
+    id: 'inch.chart', who: 'inch', weight: 8.2, when: { done: true },
+    lines: [
+      "I've ruled a new page. Needles down the side, threads along the top.",
+      ['pocket', "What goes in the squares?"],
+      "A cross. One for every needle and every thread that have been all the way up together.",
+      ['pocket', "That's fifty-six of them."],
+      "I know how many it is. I'm a *tape measure*.",
+      "I've sharpened the pencil. I'll leave it on the page. There's no hurry.",
     ],
   },
   {
