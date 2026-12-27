@@ -1,7 +1,7 @@
 // Nell's hand on stage: where it is, what it is doing, and how it gets from one place to the next.
 import type { Batch } from '../gfx/batch.ts';
 import { Rig } from './rigs.ts';
-import { nellHand, type NellPose } from '../art/nell.ts';
+import { type Cotton, nellHand, type NellPose } from '../art/nell.ts';
 import { damp } from '../core/math.ts';
 
 export class Hand {
@@ -17,6 +17,8 @@ export class Hand {
   on = false;
   /** Lets the script ask for a lean and have it arrive softly. */
   leaning = 0;
+  /** What is in the needle. */
+  cotton: Cotton = 'red';
   private readonly rig = new Rig();
 
   /** Out of frame, up and to the side its arm comes from. */
@@ -28,9 +30,10 @@ export class Hand {
   update(dt: number): void {
     this.press = damp(this.press, this.leaning, 9, dt);
   }
-  draw(b: Batch, t: number): void {
-    if (!this.on || this.a <= 0) return;
+  /** `holding` draws what she has hold of: between palm and fingers, or on its own when she is not there. */
+  draw(b: Batch, t: number, holding?: () => void): void {
+    if (!this.on || this.a <= 0) return void holding?.();
     this.rig.at(b, this.x, this.y, this.scale, this.flip, this.rot, { a: this.a });
-    nellHand(this.rig, this.pose, t, this.press);
+    nellHand(this.rig, this.pose, t, this.press, holding, this.cotton);
   }
 }

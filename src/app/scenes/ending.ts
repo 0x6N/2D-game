@@ -125,8 +125,10 @@ export class HeartScene extends Tableau {
     }
     if (this.open > 0) {
       const k = easeOut(this.open);
-      b.shadow('story/note_open', 22, 74, { sx: 2.5 * k }, 0.4 * k, 3.4);
-      b.draw('story/note_open', 0, 40, { rot: -0.035, sx: lerp(0.6, 2.5, k), sy: lerp(0.3, 2.5, k), a: Math.min(1, k * 2.4) });
+      // Fixed to the window, not the cloth, so that the handwriting (.notepage, at 63%) lands on the lines and she can see over the top.
+      const r = this.app.r, z = (3 * Math.min(r.viewW / 1280, r.viewH / 720)) / this.cam.zoom, nx = this.cam.x, ny = this.cam.y + (0.12 * r.viewH) / this.cam.zoom;
+      b.shadow('story/note_open', nx + 22, ny + 34, { sx: z * k }, 0.4 * k, 3.4);
+      b.draw('story/note_open', nx, ny, { rot: -0.035, sx: lerp(0.6, z, k), sy: lerp(0.3, z, k), a: Math.min(1, k * 2.4) });
     }
   }
 
@@ -207,6 +209,7 @@ export class TogetherScene extends LastStage {
     this.onPause = o.onPause;
     const a = app.r.atlas, r = ART_RECIPES['story/linnet'], none: Recipe = (e) => void e.knot(0, 0, 1, 0xffffff);
     for (let i = 1; i <= STEPS; i++) a.define(`linnet/${i}`, unfinished(r ?? none, i / STEPS), 1.2);
+    a.warm((n) => /^(linnet\/|nell\/(arm|ripper|flat|pinch|needle))/.test(n));
     // Only the first word is left, and the holes where the rest was.
     o.words.forEach((w, i) => this.put(w, i, i === 0 ? 'sewn' : 'holes'));
     const w = this.w;
@@ -341,6 +344,10 @@ export class TogetherScene extends LastStage {
     this.light(LINEN_DAWN, 7);
     this.also(this.tween(7, (k) => (this.window = 0.5 + 0.5 * k)));
     this.free = false;
+    // No loose end across the last picture, and she would like to be in it.
+    this.tighten();
+    yield* this.stroll(this.bx - 132, this.by + 104);
+    yield* this.wait(0.35);
     this.view.sitting = true;
     this.view.sproutAt(this.bx, this.by + 20, 420, 22);
     yield* this.zoom(this.bx, this.by - 6, this.cam.zoom * 1.5, 7);
@@ -382,6 +389,7 @@ export class PhoneScene extends Tableau {
       for (let i = 0; i < 90; i++) e.line(-900 + e.rnd() * 1800, 210 + e.rnd() * 380, -900 + e.rnd() * 1800, 210 + e.rnd() * 380, shade(0x7a5136, (e.rnd() - 0.5) * 0.12), { w: 0.1 });
     }, [-900, -560, 1800, 1160], 12, 1.2);
     this.onPause = o.onPause;
+    app.r.atlas.warm((n) => /^(story\/(phone_|number)|nell\/(arm|grip|point))/.test(n));
     this.cam.zoom = this.fit(880, 560);
     this.cam.y = 40;
     this.begin(this.perform());
@@ -405,22 +413,17 @@ export class PhoneScene extends Tableau {
     b.draw('story/phone_body', X, Y, { sx: K });
     b.draw('story/phone_wheel', X + PHONE.dial[0] * K, Y + PHONE.dial[1] * K, { sx: K, rot: this.wheel });
     b.draw('story/phone_stop', X, Y, { sx: K });
-    const up = Math.hypot(r.x, r.y);
-    if (up > 2) {
-      // The cord goes with it, and does not want to.
-      b.flush(cv);
-      const c = Math.cos(r.rot), s = Math.sin(r.rot), ax = X - 100 * K, ay = Y - 58 * K, ex = hx + (-104 * c - 14 * s) * K, ey = hy + (-104 * s + 14 * c) * K, n = 26, pts: number[] = [], slack = Math.max(0, 60 - up * 0.12);
-      for (let i = 0; i <= n; i++) {
-        const u = i / n;
-        pts.push(lerp(ax, ex, u) - Math.sin(u * Math.PI) * (26 + slack * 0.4) + Math.sin(this.t * 1.1 + u * 5) * 3 * Math.sin(u * Math.PI), lerp(ay, ey, u) + Math.sin(u * Math.PI) * slack);
-      }
-      rb.strandShadow(pts, n + 1, 4, 9, 14, 0.3);
-      rb.strand(pts, n + 1, 3.5, 0x6f5139, 1);
-      rb.flush(cv);
-    }
-    b.shadow('story/phone_handset', hx + 8 + up * 0.03, hy + 14 + up * 0.08, { sx: K, rot: r.rot }, this.held ? 0.28 : 0.42, 3);
-    b.draw('story/phone_handset', hx, hy, { sx: K, rot: r.rot });
-    this.left.draw(b, this.t);
+    const up = Math.hypot(r.x, r.y), cord = PHONE.cord(r.x / K, r.y / K, r.rot, this.t).map((v, i) => (i & 1 ? Y : X) + v * K);
+    // The cord goes with it, and does not want to.
+    b.flush(cv);
+    rb.strandShadow(cord, cord.length / 2, 4.6, 7, 10, 0.3);
+    rb.strand(cord, cord.length / 2, 4.6, 0x654a35, 1);
+    rb.flush(cv);
+    // Palm behind the receiver, fingers in front.
+    this.left.draw(b, this.t, () => {
+      b.shadow('story/phone_handset', hx + 8 + up * 0.03, hy + 14 + up * 0.08, { sx: K, rot: r.rot }, this.held ? 0.28 : 0.42, 3);
+      b.draw('story/phone_handset', hx, hy, { sx: K, rot: r.rot });
+    });
     this.hand.draw(b, this.t);
   }
   protected lamps(): void {
@@ -439,7 +442,7 @@ export class PhoneScene extends Tableau {
   }
 
   private *perform(): Beat {
-    const hd = this.hand, lf = this.left, a = this.app.audio, cx = -80, cy = 128, R = 49;
+    const hd = this.hand, lf = this.left, a = this.app.audio, cx = -80, cy = 127.5, R = PHONE.ring * 1.25, grip = 15.75;
     const move = (h: Hand) => (x: number, y: number, s: number): Beat => {
       const x0 = h.x, y0 = h.y;
       return this.tween(s, (k) => {
@@ -452,24 +455,27 @@ export class PhoneScene extends Tableau {
     yield* this.wait(2.6);
     // The receiver first. It is heavier than it was.
     lf.flip = -1;
-    lf.pose = 'pinch';
-    lf.away(cx - 60, cy - 190);
+    lf.pose = 'grip';
+    lf.press = lf.leaning = -1;
+    lf.away(cx - 20, -102);
     lf.on = true;
-    yield* other(cx - 34, cy - 176, 2.3);
+    yield* other(cx - 10, -86, 2.3);
     yield* this.wait(1.3);
-    yield* other(cx - 14, cy - 112, 0.8);
+    // The middle of the bar is a little above the receiver's own pivot.
+    yield* other(cx, 25 - grip, 0.8);
     lf.leaning = 1;
     yield* this.wait(0.35);
     a.sfx('cradle', { gain: 0.9 });
     this.held = true;
-    const gx = lf.x, gy = lf.y, carry = (x: number, y: number, rot: number, s: number): Beat => {
+    const carry = (x: number, y: number, rot: number, s: number): Beat => {
       const r = this.rx, x0 = r.x, y0 = r.y, r0 = r.rot;
       return this.tween(s, (k) => {
         r.x = lerp(x0, x, k);
         r.y = lerp(y0, y, k);
         r.rot = lerp(r0, rot, k);
-        lf.x = gx + r.x;
-        lf.y = gy + r.y;
+        lf.rot = r.rot;
+        lf.x = cx + r.x + grip * Math.sin(r.rot);
+        lf.y = 25 + r.y - grip * Math.cos(r.rot);
       });
     };
     yield* carry(-8, -46, -0.1, 0.7);
@@ -488,7 +494,7 @@ export class PhoneScene extends Tableau {
     for (const [i, d] of [10, 1, 6, 3, 2, 9, 6, 10, 4, 1, 7].entries()) {
       const a0 = -0.62 - (d - 1) * 0.47, stop = 0.72, brisk = i < 3 ? 1 : i < 8 ? 0.62 : 0.85, at = (k: number): [number, number] => {
         const q = lerp(a0, stop, k);
-        return [cx + Math.cos(q) * R, cy + Math.sin(q) * R * 0.94];
+        return [cx + Math.cos(q) * R, cy + Math.sin(q) * R];
       };
       yield* reach(...at(0), (i ? 0.42 : 0.9) * brisk);
       // Not until it has finished going round.

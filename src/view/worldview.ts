@@ -104,6 +104,8 @@ export class WorldView {
   private figId = '';
   private regrab = 0;
   faded = 1;
+  /** How much of her own light she needs. Less of it by day. */
+  own = 1;
 
   constructor(readonly r: Renderer, readonly w: World, readonly pal: FloorPalette, seed = 1) {
     const a = w.arena, m = 40;
@@ -1180,7 +1182,7 @@ export class WorldView {
 
   private lights(px: number, py: number): void {
     const r = this.r, w = this.w;
-    r.light(px, py + 10, 130, 430, 0xffd9a0, 0.62);
+    r.light(px, py + 10, 130, 430, 0xffd9a0, 0.62 * this.own);
     
     for (const t of w.tears) if (t.gape > 0.05) r.light(t.x, t.y, 34, t.len * 1.25, 0x8a7cff, 0.95 * t.gape);
     for (const s of w.shots) if (!s.strung) r.light(s.x, s.y, 26, 96, COLD, this.pale ? 0.12 : 1.05);

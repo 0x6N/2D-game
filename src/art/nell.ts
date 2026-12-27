@@ -559,7 +559,7 @@ class Hand {
       const o = seen(this.k.o), A = this.k.A, g = this.g;
       // Nobody will look up her sleeve.
       const bare = (x: number, y: number): boolean => { const c = cell(g, x, y); return c < 0 || (x / U - o[0]) * A[0] + (y / U - o[1]) * A[1] + (g.z[c]! - o[2]) * A[2] < 0.1; };
-      this.laid = comb(this.g, () => r.next(), (id, x, y) => bare(x, y) && this.owner(id, x, y) >= 0, (x, y) => (this.seams.some((f) => Math.abs(f(x, y)) < 26) ? 0 : 0.2));
+      this.laid = comb(this.g, () => r.next(), (id, x, y) => bare(x, y) && this.owner(id, x, y) >= 0, (x, y) => (this.seams.some((f) => Math.abs(f(x, y)) < 26) ? 0 : 0.22));
       for (const q of this.laid) q.id = this.owner(q.id, (q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2);
     }
     return this.laid;

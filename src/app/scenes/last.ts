@@ -27,7 +27,7 @@ export const LINEN_NIGHT: Mood = {
   ...DEFAULT_MOOD, ambient: 0x7c8bc4, ambientK: 0.5, key: 0xc7d2ff, keyK: 0.6, keyDir: [-0.4, -0.62, 0.62], void0: 0x0b0a16, void1: 0x181630, sat: 0.94, vignette: 0.5, bloom: 0.36,
 };
 export const LINEN_DAWN: Mood = {
-  ...DEFAULT_MOOD, ambient: 0xd7b6b4, ambientK: 0.6, key: 0xffc58c, keyK: 1.12, keyDir: [0.74, -0.42, 0.5], void0: 0x2d2834, void1: 0x5c4e4d, lift: [0.012, 0.004, 0], gain: [1.07, 1, 0.91], sat: 1.1, contrast: 1.02, vignette: 0.3, bloom: 0.42,
+  ...DEFAULT_MOOD, ambient: 0xd7b6b4, ambientK: 0.5, key: 0xffc58c, keyK: 0.86, keyDir: [0.74, -0.42, 0.5], void0: 0x2d2834, void1: 0x5c4e4d, lift: [0.012, 0.004, 0], gain: [1.07, 1, 0.91], sat: 1.1, contrast: 1.02, vignette: 0.3, bloom: 0.36,
 };
 
 /** Bed linen seen from very close: eight squares by five. */
@@ -121,6 +121,8 @@ export abstract class LastStage extends Directed {
   /** May she move? */
   protected free = true;
   protected walked = 0;
+  /** Where her feet are taking her when nobody is steering. */
+  private stride: [number, number] = [0, 0];
   protected rows: Row[] = [];
   protected readonly cam: { x: number; y: number; zoom: number };
   /** Daylight, 0..1. */
@@ -159,9 +161,10 @@ export abstract class LastStage extends Directed {
 
   /** Light from a window that is out of the picture: low, warm, coming in from the right. */
   private daylight(r: Renderer): void {
+    this.view.own = 1 - 0.75 * this.window;
     if (this.window <= 0) return;
-    r.light(620, -330, 240, 1500, 0xffb878, 0.85 * this.window);
-    r.light(120, -60, 420, 1100, 0xffd9ae, 0.3 * this.window);
+    r.light(620, -330, 240, 1500, 0xffb878, 0.47 * this.window);
+    r.light(120, -60, 420, 1100, 0xffd9ae, 0.17 * this.window);
   }
 
   protected put(word: string, i: number, look: Look | null, hers = false): Row {
@@ -187,7 +190,8 @@ export abstract class LastStage extends Directed {
     for (const p of w.props) p.n['pop'] = Math.max(0, (p.n['pop'] ?? 0) - dt * 3.2);
     app.hands(this.inp, w);
     if (!this.free) {
-      this.inp.mx = this.inp.my = 0;
+      this.inp.mx = this.stride[0];
+      this.inp.my = this.stride[1];
       this.inp.lunge = this.inp.pull = false;
     }
     // Pulling here tightens things where they stand: letters do not fly.
@@ -214,6 +218,20 @@ export abstract class LastStage extends Directed {
   }
 
   // ------------------------------------------------------------------ moves
+
+  /** She goes over there by herself, in no hurry. */
+  protected *stroll(x: number, y: number, max = 6): Beat {
+    const p = this.w.player;
+    this.free = false;
+    for (let t = 0; t < max; t += this.dt) {
+      const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy);
+      if (d < 10) break;
+      const k = Math.min(0.72, d / 60);
+      this.stride = [(dx / d) * k, (dy / d) * k];
+      yield;
+    }
+    this.stride = [0, 0];
+  }
 
   protected *zoom(x: number, y: number, z: number, sec: number): Beat {
     const a = { ...this.cam };
@@ -271,6 +289,9 @@ export class LastSquare extends LastStage {
         b.draw('story/card', this.cardAt.x, this.cardAt.y, { sx: 0.8 + 0.2 * this.card, a: Math.min(1, this.card * 2) });
       }
     };
+    // Sew the hands this night will want while it is still dark.
+    const poses = o.kind === 'word' ? (['ripper|pinch', 'ripper|needle', 'needle', 'needle', 'needle|flat'][o.words.length] ?? '') : o.kind === 'first' ? '' : 'flat';
+    if (poses) app.r.atlas.warm((n) => new RegExp(`^nell/(arm|${poses})`).test(n));
     this.recall();
     this.begin(o.kind === 'first' ? this.first() : o.kind === 'word' ? this.wordNight() : o.kind === 'after' ? this.after() : this.final());
   }
@@ -480,7 +501,8 @@ export class LastSquare extends LastStage {
     yield* this.wait(2.4);
     yield* this.lieDown();
     const keep = { ...this.cam };
-    this.also(this.zoom(clamp(LEFT + wordWidth(word, BIG) * 0.7, -160, 160), ROW_Y[n]! * 0.72, this.cam.zoom * 1.42, 5));
+    // Close on the word for the first night; after that, wide enough for the question and the answer.
+    this.also(n ? this.zoom(0, ROW_Y[n]! * 0.72 - 40, Math.min(this.cam.zoom * 1.25, this.app.r.viewW / 1130), 5) : this.zoom(-160, ROW_Y[0] * 0.72 - 110, this.cam.zoom * 1.42, 5));
     yield* this.wait(3.4);
     yield* this.answer(n, word);
     this.also(this.zoom(keep.x, keep.y, keep.zoom, 5));
@@ -544,6 +566,7 @@ export class LastSquare extends LastStage {
       yield* this.wait(1.2);
     }
     const r = this.put(ANSWERS[n]!, n, null, true), firm = n === 2, first = r.l[0]!;
+    h.cotton = 'slate';
     enter('needle', first.x, y);
     yield* this.reach(first.x, y, firm ? 1.1 : 2);
     const stitch = function* (this: LastSquare, g: Row['l'][number], quick: number): Beat {

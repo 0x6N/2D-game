@@ -56,8 +56,8 @@ export class DawnScene extends Directed {
     this.view.sleeping = true;
     this.view.lay = this.doll;
     this.view.lamps = (r) => {
-      r.light(560, this.cam.y - 260, 260, 1500, 0xffb878, 0.6);
-      if (this.near > 0) r.light(this.doll.x - 60, this.doll.y - 90, 90, 300, 0xffe0b0, 0.5 * this.near);
+      r.light(560, this.cam.y - 260, 260, 1500, 0xffb878, 0.6 - 0.25 * this.near);
+      if (this.near > 0) r.light(this.doll.x - 60, this.doll.y - 90, 90, 300, 0xffe0b0, 0.2 * this.near);
     };
     this.view.overlay = (b, rb, cv) => {
       if (this.gash > 0) this.drawRip(b, rb, cv);
@@ -75,10 +75,11 @@ export class DawnScene extends Directed {
   /** Sews the fingertips again, finely enough to be looked at from an inch away (and puts them back after). */
   private fine(on: boolean): void {
     const a = this.app.r.atlas;
-    for (const [n, r] of Object.entries(NELL_RECIPES)) if (/^nell\/(needle|point)\./.test(n) && n !== 'nell/needle.thread') {
+    for (const [n, r] of Object.entries(NELL_RECIPES)) if (/^nell\/(needle|point)\./.test(n) && !/\.(thread|slate)$/.test(n)) {
       a.define(n, on ? crop(r, -120, -200, 210, 120) : r, on ? 2.5 : 1);
       a.forget(n);
     }
+    if (on) a.warm((n) => /^nell\/(needle|point)\./.test(n) && n !== 'nell/needle.slate');
   }
 
   /** From the doll's own space to the quilt's, as she lies there. */
@@ -223,6 +224,8 @@ export class DawnScene extends Directed {
     yield* this.wait(1.3);
     yield* this.look(0, LAST_Y + 20, 1.5, 3.2);
     yield* this.wait(0.7);
+    // Nothing is moving: the moment to sew her fingertips.
+    this.fine(true);
     yield* this.line(T.oh, 2.2);
     yield* this.mending();
     this.o.onDone();
@@ -233,7 +236,6 @@ export class DawnScene extends Directed {
     const T = FIRST_NIGHT, h = this.hand, a = this.app.audio;
     this.gash = 1;
     this.view.closeUp = true;
-    this.fine(true);
     this.also(this.tween(3, (k) => (this.near = k)));
     yield* this.look(this.doll.x + 6, this.doll.y - 6, 4.3, 3.4);
     yield* this.line(T.tear, 3.6);
@@ -264,7 +266,7 @@ export class DawnScene extends Directed {
     h.pose = 'point';
     h.x = hx + 240;
     h.y = hy - 270;
-    yield* this.reach(hx + 3, hy - 3, 1.7);
+    yield* this.reach(hx - 5, hy - 17, 1.7);
     h.leaning = 1;
     yield* this.wait(1.7);
     h.leaning = 0;
