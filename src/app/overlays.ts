@@ -226,6 +226,21 @@ export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; o
   const close = u.push(h('div', { class: 'layer veil on center' }, panel), () => close());
 };
 
+/** The morning after: the quilt you made, as you made it, and what came home in her pockets. */
+export const morningCard = (app: App, o: { name: string; how: string; picture: HTMLElement; rows: [string, string][]; found: string[]; best: boolean }): Promise<void> => new Promise((done) => {
+  const u = app.ui, end = (): void => {
+    close();
+    done();
+  };
+  const panel = h('div', { class: 'panel morning linen drop' }, h('div', { class: 'row top' }, h('div', { class: 'pic pop' }, o.picture),
+    h('div', { class: 'grow' }, h('h1', null, o.name), h('p', { class: 'how' }, rich(o.how)), h('div', { class: 'stitch' }),
+      ...o.rows.map(([a, b]) => h('div', { class: 'fig' }, h('span', null, a), h('b', null, b))),
+      o.best ? h('p', { class: 'red small' }, 'Your best single pull so far.') : null,
+      o.found.length ? h('p', { class: 'small' }, `In your pocket: a button off ${o.found.join('; one off ')}.`) : null)),
+    h('div', { class: 'row end' }, u.button('Morning', end)));
+  const close = u.push(h('div', { class: 'layer veil on center' }, panel), end);
+});
+
 export const confirm = (app: App, title: string, text: string, yes: string, go: () => void): void => {
   const panel = h('div', { class: 'panel narrow felt drop' }, h('h2', null, title), h('p', null, text), h('div', { class: 'row end' }, app.ui.button('No', () => close(), { class: 'quiet' }), app.ui.button(yes, () => { close(); go(); })));
   const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), () => close());

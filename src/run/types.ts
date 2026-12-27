@@ -81,6 +81,8 @@ export interface RunState {
   looseThreads: number;
   gentle: number;
   stats: RunStats;
+  /** Last night's thread, still hanging where she fell. Gone once it has been pulled. */
+  hanging?: { band: number; path: number[]; beads: number } | null;
   /** One-shot events seen tonight. */
   seen: string[];
   over: '' | 'fell' | 'dawn' | 'finished';

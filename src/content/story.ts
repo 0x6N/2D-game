@@ -90,7 +90,8 @@ export const EPILOGUE = [
   'But there is a note about that.',
   'So you see it off from the table.',
   'She has started another one. It is to use up the scraps.',
-  'She sings while she does it. All the way to the end.',
+  'She leaves it out at night, these days, with the needle threaded.',
+  'And she sings while she does it. All the way to the end.',
 ];
 
 export const AFTER = {

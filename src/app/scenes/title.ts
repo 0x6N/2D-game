@@ -105,12 +105,16 @@ export class TitleScene implements Scene {
     this.prompt.classList.remove('rise');
     void this.prompt.offsetWidth;
     if (s) this.prompt.classList.add('rise');
+    const tap = this.app.input.device === 'touch' && s.includes('Pull');
+    this.prompt.classList.toggle('on', tap);
+    this.prompt.classList.toggle('tapme', tap);
+    this.prompt.onclick = tap ? () => this.app.input.push('pull') : null;
   }
 
   private keys(): { lunge: string; pull: string } {
     const d = this.app.input.device, b = this.app.input.binds;
     if (d === 'pad') return { lunge: '[[A]]', pull: '[[X]]' };
-    if (d === 'touch') return { lunge: '**Swipe**', pull: '**Tap**' };
+    if (d === 'touch') return { lunge: '**Tap**', pull: '**Pull**' };
     return { lunge: `[[${keyName(b.lunge[0]!)}]]`, pull: `[[${keyName(b.pull[0]!)}]]` };
   }
 

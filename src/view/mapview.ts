@@ -59,6 +59,8 @@ export class MapView {
   /** Story scenes take the camera, put the doll to sleep and draw over the top. */
   cine: { x: number; y: number; zoom: number } | null = null;
   sleeping = false;
+  /** Diving into a square, or coming back up out of one: 0 the whole map, 1 all the way in. */
+  dive: { x: number; y: number; k: number } | null = null;
   hideDoll = false;
   /** Near enough to need the finely sewn doll. */
   closeUp = false;
@@ -228,6 +230,12 @@ export class MapView {
     c.zoom = tall ? Math.min(0.8, r.viewW / (this.w + 10)) : 0.88;
     c.x = tall ? 0 : (r.viewW / c.zoom) * 0.156;
     c.y = this.cam.y;
+    if (this.dive) {
+      const k = smoothstep(0, 1, this.dive.k);
+      c.x = lerp(c.x, this.dive.x, Math.min(1, k * 1.25));
+      c.y = lerp(c.y, this.dive.y, Math.min(1, k * 1.25));
+      c.zoom *= Math.exp(k * 1.35);
+    }
     if (this.cine) {
       c.x = this.cine.x;
       c.y = this.cine.y;

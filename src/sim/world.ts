@@ -91,6 +91,8 @@ export class World {
   thread = new Thread();
   /** A thread knocked out of her hand, lying where it fell with everything still on it. */
   fallen: { th: Thread; t: number; dur: number; x: number; y: number } | null = null;
+  /** Beads on the thread when it was last lost. */
+  lastBeads = 0;
   /** Threads that outlive their pull (Shadow Thread, last night's thread): they keep catching, then go. */
   ghosts: { th: Thread; t: number; kind: string }[] = [];
   cinches: Cinch[] = [];
@@ -938,7 +940,8 @@ export class World {
     const p = this.player, th = this.thread;
     if (this.fallen) this.lose();
     if (th.empty) return;
-    if (!th.beads.length || p.hp <= 0) {
+    this.lastBeads = th.beads.length;
+    if (!th.beads.length) {
       this.snap('hit', th.strokes.length);
       return;
     }

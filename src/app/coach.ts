@@ -54,8 +54,8 @@ export class Coach {
 
   private key = (a: Action): string => {
     const d = this.app.input.device;
-    if (a === 'lunge') return d === 'touch' ? '**Swipe** on the right' : d === 'pad' ? '[[A]] or [[RT]]' : `[[${keyName(this.app.input.binds.lunge[0]!)}]]`;
-    if (a === 'pull') return d === 'touch' ? '**Tap** on the right' : d === 'pad' ? '[[X]] or [[LT]]' : `[[${keyName(this.app.input.binds.pull[0]!)}]]`;
+    if (a === 'lunge') return d === 'touch' ? '**Tap** the cloth' : d === 'pad' ? '[[A]] or [[RT]]' : `[[${keyName(this.app.input.binds.lunge[0]!)}]]`;
+    if (a === 'pull') return d === 'touch' ? 'the **Pull** button' : d === 'pad' ? '[[X]] or [[LT]]' : `[[${keyName(this.app.input.binds.pull[0]!)}]]`;
     if (d === 'pad') return 'stick';
     if (d === 'touch') return 'thumb';
     return keyName(this.app.input.binds[a][0]!);

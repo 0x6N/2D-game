@@ -15,6 +15,7 @@ export interface NewRun {
   hp?: number;
   /** The cloth she packed: always in tonight's quilt. */
   pack?: Fabric;
+  hanging?: RunState['hanging'];
 }
 
 /** Four cloths a night: the one you packed, and three the night picks. */
@@ -29,7 +30,7 @@ export const newRun = (o: NewRun, src: QuiltSource): RunState => ({
   needle: o.needle ?? 'sharp', thread: o.thread ?? 'cotton', notions: [], slips: {}, mem: {}, sewn: [], pins: o.pins ?? [],
   looseThreads: o.looseThreads ?? 0, gentle: o.gentle ?? 0,
   stats: { mended: 0, pulls: 0, best: 0, bestHand: '', beads: 0, kills: 0, sewn: 0, hurt: 0, buttons: 0, time: 0, patterns: {} },
-  seen: [], over: '',
+  hanging: o.hanging ?? null, seen: [], over: '',
 });
 
 /** How much of the night's work is behind you. */

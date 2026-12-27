@@ -430,20 +430,26 @@ export class PhoneScene extends Tableau {
     yield* this.wait(1.7);
     yield* reach(cx + 110, cy - 90, 1.3);
     yield* this.wait(0.8);
-    for (const [i, d] of [4, 4, 1, 7].entries()) {
-      const a0 = -0.62 - (d - 1) * 0.5, stop = 0.72, at = (k: number): [number, number] => {
+    // Eleven figures. She does ten.
+    for (const [i, d] of [10, 1, 6, 3, 2, 9, 6, 10, 4, 1, 7].entries()) {
+      const a0 = -0.62 - (d - 1) * 0.47, stop = 0.72, brisk = i < 3 ? 1 : i < 8 ? 0.62 : 0.85, at = (k: number): [number, number] => {
         const q = lerp(a0, stop, k);
         return [cx + Math.cos(q) * R, cy + Math.sin(q) * R * 0.94];
       };
-      yield* reach(...at(0), i ? 0.5 : 0.9);
+      yield* reach(...at(0), (i ? 0.42 : 0.9) * brisk);
       hd.leaning = 1;
-      yield* this.wait(0.14);
+      yield* this.wait(0.1);
       a.sfx('reel', { gain: 0.55, rate: 0.62 + d * 0.02 });
-      yield* this.tween(0.28 + d * 0.06, (k) => ([hd.x, hd.y] = at(k)));
+      yield* this.tween((0.22 + d * 0.045) * brisk, (k) => ([hd.x, hd.y] = at(k)));
       hd.leaning = 0;
       a.sfx('reel', { gain: 0.35, rate: 0.95 });
-      yield* reach(cx + 82, cy - 40, 0.36 + d * 0.03);
-      if (i === 2) yield* this.wait(1.9);
+      yield* reach(cx + 82, cy - 40, (0.3 + d * 0.02) * brisk);
+      if (i === 9) {
+        // I have had guests stay for less time than this.
+        yield* reach(cx + 128, cy - 104, 0.9);
+        yield* this.wait(3.4);
+        yield* reach(cx + 82, cy - 40, 1);
+      }
     }
     yield* reach(cx + 200, cy - 170, 1.2);
     yield* this.wait(1.2);

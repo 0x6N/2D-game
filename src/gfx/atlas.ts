@@ -116,9 +116,14 @@ export class Atlas {
     if (!best) {
       let layer = this.top.findIndex((y) => y + h <= this.size);
       if (layer < 0) {
-        if (this.top.length >= this.layers) throw new Error('Sprite atlas is full');
-        layer = this.top.length;
-        this.top.push(0);
+        if (this.top.length >= this.layers) {
+          // Out of cloth. Start again: whatever is still wanted is sewn again the next time it is drawn.
+          this.reset();
+          layer = 0;
+        } else {
+          layer = this.top.length;
+          this.top.push(0);
+        }
       }
       best = { layer, y: this.top[layer]!, h, x: 0 };
       this.top[layer]! += h;
@@ -128,6 +133,28 @@ export class Atlas {
     best.x += w;
     return r;
   }
+
+  /** Forgets every baked sprite (the recipes stay). */
+  reset(): void {
+    this.sprites.clear();
+    this.shelves = [];
+    this.top = [0];
+    this.resets++;
+  }
+  /** Forgets one sprite, so that a new recipe under the same name takes effect. */
+  forget(name: string): void {
+    this.sprites.delete(name);
+  }
+  recipe(name: string): { r: Recipe; ppu: number } | undefined {
+    return this.recipes.get(name);
+  }
+  /** Share of all the room there is that has been used. */
+  get fill(): number {
+    let a = 0;
+    for (const y of this.top) a += y / this.size;
+    return a / this.layers;
+  }
+  resets = 0;
 
   /** Stitches sprites ahead of time, so nothing hitches when it first appears. `match` tests names. */
   warm(match: (name: string) => boolean, budget = Infinity): number {

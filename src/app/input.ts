@@ -69,7 +69,9 @@ export class Input {
   private navDir = '';
   private lastAim: [number, number] = [1, 0];
   private swipe: [number, number] | null = null;
-  private tapPull = false;
+  private tapAt: [number, number] | null = null;
+  /** Distance in CSS pixels to where the last lunge was asked to go, or null for as far as it will. */
+  reachPx: number | null = null;
   private readonly off: (() => void)[] = [];
 
   constructor(private readonly el: HTMLElement) {
@@ -140,7 +142,12 @@ export class Input {
   flush(): void {
     this.pressed.clear();
     this.swipe = null;
-    this.tapPull = false;
+    this.tapAt = null;
+  }
+  /** An on-screen button. */
+  push(a: Action): void {
+    this.setDevice('touch');
+    this.pressed.add(a);
   }
 
   private uiKey(code: string, repeat: boolean): void {
@@ -195,6 +202,7 @@ export class Input {
     let mx = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0);
     let my = (this.held('down') ? 1 : 0) - (this.held('up') ? 1 : 0);
     let ax = 0, ay = 0;
+    this.reachPx = null;
     out.assist = 0.07;
     if (this.device === 'pad' && this.pad) {
       const g = this.pad;
@@ -216,9 +224,15 @@ export class Input {
         if (l > 7) [mx, my] = [(dx / l) * k, (dy / l) * k];
       }
       if (this.swipe) [ax, ay] = this.swipe;
-      else if (mx || my) [ax, ay] = [mx, my];
-      out.assist = 0.3;
-    } else if (this.aimMode === 'cursor') [ax, ay] = [this.mouseX - px, this.mouseY - py];
+      else if (this.tapAt) {
+        [ax, ay] = [this.tapAt[0] - px, this.tapAt[1] - py];
+        this.reachPx = len(ax, ay) + 26;
+      } else if (mx || my) [ax, ay] = [mx, my];
+      out.assist = this.tapAt ? 0.16 : 0.3;
+    } else if (this.aimMode === 'cursor') {
+      [ax, ay] = [this.mouseX - px, this.mouseY - py];
+      this.reachPx = len(ax, ay);
+    }
     else if (mx || my) [ax, ay] = [mx, my];
     if (len(ax, ay) > 0.01) this.lastAim = [ax, ay];
     else [ax, ay] = this.lastAim;
@@ -227,11 +241,11 @@ export class Input {
     out.my = my;
     out.ax = ax;
     out.ay = ay;
-    out.lunge = this.take('lunge') || this.swipe !== null || (this.holdToRepeat && this.held('lunge') && (this.device !== 'kbm' || this.aimMode !== 'cursor' || len(ax, ay) > 34));
-    out.pull = this.take('pull') || this.tapPull;
+    out.lunge = this.take('lunge') || this.swipe !== null || this.tapAt !== null || (this.holdToRepeat && this.held('lunge') && (this.device !== 'kbm' || this.aimMode !== 'cursor' || len(ax, ay) > 34));
+    out.pull = this.take('pull');
     out.notion = this.take('notion');
     this.swipe = null;
-    this.tapPull = false;
+    this.tapAt = null;
     return out;
   }
 
@@ -279,7 +293,7 @@ export class Input {
       for (const t of Array.from(e.changedTouches)) {
         const q = find(t.identifier);
         if (!q) continue;
-        if (q.role === 'swipe' && !q.fired && performance.now() - q.t < 280) this.tapPull = true;
+        if (q.role === 'swipe' && !q.fired && performance.now() - q.t < 320) this.tapAt = [q.x, q.y];
         this.touches = this.touches.filter((z) => z !== q);
       }
     };

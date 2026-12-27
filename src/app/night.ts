@@ -30,6 +30,9 @@ import { emblem } from '../art/emblems.ts';
 import { sewLast } from '../view/sewnwords.ts';
 import { LAST_Y } from '../view/mapview.ts';
 import { ANSWERS } from '../content/story.ts';
+import { pickPuzzle, puzzleWorld, type PullPuzzle } from '../content/trials.ts';
+import { Thread } from '../sim/thread.ts';
+import { segIntersect } from '../core/math.ts';
 import { NELL } from '../content/bosses/nell.ts';
 import { dressLinen } from './scenes/last.ts';
 
@@ -108,6 +111,13 @@ export class Night {
       const h = PIN_DEFS.find((q) => q.id === p)?.hooks?.();
       if (h) out.push(h);
     }
+    if (run.pins.includes('safety') && !run.seen.includes('pin.safety')) out.push({ hurt: (w, h) => {
+      if (run.seen.includes('pin.safety') || w.player.hp - h.amount > 0) return;
+      run.seen.push('pin.safety');
+      h.cancel = true;
+      w.player.hp = Math.min(2, w.stats.maxHp);
+      w.emit({ e: 'heal', amount: 1, hp: w.player.hp });
+    } });
     if (s.strongThread) out.push({ hurt: (_w, h) => void (h.keepThread = true) });
     const g = s.gentle;
     if (g > 0) out.push({
@@ -147,6 +157,11 @@ export class Night {
             this.run.sewn.push(p.id);
             w.dropButtons(e.ax, e.ay, 3);
           }
+        }
+        const shape = e.patterns.find((p) => PATTERNS[p.id].kind === 'shape'), set = e.patterns.find((p) => PATTERNS[p.id].kind === 'set');
+        if (shape) {
+          const page = `${set ? `${set.id}.` : ''}${shape.id}`;
+          m.book[page] = (m.book[page] ?? 0) + 1;
         }
         if (e.total > s.best) {
           s.best = e.total;
@@ -194,6 +209,7 @@ export class Night {
       coach: { learned: this.meta.learned, rooms: this.meta.totals.mended + this.run.stats.mended },
       known: new Set<string>([...Object.keys(this.meta.patterns), ...Object.keys(this.run.stats.patterns)]),
       onDeath: (r: RoomResult) => {
+        this.leaveThread(r.world);
         this.bank(r);
         this.run.over = 'fell';
         this.save();
@@ -202,10 +218,81 @@ export class Night {
     };
   }
 
+  /** Where she fell, her thread goes on hanging. */
+  private leaveThread(w: World): void {
+    const th = w.fallen?.th ?? w.thread, a = w.arena, pts: number[] = [];
+    for (const s of th.strokes) pts.push(s.x0 / a.w, s.y0 / a.h, s.x1 / a.w, s.y1 / a.h);
+    const p = w.player;
+    if (pts.length < 4) pts.push(p.x / a.w - 0.12, p.y / a.h, p.x / a.w + 0.12, p.y / a.h);
+    this.meta.hanging = { band: Math.min(3, this.run.seams), path: pts.map((v) => Math.round(v * 1000) / 1000), beads: Math.max(2, Math.min(7, w.lastBeads)) };
+  }
+
+  /** Last night's thread, waiting in the first square of the band where you fell. Go through it and it pulls itself. */
+  private hang(w: World): void {
+    const g = this.run.hanging, a = w.arena;
+    if (!g) return;
+    const th = new Thread();
+    for (let i = 0; i + 3 < g.path.length; i += 4) {
+      const A = w.freeSpot(g.path[i]! * a.w, g.path[i + 1]! * a.h, 16), x = A.x, y = A.y, B = w.freeSpot(g.path[i + 2]! * a.w, g.path[i + 3]! * a.h, 16);
+      th.strokes.push({ x0: x, y0: y, x1: B.x, y1: B.y, hits: 0, loaded: false, mid: [] });
+      th.born.push(-9);
+    }
+    if (!th.strokes.length) return;
+    w.ghosts.push({ th, t: Infinity, kind: 'hanging' });
+    w.after(0.6, () => {
+      for (let i = 0; i < g.beads; i++) {
+        const s = th.strokes[i % th.strokes.length]!, u = w.rng.range(0.2, 0.8);
+        w.spawn('lint', s.x0 + (s.x1 - s.x0) * u, s.y0 + (s.y1 - s.y0) * u, { emerge: 0.01 }).poor = true;
+      }
+    });
+    w.hooks.push({
+      lungeEnd: () => {
+        const gh = w.ghosts.find((o) => o.kind === 'hanging'), s = w.thread.strokes[w.thread.strokes.length - 1];
+        if (!gh || !s || !gh.th.strokes.some((o) => segIntersect(s.x0, s.y0, s.x1, s.y1, o.x0, o.y0, o.x1, o.y1))) return;
+        gh.t = 0;
+        this.run.hanging = null;
+        this.meta.hanging = null;
+        const z = gh.th.strokes[gh.th.strokes.length - 1]!;
+        w.dropButtons(z.x1, z.y1, 6 + g.beads);
+        w.emit({ e: 'thread', what: 'regrabbed', x: z.x1, y: z.y1, n: g.beads });
+      },
+    });
+  }
+
+  /** A single thread, a still life, and a number. */
+  private onePull(q: Square): void {
+    const run = this.run, m = this.meta, rng = new Rng(q.seed), tier = Math.min(4, bandOf(q.r) + (rng.chance(0.3) ? 1 : 0));
+    const p = pickPuzzle(rng, tier, [...run.seen, ...Object.keys(m.trials)]), biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
+    run.seen.push(p.id);
+    this.puzzle(p, biome.floor, { ...biome.mood }, memoryLine(q.memory), async (solved, tries) => {
+      if (!m.memories.includes(q.memory)) m.memories.push(q.memory);
+      if (solved && !(m.trials[p.id]! <= tries)) m.trials[p.id] = tries;
+      const { four } = mendSquare(run, q, solved && tries <= 1);
+      if (solved) {
+        const id = this.slip(rng);
+        await notice(this.app, 'Pattern Slip', `**${PATTERNS[id].name}** is worth half as much again, tonight.`);
+      }
+      await this.block(four);
+      this.map(idx(q.c, q.r));
+    });
+  }
+
+  /** Shows a One Pull puzzle; also used by Dame Agnes. */
+  puzzle(p: PullPuzzle, palette: import('../art/floors.ts').FloorPalette, mood: import('../gfx/renderer.ts').Mood, caption: string, then: (solved: boolean, tries: number) => void): void {
+    const w = puzzleWorld(p);
+    this.app.audio.play('trial');
+    this.app.go(() => new RoomScene(this.app, w, {
+      palette, mood, seed: 11, caption, buttons: this.run.buttons, onPause: () => this.onPause(), thread: { color: 0xd2332e, glow: 0 },
+      puzzle: { name: p.name, strokes: p.strokes, hint: p.hint }, known: new Set(SHAPE_IDS),
+      onClear: () => then(true, (w.n['tries'] ?? 0) + 1), onDeath: () => undefined, onLeave: () => then(false, w.n['tries'] ?? 0),
+    }));
+  }
+
   private enter(q: Square): void {
     if (q.type === 'tea') return void this.tea(q);
     if (q.type === 'stall') return void this.stall(q);
     if (q.type === 'keepsake') return void this.keepsake(q);
+    if (q.type === 'onepull') return this.onePull(q);
     const run = this.run, biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
     const spec = makeRoom(q.seed, q.type, depthAt(run, q.r), { ...roomSource(biome), figures: this.known() }, q.rule, run.looseThreads);
     const w = buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
@@ -215,17 +302,23 @@ export class Night {
       if (rule.tick) w.hooks.push({ tick: rule.tick });
     }
     this.prepare(w);
+    if (run.hanging && run.hanging.band === bandOf(q.r)) this.hang(w);
     this.app.audio.play(biome.music);
-    this.app.go(() => new RoomScene(this.app, w, {
-      ...this.common(w), palette: biome.floor, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory),
-      onClear: (r) => {
-        this.bank(r);
-        q.stitch = r.stitch;
-        if (!this.meta.memories.includes(q.memory)) this.meta.memories.push(q.memory);
-        const rng = this.rng('drop'), { four } = mendSquare(run, q, r.quick || r.time < spec.par);
-        void this.spoils(q, rng).then(() => this.block(four)).then(() => this.map(idx(q.c, q.r)));
-      },
-    }));
+    const cast = new Set<string>(spec.tears.flatMap((t) => [...t.burst, ...(t.brood ?? [])]));
+    for (const p of w.props) cast.add(p.def.id);
+    this.app.go(() => {
+      this.app.warm(cast);
+      return new RoomScene(this.app, w, {
+        ...this.common(w), palette: biome.floor, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory),
+        onClear: (r) => {
+          this.bank(r);
+          q.stitch = r.stitch;
+          if (!this.meta.memories.includes(q.memory)) this.meta.memories.push(q.memory);
+          const rng = this.rng('drop'), { four } = mendSquare(run, q, r.quick || r.time < spec.par);
+          void this.spoils(q, rng).then(() => this.block(four)).then(() => this.map(idx(q.c, q.r)));
+        },
+      });
+    });
   }
 
   /** Two by two: one of the four may be reinforced. */
@@ -239,10 +332,7 @@ export class Night {
   /** Small extras after a square. */
   private async spoils(q: Square, rng: Rng): Promise<void> {
     const run = this.run;
-    if (q.type === 'onepull') {
-      const id = this.slip(rng);
-      await notice(this.app, 'Pattern Slip', `**${PATTERNS[id].name}** is worth half as much again, tonight.`);
-    } else if ((q.type === 'snarl' || rng.chance(0.13)) && run.notions.length < POCKETS) {
+    if ((q.type === 'snarl' || rng.chance(0.13)) && run.notions.length < POCKETS) {
       const n = rng.pick(NOTIONS);
       run.notions.push(n.id);
       await notice(this.app, `In your pocket: ${n.name}`, n.text);

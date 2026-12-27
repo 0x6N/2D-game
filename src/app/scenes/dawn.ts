@@ -8,7 +8,8 @@ import { Hand } from '../../view/hand.ts';
 import { COLS, idx } from '../../run/quilt.ts';
 import type { PatchDef, RunState } from '../../run/types.ts';
 import { FIRST_NIGHT } from '../../content/story.ts';
-import { Weave, type Emb } from '../../art/emb.ts';
+import { Weave, crop, type Emb } from '../../art/emb.ts';
+import { NELL_RECIPES } from '../../art/nell.ts';
 import * as S from '../../art/shape.ts';
 import { clamp, damp, lerp } from '../../core/math.ts';
 
@@ -68,6 +69,16 @@ export class DawnScene extends Directed {
   override dispose(): void {
     super.dispose();
     this.view.dispose();
+    this.fine(false);
+  }
+
+  /** Sews the fingertips again, finely enough to be looked at from an inch away (and puts them back after). */
+  private fine(on: boolean): void {
+    const a = this.app.r.atlas;
+    for (const [n, r] of Object.entries(NELL_RECIPES)) if (/^nell\/(needle|point)\./.test(n) && n !== 'nell/needle.thread') {
+      a.define(n, on ? crop(r, -120, -200, 210, 120) : r, on ? 2.5 : 1);
+      a.forget(n);
+    }
   }
 
   /** From the doll's own space to the quilt's, as she lies there. */
@@ -222,6 +233,7 @@ export class DawnScene extends Directed {
     const T = FIRST_NIGHT, h = this.hand, a = this.app.audio;
     this.gash = 1;
     this.view.closeUp = true;
+    this.fine(true);
     this.also(this.tween(3, (k) => (this.near = k)));
     yield* this.look(this.doll.x + 6, this.doll.y - 6, 4.3, 3.4);
     yield* this.line(T.tear, 3.6);

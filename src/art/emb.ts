@@ -439,3 +439,44 @@ export class Emb {
     return this.satin(ellipse(x, y, r, r, 0, 20), c, angle, o);
   }
 }
+
+/** Only the part of a recipe inside a box: for looking at a corner of something very large from very near. */
+export const crop = (r: (e: Emb) => void, x0: number, y0: number, x1: number, y1: number): ((e: Emb) => void) => (e) => {
+  r(e);
+  const src = e.data.slice(0, e.n * STITCH_FLOATS), ops = e.ops, F = STITCH_FLOATS;
+  e.n = 0;
+  e.ops = [];
+  const cut = (p: Shape): Shape => {
+    // Sutherland and Hodgman, once for each side.
+    let q = p;
+    for (const [ax, lim, sg] of [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]] as const) {
+      const out: Shape = [], n = q.length / 2;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, a = (q[i * 2 + ax]! - lim) * sg, b = (q[j * 2 + ax]! - lim) * sg;
+        if (a >= 0) out.push(q[i * 2]!, q[i * 2 + 1]!);
+        if (a * b < 0) {
+          const u = a / (a - b);
+          out.push(q[i * 2]! + (q[j * 2]! - q[i * 2]!) * u, q[i * 2 + 1]! + (q[j * 2 + 1]! - q[i * 2 + 1]!) * u);
+        }
+      }
+      q = out;
+      if (!q.length) break;
+    }
+    return q;
+  };
+  for (const o of ops) {
+    if (o.t === 'f') {
+      const shape = cut(o.shape);
+      if (shape.length >= 6) e.ops.push({ ...o, shape });
+      continue;
+    }
+    const start = e.n;
+    for (let i = o.start; i < o.start + o.count; i++) {
+      const a = i * F, line = src[a + 5] === Kind.Thread, mx = line ? (src[a]! + src[a + 2]!) / 2 : src[a]!, my = line ? (src[a + 1]! + src[a + 3]!) / 2 : src[a + 1]!;
+      if (mx < x0 || mx > x1 || my < y0 || my > y1) continue;
+      e.data.set(src.subarray(a, a + F), e.n * F);
+      e.n++;
+    }
+    if (e.n > start) e.ops.push({ t: 's', start, count: e.n - start });
+  }
+};

@@ -47,6 +47,10 @@ export const defineFigures = (a: Atlas): void => {
     e.stem(S.curve(S.pts(-4.5, -4, -2, -8, 3, -7.5, 4.5, -3.5, 0, 0, 0, 3)), 0xffd27a, { w: 2.6 });
     e.knot(0, 7.4, 2, 0xffd27a);
   });
+  for (const [n, c, d] of [['fx/edge', 0x9a8adf, 0x2b2050], ['fx/edgeGold', 0xffd27a, 0x5a3410], ['fx/edgeRed', 0xe2483f, 0x4a0d12]] as const) a.define(n, (e) => {
+    e.satin(S.pts(-12, -12, 14, 0, -12, 12, -6, 0), d, 1.57, { w: 2, shadow: 0.7 });
+    e.satin(S.pts(-7.5, -7, 8.5, 0, -7.5, 7, -3.5, 0), c, 1.57, { w: 1.7, shadow: 0.2 });
+  });
   a.define('fx/dash', (e) => void e.line(-4.6, 0, 4.6, 0, 0xffffff, { w: 2.5, shadow: 0.25, gloss: 0.3 }));
   // What a bead is made of.
   a.define('mat/fluff', (e) => { e.knot(0, 0, 4.7, 0x2a1822, { shadow: 0 }); e.knot(0, 0, 3.7, 0xb9aecb); });

@@ -64,7 +64,10 @@ export class MapScene implements Scene {
     this.show(first);
     if (o.fresh !== undefined) {
       const q = run.squares[o.fresh];
-      if (q) this.view.bloom(q);
+      if (q) {
+        this.view.bloom(q);
+        this.view.dive = { ...squarePos(q.c, q.r), k: 1 };
+      }
     }
     const prev = app.input.onUi;
     this.restore = () => (app.input.onUi = prev);
@@ -155,6 +158,9 @@ export class MapScene implements Scene {
   private go(p: Pick): void {
     if (this.gone || !p || !this.view.canGo(p) || this.app.busy) return;
     this.gone = true;
+    // Down into the cloth, and the room comes up to meet you.
+    this.view.dive = { ...(p.kind === 'seam' ? seamPos(p.band) : squarePos(p.q.c, p.q.r)), k: 0 };
+    this.el.classList.add('leave');
     this.o.onGo(p);
   }
 
@@ -203,6 +209,11 @@ export class MapScene implements Scene {
 
   update(dt: number): void {
     this.t += dt;
+    const d = this.view.dive;
+    if (d) {
+      d.k = this.gone ? Math.min(1, d.k + dt * 2.6) : Math.max(0, d.k - dt * 1.7);
+      if (!this.gone && d.k <= 0) this.view.dive = null;
+    }
     const inp = this.app.input, m = `${inp.mouseX},${inp.mouseY}`;
     if (m !== this.lastMouse) {
       if (this.lastMouse !== '') this.byKeys = false;

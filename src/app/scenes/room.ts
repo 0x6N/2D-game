@@ -5,8 +5,10 @@ import { DT, noInput } from '../../sim/types.ts';
 import { WorldView } from '../../view/worldview.ts';
 import type { FloorPalette } from '../../art/floors.ts';
 import { Hud } from '../../ui/hud.ts';
+import { TouchPad } from '../../ui/touch.ts';
 import { h, rich } from '../../ui/kit.ts';
 import { clamp } from '../../core/math.ts';
+import { keyName } from '../input.ts';
 import type { SimEvent } from '../../sim/events.ts';
 import type { Mood } from '../../gfx/renderer.ts';
 import { Foley } from '../../audio/foley.ts';
@@ -35,6 +37,9 @@ export interface RoomOpts {
   hanging?: number[] | null;
   /** Lets a special place draw on its own floor, over everybody's heads, and light itself. */
   dress?: (v: WorldView, w: World) => void;
+  /** One Pull: counted strokes, no danger, and leave to give up. */
+  puzzle?: { name: string; strokes: number; hint?: string };
+  onLeave?: () => void;
   /** Ends the moment it is over: no caption, no lingering. */
   cut?: boolean;
 }
@@ -51,6 +56,7 @@ export class RoomScene implements Scene {
   readonly view: WorldView;
   readonly hud: Hud;
   private readonly foley: Foley;
+  private readonly pad: TouchPad;
   private acc = 0;
   private readonly inp = noInput();
   private endT = -1;
@@ -86,17 +92,21 @@ export class RoomScene implements Scene {
       this.card = h('div', { class: 'bosscard' }, h('div', { class: 'quote' }, `“${o.card}”`));
       app.ui.root.append(this.card);
     }
+    if (o.puzzle) this.hud.el.style.display = 'none';
     this.hud.notions = o.notions ?? null;
     this.hud.timer = app.settings.showTimer;
+    this.pad = new TouchPad(app.ui, app.input, { onPause: () => this.pause(), notion: !!o.notions });
   }
 
   dispose(): void {
     this.view.dispose();
     this.hud.dispose();
+    this.pad.dispose();
     this.caption?.remove();
     this.coach?.dispose();
     this.card?.remove();
     this.line?.remove();
+    this.tip?.remove();
   }
 
   pause(): void {
@@ -112,6 +122,8 @@ export class RoomScene implements Scene {
     if (live) {
       app.hands(this.inp, w);
       this.view.aimReach = this.inp.reach;
+      this.pad.update();
+      this.asked = this.inp.notion;
       this.acc += dt * app.settings.speed;
       let n = 0;
       while (this.acc >= DT && n++ < 12) {
@@ -147,6 +159,7 @@ export class RoomScene implements Scene {
         }
       }
       this.foley.update(dt);
+      if (this.o.puzzle) this.puzzling();
       this.flow(dt);
     }
     this.view.frame(live ? clamp(this.acc / DT, 0, 1) : 1, live ? dt : 0);
@@ -173,6 +186,27 @@ export class RoomScene implements Scene {
     if (e.e === 'hurt') app_rumble(this.app, 0.9, 0.5, 170);
     else if (e.e === 'knot') app_rumble(this.app, Math.min(1, 0.2 + e.n * 0.1), 0.3, 110);
     else if (e.e === 'pierce') app_rumble(this.app, 0, 0.25, 30);
+  }
+
+  private asked = false;
+  private tip: HTMLElement | null = null;
+  private tipFor = '';
+  /** What there is to say about a still life: its name, what is left of the thread, and after a while, a hint. */
+  private puzzling(): void {
+    const q = this.o.puzzle!, w = this.world, left = w.n['left'] ?? 0, tries = w.n['tries'] ?? 0, key = `${left}|${tries}|${w.cleared}|${this.app.input.device}`;
+    if (key !== this.tipFor) {
+      this.tipFor = key;
+      this.tip?.remove();
+      this.tip = w.cleared ? null : h('div', { class: 'puzzle' }, h('div', { class: 'disp' }, q.name), h('div', { class: 'left' }, ...Array.from({ length: q.strokes }, (_, i) => h('i', { class: i < left ? '' : 'out' }))),
+        h('small', null, tries >= 2 && q.hint ? q.hint : 'One thread. One pull. Beat every number.'), tries >= 1 && this.o.onLeave ? h('small', { class: 'dim on', onclick: () => this.leave() }, rich(`[[${this.app.input.device === 'pad' ? 'Y' : keyName(this.app.input.binds.notion[0]!)}]] Leave it unfinished`)) : null);
+      if (this.tip) this.app.ui.root.append(this.tip);
+    }
+    if (tries >= 1 && !w.cleared && this.asked) this.leave();
+  }
+  private leave(): void {
+    if (this.done || !this.o.onLeave) return;
+    this.done = true;
+    this.o.onLeave();
   }
 
   private flow(dt: number): void {

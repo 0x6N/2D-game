@@ -23,5 +23,13 @@ export const PIN_DEFS: PinDef[] = [
   { id: 'kilt', name: 'Kilt Pin', cost: 110, head: 0x8a6bb0, text: 'Things you string stay stunned twice as long.', hooks: () => ({ strung: (_w, b) => { if (b.ent.etype === 'enemy') { const e = b.ent as unknown as { stun: number }; e.stun = Math.max(e.stun, 0.8); } } }) },
   { id: 'tie', name: 'Tie Pin', cost: 130, head: 0x35598c, text: 'Set out with a Pattern Slip.', start: { slip: true } },
   { id: 'hair', name: 'Hairpin', cost: 150, head: 0x3a2a26, text: 'One more pin to lunge with.', hooks: () => ({ stats: (s) => void (s.pins += 1) }) },
+  { id: 'wig', name: 'Wig Pin', cost: 120, head: 0xb98a6a, text: 'A thread knocked out of your hand lies there twice as long.', hooks: () => ({ stats: (s) => void (s.dropTime *= 2) }) },
+  { id: 'quilting', name: 'Quilting Pin', cost: 160, head: 0x7f9a5c, text: 'The first tear in every square has a third less strain.', hooks: () => ({ tick: (w) => {
+    const t = w.tears[0];
+    if (!t || w.n['quilted']) return;
+    w.n['quilted'] = 1;
+    t.maxStrain = Math.ceil(t.maxStrain * 0.67);
+    t.strain = Math.min(t.strain, t.maxStrain);
+  } }) },
   { id: 'cloak', name: 'Cloak Pin', cost: 170, head: 0x4a6b53, text: 'After being hurt, nothing can touch you for twice as long.', hooks: () => ({ stats: (s) => void (s.hurtIframes += 1.1) }) },
 ];

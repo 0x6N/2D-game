@@ -556,7 +556,8 @@ export class WorldView {
     if (this.t < 0.1) {
       this.cam.x = tx;
       this.cam.y = ty;
-      this.cam.zoom = this.fixedCam?.zoom ?? zoomT;
+      // Rooms open from close in, as if you had just dropped through the map.
+      this.cam.zoom = this.fixedCam?.zoom ?? zoomT * 1.32;
     }
     const calm = !this.fixedCam && (lunging || p.sinceLunge < 0.07) ? 1.1 : 4.4;
     this.cam.x = damp(this.cam.x, tx, calm, dt);
@@ -684,6 +685,7 @@ export class WorldView {
     this.numbers.draw(b);
     if (opts.hud !== false) {
       this.drawAim(b, px, py);
+      this.drawEdges(b);
       this.drawTally(b, px, py, dt);
     }
     this.drawToasts(b, dt);
@@ -994,6 +996,20 @@ export class WorldView {
       const e = a.ent, lift = e.etype === 'tear' ? 0 : (e.etype === 'enemy' && (e as Enemy).def.flying ? 40 : 22) + e.r * 0.7;
       b.draw('fx/anchor', a.x, a.y - lift - this.anchorT * 10, { sx: 0.92 + this.anchorT * 0.8, rot: this.t * 1.2, glow: 0.35 });
     }
+  }
+
+  /** Little arrows of thread at the edge of the frame for what is out of sight: rips, a dropped thread. */
+  private drawEdges(b: Renderer['batch']): void {
+    const w = this.w, c = this.r.cam, hw = this.r.viewW / c.zoom / 2, hh = this.r.viewH / c.zoom / 2;
+    if (w.cleared || this.fixedCam) return;
+    const point = (x: number, y: number, name: string, glow: number): void => {
+      const dx = x - this.cam.x, dy = y - this.cam.y;
+      if (Math.abs(dx) < hw - 12 && Math.abs(dy) < hh - 12) return;
+      const k = Math.min((hw - 34) / Math.max(1, Math.abs(dx)), (hh - 40) / Math.max(1, Math.abs(dy))), a = Math.atan2(dy, dx);
+      b.draw(name, this.cam.x + dx * k, this.cam.y + dy * k, { rot: a, sx: 1 + 0.08 * Math.sin(this.t * 6), glow });
+    };
+    for (const t of w.tears) if (t.open && !t.dead) point(t.x, t.y, t.ready ? 'fx/edgeGold' : 'fx/edge', 0.35);
+    if (w.fallen) point(w.fallen.x, w.fallen.y, 'fx/edgeRed', 0.6);
   }
 
   /** Where the next lunge goes, whom it takes, and whether it finishes a figure. */

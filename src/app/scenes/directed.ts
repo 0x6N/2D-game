@@ -114,12 +114,18 @@ export abstract class Directed implements Scene {
     this.tip = null;
     if (!text) return;
     this.tip = h('div', { class: 'prompt rise story' }, rich(text.replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action))));
+    // With no buttons to press, the words themselves are the button.
+    const ask = /\{(pull|interact)\}/.exec(text);
+    if (d === 'touch' && ask) {
+      this.tip.classList.add('on', 'tapme');
+      this.tip.addEventListener('click', () => this.app.input.push(ask[1] as Action));
+    }
     this.app.ui.root.append(this.tip);
   }
   protected key(a: Action): string {
     const d = this.app.input.device, b = this.app.input.binds[a];
     if (d === 'pad') return a === 'lunge' ? '[[A]]' : a === 'pull' ? '[[X]]' : a === 'interact' ? '[[A]]' : '[[Y]]';
-    if (d === 'touch') return a === 'lunge' ? '**Swipe**' : '**Tap**';
+    if (d === 'touch') return a === 'pull' ? '**Pull**' : '**Tap**';
     return `[[${keyName(b[0]!)}]]`;
   }
 

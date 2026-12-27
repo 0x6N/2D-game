@@ -3,7 +3,7 @@ import type { App } from './app.ts';
 import { TitleScene } from './scenes/title.ts';
 import { BoxScene } from './scenes/box.ts';
 import { Night } from './night.ts';
-import { pause, settings, talk, notice, choose } from './overlays.ts';
+import { pause, settings, talk, choose, morningCard, type ChoiceOpt } from './overlays.ts';
 import { loadJson, saveJson, store } from './settings.ts';
 import { bank, hasNews, newMeta, nextConvo, quiltName, type Meta } from '../run/meta.ts';
 import type { RunState } from '../run/types.ts';
@@ -20,10 +20,17 @@ import { ANSWERS, SLOTS } from '../content/story.ts';
 import { patchIcon } from '../art/icons.ts';
 import { sewLast } from '../view/sewnwords.ts';
 import { LAST_Y } from '../view/mapview.ts';
-import { LastSquare } from './scenes/last.ts';
+import { LINEN_NIGHT, LastSquare } from './scenes/last.ts';
+import { LINEN_FLOOR } from '../art/floors.ts';
+import { newRun } from '../run/run.ts';
+import type { PullPuzzle } from '../content/trials.ts';
 import { DawnScene } from './scenes/dawn.ts';
 import { EpilogueScene, HeartScene, PhoneScene, TogetherScene } from './scenes/ending.ts';
-import { CreditsScene } from './scenes/credits.ts';
+import { CreditsScene, quiltPicture } from './scenes/credits.ts';
+import { FABRIC } from '../art/fabrics.ts';
+import { FABRICS, type Fabric } from '../run/types.ts';
+import { emblem } from '../art/emblems.ts';
+import { trials } from './neighbours.ts';
 
 const NAMES: Record<NpcId, string> = { pomfret: 'Mr. Pomfret', agnes: 'Dame Agnes', reel: 'Reel', inch: 'Inch', tin: 'The Button Tin', cat: 'Herringbone', unwin: 'Mr. Unwin', wick: 'Wick' };
 
@@ -107,6 +114,17 @@ export class Game {
     });
   }
 
+  /** One of Dame Agnes's, out of the box and back again. */
+  private trial(p: PullPuzzle, then: (solved: boolean, tries: number) => void): void {
+    const n = new Night(this.app, this.meta, null, newRun({ seed: 1, night: 0 }, { patch: () => null, memory: () => '', rule: () => '' }));
+    this.app.run = null;
+    n.onPause = () => this.pause();
+    n.puzzle(p, LINEN_FLOOR, { ...LINEN_NIGHT, keyK: 0.9, key: 0xffdcae, ambientK: 0.56 }, '', (ok, tries) => {
+      then(ok, tries);
+      this.box(false);
+    });
+  }
+
   private rng(label: string): Rng {
     return new Rng((this.meta.seed ^ hashString(`${label}:${this.meta.nights}:${Object.keys(this.meta.heard).length}`)) >>> 0);
   }
@@ -121,6 +139,7 @@ export class Game {
     if (id === 'cat') await petCat(this.app, m);
     // Their trade, once you know them.
     else if (id === 'pomfret' && m.nights >= 1) await pinShop(this.app, m);
+    else if (id === 'agnes' && m.nights >= 2) await trials(this.app, m, (p, then) => this.trial(p, then));
     else if (id === 'reel') await needles(this.app, m);
     else if (id === 'inch') await records(this.app, m);
     else if (id === 'tin') await tin(this.app, m);
@@ -129,18 +148,28 @@ export class Game {
   }
 
   private async bedtime(): Promise<void> {
-    const i = await choose(this.app, { title: 'Go to bed?', text: 'The quilt is over the back of the chair. From here it looks like weather.', options: [{ label: 'Climb in' }, { label: 'Not yet' }] });
-    if (i === 0) this.setOut(false);
+    const m = this.meta, u = this.app.ui;
+    // The first time or two there is nothing to pack. After that, one cloth is yours to choose.
+    if (m.nights < 2) {
+      const i = await choose(this.app, { title: 'Go to bed?', text: 'The quilt is over the back of the chair. From here it looks like weather.', options: [{ label: 'Climb in' }, { label: 'Not yet' }] });
+      if (i === 0) this.setOut(false);
+      return;
+    }
+    const opts: ChoiceOpt[] = FABRICS.map((f) => ({ label: `${FABRIC[f].name}${m.pack === f ? ' - *last night\'s*' : ''}`, note: `For ${FABRIC[f].about}.`, icon: u.icon(`pack.${f}`, (e) => emblem(e, f, 1)) }));
+    const i = await choose(this.app, { title: 'What will you pack?', cls: 'wide linen', text: 'Tonight\'s quilt is cut from four cloths. One of them is whatever you bring.', options: [...opts, { label: 'Whatever comes', note: 'All four up to the night.' }, { label: 'Not yet' }] });
+    if (i > FABRICS.length) return;
+    m.pack = FABRICS[i] ?? null;
+    this.setOut(false, FABRICS[i]);
   }
 
   // ------------------------------------------------------------------ the night
 
-  private setOut(first: boolean): void {
+  private setOut(first: boolean, pack?: Fabric): void {
     const m = this.meta, seed = first ? 20260 : Math.floor(this.rng('seed').next() * 2e9);
     store.del('run');
     const starts = m.worn.map((p) => PIN_DEFS.find((q) => q.id === p)?.start ?? {});
     const hp = 6 + starts.reduce((a, s) => a + (s.hp ?? 0), 0);
-    const n = new Night(this.app, m, { seed, night: m.nights + 1, needle: m.needle, thread: m.thread, pins: [...m.worn], looseThreads: m.looseThreads, hp });
+    const n = new Night(this.app, m, { seed, night: m.nights + 1, needle: m.needle, thread: m.thread, pins: [...m.worn], looseThreads: m.looseThreads, hp, pack, hanging: first ? null : m.hanging });
     const r = this.rng('pins');
     for (const s of starts) {
       n.run.buttons += s.buttons ?? 0;
@@ -254,9 +283,12 @@ export class Game {
     const found = this.settle(run, by);
     const who = by && by !== 'gave-up' ? (BOSSES.get(by)?.saying ?? ENEMIES.get(by)?.name ?? '') : '';
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : who ? `You came apart. (${who}.)` : 'You came apart.';
-    const s = run.stats;
+    const s = run.stats, rec = this.meta.gallery[0]!;
     void this.app.audio.sting(run.over === 'finished' ? 'sting_win' : 'sting_fall', 0.15, 3);
     this.app.audio.play('dawn');
-    void notice(this.app, quiltName(run.seed), `${how}\n\n**${s.mended}** squares, **${run.seams}** seam${run.seams === 1 ? '' : 's'}, best pull **${s.best.toLocaleString()}**.\n${found.length ? `\nIn your pocket: a button off ${found.join('; one off ')}.` : ''}\n**${run.buttons}** buttons for the tin.`, 'Morning').then(() => this.box(true));
+    void morningCard(this.app, {
+      name: rec.name, how, picture: quiltPicture(rec, 22), found, best: s.best > 0 && s.best >= this.meta.bestPull,
+      rows: [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]],
+    }).then(() => this.box(true));
   }
 }

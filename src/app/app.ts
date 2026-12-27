@@ -10,6 +10,7 @@ import { damp } from '../core/math.ts';
 import { Audio } from '../audio/audio.ts';
 import type { World } from '../sim/world.ts';
 import type { PlayerInput } from '../sim/types.ts';
+import { CREATURE_ART, PROP_ART } from '../art/creatures/index.ts';
 
 export interface Scene {
   update(dt: number): void;
@@ -90,11 +91,16 @@ export class App {
   hands(inp: PlayerInput, w: World): PlayerInput {
     const p = w.player, [sx, sy] = this.toScreen(p.x, p.y - 8);
     this.input.sample(inp, sx, sy);
-    if (this.input.device === 'kbm' && this.input.aimMode === 'cursor') {
-      const perPx = this.r.viewH / this.r.cam.zoom / window.innerHeight;
-      inp.reach = Math.hypot(this.input.mouseX - sx, this.input.mouseY - sy) * perPx;
-    } else inp.reach = undefined;
+    const px = this.input.reachPx;
+    inp.reach = px === null ? undefined : (px * this.r.viewH) / this.r.cam.zoom / window.innerHeight;
     return inp;
+  }
+
+  /** Sews everything these creatures and props are made of before they are needed. */
+  warm(ids: Iterable<string>): void {
+    const names = new Set<string>();
+    for (const id of ids) for (const list of [CREATURE_ART.get(id.replace('*', ''))?.recipes, PROP_ART.get(id)?.recipes]) for (const n of Object.keys(list ?? {})) names.add(n);
+    this.r.atlas.warm((n) => names.has(n) || n.startsWith('doll/') || n.startsWith('fx/') || n.startsWith('deco/'));
   }
 
   /** Fade out, swap, fade in. */
@@ -104,6 +110,8 @@ export class App {
     this.onFaded = () => {
       this.scene?.dispose();
       this.scene = null;
+      // Between scenes is the time to clear the sewing table.
+      if (this.r.atlas.fill > 0.42) this.r.atlas.reset();
       this.input.flush();
       this.scene = make();
       this.fadeTo = 0;

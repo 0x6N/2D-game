@@ -7,7 +7,10 @@ import { NEEDLES } from '../content/needles.ts';
 import { THREADS } from '../content/threads.ts';
 import { PIN_DEFS } from '../content/pins.ts';
 import { BUTTON_LIST, MEMORY_LIST } from '../content/words.ts';
-import { PATTERNS, PATTERN_IDS } from '../sim/patterns.ts';
+import { PATTERNS, SHAPE_IDS, type ShapeId } from '../sim/patterns.ts';
+import { figure } from '../art/figures.ts';
+import { quiltPicture } from './scenes/credits.ts';
+import { PUZZLES, type PullPuzzle } from '../content/trials.ts';
 import { ENEMIES, PATCHES } from '../content/index.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS } from '../run/types.ts';
@@ -91,10 +94,21 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
     const rows: [string, string][] = [['Nights', String(m.nights)], ['Full nights', String(m.full)], ['Squares mended', String(t.mended)], ['Best single pull', m.bestPull.toLocaleString()], ['...sewn as', m.bestHand ? m.bestHand.split(',').map((p) => PATTERNS[p as keyof typeof PATTERNS]?.name).join(', ') : '-'], ['Pulls', String(t.pulls)], ['Things strung', String(t.beads)], ['Sewn in for good', String(t.sewn)], ['Stuffing lost', String(t.hurt)], ['Buttons found', String(t.buttons)], ['Time at work', time(t.time)], ['Times the cat was petted', String(m.petted)]];
     return rows.map(([a, b]) => h('div', { class: 'fig' }, h('span', null, a), h('b', null, b)));
   }],
-  ['Patterns', () => PATTERN_IDS.map((id) => {
-    const p = PATTERNS[id], n = m.patterns[id] ?? 0;
-    return h('div', { class: `hand ${n ? '' : 'unseen'}` }, h('b', null, n || id !== 'whipstitch' ? p.name : '?'), h('span', { class: 'mult' }, n ? `${n}` : ''), h('p', null, n || id !== 'whipstitch' ? `${p.how} ` : 'Nobody has managed it yet.', n ? h('em', null, p.does) : null));
-  })],
+  ['Pattern book', () => {
+    // Six figures, each plain, matched and as a sampler: eighteen pages and one more.
+    const cell = (id: ShapeId, set: '' | 'matched.' | 'sampler.'): HTMLElement => {
+      const n = m.book[`${set}${id}`] ?? 0, p = PATTERNS[id];
+      const c = app.ui.icon(`book.${n ? id : 'blank'}.${set}`, (e) => {
+        e.fabric(S.rect(-24, -24, 48, 48, 4), { color: n ? (set === 'matched.' ? 0xe9d3a2 : set === 'sampler.' ? 0xcfe0dc : 0xf6ecd6) : 0xd9ccb2, weave: Weave.Linen, puff: 5, lift: 0.7, shadow: 0.6, pitch: 1.5 });
+        e.run(S.rect(-19, -19, 38, 38, 3), n ? 0xb7986b : 0xc4b596, { w: 1.3, closed: true, len: 3.6, gap: 2.6 });
+        if (n) figure(e, id, 0, 0, 12.5, 0xd2332e, 2.6);
+      }, 2);
+      const name = set === '' ? p.name : `${set === 'matched.' ? 'Matched' : 'Sampler'} ${p.name}`;
+      return h('div', { class: `cell ${n ? '' : 'unseen'}` }, c, h('b', null, n ? name : '...'), h('small', null, n ? `Sewn ${n === 1 ? 'once' : `${n} times`}.` : set === '' ? p.how : ''));
+    };
+    const w = m.patterns['whipstitch'] ?? 0;
+    return [...SHAPE_IDS.map((id) => h('div', { class: 'grid three' }, cell(id, ''), cell(id, 'matched.'), cell(id, 'sampler.'))), h('div', { class: `hand ${w ? '' : 'unseen'}` }, h('b', null, w ? 'WHIPSTITCH' : '?'), h('span', { class: 'mult' }, w ? String(w) : ''), h('p', null, w ? PATTERNS.whipstitch.how : 'Nobody has managed it yet.'))];
+  }],
   ['Patches', () => FABRICS.flatMap((f) => {
     const list = [...PATCHES.values()].filter((p) => p.fabric === f);
     return [h('h2', { class: 'fabhead' }, FABRIC[f].name, h('small', null, ` ${list.filter((p) => m.patches.includes(p.id)).length} of ${list.length}`)), h('div', { class: 'grid' }, ...list.map((p) => {
@@ -107,7 +121,7 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
     void art;
     return h('div', { class: `fig ${n ? '' : 'unseen'}` }, h('span', null, n ? d.name : '...'), h('b', null, n ? String(n) : ''));
   })],
-  ['Quilts', () => m.gallery.length ? m.gallery.map((q) => h('div', { class: 'fig' }, h('span', null, q.name, h('small', null, ` Night ${q.night}. ${q.squares.length} squares, ${q.end === 'finished' ? 'all the way up' : `${q.seams} seam${q.seams === 1 ? '' : 's'}`}.`)), h('b', null, q.best.toLocaleString()))) : [h('p', null, 'None yet.')]],
+  ['Quilts', () => m.gallery.length ? [h('div', { class: 'quilts' }, ...m.gallery.map((q) => h('div', { class: 'cq' }, quiltPicture(q, 13), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.squares.length} squares, ${q.end === 'finished' ? 'all the way up' : `${q.seams} seam${q.seams === 1 ? '' : 's'}`}. Best pull ${q.best.toLocaleString('en-GB')}.`))))] : [h('p', null, 'None yet.')]],
 ]);
 
 export const tin = (app: App, m: Meta): Promise<void> => page(app, 'The Button Tin', [
@@ -130,4 +144,34 @@ export const petCat = async (app: App, m: Meta): Promise<void> => {
   const lines = ['She allows it.', 'Her whole side goes up and down like a hill with somebody asleep under it.', 'One eye opens, checks, closes.', 'You lean on her for a while. It is like leaning on a warm sofa that has opinions.', 'She smells of dust and the airing cupboard.', 'Somewhere inside, an engine starts.'];
   await notice(app, '', lines[(m.petted - 1) % lines.length]!, 'Enough', 'felt');
   app.audio.loop('purr', false);
+};
+
+const TIER = ['First steps', 'Plain sewing', 'Fancy work', 'By lamplight', 'For Dame Agnes only'];
+
+/** Dame Agnes's trials: a still life, a few strokes, one pull. */
+export const trials = async (app: App, m: Meta, play: (p: PullPuzzle, then: (solved: boolean, tries: number) => void) => void): Promise<void> => {
+  const open = (p: PullPuzzle): boolean => p.tier === 0 || PUZZLES.filter((q) => q.tier === p.tier - 1 && m.trials[q.id] !== undefined).length >= 3;
+  if (!PUZZLES.length) return;
+  const done = PUZZLES.filter((p) => m.trials[p.id] !== undefined).length;
+  const first = await choose(app, {
+    title: 'Dame Agnes\'s trials', text: `One thread. One pull. Nothing moves until you do. (${done} of ${PUZZLES.length} done.)`,
+    options: [...TIER.map((t, i) => ({ t, i, list: PUZZLES.filter((p) => p.tier === i) })).filter((g) => g.list.length).map((g) => ({
+      label: g.t, note: g.list.some(open) ? `${g.list.filter((p) => m.trials[p.id] !== undefined).length} of ${g.list.length}` : 'Do three of the ones before.', disabled: !g.list.some(open),
+    })), { label: 'Another time' }],
+  });
+  const tiers = [0, 1, 2, 3, 4].filter((i) => PUZZLES.some((p) => p.tier === i)), tier = tiers[first];
+  if (tier === undefined) return;
+  const list = PUZZLES.filter((p) => p.tier === tier);
+  const i = await choose(app, {
+    title: TIER[tier]!, cls: 'wide linen', text: '"Take your time. I have."',
+    options: [...list.map((p) => ({ label: p.name, note: `${p.strokes} stroke${p.strokes === 1 ? '' : 's'}${m.trials[p.id] === undefined ? '' : m.trials[p.id] === 1 ? '. **Done at the first go.**' : `. Done, in ${m.trials[p.id]} goes.`}` })), { label: 'Back' }],
+  });
+  const p = list[i];
+  if (!p) return trials(app, m, play);
+  play(p, (ok, tries) => {
+    if (ok && !(m.trials[p.id]! <= tries)) {
+      if (m.trials[p.id] === undefined) m.buttons += 6 + tier * 4;
+      m.trials[p.id] = tries;
+    }
+  });
 };
