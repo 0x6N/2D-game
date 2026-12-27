@@ -351,7 +351,7 @@ export class WorldView {
         this.toasts = this.toasts.filter((q) => !q.small);
         lines.forEach((l, i) => this.toasts.push({ ...l, x: px, y: py - i * 30, t: -i * 0.09, life: 1.25, small: false }));
         // And underneath, the sum: what it was all worth, times what. It adds up while the thread winds in.
-        if (e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / Math.max(1, e.sum.chips), up: lines.length };
+        if (this.sums && e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / Math.max(1, e.sum.chips), up: lines.length };
         break;
       }
       case 'cross':
@@ -605,6 +605,8 @@ export class WorldView {
   private pats: { n: string; x: number; y: number; t: number }[] = [];
   private readonly patAt = new Map<string, number>();
   private toasts: { id: PatternId; and?: PatternId; mult: number; x: number; y: number; t: number; life: number; small: boolean; /** What it would have been. */ nearly?: boolean }[] = [];
+  /** Whether sums are any use to anybody yet. */
+  sums = false;
   /** What the last pull came to: so many, times so much. */
   private adding: { x: number; y: number; t: number; dur: number; chips: number; mult: number; up: number } | null = null;
   private drawSum(b: Renderer['batch'], dt: number, down: number): void {
@@ -1302,10 +1304,10 @@ export class WorldView {
     }
   }
 
-  /** Three lunges of a star are down, and it can be finished from here: the rest of it, chalked in, for whoever wants it. */
+  /** Three lunges of a star are down, and it can be finished from here: the rest of it, chalked in, for whoever wants it. (Not in a puzzle. Dame Agnes would call that telling.) */
   private starT = 0;
   private drawRest(b: Renderer['batch'], px: number, py: number): void {
-    const w = this.w, p = w.player, th = w.thread, on = this.aimLine && !w.cleared && !this.fixedCam && p.state === 'free' && th.strokes.length >= 3 && th.shape?.id !== 'star';
+    const w = this.w, p = w.player, th = w.thread, on = this.aimLine && !this.fit && !w.cleared && !this.fixedCam && p.state === 'free' && th.strokes.length >= 3 && th.shape?.id !== 'star';
     const rest = on ? restOfStar(th.strokes.slice(-(w.stats.spool - 1)), p, w.stats.lungeDist) : null, ok = rest?.every(([x, y]) => w.arena.inside(x, y, 14)) ? rest : null;
     this.starT = damp(this.starT, ok ? 1 : 0, ok ? 7 : 14, this.dt);
     if (!ok) return;

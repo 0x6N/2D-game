@@ -111,6 +111,7 @@ export class RoomScene implements Scene {
     this.tune();
     this.view.fit = !!o.puzzle;
     this.view.known = o.known ?? null;
+    this.view.sums = o.coach === undefined || o.coach.learned.includes('mend');
     o.dress?.(this.view, world);
     this.hud = new Hud(app.ui, o.buttons);
     this.foley = new Foley(app.audio, world, () => app.r.cam.x, () => app.r.viewW / 2);

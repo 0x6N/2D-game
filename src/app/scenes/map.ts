@@ -5,7 +5,7 @@ import { DEFAULT_MOOD } from '../../gfx/renderer.ts';
 import { h, rich } from '../../ui/kit.ts';
 import { buttonIcon, heartIcon, moonIcon, sunIcon } from '../../ui/icons.ts';
 import { FABRIC, typeEmblem } from '../../art/fabrics.ts';
-import type { PatchDef, RunState, SquareType } from '../../run/types.ts';
+import type { PatchDef, RunState, Square, SquareType } from '../../run/types.ts';
 import { say } from '../../run/say.ts';
 import { bandOf, idx, linkOf, nightOf, previewLink, reachable, ROWS, seamOpen } from '../../run/quilt.ts';
 import { isHeirloom } from '../../run/build.ts';
@@ -145,8 +145,10 @@ export class MapScene implements Scene {
     const opts = reachable(this.run);
     if (opts.length) {
       const wild = isHeirloom(this.o.patches);
-      const best = opts.slice().sort((a, b) => Number(previewLink(this.run, b, wild).matched) - Number(previewLink(this.run, a, wild).matched) || b.r - a.r)[0]!;
-      return { kind: 'square', q: best };
+      // What somebody who knows the way might point at: up, and beside its own cloth; not the shop with an empty purse, nor tea when she is not thirsty.
+      const run = this.run, worth = (q: Square): number => (bandOf(q.r) === Math.min(3, run.seams) ? 4 : 0) + (q.patch && previewLink(run, q, wild).matched ? 3 : 0) + (q.r % 3) * 0.5
+        - (q.type === 'stall' && run.buttons < 60 ? 4 : 0) - (q.type === 'tea' ? (run.hpMax - run.hp >= 3 ? -2 : 4) : 0) - (q.type === 'snarl' && (run.hp < run.hpMax || (this.o.intro?.length ?? 0) > 0) ? 2 : 0);
+      return { kind: 'square', q: opts.reduce((a, b) => (worth(b) > worth(a) ? b : a)) };
     }
     return seamOpen(this.run) ? { kind: 'seam', band: this.run.seams } : null;
   }
