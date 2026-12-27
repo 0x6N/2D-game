@@ -39,6 +39,7 @@ export class Hud {
       h('div', { class: 'br' }, this.clock),
       h('div', { class: 'tr' }, h('div', { class: 'count' }, this.count, ui.icon('hud.button', buttonIcon))));
     ui.root.append(this.el);
+    this.corners = Array.from(this.el.querySelectorAll<HTMLElement>('.tl,.tr,.bl,.br,.tc,.strip'));
   }
 
   wear(list: readonly { id: string; on: boolean; el: HTMLElement }[]): void {
@@ -59,6 +60,15 @@ export class Hud {
   }
 
   /** `time` in this square, and `night` in all of them so far, in seconds of fighting. */
+  /** She has walked in behind the hearts: they go thin until she comes out again. */
+  aside(x: number, y: number): void {
+    for (const e of this.corners) {
+      const r = e.getBoundingClientRect(), m = 34;
+      e.classList.toggle('thin', r.width > 0 && x > r.left - m && x < r.right + m && y > r.top - m && y < r.bottom + m);
+    }
+  }
+  private readonly corners: HTMLElement[];
+
   update(w: World, time = 0, night = 0): void {
     const p = w.player, l = this.last, max = w.stats.maxHp;
     const nn = this.notions?.() ?? [], key = nn.map((n) => n.id).join(',');

@@ -50,8 +50,8 @@ for (const [k, ids] of Object.entries(PATHS)) for (const id of ids.split(' ')) i
 const every = [...PATCHES.values()], night = { buttons: 60, mended: 9, clock: 260, count: () => 3, hp: 4 };
 /** What a patch that grows has grown to by this depth, in the hands of somebody who means it to. */
 const grown = (id: string, d: number): Record<string, number> => ({
-  notches: { n: Math.round(d * 0.9) }, overdressed: { n: Math.round(d * 0.7) }, 'visible-mending': { n: Math.round(d * 0.3) }, 'bottom-drawer': { 'put by': Math.round(d * 0.3) },
-  'party-piece': { fig: 2, run: 2 }, 'second-prize': { fig: 1, mult: 1 }, 'pocket-fluff': { fluff: Math.min(10, Math.round(d * 0.7)) }, 'seven-league': { far: d * 3 }, lining: { left: 1 },
+  notches: { n: Math.round(d * 1.1) }, overdressed: { n: Math.round(d * 0.7) }, 'visible-mending': { n: Math.round(d * 0.3) }, 'bottom-drawer': { 'put by': Math.round(d * 0.55) },
+  'party-piece': { fig: 2, run: 3 }, 'loose-button': { been: Math.round(d * 0.5) }, 'second-prize': { fig: 1, mult: 1 }, 'pocket-fluff': { fluff: Math.min(10, Math.round(d * 0.7)) }, 'seven-league': { far: d * 3 }, lining: { left: 1 },
 } as Record<string, Record<string, number>>)[id] ?? {};
 
 /** One card, face up or matched: number 2i is patch i, 2i + 1 the same one matched. */

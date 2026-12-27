@@ -19,7 +19,7 @@ export const DOLL = {
 
 const yarn = ramp([[0, 0xf0584a], [0.5, DOLL.yarn], [1, DOLL.yarnDark]]);
 
-export const dollHead = (e: Emb, back = false): void => {
+export const dollHead = (e: Emb, back = false, black = 0x231a1c): void => {
   // back hair
   const hairBack = S.blob(S.pts(-19, 2, -17, -13, 0, -21, 17, -13, 19, 2, 15, 13, 0, 11, -15, 13));
   e.paint(hairBack, (x, y, r) => yarn(0.45 + (y + 10) / 40 + (r - 0.5) * 0.3), (x) => Math.PI / 2 + x * 0.03, { w: 3.1, len: 13, spacing: 2.6 });
@@ -28,7 +28,7 @@ export const dollHead = (e: Emb, back = false): void => {
     e.fabric(face, { color: DOLL.linen, weave: Weave.Linen, puff: 12, lift: 0.95, shadow: 0.55, pitch: 1.35 });
     for (const s of [-1, 1]) e.satin(S.ellipse(s * 10, 6.4, 3.1, 2.2), DOLL.cheek, 0.35, { w: 1.1, shadow: 0.15 });
     // mismatched buttons
-    e.button(-6.1, 0.6, 3.9, 0x231a1c, 2, 0.5, null, { shadow: 0.8 });
+    e.button(-6.1, 0.6, 3.9, black, 2, 0.5, null, { shadow: 0.8, gloss: black === 0x231a1c ? 0.3 : 0.08 });
     e.button(6.3, 0.4, 4.4, 0x3d6ea3, 4, 0.3, 0xf3e6cf, { shadow: 0.8 });
     e.back(S.curve(S.pts(-3, 8.2, 0, 9.6, 3.2, 8.0)), 0x9a3b34, { w: 1.2, len: 2 });
     // fringe

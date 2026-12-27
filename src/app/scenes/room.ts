@@ -216,6 +216,8 @@ export class RoomScene implements Scene {
       this.flow(dt);
     }
     this.view.frame(live ? clamp(this.acc / DT, 0, 1) : 1, live ? dt : 0);
+    const her = this.app.toScreen(w.player.x, w.player.y - 18);
+    this.hud.aside(her[0], her[1]);
   }
 
   private on(e: SimEvent): void {
@@ -282,7 +284,11 @@ export class RoomScene implements Scene {
       let bx = 0, by = 0, bs = -Infinity;
       for (const f of a.floorCells()) {
         let s = -Math.hypot(f.x, f.y) / 200 - Math.max(0, 150 - Math.hypot(f.x - p.x, f.y - p.y)) / 60 - Math.hypot(f.x - p.x, f.y - p.y) / 420;
-        for (const q of this.world.props) if (Math.hypot(q.x - f.x, q.y - f.y) < 105 + q.r) s -= 1.2;
+        // Things stand taller than they are wide, so what is just below gets in the way most.
+        for (const q of this.world.props) if (!q.dead && q.def.id !== 'pearl') {
+          const d = Math.hypot(q.x - f.x, (q.y - 26 - f.y) * 0.85);
+          if (d < 118 + q.r) s -= 1.5 + 3 * (1 - d / (118 + q.r));
+        }
         for (const t of this.world.tears) if (Math.hypot(t.x - f.x, t.y - f.y) < 120) s -= 0.5;
         if (s > bs) {
           bs = s;

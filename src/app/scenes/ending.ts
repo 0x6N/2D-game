@@ -61,7 +61,8 @@ export class HeartScene extends Tableau {
     }, [-900, -620, 1800, 1240], 5, 1);
     this.onPause = o.onPause;
     const a = app.r.atlas;
-    a.define('dollX/head', (e) => dollHead(e), 7);
+    // Under the lamp, at this size, black has to be blacker to be black.
+    a.define('dollX/head', (e) => dollHead(e, false, 0x0a0607), 7);
     a.define('dollX/knot', dollKnot, 6);
     a.define('dollX/body', (e) => dollBody(e), 8);
     a.define('dollX/arm', dollArm, 7);

@@ -63,6 +63,9 @@ const TIPS: Tip[] = [
   { id: 'map.clock', when: (r) => r.clock > 220, text: 'It gets light at six. Not everything has to be mended: only far enough to reach the top' },
 ];
 
+/** One word for what a pointer can be over. */
+const keyOf = (p: Pick): string => (!p ? '' : p.kind === 'seam' ? `s${p.band}` : `q${idx(p.q.c, p.q.r)}`);
+
 export class MapScene implements Scene {
   readonly view: MapView;
   private readonly el: HTMLElement;
@@ -232,9 +235,9 @@ export class MapScene implements Scene {
     if (this.app.ui.modal || e.button === 2) return;
     const k = this.app.canvas.width / window.innerWidth;
     const [x, y] = this.app.r.screenToWorld(e.clientX * k, e.clientY * k), p = this.view.pick(x, y);
-    const same = JSON.stringify(p && (p.kind === 'seam' ? p.band : idx(p.q.c, p.q.r))) === JSON.stringify(this.view.hover && (this.view.hover.kind === 'seam' ? this.view.hover.band : idx(this.view.hover.q.c, this.view.hover.q.r)));
-    // On touch the first tap inspects, the second goes.
-    if (this.app.input.device === 'touch' && !same) {
+    // Whatever is on the card is what a click agrees to. Anything else is only being asked about.
+    if (keyOf(p) !== keyOf(this.view.hover)) {
+      if (!p) return;
       this.view.hover = p;
       this.show(p);
       return;
@@ -271,6 +274,41 @@ export class MapScene implements Scene {
     return true;
   }
 
+  private lure = { x: 0, y: 0, vx: 0, vy: 0, t: 0 };
+  /** The pointer is over something. That is only a question if it stays, and is not just on its way to the button. */
+  private ask(p: Pick, mx: number, my: number, dt: number): void {
+    const l = this.lure, s = Math.max(dt, 0.004), k = Math.min(1, dt * 14);
+    l.vx += ((mx - l.x) / s - l.vx) * k;
+    l.vy += ((my - l.y) / s - l.vy) * k;
+    const still = mx === l.x && my === l.y;
+    l.x = mx;
+    l.y = my;
+    if (!p || keyOf(p) === keyOf(this.view.hover)) {
+      l.t = 0;
+      return;
+    }
+    const sp = Math.hypot(l.vx, l.vy);
+    l.t = !still && sp > 90 && this.view.canGo(this.view.hover) && this.towardsCard(mx, my, l.vx, l.vy) ? -0.06 : l.t + dt * (still ? 2 : 1);
+    if (l.t < (sp > 500 && !still ? 0.14 : 0.05)) return;
+    l.t = 0;
+    this.view.hover = p;
+    this.show(p);
+  }
+  private towardsCard(x: number, y: number, vx: number, vy: number): boolean {
+    const r = this.card.getBoundingClientRect(), m = 50;
+    let a = 0, b = Infinity;
+    for (const [o, v, lo, hi] of [[x, vx, r.left - m, r.right + m], [y, vy, r.top - m, r.bottom + m]] as const) {
+      if (Math.abs(v) < 1) {
+        if (o < lo || o > hi) return false;
+        continue;
+      }
+      const t0 = (lo - o) / v, t1 = (hi - o) / v;
+      a = Math.max(a, Math.min(t0, t1));
+      b = Math.min(b, Math.max(t0, t1));
+    }
+    return a < b;
+  }
+
   update(dt: number): void {
     if (this.sayings.length && !this.app.ui.modal && (this.sayT -= dt) <= 0) {
       const t = this.sayings.shift()!;
@@ -297,11 +335,8 @@ export class MapScene implements Scene {
       const over = document.elementFromPoint(inp.mouseX, inp.mouseY);
       if (over === this.app.canvas) {
         const k = this.app.canvas.width / window.innerWidth;
-        const [x, y] = this.app.r.screenToWorld(inp.mouseX * k, inp.mouseY * k), p = this.view.pick(x, y);
-        if (p) {
-          this.view.hover = p;
-          this.show(p);
-        }
+        const [x, y] = this.app.r.screenToWorld(inp.mouseX * k, inp.mouseY * k);
+        this.ask(this.view.pick(x, y), inp.mouseX, inp.mouseY, dt);
       }
     }
     const hv = this.view.hover;

@@ -52,6 +52,12 @@ export const defineFigures = (a: Atlas): void => {
     e.satin(S.pts(-7.5, -7, 8.5, 0, -7.5, 7, -3.5, 0), c, 1.57, { w: 1.7, shadow: 0.2 });
   });
   a.define('fx/dash', (e) => void e.line(-4.6, 0, 4.6, 0, 0xffffff, { w: 2.5, shadow: 0.25, gloss: 0.3 }));
+  // On the map: this one will not be here next time you look.
+  a.define('fx/loose', (e) => {
+    e.fabric(S.ellipse(0, 0, 19, 19), { color: 0xf3e6cf, weave: Weave.Felt, puff: 4, lift: 0.7, shadow: 0.9 });
+    e.back(S.ellipse(0, 0, 16.4, 16.4), 0x7a55e0, { w: 1.4, closed: true, shadow: 0.05 });
+    e.stem(S.curve(S.pts(-19, 9, -13, 9, -9, 3, -10, -5, -3, -10, 6, -8, 9, 0, 4, 7, -3, 5, -4, -1, 1, -3)), 0x6a42d8, { w: 2.8, shadow: 0.4 });
+  });
   // How many lunges are left in her, at her feet.
   a.define('fx/pip', (e) => { e.knot(0, 0, 5.2, 0x2a1822, { shadow: 0 }); e.bead(0, 0, 3.9, 0xe9b44c, { shadow: 0 }); });
   a.define('fx/pipOut', (e) => { e.knot(0, 0, 5.2, 0x2a1822, { shadow: 0 }); e.bead(0, 0, 3, 0x6a5a78, { shadow: 0 }); });

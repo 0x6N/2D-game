@@ -895,7 +895,8 @@ export class World {
     p.flow = 0;
     this.freeze(0.05);
     this.emit({ e: 'deflect', ent, x: ent.x - p.ldx * ent.r, y: ent.y - p.ldy * ent.r, dx: p.ldx, dy: p.ldy, hurt });
-    if (hurt) {
+    // Being in mid-lunge is no protection from that. Having been hurt a moment ago is.
+    if (hurt && p.hurtT >= this.stats.hurtIframes) {
       p.iframes = 0;
       this.hurt(1, ent.x, ent.y);
     } else p.iframes = Math.max(p.iframes, 0.16);
@@ -932,7 +933,7 @@ export class World {
     p.vx = p.vy = 0;
     this.freeze(0.11);
     this.slowmo(0.4, 0.22);
-    this.emit({ e: 'hurt', x: p.x, y: p.y, amount: c.amount, hp: p.hp, dx: dx / d, dy: dy / d });
+    this.emit({ e: 'hurt', x: p.x, y: p.y, amount: c.amount, hp: p.hp, dx: dx / d, dy: dy / d, sx: x, sy: y });
     if (!c.keepThread) this.fumble();
     if (p.hp <= 0) {
       p.state = 'dead';

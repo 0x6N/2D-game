@@ -165,6 +165,7 @@ export class Night {
   private prepare(w: World): void {
     const run = this.run;
     this.roomHurt = this.fetched = this.fetchedPull = 0;
+    this.toll.clear();
     w.levels = { ...run.slips };
     w.maxHpBase = run.hpMax;
     w.purse = run.buttons;
@@ -188,6 +189,20 @@ export class Night {
   private fetched = 0;
   private fetchedPull = 0;
   private roomHurt = 0;
+
+  private readonly toll = new Map<string, number>();
+  private culprit(x: number, y: number, w: World): string {
+    if (w.tears.some((t) => t.open && !t.dead && Math.hypot(t.x - x, t.y - y) < 6)) return 'tear';
+    let who = '', bd = 1e9;
+    for (const f of w.enemies) {
+      const d = Math.hypot(f.x - x, f.y - y) - (f.boss ? 120 : f.r);
+      if (d < bd) {
+        bd = d;
+        who = f.def.id;
+      }
+    }
+    return who || 'tear';
+  }
 
   private watch = (events: readonly SimEvent[], w: World): void => {
     const s = this.run.stats, m = this.meta, f = feats(this.run);
@@ -231,14 +246,10 @@ export class Night {
         this.roomHurt += e.amount;
         f['band'] = (f['band'] ?? 0) + e.amount;
         s.hurt += e.amount;
-        let bd = 1e9;
-        for (const f of w.enemies) {
-          const d = Math.hypot(f.x - e.x, f.y - e.y) - (f.boss ? 120 : 0);
-          if (d < bd) {
-            bd = d;
-            this.by = f.def.id;
-          }
-        }
+        // Whoever has cost her the most in this square is who gets the blame for it.
+        const by = this.culprit(e.sx, e.sy, w);
+        this.toll.set(by, (this.toll.get(by) ?? 0) + e.amount);
+        this.by = [...this.toll].reduce((a, b) => (b[1] >= a[1] ? b : a))[0];
       }
     }
     if (look) this.merit();

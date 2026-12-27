@@ -50,7 +50,7 @@ export type SimEvent =
   | { e: 'strike'; x: number; y: number; kind: string; r: number }
   | { e: 'blast'; x: number; y: number; r: number; kind: string }
   | { e: 'slam'; x: number; y: number; power: number }
-  | { e: 'hurt'; x: number; y: number; amount: number; hp: number; dx: number; dy: number }
+  | { e: 'hurt'; x: number; y: number; amount: number; hp: number; dx: number; dy: number; sx: number; sy: number }
   | { e: 'guard'; x: number; y: number }
   | { e: 'heal'; amount: number; hp: number }
   | { e: 'die!'; x: number; y: number }

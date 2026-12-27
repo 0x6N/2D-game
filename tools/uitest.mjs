@@ -218,6 +218,20 @@ export default async (page, api) => {
       await fresh({ meta: meta.slice(0, 300) }); await wait(200);
       ok((await layers()).includes('A page was torn out'), 'a damaged save is mentioned', await layers());
     },
+    async button() {
+      await fresh(); await jump('map', 1); await page.evaluate(() => window.app.scene.sayings.length = 0); await wait(500);
+      // Somewhere on the left that can be mended, and has squares between it and the card.
+      const at = await page.evaluate(() => { const a = window.app, V = a.scene.view, k = a.canvas.width / innerWidth; for (let x = 40; x < 400; x += 12) for (let y = 260; y < 520; y += 12) { const [wx, wy] = a.r.screenToWorld(x * k, y * k), p = V.pick(wx, wy), q = V.pick(...a.r.screenToWorld((x + 30) * k, (y + 25) * k)); if (p?.kind === 'square' && q?.q === p.q && V.canGo(p)) return [x + 14, y + 12, p.q.c, p.q.r]; } return null; });
+      const step = async (x, y, n = 1) => { await page.mouse.move(x, y); for (let i = 0; i < n; i++) await page.evaluate(() => window.app.frame(1 / 60)); };
+      await step(at[0], at[1], 2); await step(at[0] + 1, at[1], 30);
+      const card = () => page.evaluate(() => { const h = window.app.scene.view.hover; return h?.kind === 'square' ? [h.q.c, h.q.r] : null; });
+      ok(JSON.stringify(await card()) === JSON.stringify([at[2], at[3]]), 'resting on a square brings up its card', [await card(), at]);
+      const to = await centre('.card .go .btn');
+      for (let i = 1; i <= 24; i++) await step(at[0] + (to[0] - at[0]) * i / 24, at[1] + (to[1] - at[1]) * i / 24, 1);
+      ok(JSON.stringify(await card()) === JSON.stringify([at[2], at[3]]), 'and the button is still there when the pointer arrives', [await card(), at]);
+      await step(at[0] + 118, at[1], 1); await step(at[0] + 119, at[1], 30);
+      ok(JSON.stringify(await card()) !== JSON.stringify([at[2], at[3]]), 'while resting on another asks about that one', await card());
+    },
     async letters() {
       await fresh(); await jump('word', 0); await ff(8);
       const err = [];

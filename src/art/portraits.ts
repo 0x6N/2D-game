@@ -115,7 +115,7 @@ const pocket = bust(0x6f8f8a, CREAM, (q) => {
     q.satin(S.ellipse(s * 13.6, 8.8, 4.1, 2.9), (_x, _y, r) => shade(0xe58f7e, (r - 0.5) * 0.06), 0.35, { w: 1.1, shadow: 0.12 });
     for (const [x, y] of [[10.8, 7.2], [13.4, 9.6], [16, 7.6]] as const) q.knot(s * x, y, 0.62, 0xb8694f, { shadow: 0 });
   }
-  q.button(-8.6, 0.8, 5.6, 0x261c1e, 2, 0.5, null, { shadow: 0.9 });
+  q.button(-8.6, 0.8, 5.6, 0x1c1416, 2, 0.5, null, { shadow: 0.9, gloss: 0.3 });
   q.button(8.8, 0.6, 6.3, 0x3d6ea3, 4, 0.3, 0xf3e6cf, { shadow: 0.9 });
   // She is not cross. This is her face.
   q.stem(S.pts(-14.6, -7.4, -4.2, -6), 0x7d1a1e, { w: 1.9, shadow: 0.3 });

@@ -228,6 +228,10 @@ export class MapView {
       const p = squarePos(this.hover.q.c, this.hover.q.r);
       this.cloth.weigh(p.x, p.y, 105, -4.2, dt);
     }
+    for (const q of this.run.squares) if (q.state === 'loose') {
+      const p = squarePos(q.c, q.r), a = this.t * 2.1 + q.c;
+      this.cloth.weigh(p.x + Math.cos(a) * 52, p.y + Math.sin(a * 1.3) * 52, 46, -9 - 5 * Math.sin(this.t * 4.6 + q.r), dt);
+    }
     this.cloth.update(dt);
     this.fx.update(dt);
 
@@ -288,6 +292,16 @@ export class MapView {
       const p = squarePos(this.hover.q.c, this.hover.q.r);
       box(p.x, p.y, SQ / 2 - 3, SQ / 2 - 3, 0x9c94ad, 1.6, 0);
     }
+    // Coming loose: it lifts at the edges, and ends come out of it.
+    if (!this.cine) for (const q of run.squares) if (q.state === 'loose') {
+      const p = squarePos(q.c, q.r), H = SQ / 2 - 4, look = FABRIC[q.fabric], n = 20;
+      for (let i = 0; i < n; i++) {
+        const u = ((i + 0.5) / n) * 4, side = Math.floor(u), f = (u - side) * 2 - 1, seed = i * 1.7 + q.c * 3 + q.r;
+        const x = side === 0 ? f * H : side === 1 ? H : side === 2 ? -f * H : -H, y = side === 0 ? -H : side === 1 ? f * H : side === 2 ? H : -f * H;
+        const nx = side === 1 ? 1 : side === 3 ? -1 : 0, ny = side === 0 ? -1 : side === 2 ? 1 : 0, L = 22 + 13 * Math.sin(seed * 5.3), w = Math.sin(this.t * 3.1 + seed) * 9, w2 = Math.sin(this.t * 3.1 + seed - 1) * 15;
+        rb.strand([p.x + x - nx * 9, p.y + y - ny * 9, p.x + x + nx * L * 0.5 + ny * w * 0.5, p.y + y + ny * L * 0.5 + nx * w * 0.5, p.x + x + nx * L + ny * w2, p.y + y + ny * L + nx * w2], 3, 2.7, i % 3 ? 0x9a7cff : look.thread, 1, i % 3 ? 0.22 : 0.03, 0.6);
+      }
+    }
     rb.flush(cv);
 
     if (this.lay) Object.assign(this.doll, this.lay);
@@ -302,6 +316,10 @@ export class MapView {
     q.run = this.from.k < 1 ? 1 : 0;
     q.walk = this.t * 240;
     q.aim = this.from.k < 1 ? Math.atan2(to.y - this.from.y, to.x - this.from.x) : 0.7;
+    if (!this.cine) for (const o of run.squares) if (o.state === 'loose') {
+      const p = squarePos(o.c, o.r);
+      b.draw('fx/loose', p.x + 44, p.y - 44, { sx: 1.05 + 0.13 * Math.sin(this.t * 5), rot: Math.sin(this.t * 2.6) * 0.14 });
+    }
     this.fx.drawBits(b, false);
     if (!this.hideDoll) drawDoll(this.rig, b, q, {});
     this.fx.drawBits(b, true);

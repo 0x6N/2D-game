@@ -84,13 +84,20 @@ export class BoxScene implements Scene {
     });
   }
 
+  private low = 0;
+  private look(dt: number): void {
+    const k = this.close * this.close * (3 - 2 * this.close);
+    // Whoever is talking stands clear of what they are saying.
+    const near = RESIDENTS.find((r) => r.id === this.near), low = this.app.ui.modal && near && document.querySelector('.talk') ? Math.max(0, near.y + 10) : 0;
+    this.low += (low - this.low) * Math.min(1, dt * 5);
+    this.view.fixedCam = { x: 448 * k, y: -30 - 74 * k + this.low, zoom: Math.min(0.92, this.app.r.viewW / 1160) * (1 + 1.03 * k) };
+  }
   private lean(dt: number): void {
     const q = this.petting, p = this.world.player, cat = this.world.props.find((o) => o.def.id === 'npc-cat'), inp = this.inp, own = inp.mx !== 0 || inp.my !== 0 || inp.lunge || inp.pull || this.app.input.take('interact');
     const want = q ? 1 : 0;
     this.close += (want - this.close) * Math.min(1, dt * (q ? 1.7 : 3));
     const k = this.close * this.close * (3 - 2 * this.close);
     this.app.r.mood = { ...BOX_MOOD, keyK: BOX_MOOD.keyK * (1 - 0.24 * k), bloom: BOX_MOOD.bloom * (1 - 0.35 * k), vignette: BOX_MOOD.vignette + 0.08 * k };
-    this.view.fixedCam = { x: 448 * k, y: -30 - 74 * k, zoom: Math.min(0.92, this.app.r.viewW / 1160) * (1 + 1.03 * k) };
     if (cat) cat.n['pet'] = (cat.n['pet'] ?? 0) + ((q && q.still > 0 ? 1 : 0) - (cat.n['pet'] ?? 0)) * Math.min(1, dt * 2.6);
     if (!q) return;
     q.t += dt;
@@ -183,6 +190,7 @@ export class BoxScene implements Scene {
       }
       this.foley.update(dt);
     }
+    this.look(dt);
     app.audio.mix({ main: 1, lift: app.ui.modal || this.petting ? 1 : 0.15 }, 0.8);
     this.view.frame(clamp(this.acc / DT, 0, 1), dt, { hud: false });
   }
