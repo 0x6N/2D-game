@@ -73,6 +73,7 @@ export class BoxScene implements Scene {
 
   dispose(): void {
     this.view.dispose();
+    this.app.canvas.style.cursor = '';
     this.hello?.remove();
     this.tag.remove();
     this.petting?.el?.remove();
@@ -155,7 +156,9 @@ export class BoxScene implements Scene {
   /** Where this is, for somebody who has never been here. */
   private greet(dt: number): void {
     const l = this.o.hello;
-    if (!l || this.app.ui.modal || this.helloN > l.length || (this.helloT -= dt) > 0) return;
+    // (Whoever she is standing next to goes first: what there is to be done about them is said in the same place.)
+    if (this.hello) this.hello.style.visibility = this.near || this.app.ui.modal ? 'hidden' : '';
+    if (!l || this.near || this.app.ui.modal || this.helloN > l.length || (this.helloT -= dt) > 0) return;
     this.hello?.remove();
     this.hello = null;
     const s = l[this.helloN++];
@@ -170,7 +173,9 @@ export class BoxScene implements Scene {
     this.t += dt;
     this.greet(dt);
     if (!app.ui.modal) {
+      const at = app.input.device === 'touch' ? app.input.tapAt : app.input.device === 'kbm' ? [app.input.mouseX, app.input.mouseY] as const : null;
       app.hands(this.inp, w);
+      this.lead(at, dt);
       if (this.view.asleep) {
         if (this.t > 0.9 && (this.inp.mx || this.inp.my || this.inp.lunge)) this.view.asleep = false;
         this.inp.mx = this.inp.my = 0;
@@ -210,7 +215,7 @@ export class BoxScene implements Scene {
         this.tag.replaceChildren(...(best ? rich(best === 'quilt' ? `[[${k}]] Go to bed` : best === 'cat' ? `[[${k}]] Pet Herringbone` : `[[${k}]] ${this.o.names[best]}${this.news.has(best) || !this.o.trade(best) ? '' : `: *${this.o.trade(best)}*`}`) : []));
         this.tag.style.display = best ? '' : 'none';
         this.tag.onclick = () => this.act();
-        this.tag.classList.toggle('on', d === 'touch');
+        this.tag.classList.toggle('on', d !== 'pad');
         this.tag.classList.toggle('tapme', d === 'touch');
       }
       if (this.near && (app.input.take('interact') || (click && app.input.device === 'pad'))) this.act();
@@ -224,6 +229,48 @@ export class BoxScene implements Scene {
     this.look(dt);
     app.audio.mix({ main: 1, lift: app.ui.modal || this.petting ? 1 : 0.15 }, 0.8);
     this.view.frame(clamp(this.acc / DT, 0, 1), dt, { hud: false });
+  }
+
+  /** Somebody has been pointed at: then she goes over and sees what they want, and does not run them through. */
+  private going: { to: NpcId | 'quilt'; t: number; x: number; y: number; since: number; turn: number } | null = null;
+  private over = '';
+  private pointed(sx: number, sy: number): NpcId | 'quilt' | null {
+    const [ox, oy] = this.app.toScreen(0, 0), k = (this.app.toScreen(100, 0)[0] - ox) / 100, wx = (sx - ox) / k, wy = (sy - oy) / k;
+    let best: NpcId | 'quilt' | null = null, bd = Infinity;
+    for (const r of RESIDENTS) {
+      if (!this.o.present.includes(r.id)) continue;
+      // Themselves, standing taller than they are wide; or what is floating over their heads.
+      const cat = r.id === 'cat', d = cat ? Math.max(Math.abs(wx - 520) / 1.5, Math.abs(wy + 130)) - 105 : Math.min(Math.hypot(wx - r.x, (wy - r.y + 22) * 0.8) - Math.max(26, r.r) - 12, Math.hypot(wx - r.x, wy - r.y + r.r * 1.2 + 66) - 26);
+      if (d < 0 && d < bd) [best, bd] = [r.id, d];
+    }
+    return best ?? (Math.abs(wx - QUILT_EDGE.x) < 175 && wy < QUILT_EDGE.y + 68 ? 'quilt' : null);
+  }
+  private lead(at: readonly [number, number] | null, dt: number): void {
+    const inp = this.inp, p = this.world.player, who = at && !this.petting && !this.view.asleep ? this.pointed(at[0], at[1]) : null;
+    if (this.app.input.device === 'kbm') {
+      const c = who ? 'pointer' : '';
+      if (c !== this.over) this.app.canvas.style.cursor = this.over = c;
+    }
+    if (inp.lunge && who && inp.reach !== undefined) {
+      inp.lunge = false;
+      this.going = { to: who, t: 0, x: p.x, y: p.y, since: 0, turn: 0 };
+    }
+    const g = this.going;
+    if (!g) return;
+    g.t += dt;
+    if (this.petting || inp.mx || inp.my || inp.lunge || inp.pull || g.t > 6) return void (this.going = null);
+    if (this.near === g.to) {
+      this.going = null;
+      return this.act();
+    }
+    const r = g.to === 'quilt' ? { x: QUILT_EDGE.x, y: QUILT_EDGE.y + 30 } : RESIDENTS.find((q) => q.id === g.to)!, a = Math.atan2(r.y - p.y, r.x - p.x);
+    // (Round whatever is in the way: a few steps to one side, and then on.)
+    if ((g.since += dt) > 0.3) {
+      g.turn = dist(p.x, p.y, g.x, g.y) < 14 ? (g.turn ? -g.turn : 1.25) : g.turn * 0.4;
+      [g.x, g.y, g.since] = [p.x, p.y, 0];
+    }
+    inp.mx = Math.cos(a + g.turn);
+    inp.my = Math.sin(a + g.turn);
   }
 
   private act(): void {

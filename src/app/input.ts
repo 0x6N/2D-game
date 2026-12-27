@@ -85,7 +85,7 @@ export class Input {
   private navDir = '';
   private lastAim: [number, number] = [1, 0];
   private swipe: [number, number] | null = null;
-  private tapAt: [number, number] | null = null;
+  tapAt: [number, number] | null = null;
   /** Distance in CSS pixels to where the last lunge was asked to go, or null for as far as it will. */
   reachPx: number | null = null;
   /** There is a menu and a doll on show at once: the arrows, Enter and the d-pad are for the menu, and what is left moves the doll. */

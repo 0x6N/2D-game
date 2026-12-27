@@ -224,6 +224,18 @@ export default async (page, api) => {
       h = await hit(1, 2); ok(!h.seen.includes('safety') && h.hp === 1, 'padding that takes a hit saves the safety pin', h);
       h = await hit(1); ok(h.seen.includes('safety') && h.hp === 2, 'and then it is what keeps her together', h);
     },
+    // In the box somebody with a mouse points at whoever they want to talk to. She goes over, round whatever is in the way.
+    async point() {
+      for (const [who, x, y] of [['pomfret', -455, -90], ['tin', 395, 85], ['agnes', -330, 120], ['quilt', 0, -270]]) {
+        await fresh(); await jump('box');
+        const at = await page.evaluate(([x, y]) => window.app.toScreen(x, y), [x, y]);
+        await page.mouse.move(at[0], at[1]); await ff(0.15);
+        ok((await page.evaluate(() => window.app.canvas.style.cursor)) === 'pointer', `${who} can be pointed at`);
+        await page.mouse.click(at[0], at[1]);
+        for (let i = 0; i < 16 && !(await page.locator('.layer').count()); i++) { await ff(0.4); await wait(40); }
+        ok((await page.locator(who === 'quilt' ? '.choose, .panel' : '.talk, .choose').count()) > 0 && (await page.evaluate(() => window.app.scene.world.thread.strokes.length)) === 0, `and she goes over to ${who}, without a needle`, [await layers(), await page.evaluate(() => [Math.round(window.app.scene.world.player.x), Math.round(window.app.scene.world.player.y)])]);
+      }
+    },
     // A night that does not get light: one quilt is folded, held up, and there is another underneath. And what is said over the map does not lie there for ever.
     async endless() {
       await fresh(); await jump('map', 3);
