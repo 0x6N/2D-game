@@ -60,6 +60,7 @@ In the morning, somebody unpicks it.
 Read when a lunge ends. Every stroke that went through *something* draws: a creature, furniture, a tear, a boss, and it need not be anything new (so a star can be drawn round a boss). A lunge through
 nothing holds and catches but draws nothing, and is shown as basting; if it was all that a figure lacked, the game says what that would have been. Two strokes cross when they meet well inside both, at thirty degrees or more.
 One figure and one set count: "Matched Star". While aiming, a dotted line shows the next lunge; if it would finish a better figure it turns gold and shows its mark (or a **?** if you have never sewn it).
+Three lunges into a star, the two that are left are chalked in from where she stands (`restOfStar`).
 
 | Figure | How | Adds | Also |
 |---|---|---|---|
@@ -76,7 +77,9 @@ One figure and one set count: "Matched Star". While aiming, a dotted line shows 
 | Sampler | fluff, steel, wing and button on one thread | +1.5 | refills every pin |
 
 **WHIPSTITCH**: every eyelet laced in one thread, 5+ strung, finishing on the tear: a third as much again, and none of it springs back.
-**Swatches**: one tear a room has a figure pinned beside it. Close it with that figure for half as much again, and the mend counts as quick.
+**The sum.** Under the figure's name goes what it was all worth, times what (*142 x 16.3*), adding up while the thread winds in; the patches that put something in hop along the hem and say how much. The last pull and the best
+tonight are written out in full under Tab (`src/sim/sum.ts`), and each patch says how much of every pull has been its doing.
+**Swatches**: one tear a room has a figure pinned beside it. Close it with that figure for half as much again, and the mend counts as quick. From the theatre up its card is hemmed in red, and it feels only half of anything else.
 **Pearl pins** stand in some rooms: a lunge through one comes back, and it bends the thread, but it is not a body.
 **Pattern Slips** found in the night raise a figure or set (+50% each).
 
@@ -85,7 +88,8 @@ One figure and one set count: "Matched Star". While aiming, a dotted line shows 
 * One quilt, 5 squares wide. Four **bands** of 3 rows, separated by **seams**. Bottom to top:
   **The Garden**, **The Harbour**, **The Theatre**, **The Kitchen**; above them, one unfinished white square.
 * The clock runs 8pm to 6am: 20 half-hours. Every square costs one, every seam costs one. Minimum path is
-  12 squares + 4 seams, so there are about four detours in a night. A quick, clean mend gives time back.
+  12 squares + 4 seams, so there are about four detours in a night. **Quick work** (inside the basting stitches under the tears, or the figure a tear asked for) costs twenty minutes instead.
+* **What you leave behind comes loose.** Crossing a seam loosens everything unmended below it: one more of it, if you like, and then it is gone.
 * You may mend any square touching one you have mended, or start again anywhere along a seam you have crossed. You can see the fabric of every square, and the power
   of those you could reach now.
 * **The Fray spreads.** After each square, one threatened square in the band rots into a hole; the next one
@@ -94,7 +98,8 @@ One figure and one set count: "Matched Star". While aiming, a dotted line shows 
 * Each night's quilt is cut from **four cloths**: the one you packed, and three the night picks.
 * **Matched**: a patch sharing an edge with a mended patch of the same cloth has its bold bonus on.
   **Four-Patch**: mend a 2x2 and reinforce one of the four. **Nine-Patch**: the middle of a mended 3x3 works twice.
-* Square types: *patch* (most), *Snarl* (elite; finer patch), *Haberdasher* (shop), *Tea* (rest or reinforce),
+* **Snarl**: the square where skill is asked for. Something knotted comes out of the first tear and holds it open, and that tear feels a third of anything but the one figure pinned to it. A finer patch, and a notion.
+* Square types: *patch* (most), *Snarl*, *Haberdasher* (shop), *Tea* (rest or reinforce),
   *Keepsake* (a small story with a choice), *One Pull* (a puzzle: everything in a single thread). Tea, the stall and the keepsakes are small places with her standing in them;
   the card that asks stands to one side.
 * A run is 25-35 minutes. If dawn comes early, or you come apart, morning comes anyway.
@@ -189,8 +194,11 @@ or rather: someone, at last, picks one up and dials.
 * **Needles, threads, pins on loan.** The first is affordable after the first night, the last after about ten good ones.
 * **Over the coat** (`src/content/coats.ts`): seventeen things to wear, cut from customers' off-cuts, for looks only. Every one is cut to leave the heart showing, and she goes back to
   just the coat for the last square, the mornings and the ending. This is where buttons go once everything useful is bought.
-* **Loose threads** (`src/run/loose.ts`): ten named twists, each with all the ones before it, one more for every quilt finished with all you have. Measured with the `veteran` bot:
-  three hanging, nearly every night still finished; six, about two in three; ten, about one in six. Each makes buttons worth 8% more.
+* **Loose threads** (`src/run/loose.ts`): ten named twists, each with all the ones before it. Every one changes how a night is planned or fought: tears that breathe from the first square, things with teeth that watch the needle
+  wherever they are, things with teeth that will not hang for longer than three seconds. One more for every quilt finished with all you have; two if there were two hours to spare, and one more again if she came home nearly
+  whole. Each makes buttons worth 8% more. With five the `veteran` bot still finishes most nights; with ten, hardly any.
+* **Inch's chart**: needles down the side, threads along the top, a cross in the thread's own colour for every pair that has been all the way up, worked closer the more was left hanging. Every quilt remembers what it was made with.
+* **Nights that do not end**: the quilts underneath go on working, so what is on top grows with them; two more threads left hanging and two stuffing less each time, until she cannot stay up.
 * **Badges**, the pattern book, the Fray's record, every quilt you ever made (open one: it remembers what was on each square), Dame Agnes's trials, a shared quilt every day that can be
   copied out as a little grid of coloured squares, and a night that never gets light.
 
@@ -207,6 +215,9 @@ about the thread*, not just be a different shape with a different bullet.
 
 Relations a creature can have with thread: caught by it / passes over it / cuts it / tears through it / eats it / climbs it /
 rides it / is made of it / steals beads off it / lays its own.
+
+**Watching the needle.** From the theatre up the quicker ones (`wary`) hop out of the way of a lunge, once, and then have a go at once. Winding up, dazed or with nowhere to hop to they are strung like anybody, and they never see
+thread that is lying about, or a loop closing round them. Everything up there also gets round to its first go faster (`PRESS.eager`); a wind-up always takes as long as it ever did.
 
 ## 7. Feel targets
 

@@ -117,7 +117,7 @@ export class Night {
       const had = run.looseThreads;
       nextQuilt(run, this.src);
       const more = LOOSE.slice(had, run.looseThreads).map((t) => `**${t.name}.** ${t.text}`).join('\n');
-      return void notice(this.app, 'And another one', `That quilt is folded. Everything on it still works from the bottom of the pile. It is not going to get light, and there is a little less of you than there was. (**${run.stats.mended}** squares so far.)${more ? `\n\nAnd something has come loose.\n${more}` : ''}`).then(() => this.map());
+      return void notice(this.app, 'And another one', `That quilt is folded. Whatever was **reinforced** on it still works from the bottom of the pile. It is not going to get light, and there is a little less of you than there was. (**${run.stats.mended}** squares so far.)${more ? `\n\nAnd something has come loose.\n${more}` : ''}`).then(() => this.map());
     }
     this.save();
     if (run.over === 'finished') {

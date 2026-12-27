@@ -124,7 +124,8 @@ export const holds = (m: Meta, c: Cond | undefined): boolean => {
     (c.by === undefined || (l !== null && list(c.by).includes(l.by))) && (c.pull === undefined || (l !== null && inR(l.pull, c.pull))) &&
     list(c.after).every((i) => m.heard[i] !== undefined) && list(c.before).every((i) => m.heard[i] === undefined) &&
     (c.needle === undefined || (l?.needle ?? m.needle) === c.needle) && (c.thread === undefined || (l?.thread ?? m.thread) === c.thread) &&
-    (c.hurt === undefined || (l !== null && inR(l.hurt, c.hurt))) && (c.done === undefined || c.done === m.done) && (c.coat === undefined || c.coat === m.coat);
+    (c.hurt === undefined || (l !== null && inR(l.hurt, c.hurt))) && (c.done === undefined || c.done === m.done) && (c.coat === undefined || c.coat === m.coat) &&
+    (c.leant === undefined || c.leant === Object.values(m.leant).some((n) => n > 0));
 };
 
 /** From this weight up it is part of somebody's story, and is heard on top of the evening's ordinary conversation. */

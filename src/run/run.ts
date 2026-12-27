@@ -59,8 +59,8 @@ export const progress = (run: RunState): number => run.squares.filter((q) => q.s
 export const depthAt = (run: RunState, r: number): number => {
   const band = bandOf(r), row = r % BAND_ROWS;
   const extra = run.squares.filter((q) => q.state === 'mended' && bandOf(q.r) === band).length - row;
-  // (On a night that does not end, what is folded underneath goes on working, and what is on top has to keep up with it.)
-  return 4.6 * band + 1.2 * row + 0.35 * Math.max(0, extra) + (run.quilts ?? 0) * 11;
+  // (On a night that does not end some of what is folded underneath goes on working, and what is on top has to keep up with it.)
+  return 4.6 * band + 1.2 * row + 0.35 * Math.max(0, extra) + (run.quilts ?? 0) * 5;
 };
 /** Depth of the seam above a band. */
 export const seamDepth = (run: RunState, band: number): number => depthAt(run, band * BAND_ROWS + BAND_ROWS - 1) + 0.8;
@@ -90,10 +90,10 @@ export const crossSeam = (run: RunState): void => {
   else if (run.clock >= nightOf(run) && run.mode !== 'sleepless') run.over = 'dawn';
 };
 
-/** Sleepless: fold this quilt away, patches and all, and shake out the next. */
+/** Sleepless: fold this quilt away and shake out the next. What was reinforced on it goes on working from the bottom of the pile; the rest was only basted. */
 export const nextQuilt = (run: RunState, src: QuiltSource): void => {
   run.quilts = (run.quilts ?? 0) + 1;
-  (run.folded ??= []).push(...run.squares.filter((q) => q.state === 'mended' && q.patch !== null).map((q) => ({ patch: q.patch!, level: q.level })));
+  (run.folded ??= []).push(...run.squares.filter((q) => q.state === 'mended' && q.patch !== null && q.level > 1).map((q) => ({ patch: q.patch!, level: q.level })));
   const seed = (run.seed ^ (run.quilts * 0x9e37)) >>> 0;
   run.cloths = clothsOf(seed, run.cloths[0]);
   run.squares = makeSquares(seed, src, run.cloths);

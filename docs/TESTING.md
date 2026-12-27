@@ -40,7 +40,7 @@ the epilogue by itself, looking for anything that is stuck, empty or cut off.
 
 ## Measuring
 
-    node tools/run.mjs tools/night.ts 8 player 0          # whole nights: how far, what kills, how long rooms take (HP=, PRESS=, STRAIN= to try settings)
+    node tools/run.mjs tools/night.ts 8 player 0          # whole nights: how far, what kills, how long rooms take. PRESS=, STRAIN=, MERCY=, PAR= '{"grow":1.17}' to try settings; LEAN=1 for one way of saying it
     node tools/run.mjs tools/pressure.ts 6                # how hard ordinary rooms press, by depth
     node tools/run.mjs tools/gates.ts 3,9 6 average       # rooms, with exploit bots (masher, poker, pinger)
     node tools/run.mjs tools/boss.ts smother 10           # one boss

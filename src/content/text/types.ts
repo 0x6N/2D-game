@@ -36,6 +36,8 @@ export interface Cond {
   hurt?: Range;
   /** Story finished. */
   done?: boolean;
+  /** Something at a seam has said it leaning on another word (content/leans.ts). */
+  leant?: boolean;
 }
 
 /** A plain string is spoken by the conversation's owner. */
