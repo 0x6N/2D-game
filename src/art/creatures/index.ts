@@ -4,8 +4,16 @@ import type { Recipe } from '../../gfx/atlas.ts';
 import { GARDEN_ART } from '../fray.ts';
 import { SCARECROW_ART } from './scarecrow.ts';
 import { BOX_ART } from '../box.ts';
+import { GARDEN_MORE_ART } from './garden_more.ts';
+import { HARBOUR_ART } from './harbour.ts';
+import { THEATRE_ART } from './theatre.ts';
+import { KITCHEN_ART } from './kitchen.ts';
+import { SMOTHER_ART } from './smother.ts';
+import { PUPPETEER_ART } from './puppeteer.ts';
+import { SHEARS_ART } from './shears.ts';
+import { RULE_ART } from '../rules.ts';
 
-const PACKS: ArtPack[] = [GARDEN_ART, SCARECROW_ART, BOX_ART];
+const PACKS: ArtPack[] = [GARDEN_ART, GARDEN_MORE_ART, SCARECROW_ART, BOX_ART, HARBOUR_ART, SMOTHER_ART, THEATRE_ART, PUPPETEER_ART, KITCHEN_ART, SHEARS_ART, RULE_ART];
 
 export const CREATURE_ART = new Map<string, CreatureArt>();
 export const PROP_ART = new Map<string, PropArt>();
