@@ -10,6 +10,7 @@ import type { CamVec } from './tableau.ts';
 import { Glow } from '../../gfx/renderer.ts';
 import { type Beat, easeOut } from './directed.ts';
 import type { BiomeId } from '../../content/biomes/types.ts';
+import type { Spot } from '../overlays.ts';
 import { PlaceScene } from './place.ts';
 import { BROLLY, CASE, CLOTHS, FEATURES, HOOK, LOCKS, coilOf, goodsOf, lamplit, priced, rim, sewStall, slipOf, stitching, wound } from '../../art/places/stall.ts';
 import { type Ground, GROUNDS, GROUND_RECT } from '../../art/places/stall_grounds.ts';
@@ -187,6 +188,11 @@ export class StallScene extends PlaceScene {
       return { ...at, name: wound(a, on.id ?? 'cotton', threadById(on.id ?? 'cotton').color), more: coilOf(a, on.id ?? 'cotton', threadById(on.id ?? 'cotton').color), s: 1.05, foot: 4 };
     });
     sewStall(a, this.ground.uses);
+  }
+
+  /** Everything on the counter, and the ticket below it. */
+  protected override things(): Spot[] {
+    return this.lots.flatMap((l, i) => (l.gone ? [] : [{ i, x: l.x, y: LIP - 8, w: 31, h: 56 }]));
   }
 
   private sfx(id: string, gain: number, rate = 1, x = 0): void {

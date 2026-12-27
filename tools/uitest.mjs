@@ -210,6 +210,13 @@ export default async (page, api) => {
       ok((await layers()).join() === 'Paused', 'pausing on the way in to the tea stops the way in', await layers());
       await key('Escape'); await card(); await key('Enter', 60); await ff(0.3); await key('Escape'); await click('Save and stop'); await ff(2);
       ok((await scene()) === 'TitleScene', 'and she can be left with her chin in the cup', await scene());
+      // The things themselves can be pointed at, and not only their names on the card.
+      await jump('map', 1); await page.evaluate(() => window.square('tea')); await card(); await ff(0.6);
+      const tin = await page.evaluate(() => window.app.scene.spots().find((q) => q.i === 2)); await page.mouse.move(tin.x, tin.y, { steps: 3 }); await ff(0.1);
+      ok(await page.evaluate(() => window.app.scene.at === 2 && document.activeElement?.textContent.startsWith('Pocket a biscuit')), 'pointing at the biscuit tin is pointing at the biscuit', await page.evaluate(() => [window.app.scene.at, document.activeElement?.textContent]));
+      const pence = await page.evaluate(() => window.app.run.buttons); await page.mouse.click(tin.x, tin.y); await wait(120);
+      ok((await page.evaluate(() => window.app.run.buttons)) === pence + 10, 'and clicking on it takes one');
+      await page.evaluate(() => { window.app.ui.clear(); window.game.night.gone = true; });
       // Called away while she is still walking in, at every sort of moment: nobody asks the front door whether it would like a biscuit.
       for (const at of [0.75, 0.9, 1.05]) {
         await jump('map', 1); await page.evaluate(() => window.square('tea')); await ff(at); await key('Escape', 120);

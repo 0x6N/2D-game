@@ -408,7 +408,9 @@ export interface ChoiceOpt {
   icon?: HTMLElement | null;
 }
 /** A small story card with options. Resolves to the index picked. */
-export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string; /** The one to start on. Null: none, until somebody reaches for one. For cards that come up at the end of a conversation, under a key that is still being pressed to get on with it. */ at?: number | null; /** Beside a place, not over it. */ aside?: boolean; /** Told whenever another option is pointed at. */ on?: (i: number) => void }): Promise<number> => new Promise((done) => {
+/** Something in the picture that stands for option `i`: so far to either side of (x, y). */
+export interface Spot { i: number; x: number; y: number; w: number; h: number }
+export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string; /** The one to start on. Null: none, until somebody reaches for one. For cards that come up at the end of a conversation, under a key that is still being pressed to get on with it. */ at?: number | null; /** Beside a place, not over it. */ aside?: boolean; /** Told whenever another option is pointed at. */ on?: (i: number) => void; /** Where the things themselves are to be seen beside the card, in CSS pixels: those can be pointed at and clicked as well. */ spots?: () => readonly Spot[] }): Promise<number> => new Promise((done) => {
   let first: HTMLElement | undefined;
   // Backing out does whatever the last thing on the list says, if that is a way of saying no. On a long list it stays in sight below.
   const n = o.options.length - 1, out = n > 0 && LEAVE.test(o.options[n]!.label), leave = out ? (): void => {
@@ -431,6 +433,19 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
     })), ...(out && n > 4 ? [h('div', { class: 'foot' }, rows[n]!)] : []));
   if (o.aside) panel.classList.add('aside');
   const layer = h('div', { class: o.aside ? 'layer on beside' : 'layer veil on center' }, panel), close = app.ui.push(layer, leave, o.at === null ? layer : first, 520);
+  if (o.spots) {
+    let was = -1;
+    const hit = (e: MouseEvent): number => (e.target !== layer || layer.classList.contains('fresh') ? -1 : o.spots!().find((s) => Math.abs(e.clientX - s.x) < s.w && Math.abs(e.clientY - s.y) < s.h)?.i ?? -1);
+    layer.addEventListener('pointermove', (e) => {
+      const i = hit(e);
+      if (i === was) return;
+      was = i;
+      layer.style.cursor = i >= 0 && !o.options[i]!.disabled ? 'pointer' : '';
+      if (i >= 0) rows[i]!.focus({ preventScroll: true });
+      rows[i]?.scrollIntoView({ block: 'nearest' });
+    });
+    layer.addEventListener('click', (e) => rows[hit(e)]?.click());
+  }
   // Back from trying something on: the list is where it was left.
   if (first) requestAnimationFrame(() => first?.scrollIntoView({ block: 'center' }));
 });

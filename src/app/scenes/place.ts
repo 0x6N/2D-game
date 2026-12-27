@@ -12,6 +12,7 @@ import { type DollPose, drawDoll } from '../../view/rigs.ts';
 import { dress } from '../../art/coats.ts';
 import type { Beat } from './directed.ts';
 import { Tableau } from './tableau.ts';
+import type { Spot } from '../overlays.ts';
 
 export abstract class PlaceScene extends Tableau {
   /** Pocket. Units are the scene's own; `scale` 1 is as big as she is in a fight. 'dollL' is the close-up bake, for scales over 1.4. */
@@ -42,6 +43,18 @@ export abstract class PlaceScene extends Tableau {
   }
   /** Which option of the card is being pointed at, from the top; -1 before anything has been. Let the place show it: she looks that way, the thing lifts off the counter. */
   at = -1;
+  /** The things themselves, where they stand: which option each is, its middle, and how far it goes to either side. The smaller ones first. */
+  protected things(): readonly Spot[] {
+    return [];
+  }
+  /** The same, on the screen: for pointing at them instead of at the card. */
+  readonly spots = (): Spot[] => {
+    const [x0] = this.app.toScreen(0, 0), k = this.app.toScreen(100, 0)[0] / 100 - x0 / 100;
+    return this.things().map((s) => {
+      const [x, y] = this.app.toScreen(s.x, s.y);
+      return { i: s.i, x, y, w: s.w * k, h: s.h * k };
+    });
+  };
   /** What came of it, for everybody to see: a second or two. `i` is the option taken, from the top; -1 is going away again. */
   protected abstract react(i: number): Beat;
 

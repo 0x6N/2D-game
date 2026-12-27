@@ -544,7 +544,7 @@ export class Night {
     const place = await this.visit(() => new TeaScene(this.app, BAND_ORDER[bandOf(q.r)]!, q.seed));
     while (true) {
       const i = await choose(this.app, {
-        title: 'Tea', aside: true, on: (o) => (place.at = o), text: 'A cup the size of a bath, still warm. Somebody has left the biscuit tin where a person could reach it.',
+        title: 'Tea', aside: true, spots: place.spots, on: (o) => (place.at = o), text: 'A cup the size of a bath, still warm. Somebody has left the biscuit tin where a person could reach it.',
         options: [
           { label: 'Drink it while it is hot', note: `${words(mercy(run).tea)} stuffing back. (${run.hp} of ${run.hpMax})`, disabled: run.hp >= run.hpMax },
           { label: 'See to a patch', note: 'Reinforce one: its numbers double.', disabled: !run.squares.some((s) => s.state === 'mended' && s.patch && s.level < 2) },
@@ -598,7 +598,7 @@ export class Night {
       goods.forEach((g, i) => {
         if (g.icon) opts[i]!.icon = u.icon(`notion.${NOTIONS.find((n) => n.name === g.label)?.id}`, NOTIONS.find((n) => n.name === g.label)!.icon);
       });
-      const i = await choose(this.app, { title: 'Mr. Pomfret\'s Stall', aside: true, on: (o) => (place.at = o), text: `"Everything must go. Not tonight. In general." You have **${run.buttons}** button${run.buttons === 1 ? '' : 's'}. What you do not spend goes in the tin.`, options: [...opts, { label: 'That will be all' }] });
+      const i = await choose(this.app, { title: 'Mr. Pomfret\'s Stall', aside: true, spots: place.spots, on: (o) => (place.at = o), text: `"Everything must go. Not tonight. In general." You have **${run.buttons}** button${run.buttons === 1 ? '' : 's'}. What you do not spend goes in the tin.`, options: [...opts, { label: 'That will be all' }] });
       const g = goods[i];
       if (!g) break;
       if (await g.buy()) {

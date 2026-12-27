@@ -11,6 +11,7 @@ import type { Ribbons } from '../../gfx/ribbon.ts';
 import type { CamVec } from './tableau.ts';
 import { type Beat, easeOut } from './directed.ts';
 import type { BiomeId } from '../../content/biomes/types.ts';
+import type { Spot } from '../overlays.ts';
 import { PlaceScene } from './place.ts';
 import type { Emb } from '../../art/emb.ts';
 import { type Biscuit, CAST, FULL, SEAT, type TeaPlace, WARE, type Ware, on } from '../../art/places/tea.ts';
@@ -744,6 +745,11 @@ export class TeaScene extends PlaceScene {
     a.x = lerp(this.cx + hx, this.cx + 6, k);
     a.y = lerp(this.cy + hy + 27, this.cy + 20, k) - Math.sin(clamp01(k) * Math.PI) * 26;
     return a;
+  }
+  /** The patch on the side of the cup, the tin, and the cup itself. */
+  protected override things(): Spot[] {
+    const q = this.patchAt(), z = 26 * this.patchSize(), [tx, ty, ts] = TIN_AT[this.here];
+    return [{ i: 1, x: q.x, y: q.y, w: z, h: z }, { i: 2, x: tx, y: ty - 44 * ts, w: 88 * ts, h: 58 * ts }, { i: 0, x: this.cx, y: this.cy + 26, w: 128, h: 96 }];
   }
   private patchSize(): number {
     return lerp(1.2, 2.05, clamp(this.held.x, -0.1, 1.15)) * (1 + this.knock * this.thick * Math.exp(-this.sinceThick * 7) * Math.cos(this.sinceThick * 24));

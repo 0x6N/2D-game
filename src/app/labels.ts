@@ -26,8 +26,16 @@ export class Labels {
   private next(w: World): Enemy | Prop | null {
     const p = w.player;
     // Whatever tonight's rule brought with it goes first, or nobody will know what they are looking at.
-    for (const q of w.props) if (q.def.lead && q.def.about && !q.dead && !this.met.includes(q.def.id) && Math.abs(q.x - p.x) < 560 && Math.abs(q.y - p.y) < 320) return q;
-    let best: Enemy | Prop | null = null, bd = 520;
+    let best: Enemy | Prop | null = null, bd = 1e9;
+    for (const q of w.props) if (q.def.lead && q.def.about && !q.dead && !this.met.includes(q.def.id) && Math.abs(q.x - p.x) < 560 && Math.abs(q.y - p.y) < 320) {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < bd) {
+        bd = d;
+        best = q;
+      }
+    }
+    if (best) return best;
+    bd = 520;
     for (const e of w.enemies) {
       if (!e.def.about || e.dead || e.hidden || e.emerge > 0 || e.strung > 0 || this.met.includes(e.def.id)) continue;
       const d = Math.hypot(e.x - p.x, e.y - p.y);
@@ -63,6 +71,8 @@ export class Labels {
     let cost = side * 0.04 + (y + H > window.innerHeight * 0.8 ? 0.9 : 0) + under(w.player.x, w.player.y - 12, 34 * z, 42 * z) * 8 + under(ent.x, ent.y - 6, r + 4, r + 8) * 5;
     for (const e of w.enemies) if (e !== ent && !e.dead && !e.hidden) cost += under(e.x, e.y, e.r * z, e.r * z) * 0.7;
     for (const t of w.tears) if (t.open && !t.dead) cost += under(t.x, t.y, t.len * 0.4 * z, 22 * z) * 1.4;
+    // Whatever tonight's rule is about has to be seen, numbers and all; other people's furniture less so.
+    for (const q of w.props) if (q !== ent && !q.dead) cost += under(q.x, q.y, (q.r + (q.def.lead ? 14 : 0)) * z, (q.r + (q.def.lead ? 14 : 0)) * z) * (q.def.lead ? 1.2 : 0.22);
     return { x, y, cost };
   }
 
