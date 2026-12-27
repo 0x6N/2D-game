@@ -67,6 +67,10 @@ export class WorldView {
   private yanks: { c: Cinch; t: number }[] = [];
   private cam = { x: 0, y: 0, zoom: 1 };
   shakeScale = 1;
+  /** 0..1: how strongly the screen reddens, gleams and splits when something lands. */
+  flashes = 1;
+  /** Keeps the picture still: no leaning in and out, no kick, nothing that swells. */
+  calm = false;
   /** Locks the camera (title, story scenes). */
   fixedCam: { x: number; y: number; zoom: number } | null = null;
   asleep = false;
@@ -125,9 +129,10 @@ export class WorldView {
   }
 
   private bump(p: number, dx = 0, dy = 0): void {
-    this.shake = Math.min(1, this.shake + p * this.shakeScale);
-    this.kickX += dx * this.shakeScale;
-    this.kickY += dy * this.shakeScale;
+    const k = this.calm ? 0 : this.shakeScale;
+    this.shake = Math.min(1, this.shake + p * k);
+    this.kickX += dx * k;
+    this.kickY += dy * k;
   }
 
   colors(e: { def?: { id: string }; species: string }): Rgb[] {
@@ -578,10 +583,10 @@ export class WorldView {
       by /= bn;
       ext = Math.max(ext, dist(bx, by, px, py) * 1.1);
     }
-    const zoomT = clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08);
+    const zoomT = this.calm ? (bn ? 0.84 : 0.94) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08);
     this.cam.zoom = damp(this.cam.zoom, zoomT, 2.4, dt);
     const vw = r.viewW / this.cam.zoom, vh = r.viewH / this.cam.zoom;
-    const lead = 46;
+    const lead = this.calm ? 0 : 46;
     let tx = px + Math.cos(p.aim) * lead, ty = py + Math.sin(p.aim) * lead * 0.8;
     if (bn) {
       tx = lerp(tx, bx, 0.36);
@@ -603,7 +608,7 @@ export class WorldView {
       this.cam.x = tx;
       this.cam.y = ty;
       // Rooms open from close in, as if you had just dropped through the map.
-      this.cam.zoom = this.fixedCam?.zoom ?? zoomT * 1.32;
+      this.cam.zoom = this.fixedCam?.zoom ?? zoomT * (this.calm ? 1 : 1.32);
     }
     const calm = !this.fixedCam && (lunging || p.sinceLunge < 0.07) ? 1.1 : 4.4;
     this.cam.x = damp(this.cam.x, tx, calm, dt);
@@ -627,8 +632,8 @@ export class WorldView {
     c.zoom = this.cam.zoom;
     c.sx = noise1(this.t * 27, 1) * sh + this.kickX;
     c.sy = noise1(this.t * 27, 2) * sh + this.kickY;
-    r.post.aberration = this.aber;
-    r.post.hurt = this.hurt * 0.85 + (p.hp <= 1 && p.state !== 'dead' ? 0.28 + 0.1 * Math.sin(this.t * 5) : 0);
+    r.post.aberration = this.aber * (this.calm ? 0 : this.flashes);
+    r.post.hurt = this.hurt * 0.85 * (0.25 + 0.75 * this.flashes) + (p.hp <= 1 && p.state !== 'dead' ? 0.28 + 0.1 * this.flashes * Math.sin(this.t * 5) : 0);
 
     // ---- materials
     const cv = r.camVec(), b = r.batch, rb = this.ribbons;

@@ -23,7 +23,8 @@ export const DEFAULT_BINDS: Bindings = {
 };
 
 /** Standard-mapping gamepad buttons. */
-export const PAD_BINDS: Record<Action, number[]> = {
+export type PadBinds = Record<Action, number[]>;
+export const PAD_BINDS: PadBinds = {
   up: [], down: [], left: [], right: [],
   lunge: [0, 5, 7], // A, RB, RT
   pull: [2, 6, 1], // X, LT, B
@@ -54,6 +55,9 @@ export class Input {
   /** Lunge toward the cursor (default) or along movement. */
   aimMode: 'cursor' | 'move' = 'cursor';
   assistScale = 1;
+  padBinds: PadBinds = structuredClone(PAD_BINDS);
+  /** Somebody wants to know which button is pressed next, and it goes no further. */
+  onPad: ((button: number) => void) | null = null;
   holdToRepeat = true;
   touches: TouchZone[] = [];
   onDevice: ((d: Device) => void) | null = null;
@@ -136,6 +140,7 @@ export class Input {
   }
   /** What to call this, to somebody playing the way they are playing now. */
   label(a: Action): string {
+    if (this.device === 'pad') return padName(this.padBinds[a][0] ?? 0);
     const b = this.binds[a];
     return keyName((this.keyed ? b.find((c) => !c.startsWith('Mouse')) : undefined) ?? b[0]!);
   }
@@ -157,7 +162,7 @@ export class Input {
 
   private held(a: Action): boolean {
     for (const c of this.binds[a]) if (this.down.has(c)) return true;
-    if (this.pad) for (const b of PAD_BINDS[a]) if (this.pad.buttons[b]?.pressed) return true;
+    if (this.pad) for (const b of this.padBinds[a]) if (this.pad.buttons[b]?.pressed) return true;
     return false;
   }
 
@@ -207,7 +212,8 @@ export class Input {
       if (v && !this.padPrev[i]) {
         this.setDevice('pad');
         this.presses++;
-        for (const a of Object.keys(PAD_BINDS) as Action[]) if (PAD_BINDS[a].includes(i)) this.pressed.add(a);
+        if (this.onPad) return this.onPad(i);
+        for (const a of Object.keys(this.padBinds) as Action[]) if (this.padBinds[a].includes(i)) this.pressed.add(a);
         const ui: Record<number, UiAction> = { 0: 'ok', 1: 'back', 2: 'alt', 3: 'alt', 4: 'tabL', 5: 'tabR', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
         if (ui[i]) this.onUi?.(ui[i]);
       }
@@ -341,4 +347,6 @@ export class Input {
 }
 
 const NICE: Record<string, string> = { Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Space: 'Space', Escape: 'Esc', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', Enter: 'Enter', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+/** What is printed on a standard pad. */
+export const padName = (i: number): string => ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Select', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'][i] ?? `Button ${i + 1}`;
 export const keyName = (code: string): string => NICE[code] ?? code.replace(/^Key|^Digit/, '');

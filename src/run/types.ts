@@ -79,6 +79,10 @@ export interface RunState {
   pins: string[];
   /** Difficulty: number of loose threads pulled before setting out. */
   looseThreads: number;
+  /** A strip of binding still to be chosen. */
+  owed?: boolean;
+  /** Whose post this is: the day it was begun. */
+  day?: string;
   gentle: number;
   stats: RunStats;
   /** Sleepless nights: how many quilts are already folded under this one, and what they still do. */

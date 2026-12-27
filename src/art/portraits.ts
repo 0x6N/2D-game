@@ -4,7 +4,7 @@ import * as S from './shape.ts';
 import type { Speaker } from '../content/text/types.ts';
 import { mix, ramp, shade, type Rgb } from '../core/color.ts';
 import { TAU, lerp, pointInPolygon } from '../core/math.ts';
-import { HOUSEHOLD, place } from './box.ts';
+import { HOUSEHOLD, REEL, place } from './box.ts';
 import { dollArm, dollBody, dollHead, dollKnot, dollLeg } from './doll.ts';
 import { inDress } from './coats.ts';
 
@@ -169,10 +169,11 @@ const reel = bust(0x4f6f86, 0xf0dfba, (q, put) => {
   const k = 1.06, oy = 22.6;
   put('reel/foot', 0, 12 * k + oy, k);
   put('reel/drum', 0, 9.5 * k + oy, k);
+  if (REEL.wound) put('reel/wound', 0, 9.5 * k + oy, k);
   put('reel/eyes', 0, -17 * k + oy, k * 1.08);
   put('reel/mouth', 0, -6 * k + oy, k * 1.12);
   put('reel/cap', 0, -44.5 * k + oy, k);
-  q.stem(S.curve(S.pts(25 * k, -37.4 * k + oy, 30, -9, 25.6, 0, 29, 9, 24, 17, 25.4, 22)), 0xd2332e, { w: 2, gloss: 0.7, shadow: 0.7 });
+  if (REEL.wound) q.stem(S.curve(S.pts(25 * k, -37.4 * k + oy, 30, -9, 25.6, 0, 29, 9, 24, 17, 25.4, 22)), 0xd2332e, { w: 2, gloss: 0.7, shadow: 0.7 });
 });
 
 const inch = bust(0x55735c, 0xf0dfba, (_q, put) => {

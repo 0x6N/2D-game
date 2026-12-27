@@ -29,7 +29,7 @@ const HIGH = FLY + 32;
 const WINGS = 128;
 /** A hand lower than this can be reached with a needle. */
 const LOW = 66;
-const SLAM_R = 106;
+const SLAM_R = 112;
 /** The horse runs from here to the same place on the other side. */
 const LANE = 590;
 /** How long one hand on your thread stays there. */
@@ -301,10 +301,10 @@ export class Stage {
   strollT = 4;
   cueT = 0.5;
   bowT = 1;
-  /** How long this act has gone on. Past three quarters of a minute he starts to flag, and everything tells on him more. */
+  /** How long this act has gone on. Past forty seconds he starts to flag, and everything tells on him more: nobody is kept here all night. */
   actT = 0;
   get tired(): number {
-    return 1 + clamp01((this.actT - 45) / 50) * 1.5;
+    return clamp(1 + (this.actT - 40) / 30, 1, 3);
   }
   private quick = false;
   private caught = new Map<number, number>();
@@ -978,7 +978,7 @@ function* slam(e: Enemy, w: World, st: Stage, n: number): Brain {
   yield* glide(e, w, lerp(e.x, p.x, 0.8), lerp(e.y, p.y, 0.8), HIGH, trip(e, p.x, p.y) * 0.8);
   for (let i = 0; i < n; i++) {
     const last = i === n - 1;
-    yield* blow(e, w, st, i ? [0.6, 0.56, 0.52][act]! : [0.74, 0.68, 0.62][act]!, last);
+    yield* blow(e, w, st, i ? [0.58, 0.53, 0.49][act]! : [0.72, 0.64, 0.58][act]!, last);
     if (last) {
       chord(w, st, e, 9 + act * 2, 158 + act * 16);
       shed(e, w, st, act ? 4 : 3);
@@ -1049,7 +1049,7 @@ function* scales(e: Enemy, w: World, st: Stage, d: Duet, first: number): Brain {
   busy(e, 2);
   e.setAnim('raise');
   yield* glide(e, w, lerp(e.x, w.player.x, 0.5), lerp(e.y, w.player.y, 0.5) - 20, HIGH, 0.4);
-  const tell = 0.62;
+  const tell = 0.58;
   for (let i = first; i < d.n; i += 2) {
     while (w.t < d.t0 + i * d.gap - tell) yield;
     if (d.off) break;
@@ -1589,6 +1589,9 @@ function* bravo(e: Enemy, w: World, st: Stage, j: Applause): Brain {
       j.off = true;
       if (st.bravo === j) st.bravo = null;
       w.dropChalk(e.id);
+      // On your thread it stays down; otherwise it is free to go and see to the other.
+      busy(e, 1.5);
+      if (st.strung(e)) yield* rest(e, w, st, 0.2);
       return void (yield* rise(e, w));
     }
     e.setAnim('smack');
@@ -2100,7 +2103,7 @@ function* finale(w: World, st: Stage): Brain {
     st.release(e);
     e.brain = hang();
     e.yank = -1;
-    e.stun = 0;
+    e.stun = e.n['worn'] = 0;
   }
   for (const r of st.ropes.slice()) st.drop(r);
   // Nobody goes on performing at her once he is beaten.

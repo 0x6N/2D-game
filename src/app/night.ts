@@ -30,7 +30,7 @@ import { FABRICS } from '../run/types.ts';
 import { emblem } from '../art/emblems.ts';
 import { sewLast } from '../view/sewnwords.ts';
 import { LAST_Y } from '../view/mapview.ts';
-import { ANSWERS } from '../content/story.ts';
+import { ANSWERS, SLOTS, STAKES } from '../content/story.ts';
 import { pickPuzzle, puzzleWorld, type PullPuzzle } from '../content/trials.ts';
 import { Thread } from '../sim/thread.ts';
 import { lessonWorld } from '../content/lesson.ts';
@@ -88,8 +88,9 @@ export class Night {
   }
 
   map(fresh?: number): void {
-    this.save();
     const run = this.run;
+    if (run.owed) return void this.binding().then(() => this.map(fresh));
+    this.save();
     if (run.over === 'finished') {
       this.onLast(run);
       return;
@@ -103,7 +104,7 @@ export class Night {
     this.app.audio.prepare(BIOMES[BAND_ORDER[Math.min(3, run.seams)]!].music);
     this.app.go(() => new MapScene(this.app, run, {
       patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.saying(b)),
-      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, learned: this.meta.learned,
+      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, learned: this.meta.learned, intro: this.meta.nights === 0 && run.stats.mended === 0 && !run.seams ? STAKES : undefined,
       onPause: () => this.onPause(), onPatches: () => this.onPatches(),
       onGo: (p) => {
         this.app.audio.sfx('map_go');
@@ -123,7 +124,7 @@ export class Night {
 
   /** Every hook that is not a patch: needle, thread, pins, bindings, help settings. */
   private kit(): Hooks[] {
-    const run = this.run, s = this.app.settings, out: Hooks[] = [NEEDLES.find((n) => n.id === run.needle)?.hooks ?? {}, threadById(run.thread).hooks()];
+    const run = this.run, out: Hooks[] = [NEEDLES.find((n) => n.id === run.needle)?.hooks ?? {}, threadById(run.thread).hooks()];
     for (const b of run.bindings) {
       const h = bindingById(b)?.hooks?.();
       if (h) out.push(h);
@@ -139,11 +140,14 @@ export class Night {
       w.player.hp = Math.min(2, w.stats.maxHp);
       w.emit({ e: 'heal', amount: 1, hp: w.player.hp });
     } });
-    if (s.strongThread) out.push({ hurt: (_w, h) => void (h.keepThread = true) });
-    const g = s.gentle;
-    if (g > 0) out.push({
-      stats: (st) => { st.mult += g * 0.25; st.hurtIframes += g * 0.25; },
-      hurt: (w, h) => { if (g >= 5 || w.rng.chance(g * 0.13)) h.cancel = true; },
+    // Help is asked for in the middle of things, so it is read in the middle of things. (Not "from the next square".)
+    out.push({
+      stats: (st) => { st.mult += this.app.settings.gentle * 0.25; st.hurtIframes += this.app.settings.gentle * 0.25; },
+      hurt: (w, h) => {
+        const g = this.app.settings.gentle;
+        if (this.app.settings.strongThread) h.keepThread = true;
+        if (g >= 5 || (g > 0 && w.rng.chance(g * 0.13))) h.cancel = true;
+      },
     });
     if (this.run.looseThreads > 0) out.push(looseHooks(this.run));
     return out;
@@ -449,11 +453,11 @@ export class Night {
     const run = this.run, rng = new Rng(q.seed), u = this.app.ui;
     this.app.audio.play('tea');
     this.app.audio.mix({ lift: 1 });
-    const goods: { label: string; note: string; price: number; icon?: HTMLElement; buy: () => Promise<boolean> | boolean }[] = [];
-    for (const n of rng.shuffle([...NOTIONS]).slice(0, 2)) goods.push({ label: n.name, note: n.text, price: n.price, icon: u.icon(`notion.${n.id}`, n.icon), buy: () => run.notions.length < POCKETS && !!run.notions.push(n.id) });
+    const goods: { label: string; note: string; price: number; icon?: HTMLElement; /** Why not, if not. */ not?: () => string; buy: () => Promise<boolean> | boolean }[] = [];
+    for (const n of rng.shuffle([...NOTIONS]).slice(0, 2)) goods.push({ label: n.name, note: n.text, price: n.price, icon: u.icon(`notion.${n.id}`, n.icon), not: () => (run.notions.length >= POCKETS ? 'Your pockets are full.' : ''), buy: () => run.notions.length < POCKETS && !!run.notions.push(n.id) });
     const pat = rng.pick(PATTERN_IDS);
     goods.push({ label: `Pattern Slip: ${PATTERNS[pat].name}`, note: 'Worth half as much again, tonight.', price: 16, buy: () => !!this.slip(rng, pat) });
-    goods.push({ label: 'Half an hour with a darning mushroom', note: `${words(mercy(run).mushroom)} stuffing back.`, price: 18, buy: () => run.hp < run.hpMax && !!(run.hp = Math.min(run.hpMax, run.hp + mercy(run).mushroom)) });
+    goods.push({ label: 'Half an hour with a darning mushroom', note: `${words(mercy(run).mushroom)} stuffing back.`, price: 18, not: () => (run.hp >= run.hpMax ? 'You are as full as you go.' : ''), buy: () => run.hp < run.hpMax && !!(run.hp = Math.min(run.hpMax, run.hp + mercy(run).mushroom)) });
     goods.push({ label: 'Re-cover a patch', note: 'Same patch, different cloth. Useful if it is sitting next to the wrong people.', price: 14, buy: async () => {
       const s = await this.pickPatch('Which one?', 'He holds up swatches.');
       if (!s) return false;
@@ -467,7 +471,7 @@ export class Night {
     }
     const sold = new Set<number>();
     while (true) {
-      const opts: ChoiceOpt[] = goods.map((g, i) => ({ label: g.label, note: `${sold.has(i) ? 'Sold.' : `**${g.price}** buttons. ${g.note}`}`, disabled: sold.has(i) || run.buttons < g.price, icon: g.icon ? (g.icon.cloneNode(true) as HTMLElement) : null }));
+      const opts: ChoiceOpt[] = goods.map((g, i) => ({ label: g.label, note: `${sold.has(i) ? 'Sold.' : `**${g.price}** buttons. ${g.not?.() || g.note}`}`, disabled: sold.has(i) || run.buttons < g.price || !!g.not?.(), icon: g.icon ? (g.icon.cloneNode(true) as HTMLElement) : null }));
       goods.forEach((g, i) => {
         if (g.icon) opts[i]!.icon = u.icon(`notion.${NOTIONS.find((n) => n.name === g.label)?.id}`, NOTIONS.find((n) => n.name === g.label)!.icon);
       });
@@ -571,8 +575,12 @@ export class Night {
     const run = this.run, b = this.bossFor(run.seams);
     const cross = async (): Promise<void> => {
       run.hp = Math.min(run.hpMax, run.hp + mercy(run).seam);
-      await this.binding();
       crossSeam(run);
+      // Written down before anything is chosen: close the lid now and the choice is still there tomorrow.
+      // (Nobody needs a strip of binding for a quilt that is finished, unless there is somebody waiting at the top.)
+      run.owed = !run.over || (run.over === 'finished' && (run.mode === 'sleepless' || (!this.meta.done && this.meta.words.length >= SLOTS.length)));
+      this.save();
+      if (run.owed) await this.binding();
       if (run.mode === 'sleepless' && run.over === 'finished') {
         nextQuilt(run, this.src);
         await notice(this.app, 'And another one', `That quilt is folded. Everything on it still works from the bottom of the pile. It is not going to get light. (**${run.stats.mended}** squares so far.)`);
@@ -624,11 +632,12 @@ export class Night {
   private async binding(): Promise<void> {
     const run = this.run, rng = this.rng('binding');
     const three = rng.shuffle(BINDINGS.filter((b) => !run.bindings.includes(b.id))).slice(0, 3);
-    if (!three.length) return;
+    if (!three.length) return void (run.owed = false);
     const i = await choose(this.app, { title: 'The seam holds', text: `${words(mercy(run).seam)} stuffing back, and enough binding left over for one good strip of it.`, options: three.map((b) => ({ label: b.name, note: b.text, icon: this.app.ui.icon(`binding.${b.id}`, bindingIcon(b.id)) })) });
     const b = three[i]!;
     run.bindings.push(b.id);
     b.take?.(run);
+    run.owed = false;
   }
 }
 

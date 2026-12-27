@@ -471,7 +471,7 @@ const UNWIN: Convo[] = [
     ],
   },
   {
-    id: 'unwin.favour', who: 'unwin', when: { words: [5], done: false }, weight: 7.5,
+    id: 'unwin.favour', who: 'unwin', when: { words: [5], done: false }, weight: 8.1,
     lines: [
       narr("Mr. Unwin is looking at her. He usually looks at the floor beside her."),
       "I should like to ask you a favour, miss. I haven't done it before, so I may get it wrong.",
@@ -927,8 +927,8 @@ const TIN: Convo[] = [
   {
     id: 'tin.biscuits', who: 'tin', when: { nights: [3], done: false, after: 'tin.first' }, weight: 4.6,
     lines: [
-      "What have you got behind that heart? Only you crackle.",
-      pocket("It's sewn shut. I don't like to pry."),
+      "What have you got behind that heart?",
+      pocket("Stuffing."),
       "It's biscuits. We've voted.",
     ],
   },

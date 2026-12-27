@@ -112,10 +112,13 @@ export const holds = (m: Meta, c: Cond | undefined): boolean => {
 
 /** From this weight up it is part of somebody's story, and is heard on top of the evening's ordinary conversation. */
 const ARC = 7;
-/** What this neighbour could still tell you this evening. After the ending there is no hurry: two things each, and the rest will keep. */
+/**
+ * What this neighbour could still tell you this evening: two things at the most, and only one of them ordinary, so that no scene treads on another.
+ * After the ending there is no hurry at all. One each, and the rest will keep.
+ */
 const fresh = (m: Meta, all: readonly Convo[], who: NpcId): Convo[] => {
   const s = m.said[who], n = s && s[0] === m.nights ? s[1] : 0;
-  if (m.done && n >= 2) return [];
+  if (n >= (m.done ? 1 : 2)) return [];
   const already = m.talked[who] === m.nights;
   return all.filter((c) => c.who === who && !c.again && m.heard[c.id] === undefined && (!already || (c.weight ?? 1) >= ARC) && holds(m, c.when));
 };
@@ -141,7 +144,7 @@ export const nextConvo = (m: Meta, all: readonly Convo[], who: NpcId, rng: Rng):
 export const hasNews = (m: Meta, all: readonly Convo[], who: NpcId): boolean => fresh(m, all, who).length > 0;
 
 /** What a night of Tonight's Post is worth: how far, how well, how fast, how whole. */
-export const score = (run: RunState): number => run.stats.mended * 100 + run.seams * 400 + (run.over === 'finished' ? 2000 + Math.max(0, 600 - run.clock) * 4 : 0) + Math.min(3000, Math.round(Math.sqrt(run.stats.best) * 25)) + run.hp * 60;
+export const score = (run: RunState): number => run.stats.mended * 100 + run.seams * 400 + (run.over === 'finished' ? 2000 + Math.max(0, 600 - run.clock) * 4 : 0) + Math.min(3000, Math.round(Math.sqrt(run.stats.best) * 25)) + Math.round(run.hp * 60 * Math.min(1, run.stats.mended / 5));
 
 /** Folds a finished night into the box's memory. */
 export const bank = (m: Meta, run: RunState, by: string): void => {
@@ -164,7 +167,8 @@ export const bank = (m: Meta, run: RunState, by: string): void => {
   }
   m.last = { end: run.over === '' ? 'dawn' : run.over, seams: run.seams, mended: s.mended, by, pull: s.best, hurt: s.hurt, needle: run.needle, thread: run.thread };
   if (run.mode === 'daily') {
-    const day = new Date().toISOString().slice(0, 10);
+    // The day it was begun, whenever it was finished.
+    const day = run.day ?? new Date().toISOString().slice(0, 10);
     m.daily[day] = Math.max(m.daily[day] ?? 0, score(run));
   }
   if (run.mode === 'sleepless') m.sleepless = Math.max(m.sleepless, s.mended);

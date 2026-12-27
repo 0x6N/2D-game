@@ -4,7 +4,7 @@
 import type { App, Scene } from '../app.ts';
 import type { Mood } from '../../gfx/renderer.ts';
 import { h, rich } from '../../ui/kit.ts';
-import { keyName, type Action } from '../input.ts';
+import type { Action } from '../input.ts';
 import { clamp01, lerp } from '../../core/math.ts';
 import { mix } from '../../core/color.ts';
 import { dress } from '../../art/coats.ts';
@@ -112,7 +112,7 @@ export abstract class Directed implements Scene {
 
   /** A key prompt in the middle of the lower third. `{lunge}` and friends become the right keycap. */
   hint(text: string): void {
-    const d = this.app.input.device, key = `${d}|${text}`;
+    const d = this.app.input.device, key = `${this.app.input.hands}|${text}`;
     if (key === this.tipKey) return;
     this.tipKey = key;
     this.tip?.remove();
@@ -128,10 +128,9 @@ export abstract class Directed implements Scene {
     this.app.ui.root.append(this.tip);
   }
   protected key(a: Action): string {
-    const d = this.app.input.device, b = this.app.input.binds[a];
-    if (d === 'pad') return a === 'lunge' ? '[[A]]' : a === 'pull' ? '[[X]]' : a === 'interact' ? '[[A]]' : '[[Y]]';
+    const d = this.app.input.device;
     if (d === 'touch') return a === 'pull' ? '**Pull**' : '**Tap**';
-    return `[[${keyName(b[0]!)}]]`;
+    return `[[${this.app.input.label(a)}]]`;
   }
 
   /** Slides the light toward another mood. */

@@ -18,6 +18,7 @@ import { MOTIFS } from '../art/motifs/index.ts';
 import { BADGES } from '../run/badges.ts';
 import { inBag } from '../run/ragbag.ts';
 import { LOOSE, LOOSE_PAY } from '../run/loose.ts';
+import { MEANT } from '../content/meant.ts';
 import { badge } from '../art/badges.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS } from '../run/types.ts';
@@ -184,7 +185,16 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
       })));
     }
     const said = [...BOSSES.values()].filter((b) => m.foes[b.id]).sort((a, b) => a.band - b.band);
-    if (said.length) out.push(h('h2', { class: 'fabhead' }, 'What holds the seams'), ...said.map((b) => h('div', { class: 'fig' }, h('span', null, `“${b.saying}”`), h('b', null, `${m.foes[b.id]}`))));
+    for (const b of said) {
+      const n = m.foes[b.id]!, meant = MEANT[b.id], who = b.enemies.filter((d) => d.name && d.about && CREATURE_ART.has(d.id));
+      out.push(h('h2', { class: 'fabhead' }, `“${b.saying}”`, h('small', null, ` ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n.toLocaleString('en-GB')} times`}`)));
+      if (m.done && meant) out.push(h('p', { class: 'meant' }, `“${meant.saying}”`));
+      if (who.length) out.push(h('div', { class: 'grid two' }, ...who.map((d) => {
+        const pic = h('div', { class: 'pic' });
+        todo.push([pic, d.id]);
+        return h('div', { class: 'cell beast' }, pic, h('b', null, d.name), h('small', null, d.about!));
+      })));
+    }
     // Drawn one at a time, so the book opens at once and fills in as you look at it.
     const next = (): void => {
       const q = todo.shift();

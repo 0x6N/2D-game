@@ -36,7 +36,7 @@ export const patchList = (app: App, run: RunState): Node[] => {
       const d = PATCHES.get(q.patch!), l = linkOf(run, q, wild);
       if (!d) return null;
       return h('div', { class: 'cell' }, patchThumb(app, d.id, f), h('b', null, d.name, q.level > 1 ? h('span', { class: 'red' }, ' ×2') : null, l.nine ? h('span', { class: 'gold' }, ' twice over') : null),
-        h('small', null, ...rich(d.text), h('br', null), h('span', { class: `match ${l.matched ? 'yes' : ''}` }, h('b', null, l.matched ? 'Matched: ' : 'If matched: '), ...rich(d.matched))));
+        h('small', null, ...rich(d.text), h('br', null), h('span', { class: `match ${l.matched ? 'yes' : ''}` }, h('b', null, 'Beside its own cloth: '), ...rich(d.matched))));
     })));
   }
   const folded = run.folded ?? [];

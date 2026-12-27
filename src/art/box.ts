@@ -369,6 +369,8 @@ const drawAgnes = (g: Rig, p: Prop, t: number, w: World): void => {
 
 // ------------------------------------------------------------------ Reel
 
+/** She has been empty for twenty years. Then, one evening, she is not. */
+export const REEL = { wound: false };
 const PINE: Rgb = 0xc79660;
 /** Bare wood by thread: long stitches laid along the grain, toned by where they are. */
 const grain = (e: Emb, sh: S.Shape, c: (x: number, y: number) => Rgb, ang = 0, w = 1.9): void =>
@@ -431,7 +433,14 @@ const reel: Record<string, Recipe> = {
     e.stem(S.curve(S.pts(-6.2, -0.8, -2, 1.7, 2.4, 1.6, 6.4, -1.2)), 0x5a3322, { w: 1.6 });
     for (const s of [-1, 1]) e.satin(S.ellipse(s * 13, -2.4, 3.7, 2.5, s * 0.2), 0xd98f70, 0.3, { w: 1.1, shadow: 0.05, gloss: 0.2 });
   },
-  /** A few inches of red that nobody has had the heart to pull out. Drawn a joint at a time. */
+  /** What was over, when it was finished. */
+  'reel/wound': (e) => {
+    for (let i = 0; i < 17; i++) {
+      const y = -45.6 + i * 2.5, sag = 4.4, half = 19.6 + 2.6 * ((i - 8) / 8) ** 4;
+      e.satinPath(S.curve(S.pts(-half, y, -10, y + sag * 0.75, 0, y + sag, 10, y + sag * 0.75, half, y)), 3, (x, _y, r) => mix(0xe0463c, 0x8f1d22, clamp01(0.32 - x / 60 + (r - 0.5) * 0.3)), { w: 1.6, slant: 1.3, shadow: 0.25, gloss: 0.6 });
+    }
+  },
+  /** A few inches of red, for the end of it. Drawn a joint at a time. */
   'reel/wisp': (e) => void e.stem(S.pts(0, 0, 0, 7.6), 0xd2332e, { w: 1.75, len: 5, shadow: 0.4, gloss: 0.7 }),
 };
 
@@ -454,13 +463,15 @@ const drawReel = (g: Rig, p: Prop, t: number, w: World): void => {
   const at = (n: string, x: number, y: number, r = 0, kx = 1, ky = 1): void => { const q = R(x, y); g.part(n, q[0], q[1], tilt + r, kx, ky); };
   at('reel/foot', 0, 12, -tilt * 0.6);
   at('reel/drum', 0, 9.5, 0, 1 - br * 0.4, 1 + br);
+  if (REEL.wound) at('reel/wound', 0, 9.5, 0, 1 - br * 0.4, 1 + br);
   const fx = m.x * 4.4, fy = m.y * 1.6 + dip, sh = blink(t, 11, 5.6), long = nod > 0.3 && nod < 1.1 ? 1 : 0;
   at(sh > 0.5 || long ? 'reel/shut' : 'reel/eyes', fx, -17.4 + fy);
   at('reel/mouth', fx * 1.05, -6.6 + fy * 0.8, 0, 1 + m.near * 0.12, 1 + m.near * 0.3);
   const top = -44.5 - br * 44 + dip * 0.4;
   const q = R(25.4, top + 7.6);
   at('reel/cap', 0, top, dip * 0.004);
-  // The last of the red. It is the same red as somebody else's hair, and when she is near it leans.
+  if (!REEL.wound) return;
+  // The end of the red. It is the same red as somebody else's hair, and when she is near it leans.
   const dx = w.player.x - p.x - q[0], dy = w.player.y - 24 - p.y - q[1], home = -1.15 + wave(t, 0.9) * 0.12, k = m.near * 0.85;
   strand(g, 'reel/wisp', q[0], q[1], lerp(home, Math.atan2(-dx, dy), k), 6, 6.6, (i) => (0.2 + (i > 2 ? 0.16 : -0.05)) * (1 - k) + 0.24 * wave(t, 1.5 + k, -i * 0.9), 0.4);
 };

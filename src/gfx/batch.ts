@@ -73,6 +73,8 @@ export interface DrawOpts {
 }
 
 export class Batch {
+  /** How white a hit goes: the player's own setting. */
+  flashes = 1;
   private data = new Float32Array(FLOATS * 1024);
   private n = 0;
   private cap = 0;
@@ -117,7 +119,7 @@ export class Batch {
     q[i + 8] = s.u0; q[i + 9] = s.v0; q[i + 10] = s.u1; q[i + 11] = s.v1;
     q[i + 12] = s.x0; q[i + 13] = s.y0; q[i + 14] = s.x1; q[i + 15] = s.y1;
     q[i + 16] = o.r ?? 1; q[i + 17] = o.g ?? 1; q[i + 18] = o.b ?? 1; q[i + 19] = o.a ?? 1;
-    q[i + 20] = o.flash ?? 0; q[i + 21] = o.fade ?? 0; q[i + 22] = o.glow ?? 0; q[i + 23] = lod;
+    q[i + 20] = (o.flash ?? 0) * this.flashes; q[i + 21] = o.fade ?? 0; q[i + 22] = o.glow ?? 0; q[i + 23] = lod;
   }
 
   draw(name: string, x: number, y: number, o: DrawOpts = {}): void {

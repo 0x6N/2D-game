@@ -42,6 +42,8 @@ export interface MapOpts {
   bird?: boolean;
   /** Square just mended, to celebrate on arrival. */
   fresh?: number;
+  /** Said before anything else: what all this is for. */
+  intro?: readonly string[];
   /** Lessons learned so far (mutated): the map says one thing at a time, once each. */
   learned?: string[];
 }
@@ -54,7 +56,7 @@ interface Tip {
 /** In order of usefulness. At most one a visit, and never the same one twice in a lifetime. */
 const TIPS: Tip[] = [
   { id: 'map.choose', when: (r) => r.stats.mended === 0, text: 'Choose a square and mend it. Its **patch** is yours until morning' },
-  { id: 'map.match', when: (r, o) => r.stats.mended > 0 && reachable(r).some((q) => previewLink(r, q, isHeirloom(o.patches)).matched), text: 'A patch works harder *beside its own cloth*: that is what **Matched** means' },
+  { id: 'map.match', when: (r, o) => r.stats.mended > 0 && reachable(r).some((q) => previewLink(r, q, isHeirloom(o.patches)).matched), text: 'A patch works harder *beside its own cloth*. The card says how much' },
   { id: 'map.seam', when: (r) => seamOpen(r), text: 'The seam is within reach, and something is holding it. Go now, or mend a little more first' },
   { id: 'map.loose', when: (r) => r.squares.some((q) => q.state === 'loose'), text: 'One of these is **coming loose**. It will be gone once you have mended something else' },
   { id: 'map.four', when: (r) => reachable(r).some((q) => previewLink(r, q).four), text: 'Four mended squares in a block make a **Four-Patch**, and one of them may be reinforced' },
@@ -82,11 +84,8 @@ export class MapScene implements Scene {
     app.ui.root.append(this.el);
     this.drawBar();
     const tip = o.learned ? TIPS.find((t) => !o.learned!.includes(t.id) && t.when(run, o)) : undefined;
-    if (tip) {
-      o.learned!.push(tip.id);
-      this.tip = h('div', { class: 'prompt rise maptip' }, rich(tip.text));
-      app.ui.root.append(this.tip);
-    }
+    if (tip) o.learned!.push(tip.id);
+    this.sayings = [...(o.intro ?? []), ...(tip ? [tip.text] : [])];
     const first = this.first();
     this.view.hover = first;
     this.show(first);
@@ -107,6 +106,9 @@ export class MapScene implements Scene {
   }
   private restore: () => void;
   private tip: HTMLElement | null = null;
+  /** What there is to say, one thing at a time; the last of it stays. */
+  private sayings: string[] = [];
+  private sayT = 0.5;
 
   dispose(): void {
     this.restore();
@@ -196,7 +198,7 @@ export class MapScene implements Scene {
       kids.push(h('h2', null, def.name));
       kids.push(h('div', { class: 'chip', style: { background: look.css } }, def.rarity === 'heirloom' ? 'Heirloom - counts as every cloth' : `${look.name}${def.rarity === 'fine' ? ' - fine' : ''}`));
       kids.push(h('p', { class: 'fx' }, rich(def.text)));
-      kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, 'Matched: '), rich(def.matched)));
+      kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, 'Beside its own cloth: '), rich(def.matched)));
       if (link.nine) kids.push(h('p', { class: 'small block' }, h('b', null, 'Nine-Patch. '), 'Mended all the way round: it works twice over.'));
     } else kids.push(h('div', { class: 'row place' }, u.icon(`type.${q.type}.l`, (e) => typeEmblem(e, q.type, 0, 0, 1.5)), h('h2', null, tn)));
     if (q.state !== 'mended' && link.four) kids.push(h('p', { class: 'small block' }, h('b', null, 'Makes a Four-Patch. '), 'You may reinforce one of the four.'));
@@ -210,7 +212,8 @@ export class MapScene implements Scene {
   }
 
   private go(p: Pick): void {
-    if (this.gone || !p || !this.view.canGo(p) || this.app.busy) return;
+    // Whatever was still being pressed when the map came up was not a choice.
+    if (this.gone || !p || !this.view.canGo(p) || this.app.busy || this.t < 0.45) return;
     this.gone = true;
     // Down into the cloth, and the room comes up to meet you.
     this.view.dive = { ...(p.kind === 'seam' ? seamPos(p.band) : squarePos(p.q.c, p.q.r)), k: 0 };
@@ -263,6 +266,13 @@ export class MapScene implements Scene {
   }
 
   update(dt: number): void {
+    if (this.sayings.length && !this.app.ui.modal && (this.sayT -= dt) <= 0) {
+      const t = this.sayings.shift()!;
+      this.sayT = 5.4;
+      this.tip?.remove();
+      this.tip = h('div', { class: `prompt rise maptip ${this.o.intro?.includes(t) ? 'why' : ''}` }, rich(t));
+      this.app.ui.root.append(this.tip);
+    }
     this.t += dt;
     if (!this.app.ui.modal && !this.gone && this.app.input.take('quilt')) this.o.onPatches();
     const d = this.view.dive;

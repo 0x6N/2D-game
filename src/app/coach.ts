@@ -3,7 +3,7 @@ import type { App } from './app.ts';
 import type { World } from '../sim/world.ts';
 import type { SimEvent } from '../sim/events.ts';
 import { h, rich } from '../ui/kit.ts';
-import { keyName, type Action } from './input.ts';
+import { padName, type Action } from './input.ts';
 import { dist } from '../core/math.ts';
 
 interface Lesson {
@@ -55,8 +55,8 @@ export class Coach {
 
   private key = (a: Action): string => {
     const d = this.app.input.device;
-    if (a === 'lunge') return d === 'touch' ? '**Tap** the cloth' : d === 'pad' ? '[[A]] or [[RT]]' : `[[${this.app.input.label('lunge')}]]`;
-    if (a === 'pull') return d === 'touch' ? 'the **Pull** button' : d === 'pad' ? '[[X]] or [[LT]]' : `[[${this.app.input.label('pull')}]]`;
+    if (a === 'lunge') return d === 'touch' ? '**Tap** the cloth' : d === 'pad' ? this.app.input.padBinds.lunge.slice(0, 3).filter((_, i) => i !== 1).map((k) => `[[${padName(k)}]]`).join(' or ') : `[[${this.app.input.label('lunge')}]]`;
+    if (a === 'pull') return d === 'touch' ? 'the **Pull** button' : d === 'pad' ? this.app.input.padBinds.pull.slice(0, 2).map((k) => `[[${padName(k)}]]`).join(' or ') : `[[${this.app.input.label('pull')}]]`;
     if (d === 'pad') return 'stick';
     if (d === 'touch') return 'thumb';
     return this.app.input.label(a);

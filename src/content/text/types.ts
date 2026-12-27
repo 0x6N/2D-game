@@ -73,6 +73,8 @@ export interface ButtonStory {
   off: string;
   /** Two or three sentences, told by the button. */
   story: string;
+  /** Not to be found until the story is over. */
+  late?: boolean;
 }
 
 export interface KeepsakeChoice {

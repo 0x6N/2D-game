@@ -10,6 +10,7 @@ export interface NewRun {
   thread?: string;
   pins?: string[];
   looseThreads?: number;
+  day?: string;
   mode?: RunState['mode'];
   gentle?: number;
   hp?: number;
@@ -38,7 +39,7 @@ export const newRun = (o: NewRun, src: QuiltSource): RunState => ({
   v: 1, seed: o.seed, night: o.night, mode: o.mode ?? 'night', clock: 0, hp: stuffing(o), hpMax: stuffing(o), buttons: 0, bindings: [],
   cloths: clothsOf(o.seed, o.pack), squares: makeSquares(o.seed, src, clothsOf(o.seed, o.pack)), at: -1, seams: 0, bosses: [], biomes: [],
   needle: o.needle ?? 'sharp', thread: o.thread ?? 'cotton', notions: [], slips: {}, mem: {}, sewn: [], pins: o.pins ?? [],
-  looseThreads: o.looseThreads ?? 0, gentle: o.gentle ?? 0,
+  ...(o.day ? { day: o.day } : {}), looseThreads: o.looseThreads ?? 0, gentle: o.gentle ?? 0,
   stats: { mended: 0, pulls: 0, best: 0, bestHand: '', beads: 0, kills: 0, sewn: 0, hurt: 0, buttons: 0, time: 0, patterns: {} },
   hanging: o.hanging ?? null, seen: [], over: '',
 });

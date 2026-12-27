@@ -1,5 +1,5 @@
 // Player preferences and the save box. Storage may be missing or full; the game must not care.
-import { DEFAULT_BINDS, type Bindings } from './input.ts';
+import { type Bindings, DEFAULT_BINDS, PAD_BINDS, type PadBinds } from './input.ts';
 
 export interface Settings {
   master: number;
@@ -29,12 +29,14 @@ export interface Settings {
   /** Tonight's patches along the bottom during a fight. */
   strip: boolean;
   binds: Bindings;
+  /** Buttons on the pad. */
+  pad: PadBinds;
 }
 
 export const defaultSettings = (): Settings => ({
   master: 0.8, music: 0.75, sfx: 0.9, shake: 1, flash: 1, textScale: 1, assist: 0.5, aimMode: 'cursor', holdRepeat: true, quality: 'auto',
   calm: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, rumble: true, gentle: 0, strongThread: false, aimLine: true, speed: 1, showTimer: false, outline: false, strip: true,
-  binds: structuredClone(DEFAULT_BINDS),
+  binds: structuredClone(DEFAULT_BINDS), pad: structuredClone(PAD_BINDS),
 });
 
 const mem = new Map<string, string>();
@@ -49,14 +51,23 @@ export const store = {
       return null;
     }
   },
+  /** Another window has the box: this one keeps its hands to itself. */
+  frozen: false,
+  /** Forget what was written this time, and read the shelf again. */
+  reread(): void {
+    mem.clear();
+    store.frozen = false;
+  },
   set(k: string, v: string): void {
     mem.set(k, v);
+    if (store.frozen) return;
     try {
       localStorage.setItem(`whipstitch.${k}`, v);
     } catch { /* private mode or quota: the copy in memory will do */ }
   },
   del(k: string): void {
     mem.delete(k);
+    if (store.frozen) return;
     try {
       localStorage.removeItem(`whipstitch.${k}`);
     } catch { /* same */ }
@@ -84,6 +95,7 @@ export const loadSettings = (): Settings => {
   const s = loadJson('settings', defaultSettings);
   // Every action keeps at least one key.
   s.binds = { ...structuredClone(DEFAULT_BINDS), ...Object.fromEntries(Object.entries(s.binds).filter(([, v]) => Array.isArray(v) && v.length > 0 && v.every((c) => typeof c === 'string'))) } as Bindings;
+  s.pad = { ...structuredClone(PAD_BINDS), ...Object.fromEntries(Object.entries(s.pad).filter(([, v]) => Array.isArray(v) && v.every((c) => typeof c === 'number'))) } as PadBinds;
   return s;
 };
 export const saveJson = (k: string, v: unknown): void => store.set(k, JSON.stringify(v));

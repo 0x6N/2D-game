@@ -11,7 +11,6 @@ import { TouchPad } from '../../ui/touch.ts';
 import { STAGES, defineMotif } from '../../art/motifs/index.ts';
 import { h, rich } from '../../ui/kit.ts';
 import { clamp } from '../../core/math.ts';
-import { keyName } from '../input.ts';
 import type { SimEvent } from '../../sim/events.ts';
 import type { Mood } from '../../gfx/renderer.ts';
 import { Foley } from '../../audio/foley.ts';
@@ -97,9 +96,7 @@ export class RoomScene implements Scene {
     this.view = new WorldView(app.r, world, o.palette, o.seed);
     const posies = o.blooms?.filter((n) => app.r.atlas.has(n));
     if (posies?.length) this.view.posies = posies;
-    this.view.shakeScale = app.settings.shake;
-    this.view.aimLine = app.settings.aimLine;
-    this.view.outline = app.settings.outline;
+    this.tune();
     this.view.known = o.known ?? null;
     o.dress?.(this.view, world);
     this.hud = new Hud(app.ui, o.buttons);
@@ -136,6 +133,25 @@ export class RoomScene implements Scene {
     this.tip?.remove();
   }
 
+  private gentle = -1;
+  /** Everything in the settings that shows in a fight, read as it goes: they can change in the middle of one. */
+  private tune(): void {
+    const s = this.app.settings, v = this.view;
+    v.shakeScale = s.shake;
+    v.flashes = this.app.r.batch.flashes = s.flash;
+    v.calm = s.calm;
+    v.aimLine = s.aimLine;
+    v.outline = s.outline;
+    if (this.gentle !== s.gentle) {
+      if (this.gentle >= 0) this.world.applyStats();
+      this.gentle = s.gentle;
+    }
+  }
+  /** In the thick of it: not the moment for badges. */
+  get tense(): boolean {
+    return !this.world.cleared && !this.done && this.world.player.state !== 'dead';
+  }
+
   pause(): void {
     // The square is mended and only the caption is up: go on to the map, where everything has been put away, and stop there.
     if (this.endT >= 0) this.hurry = true;
@@ -149,9 +165,7 @@ export class RoomScene implements Scene {
   update(dt: number): void {
     const w = this.world, app = this.app, live = !this.paused && !app.ui.modal;
     // Settings can change in the middle of a fight.
-    this.view.shakeScale = app.settings.shake;
-    this.view.aimLine = app.settings.aimLine;
-    this.view.outline = app.settings.outline;
+    this.tune();
     this.hud.timer = app.settings.showTimer;
     this.hud.showStrip = app.settings.strip;
     if (live && app.input.take('quilt') && !this.done && w.player.state !== 'dead') this.o.onPatches?.();
@@ -238,7 +252,7 @@ export class RoomScene implements Scene {
       this.tipFor = key;
       this.tip?.remove();
       this.tip = w.cleared ? null : h('div', { class: 'puzzle' }, h('div', { class: 'disp' }, q.name), h('div', { class: 'left' }, ...Array.from({ length: q.strokes }, (_, i) => h('i', { class: i < left ? '' : 'out' }))),
-        h('small', null, tries >= 2 && q.hint ? q.hint : 'One thread. One pull. Beat every number.'), tries >= 1 && this.o.onLeave ? h('small', { class: 'dim on', onclick: () => this.leave() }, rich(`[[${this.app.input.device === 'pad' ? 'Y' : keyName(this.app.input.binds.notion[0]!)}]] Leave it unfinished`)) : null);
+        h('small', null, tries >= 2 && q.hint ? q.hint : 'One thread. One pull. Beat every number.'), tries >= 1 && this.o.onLeave ? h('small', { class: 'dim on', onclick: () => this.leave() }, rich(`[[${this.app.input.label('notion')}]] Leave it unfinished`)) : null);
       if (this.tip) this.app.ui.root.append(this.tip);
     }
     if (tries >= 1 && !w.cleared && this.asked) this.leave();

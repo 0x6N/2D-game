@@ -8,7 +8,6 @@ import { WorldView } from '../../view/worldview.ts';
 import { DEFAULT_MOOD } from '../../gfx/renderer.ts';
 import { TITLE_FLOOR } from '../../art/floors.ts';
 import { h, rich } from '../../ui/kit.ts';
-import { keyName } from '../input.ts';
 import { clamp } from '../../core/math.ts';
 import { addPack } from '../../art/creatures/index.ts';
 import { letter } from '../../art/lettering.ts';
@@ -122,7 +121,6 @@ export class TitleScene implements Scene {
 
   private keys(): { lunge: string; pull: string } {
     const d = this.app.input.device, b = this.app.input.binds;
-    if (d === 'pad') return { lunge: '[[A]]', pull: '[[X]]' };
     if (d === 'touch') return { lunge: '**Tap**', pull: '**Pull**' };
     return { lunge: `[[${this.app.input.label('lunge')}]]`, pull: `[[${this.app.input.label('pull')}]]` };
   }

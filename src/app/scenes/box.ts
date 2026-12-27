@@ -9,7 +9,6 @@ import { QUILT_EDGE, RESIDENTS, boxWorld } from '../../content/box.ts';
 import type { NpcId } from '../../content/text/types.ts';
 import { h, rich } from '../../ui/kit.ts';
 import { clamp, dist } from '../../core/math.ts';
-import { keyName } from '../input.ts';
 import { Foley } from '../../audio/foley.ts';
 import { drawText } from '../../view/numbers.ts';
 
@@ -169,7 +168,7 @@ export class BoxScene implements Scene {
         this.tag.classList.remove('rise');
         void this.tag.offsetWidth;
         this.tag.classList.add('rise');
-        const d = app.input.device, k = d === 'pad' ? 'A' : d === 'touch' ? 'Tap' : app.input.label('interact');
+        const d = app.input.device, k = d === 'touch' ? 'Tap' : app.input.label('interact');
         this.tag.replaceChildren(...(best ? rich(best === 'quilt' ? `[[${k}]] Go to bed` : best === 'cat' ? `[[${k}]] Pet Herringbone` : `[[${k}]] ${this.o.names[best]}${this.news.has(best) || !this.o.trade(best) ? '' : `: *${this.o.trade(best)}*`}`) : []));
         this.tag.style.display = best ? '' : 'none';
         this.tag.onclick = () => this.act();

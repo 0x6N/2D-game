@@ -1307,7 +1307,6 @@ const AGNES: Convo[] = [
   { id: 'agnes.b.onedent', who: 'agnes', when: { words: [0, 4] }, again: true, lines: ["Sixty years. One dent."] },
   { id: 'agnes.b.twodents', who: 'agnes', when: { words: [5] }, again: true, lines: ["Sixty years. Two dents. We don't discuss the second."] },
   { id: 'agnes.b.upstairs', who: 'agnes', when: { words: [0, 0] }, again: true, lines: ["Quiet upstairs."] },
-  { id: 'agnes.b.crackle', who: 'agnes', when: { done: false }, again: true, lines: ["You crackle, doll. Has anybody told you that?"] },
   { id: 'agnes.b.bodkin', who: 'agnes', when: { needle: 'bodkin' }, again: true, lines: ["That bodkin of yours. Blunt. Heavy. Doesn't rush. ...Is it spoken for?"] },
   { id: 'agnes.b.hook', who: 'agnes', when: { needle: 'hook' }, again: true, lines: ["That crochet hook's not one of ours, doll. He's *wool*."] },
   { id: 'agnes.b.upholstery', who: 'agnes', when: { needle: 'curved', after: 'agnes.posted' }, again: true, lines: ["Upholstery needle, that. One came past us once, down the sofa. It didn't stop."] },

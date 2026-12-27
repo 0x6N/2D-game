@@ -45,7 +45,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.plan', who: 'reel', weight: 5.75, when: { nights: [2], full: [0, 0] },
+    id: 'reel.plan', who: 'reel', weight: 8.5, when: { nights: [1], full: [0, 0] },
     lines: [
       "So it's finished, and it's folded, and it's posted, with you asleep in the middle. And there's Linnet.",
       ['pocket', "Yes."],
@@ -260,7 +260,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.heart', who: 'reel', weight: 7, when: { nights: [8], after: 'reel.red', done: false },
+    id: 'reel.heart', who: 'reel', weight: 7, when: { nights: [9], after: 'reel.red', done: false },
     lines: [
       "That's workroom red, round your heart.",
       ['pocket', "It's a patch."],
@@ -891,16 +891,7 @@ const INCH: Convo[] = [
       ['pocket', "Each."],
     ],
   },
-  {
-    id: 'inch.paper', who: 'inch', weight: 5.6, when: { after: 'pomfret.deliveries', done: false },
-    lines: [
-      "Mr. Pomfret says there was blue paper coming out of you. With lines on.",
-      ['pocket', "It's stuffing."],
-      "How far apart were they?",
-      ['pocket', "It's *lined* stuffing, Inch. I didn't measure it."],
-      "No. Well. Next time.",
-    ],
-  },
+
   {
     id: 'inch.wales', who: 'inch', weight: 5.6, when: { after: 'agnes.liedown' },
     lines: [

@@ -1,13 +1,14 @@
 // Everything that opens on top: pause, settings, talk, shops, choices, endings of nights.
 import type { App } from './app.ts';
 import { h, rich } from '../ui/kit.ts';
-import { DEFAULT_BINDS, keyName, type Action } from './input.ts';
+import { type Action, DEFAULT_BINDS, keyName, PAD_BINDS, padName } from './input.ts';
 import { loadSettings, exportSave, importSave, wipeSave } from './settings.ts';
 import { patchList, pockets } from './tonight.ts';
 import type { Line, Speaker } from '../content/text/types.ts';
 import { PATTERN_IDS, PATTERNS } from '../sim/patterns.ts';
 import type { RunState } from '../run/types.ts';
 import { portrait } from '../art/portraits.ts';
+import { REEL } from '../art/box.ts';
 import { badge } from '../art/badges.ts';
 import type { Badge } from '../run/badges.ts';
 
@@ -52,7 +53,7 @@ export const talk = (app: App, owner: Speaker, lines: readonly Line[]): Promise<
     who.textContent = NAMES[speaker];
     box.classList.toggle('narr', speaker === 'narr');
     const p = speaker === 'narr' ? null : portrait(speaker);
-    face.replaceChildren(...(p ? [app.ui.icon(`face.${speaker}${speaker === 'pocket' ? app.coat : ''}`, p, 2)] : []));
+    face.replaceChildren(...(p ? [app.ui.icon(`face.${speaker}${speaker === 'pocket' ? app.coat : speaker === 'reel' && REEL.wound ? 'red' : ''}`, p, 2)] : []));
     face.style.display = p ? '' : 'none';
     face.classList.remove('pop');
     void face.offsetWidth;
@@ -139,6 +140,8 @@ const ONOFF = [[true, 'On'], [false, 'Off']] as const;
 /** `onRestore` is only given where swapping saves is safe: at the title. */
 export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose?: () => void): void => {
   const s = app.settings;
+  /** Stops waiting for a key. */
+  let asking: (() => void) | null = null;
   const tabs: [string, () => HTMLElement[]][] = [
     ['Sound', () => [
       slider(app, 'Everything', () => s.master, (v) => (s.master = v)),
@@ -173,17 +176,25 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
       ...(['up', 'left', 'down', 'right', 'lunge', 'pull', 'notion', 'interact', 'quilt', 'pause'] as Action[]).map((a) => {
         const names: Record<string, string> = { up: 'Walk up', down: 'Walk down', left: 'Walk left', right: 'Walk right', lunge: 'Lunge', pull: 'Pull', notion: 'Use notion', interact: 'Talk / confirm', quilt: 'See your patches', pause: 'Pause' };
         const keys = h('button', { class: 'keys on', onclick: () => listen() });
-        const paint = (): void => keys.replaceChildren(...s.binds[a].map((k) => h('span', { class: 'key' }, keyName(k))));
+        const paint = (): void => keys.replaceChildren(...s.binds[a].map((k) => h('span', { class: 'key' }, keyName(k))), ...(s.pad[a].length ? [h('span', { class: 'key pad' }, s.pad[a].slice(0, 2).map(padName).join(', '))] : []));
         const listen = (): void => {
           if (keys.dataset['asking']) return;
+          asking?.();
           keys.dataset['asking'] = '1';
-          keys.replaceChildren(h('em', null, 'press a key, or click here'));
+          keys.replaceChildren(h('em', null, 'press a key or a button, or click here'));
           const from = performance.now();
-          const take = (code: string): void => {
+          const over = (): void => {
             window.removeEventListener('keydown', kd, true);
             window.removeEventListener('mousedown', md, true);
+            app.input.onPad = null;
+            clearTimeout(late);
+            asking = null;
             // (Until the click that did it is quite over.)
             setTimeout(() => delete keys.dataset['asking'], 250);
+            app.apply();
+            paint();
+          };
+          const take = (code: string): void => {
             if (code !== 'Escape') {
               for (const o of Object.keys(s.binds) as Action[]) if (o !== a) {
                 s.binds[o] = s.binds[o].filter((k) => k !== code);
@@ -192,8 +203,17 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
               }
               s.binds[a] = [code, ...s.binds[a].filter((k) => k !== code)].slice(0, 3);
             }
-            app.apply();
-            paint();
+            over();
+          };
+          const takePad = (b: number): void => {
+            // Walking is for the stick, and talking is always whatever says yes in a menu.
+            if (['up', 'down', 'left', 'right', 'interact'].includes(a)) return over();
+            for (const o of ['lunge', 'pull', 'notion', 'quilt', 'pause'] as Action[]) if (o !== a) {
+              s.pad[o] = s.pad[o].filter((k) => k !== b);
+              if (!s.pad[o].length) s.pad[o] = [PAD_BINDS[o].find((k) => k !== b && !Object.values(s.pad).some((l) => l.includes(k))) ?? s.pad[a][0]!];
+            }
+            s.pad[a] = [b, ...s.pad[a].filter((k) => k !== b)].slice(0, 3);
+            over();
           };
           const kd = (e: KeyboardEvent): void => {
             e.preventDefault();
@@ -202,15 +222,19 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
           };
           const md = (e: MouseEvent): void => {
             // Clicked somewhere else: changed your mind.
-            if (!keys.contains(e.target as Node)) return take('Escape');
+            if (!keys.contains(e.target as Node)) return over();
             e.preventDefault();
             e.stopImmediatePropagation();
             // The second half of a double click is not an answer.
             if (performance.now() - from > 450) take(`Mouse${e.button}`);
           };
+          const late = setTimeout(over, 7000);
+          asking = over;
           setTimeout(() => {
+            if (asking !== over) return;
             window.addEventListener('keydown', kd, true);
             window.addEventListener('mousedown', md, true);
+            app.input.onPad = takePad;
           }, 60);
         };
         paint();
@@ -218,6 +242,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
       }),
       h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Put the keys back'), app.ui.button('Reset', () => {
         s.binds = structuredClone(DEFAULT_BINDS);
+        s.pad = structuredClone(PAD_BINDS);
         app.apply();
         show(3);
       }, { class: 'quiet small' })),
@@ -261,6 +286,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
   show(startTab);
   const panel = h('div', { class: 'panel linen drop' }, h('h1', null, 'Settings'), bar, h('div', { class: 'stitch' }), body, h('div', { class: 'foot' }, app.ui.button('Done', () => back())));
   const back = (): void => {
+    asking?.();
     close();
     app.apply();
     onClose?.();
@@ -317,12 +343,12 @@ export const morningCard = (app: App, o: { /** The quilt in a few lines, for sho
   };
   const on = u.button('Morning', end);
   const show = u.button('Show somebody', () => void copyOut(app, o.share!, show), { class: 'quiet' });
-  const panel = h('div', { class: 'panel morning linen drop' }, h('div', { class: 'row top' }, h('div', { class: 'pic pop' }, o.picture),
+  const panel = h('div', { class: 'panel morning linen drop' }, h('div', { class: 'scroll on body all' }, h('div', { class: 'row top' }, h('div', { class: 'pic pop' }, o.picture),
     h('div', { class: 'grow' }, h('h1', null, o.name), h('p', { class: 'how' }, rich(o.how)), h('div', { class: 'stitch' }),
       ...o.rows.map(([a, b]) => h('div', { class: 'fig' }, h('span', null, a), h('b', null, b))),
       o.best ? h('p', { class: 'red small' }, 'Your best single pull so far.') : null,
       o.found.length ? h('p', { class: 'small' }, `In your pocket: a button off ${o.found.join('; one off ')}.`) : null)),
-    o.scraps?.length ? h('div', { class: 'scraps' }, h('h2', { class: 'fabhead' }, 'New in the ragbag', h('small', null, ' may turn up in any quilt from now on')), h('div', { class: `grid ${o.scraps.length > 2 ? 'three' : 'two'}` }, ...o.scraps.map((p) => h('div', { class: 'cell' }, p.icon, h('b', null, p.name), h('small', null, h('i', null, `${p.cloth}. `), ...rich(p.text)))))) : null,
+    o.scraps?.length ? h('div', { class: 'scraps' }, h('h2', { class: 'fabhead' }, 'New in the ragbag', h('small', null, ' may turn up in any quilt from now on')), h('div', { class: `grid ${o.scraps.length > 2 ? 'three' : 'two'}` }, ...o.scraps.map((p) => h('div', { class: 'cell' }, p.icon, h('b', null, p.name), h('small', null, h('i', null, `${p.cloth}. `), ...rich(p.text)))))) : null),
     h('div', { class: 'row end' }, o.share ? show : null, on));
   const close = u.push(h('div', { class: 'layer veil on center' }, panel), end, on);
 });
@@ -335,7 +361,9 @@ export const confirm = (app: App, title: string, text: string, yes: string, go: 
 /** A badge arrives: slides in, is looked at, goes. One at a time. */
 let queue: Promise<void> = Promise.resolve();
 export const award = (app: App, list: readonly Badge[]): void => {
-  for (const b of list) queue = queue.then(() => new Promise((done) => {
+  // Not in the middle of a fight. It will still have been earned afterwards.
+  const lull = async (): Promise<void> => { while (app.scene?.tense) await new Promise((r) => setTimeout(r, 300)); };
+  for (const b of list) queue = queue.then(lull).then(() => new Promise((done) => {
     const t = h('div', { class: 'toast linen drop' }, app.ui.icon(`badge.${b.id}`, badge(b.id), 2), h('div', null, h('small', null, 'Badge'), h('b', null, b.name), h('span', null, b.text)));
     app.ui.root.append(t);
     app.audio.sfx('matched', { bus: 'ui', gain: 0.8 });
@@ -344,6 +372,7 @@ export const award = (app: App, list: readonly Badge[]): void => {
   }));
 };
 
+const LEAVE = /^(Done|That will|Back\b|Another time|Not yet|Never mind|Just an ordinary|Neither|They fit)/;
 export interface ChoiceOpt {
   label: string;
   note?: string;
@@ -363,7 +392,12 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
       if (i === o.at && !c.disabled) first = b;
       return b;
     })));
-  const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), null, first);
+  // Backing out does whatever the last thing on the list says, if that is a way of saying no.
+  const n = o.options.length - 1, leave = n > 0 && LEAVE.test(o.options[n]!.label) ? (): void => {
+    close();
+    done(n);
+  } : null;
+  const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), leave, first, 520);
   // Back from trying something on: the list is where it was left.
   if (first) requestAnimationFrame(() => first?.scrollIntoView({ block: 'center' }));
 });

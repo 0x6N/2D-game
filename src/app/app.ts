@@ -18,6 +18,8 @@ export interface Scene {
   dispose(): void;
   /** Escape / Start pressed with nothing else open. */
   pause?(): void;
+  /** In the thick of something: not the moment to slide things in front of it. */
+  readonly tense?: boolean;
 }
 
 export class App {
@@ -60,9 +62,12 @@ export class App {
     this.resize();
     window.addEventListener('resize', () => this.resize());
     const away = (): void => {
-      if (!this.manual && !this.autopilot && !this.ui.modal && !this.busy) this.scene?.pause?.();
+      // Looked away while the next place was still opening: stop there as soon as it has.
+      if (this.busy) this.looked = false;
+      else if (!this.manual && !this.autopilot && !this.ui.modal) this.scene?.pause?.();
     };
     window.addEventListener('blur', away);
+    window.addEventListener('focus', () => (this.looked = true));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) away();
       this.audio.sleep(document.hidden);
@@ -76,6 +81,7 @@ export class App {
     });
   }
   private lost = false;
+  private looked = true;
 
   apply(): void {
     const s = this.settings;
@@ -83,13 +89,22 @@ export class App {
     this.input.aimMode = s.aimMode;
     this.input.assistScale = s.assist * 2;
     this.input.holdToRepeat = s.holdRepeat;
-    document.documentElement.style.setProperty('--text', String(s.textScale));
+    this.input.padBinds = s.pad;
+    this.r.batch.flashes = s.flash;
+    this.letters();
     document.documentElement.classList.toggle('calm', s.calm);
     this.audio.volumes(s.master, s.music, s.sfx);
     saveJson('settings', s);
   }
 
+  /** Letters are as big as was asked for, and never smaller than can be read: on a phone everything else shrinks further than they do. */
+  private letters(): void {
+    const w = window.innerWidth, h = window.innerHeight, u = w < h ? Math.min(w / 620, h / 1000) : Math.min(w / 1280, h / 720);
+    document.documentElement.style.setProperty('--text', String(Math.round(this.settings.textScale * Math.min(1.45, Math.max(1, 0.74 / u)) * 100) / 100));
+  }
+
   resize(): void {
+    this.letters();
     const q = this.settings.quality;
     const cap = q === 'low' ? 0.75 : q === 'medium' ? 1 : q === 'high' ? 2 : 1.5 * this.autoScale;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2) * (q === 'auto' ? 1 : 1);
@@ -138,6 +153,10 @@ export class App {
       dress(this.r.atlas, this.coat);
       this.scene = make();
       this.fadeTo = 0;
+      if (!this.looked && !this.manual && !this.autopilot) {
+        this.looked = true;
+        this.scene.pause?.();
+      }
     };
     if (!this.scene) {
       this.fadeNow = 1;

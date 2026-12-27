@@ -30,7 +30,7 @@ export const COATS: readonly Coat[] = [
   { id: 'velvet', name: 'Front of House', cost: 540, text: 'The bottom yard of a theatre curtain. It has been bowed at by everybody.' },
   { id: 'fairisle', name: 'Fair Isle', cost: 620, text: 'I\'m in that eleven times, if you know where to look. I do know where to look.' },
   { id: 'gown', name: 'The Dressing-Gown', cost: 710, after: 'reel.plum', text: 'The plum. Mr. Ormerod\'s. There was just enough left over to be asked if it\'s comfortable.' },
-  { id: 'airy', name: 'The Airy One', cost: 800, text: 'There was rather more of it before the moths.' },
+  { id: 'airy', name: 'The Airy One', cost: 800, after: 'wick.first', text: 'There was rather more of it before the moths.' },
   { id: 'goingaway', name: 'Going-Away Silk', cost: 900, after: 'reel.duckegg', text: 'Duck-egg. It\'s what was left after Miss Pike. There was never very much left after Miss Pike.' },
   { id: 'stars', name: 'Act Three, Night', cost: 1000, text: 'The sky over Verona. It\'s meant to be seen from forty feet. You might stand back a little.' },
   { id: 'linen', name: 'Good Linen', cost: 1200, full: 1, text: 'White. *Nobody breathe.*' },

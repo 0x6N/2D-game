@@ -297,8 +297,7 @@ export class TogetherScene extends LastStage {
     a.play('ending', 0.6);
     this.light(mixMood(LINEN_NIGHT, LINEN_DAWN, 0.45), 9);
     this.also(this.tween(9, (k) => (this.window = k * 0.5)));
-    yield* this.line('You had always thought it was a handkerchief.', 4.2);
-    yield* this.wait(0.8);
+    yield* this.wait(3.4);
     this.view.asleep = false;
     yield* this.wait(0.8);
     hd.pose = 'needle';
@@ -310,8 +309,30 @@ export class TogetherScene extends LastStage {
     while (this.at < STEPS) {
       // You.
       const n = this.lunged;
-      this.hint(this.at === 0 ? '{lunge}' : '');
-      yield* this.until(() => this.lunged > n);
+      let still = 0, tap = 0;
+      if (this.at === 0) this.hint('{lunge}');
+      while (this.lunged === n) {
+        still += this.dt;
+        // Watching, with the pad on the sofa? She taps the place, as you would for a child.
+        if (still > 3.6) {
+          this.hint('{lunge}');
+          tap -= this.dt;
+          if (tap <= 0) {
+            tap = 2.6;
+            for (let k = 0; k < 2 && this.lunged === n; k++) {
+              yield* this.reach(this.bx + 58, this.by + 6, 0.24);
+              hd.leaning = 1;
+              a.sfx('low', { gain: 0.25, rate: 1.7 });
+              this.view.cloth.poke(this.bx + 40, this.by + 12, 70, -90);
+              yield* this.wait(0.16);
+              hd.leaning = 0;
+              yield* this.reach(this.bx + 84, this.by - 22, 0.2);
+            }
+            yield* this.reach(this.bx + 130, this.by - 70, 0.5);
+          }
+        }
+        yield;
+      }
       this.hint('');
       this.grow(p.x);
       yield* this.wait(0.5);

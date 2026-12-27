@@ -108,12 +108,12 @@ export class UI {
   onClear: (() => void) | null = null;
 
   /** Shows a layer and gives it keyboard/pad focus until closed. */
-  push(el: HTMLElement, back: (() => void) | null = null, focus?: HTMLElement): () => void {
+  push(el: HTMLElement, back: (() => void) | null = null, focus?: HTMLElement, calm = 260): () => void {
     this.root.append(el);
     // Whatever was being hammered when this came up was not meant for it.
-    const entry = { el, back, since: performance.now() };
+    const entry = { el, back, since: performance.now() + calm };
     el.classList.add('fresh');
-    setTimeout(() => el.classList.remove('fresh'), 260);
+    setTimeout(() => el.classList.remove('fresh'), calm);
     this.nav.push(entry);
     const prev = document.activeElement as HTMLElement | null;
     queueMicrotask(() => (focus ?? this.focusables(el)[0])?.focus({ preventScroll: true }));
@@ -164,7 +164,7 @@ export class UI {
       return true;
     }
     if (a === 'ok') {
-      if (performance.now() - top.since < 260) return true;
+      if (performance.now() < top.since) return true;
       if (inside) inside.click();
       else this.focusables(top.el)[0]?.focus({ preventScroll: true });
       return true;

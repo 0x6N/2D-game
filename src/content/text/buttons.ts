@@ -262,7 +262,7 @@ export const BUTTONS: ButtonStory[] = [
     story: "They played whist for buttons, which isn't gambling. By Lent Sister Bernard had the lot of us, and nobody else could do up a thing.",
   },
   {
-    id: 'btn.dollpocket', color: 0xf0c969, holes: 2, size: 7,
+    id: 'btn.dollpocket', color: 0xf0c969, holes: 2, size: 7, late: true,
     off: "a doll's coat",
     story: "There were three of us on your coat, and I had the pocket. One night in January Linnet unpicked me, ever so carefully, and left me on the sill. As a rule we just fell off.",
   },

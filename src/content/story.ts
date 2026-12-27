@@ -9,16 +9,19 @@ export const SLOTS: readonly Slot[] = [
   { options: ['LINNET'] },
   { options: ['MISSES', 'REMEMBERS', 'FORGIVES'] },
   { options: ['YOU', 'HOME', 'EVERYTHING'] },
-  { options: ['CALL HER', 'WRITE TO HER', 'ASK HER'] },
+  { options: ['RING HER', 'WRITE TO HER', 'ASK HER'] },
   { options: ['ANYWAY', 'FIRST', 'TONIGHT'] },
 ];
 
 /** What may be said next depends a little on what has been said. */
-const THIRD: Record<string, readonly string[]> = { MISSES: ['YOU', 'HOME', 'THE CAT'], REMEMBERS: ['YOU', 'HOME', 'EVERYTHING'], FORGIVES: ['YOU', 'THE SOUP', 'EVERYTHING'] };
+const THIRD: Record<string, readonly string[]> = { MISSES: ['YOU', 'HOME', 'SUPPER'], REMEMBERS: ['YOU', 'HOME', 'EVERYTHING'], FORGIVES: ['YOU', 'THE SOUP', 'EVERYTHING'] };
 export const optionsFor = (i: number, words: readonly string[]): readonly string[] => (i === 2 ? THIRD[words[1] ?? ''] : undefined) ?? SLOTS[i]!.options;
 
 /** What Nell leaves beside each word. */
 export const ANSWERS: readonly string[] = ['', '?', 'NO', 'I CAN’T', 'I’M FINE'];
+
+/** Over the first map anybody ever sees. */
+export const STAKES = ['It comes undone every day. Every night you sew it back.', 'Finished quilts get sent. You know who to.'];
 
 export const FIRST_NIGHT = {
   enter: 'The last square. White linen, and a great many very small holes.',

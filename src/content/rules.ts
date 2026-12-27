@@ -654,7 +654,7 @@ const patience = rule('patience', 'Patience', 'One tear, the size of a door. It 
 
 // ------------------------------------------------------------------ loose threads
 
-const looseThreads = rule('loose-threads', 'Loose Threads', 'The tears crawl about after you. Let one crawl across your thread, and it laces itself.', [0, 1, 2, 3], 1, 1.25, (w, spec, _st) => {
+const looseThreads = rule('loose-threads', 'Wandering Hems', 'The tears crawl about after you. Let one crawl across your thread, and it laces itself.', [0, 1, 2, 3], 1, 1.25, (w, spec, _st) => {
   w.hazard({ kind: 'crawl', x: 0, y: 0, dur: Infinity, dmg: 0 });
   const pace = 25 + Math.min(12, spec.hpScale * 3);
   const fits = (t: Tear, x: number, y: number, a: number): boolean => {

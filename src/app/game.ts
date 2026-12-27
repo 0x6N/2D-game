@@ -3,7 +3,7 @@ import type { App } from './app.ts';
 import { TitleScene } from './scenes/title.ts';
 import { BoxScene } from './scenes/box.ts';
 import { Night } from './night.ts';
-import { award, pause, settings, talk, choose, morningCard, type ChoiceOpt, type PauseTab } from './overlays.ts';
+import { notice, award, pause, settings, talk, choose, morningCard, type ChoiceOpt, type PauseTab } from './overlays.ts';
 import { loadJson, loadSettings, saveJson, store } from './settings.ts';
 import { spoke, bank, hasNews, newMeta, nextConvo, score, type Meta } from '../run/meta.ts';
 import type { RunState } from '../run/types.ts';
@@ -34,6 +34,7 @@ import { trials } from './neighbours.ts';
 import { COUNTS, earn } from '../run/badges.ts';
 import { newScraps } from '../run/ragbag.ts';
 import { said } from '../content/meant.ts';
+import { REEL } from '../art/box.ts';
 import { quiltText } from '../run/share.ts';
 import { patchThumb } from './tonight.ts';
 import type { PatchDef } from '../run/types.ts';
@@ -51,11 +52,25 @@ export class Game {
 
   constructor(private readonly app: App) {
     this.meta = loadJson('meta', newMeta);
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'whipstitch.meta' && e.newValue && !store.frozen) void this.elsewhere();
+    });
     Object.assign(COUNTS, { buttons: BUTTON_LIST.length, memories: MEMORY_LIST.length, trials: PUZZLES.length });
   }
 
   save(): void {
     saveJson('meta', this.meta);
+  }
+
+  /** Two windows, one box. Whoever wrote last has it; the other stops writing, and says so. */
+  private async elsewhere(): Promise<void> {
+    store.frozen = true;
+    await notice(this.app, 'The box is open somewhere else', 'Another window has it now, so this one has stopped writing things down. You can have it back here, just as the other one left it.', 'Have it here');
+    store.reread();
+    this.meta = loadJson('meta', newMeta);
+    this.night = null;
+    this.app.run = null;
+    this.title();
   }
 
   // ------------------------------------------------------------------ title
@@ -107,6 +122,7 @@ export class Game {
   box(waking: boolean): void {
     const m = this.meta;
     this.app.coat = m.coat;
+    REEL.wound = m.done;
     this.app.run = null;
     this.save();
     this.app.audio.play('box');
@@ -126,7 +142,8 @@ export class Game {
       tab,
       run: inRun ? run : null,
       onQuit: () => {
-        this.night?.save();
+        if (inRun) this.night?.save();
+        this.night = null;
         this.save();
         this.title();
       },
@@ -157,7 +174,7 @@ export class Game {
   private trade(id: NpcId): string {
     const m = this.meta;
     return id === 'pomfret' ? (m.nights >= 1 ? 'pins, on loan' : '') : id === 'agnes' ? (m.nights >= 2 ? 'trials' : '') : id === 'reel' ? 'needles and thread' : id === 'inch' ? 'records'
-      : id === 'tin' ? 'have a rummage' : id === 'unwin' ? (m.maxLoose > 0 && (m.done || m.heard['unwin.loose'] !== undefined) ? 'loose threads' : '') : id === 'wick' ? 'other nights' : '';
+      : id === 'tin' ? 'have a rummage' : id === 'unwin' ? (m.maxLoose > 0 && (m.done || m.heard['unwin.loose'] !== undefined) ? 'loose threads' : '') : id === 'wick' ? ((m.heard['wick.first'] ?? 1e9) < m.nights ? 'other nights' : '') : '';
   }
 
   private async visit(id: NpcId): Promise<void> {
@@ -199,7 +216,7 @@ export class Game {
       if (k === 0) return this.resume();
       if (k === 2) return;
     }
-    if (i === 0) this.start(new Night(this.app, m, { seed: hashString(`post:${day}`), night: m.nights + 1, mode: 'daily', looseThreads: 2 }));
+    if (i === 0) this.start(new Night(this.app, m, { seed: hashString(`post:${day}`), night: m.nights + 1, mode: 'daily', looseThreads: 2, day }));
     else if (i === 1) this.start(new Night(this.app, m, { seed: Math.floor(this.rng('sleepless').next() * 2e9), night: m.nights + 1, mode: 'sleepless', needle: m.needle, thread: m.thread, pins: [...m.worn], hanging: null }));
   }
 
@@ -308,7 +325,7 @@ export class Game {
   /** The long way: with every quilt you made. */
   private credits(first: boolean): void {
     this.app.go(() => new CreditsScene(this.app, this.meta, { first, onDone: () => {
-      if (!first) return this.title();
+      if (!this.meta.done) return this.title();
       this.app.go(() => new EpilogueScene(this.app, { onPause: () => this.pause(), onDone: () => this.title() }), 0.5);
     } }), 0.5);
   }
@@ -343,7 +360,7 @@ export class Game {
     for (const q of run.squares) if (q.state === 'mended' && q.patch && !m.patches.includes(q.patch)) m.patches.push(q.patch);
     // An odd button or two comes home in her pocket.
     const r = this.rng('tin'), found: string[] = [];
-    const pool = BUTTON_LIST.filter((b) => !m.tin.includes(b.id));
+    const pool = BUTTON_LIST.filter((b) => !m.tin.includes(b.id) && (!b.late || m.done));
     const k = Math.min(pool.length, Math.max(1, Math.round(run.stats.mended / 4)));
     for (const b of r.shuffle([...pool]).slice(0, k)) {
       m.tin.push(b.id);
@@ -360,7 +377,7 @@ export class Game {
     const who = by && by !== 'gave-up' ? (BOSSES.has(by) ? said(BOSSES.get(by)!, this.meta.done).saying : ENEMIES.get(by)?.name ?? '') : '';
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : who ? `You came apart. (${who}.)` : 'You came apart.';
     const s = run.stats, rec = this.meta.gallery[0]!, rows: [string, string][] = [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]];
-    if (run.mode === 'daily') rows.unshift([`Tonight's Post, ${new Date().toISOString().slice(0, 10)}`, score(run).toLocaleString('en-GB')]);
+    if (run.mode === 'daily') rows.unshift([`Tonight's Post, ${run.day ?? new Date().toISOString().slice(0, 10)}`, score(run).toLocaleString('en-GB')]);
     void (run.over === 'finished' ? this.app.audio.sting('sting_win', 0.04, 5.2) : this.app.audio.sting('sting_fall', 0.15, 3));
     this.app.audio.play('dawn');
     void morningCard(this.app, {
