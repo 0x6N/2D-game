@@ -44,7 +44,22 @@ export interface Stroke {
   y1: number;
   /** Things pierced during this lunge. */
   hits: number;
+  /** Corner points between start and end, for needles that bend: [x,y,...]. Usually empty. */
+  mid: number[];
 }
+
+/** Calls back with every straight piece of a stroke and the distance along it where the piece begins. */
+export const pieces = (s: Stroke, f: (ax: number, ay: number, bx: number, by: number, at: number) => void): void => {
+  let x = s.x0, y = s.y0, d = 0;
+  for (let i = 0; i < s.mid.length; i += 2) {
+    const nx = s.mid[i]!, ny = s.mid[i + 1]!;
+    f(x, y, nx, ny, d);
+    d += Math.hypot(nx - x, ny - y);
+    x = nx;
+    y = ny;
+  }
+  f(x, y, s.x1, s.y1, d);
+};
 
 export interface Crossing {
   x: number;
@@ -71,18 +86,20 @@ export type PatternLevels = Partial<Record<PatternId, number>>;
 
 const SHARP = (58 * Math.PI) / 180;
 
-/** Crossings between the newest stroke and all earlier ones. Adjacent strokes share an end and do not count. */
-export const crossingsWith = (strokes: readonly Stroke[], s: Stroke, index: number): Crossing[] => {
-  const out: Crossing[] = [];
+/** Crossings between a fresh piece of the newest stroke (`index`) and all earlier ones. Neighbours share an end and do not count. */
+export const crossingsWith = (strokes: readonly Stroke[], ax: number, ay: number, bx: number, by: number, index: number): Crossing[] => {
+  const out: Crossing[] = [], b = Math.atan2(by - ay, bx - ax);
   for (let i = 0; i < index - 1; i++) {
-    const q = strokes[i]!;
-    const h = segIntersect(q.x0, q.y0, q.x1, q.y1, s.x0, s.y0, s.x1, s.y1);
-    if (!h) continue;
-    // Retracing your own line is not a crossing: demand a real angle between them.
-    const a = Math.atan2(q.y1 - q.y0, q.x1 - q.x0), b = Math.atan2(s.y1 - s.y0, s.x1 - s.x0);
-    const d = Math.abs(Math.sin(a - b));
-    if (d < 0.28) continue;
-    out.push({ x: q.x0 + (q.x1 - q.x0) * h.t, y: q.y0 + (q.y1 - q.y0) * h.t, a: i, b: index });
+    let found = false;
+    pieces(strokes[i]!, (px, py, qx, qy) => {
+      if (found) return;
+      const h = segIntersect(px, py, qx, qy, ax, ay, bx, by);
+      if (!h) return;
+      // Retracing your own line is not a crossing: demand a real angle between them.
+      if (Math.abs(Math.sin(Math.atan2(qy - py, qx - px) - b)) < 0.28) return;
+      found = true;
+      out.push({ x: px + (qx - px) * h.t, y: py + (qy - py) * h.t, a: i, b: index });
+    });
   }
   return out;
 };
@@ -97,9 +114,9 @@ export const readHand = (h: Hand, levels: PatternLevels = {}): PatternHit[] => {
   // Shape
   if (h.bestRun >= 3) add('running', h.bestRun - 2);
   let alt = 0, best = 0, last = 0, pa = 0;
-  h.strokes.forEach((s, i) => {
-    const a = Math.atan2(s.y1 - s.y0, s.x1 - s.x0);
-    if (i > 0) {
+  let first = true;
+  const turn = (a: number): void => {
+    if (!first) {
       const t = wrapAngle(a - pa), sg = t > 0 ? 1 : -1;
       if (Math.abs(t) > SHARP) {
         alt = sg === -last || last === 0 ? alt + 1 : 1;
@@ -110,7 +127,11 @@ export const readHand = (h: Hand, levels: PatternLevels = {}): PatternHit[] => {
         last = 0;
       }
     }
+    first = false;
     pa = a;
+  };
+  for (const s of h.strokes) pieces(s, (ax, ay, bx, by) => {
+    if (Math.hypot(bx - ax, by - ay) > 26) turn(Math.atan2(by - ay, bx - ax));
   });
   if (best >= 3) add('zigzag', best - 2);
   if (h.crossings.length >= 1) add('cross', h.crossings.length);

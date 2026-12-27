@@ -1,7 +1,7 @@
 // Registers every sprite recipe with the atlas. Nothing is stitched until first use.
 import type { Atlas } from '../gfx/atlas.ts';
 import { dollArm, dollBody, dollHead, dollKnot, dollLeg, dollNeedle } from './doll.ts';
-import { frayRecipes } from './fray.ts';
+import { ART_RECIPES } from './creatures/index.ts';
 import { defineGlyphs, FONT } from '../view/numbers.ts';
 import { PATTERNS } from '../sim/patterns.ts';
 import { letter } from './lettering.ts';
@@ -17,7 +17,7 @@ export const registerArt = (a: Atlas): void => {
   a.define('doll/arm', dollArm);
   a.define('doll/leg', dollLeg);
   a.define('doll/needle', dollNeedle);
-  for (const [k, r] of Object.entries(frayRecipes)) a.define(k, r);
+  for (const [k, r] of Object.entries(ART_RECIPES)) a.define(k, r);
   const fl = (c1: number, c2: number, n: number) => (e: import('./emb.ts').Emb): void => {
     e.satin(S.leaf(2, 4, 13, 6, 0.9), 0x6f9450, 1.4, { w: 1.6 });
     e.satin(S.leaf(-2, 4, 12, 6, 2.3), 0x86a866, 1.9, { w: 1.6 });

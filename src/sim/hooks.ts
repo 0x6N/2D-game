@@ -1,7 +1,7 @@
 // Patches, threads, needles and notions all speak to the simulation through these hooks.
 import type { Ent, DamageSource } from './types.ts';
 import type { World } from './world.ts';
-import type { Bead, Tally } from './thread.ts';
+import type { Bead, Tally, Thread } from './thread.ts';
 import type { Cinch, Flight } from './cinch.ts';
 import type { Enemy, Tear } from './ents.ts';
 import type { Stats } from './stats.ts';
@@ -61,7 +61,8 @@ export interface Hooks {
   strung?(w: World, b: Bead): void;
   /** Must be free of side effects: it also runs every tick for the live preview. */
   tally?(w: World, t: Tally): void;
-  pull?(w: World, c: Cinch): void;
+  /** The thread is still intact here: copy its strokes if you want to keep the shape. */
+  pull?(w: World, c: Cinch, th: Thread): void;
   land?(w: World, c: Cinch, f: Flight): void;
   knot?(w: World, c: Cinch): void;
   damage?(w: World, c: DamageCtx): void;

@@ -48,7 +48,7 @@ export interface RoomSource {
 }
 
 /** Strain of an ordinary tear at difficulty d (squares + seams finished). */
-export const strainAt = (d: number): number => 38 * Math.pow(1.155, d) + d * 2;
+export const strainAt = (d: number): number => 44 * Math.pow(1.165, d) + d * 3;
 /** Creature health multiplier at difficulty d. */
 export const hpAt = (d: number): number => Math.pow(1.105, d);
 
@@ -80,7 +80,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
   // First tears open away from the doll.
   slots.sort((a, b) => Math.hypot(b.x - start.x, b.y - start.y) - Math.hypot(a.x - start.x, a.y - start.y) + rng.spread(160));
 
-  const count = clamp(Math.round(2.6 + d * 0.11 + (type === 'snarl' ? 0.6 : 0)), 2, Math.min(6, slots.length + 2));
+  const count = clamp(Math.round(2.7 + d * 0.13 + (type === 'snarl' ? 0.8 : 0)), 2, Math.min(6, slots.length + 2));
   const roster = src.roster.filter((q) => q.from <= d);
   const tears: TearSpec[] = [];
   for (let k = 0; k < count; k++) {
@@ -103,11 +103,11 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
     if (!floor(s.i - 1, s.j)) cx += 34;
     if (!floor(s.i + 1, s.j)) cx -= 34;
     const eyelets = clamp(3 + (rng.chance(0.55 + d * 0.02) ? 1 : 0) + (d > 9 && rng.chance(0.4) ? 1 : 0), 3, 5);
-    const budget = 5.5 + d * 0.62 + (type === 'snarl' ? 2 : 0) + hard;
+    const budget = 6 + d * 0.85 + (type === 'snarl' ? 2.5 : 0) + hard;
     const pick = (max: number): string => rng.weighted(roster.filter((q) => (src.defs.get(q.id)?.cost ?? 1) <= max), (q) => q.weight).id;
     const burst: string[] = [];
     let left = budget;
-    while (left >= 1 && burst.length < 7) {
+    while (left >= 1 && burst.length < 9) {
       const id = pick(left);
       const cap = roster.find((q) => q.id === id)?.max ?? 9;
       if (burst.filter((b) => b === id).length >= cap) {
@@ -122,13 +122,13 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
     tears.push({
       x: cx, y: cy, ang, eyelets, burst, brood,
       strain: Math.round(strainAt(d) * (0.78 + eyelets * 0.07) * rng.range(0.92, 1.1) * (k === 0 ? 0.85 : 1)),
-      every: Math.max(1.5, 3.3 - d * 0.06), cap: 3 + Math.floor(d / 7), first: 2.4, opensAt: k === 0 ? 0.55 : 0.25,
+      every: Math.max(1.3, 2.9 - d * 0.08), cap: 4 + Math.floor(d / 5), first: 2.2, opensAt: k === 0 ? 0.55 : 0.25,
     });
   }
   if (type === 'snarl' && src.elites.length) tears[Math.min(1, tears.length - 1)]!.burst.unshift(`*${rng.pick(src.elites)}`);
   void EYELET_GAP;
   return {
-    id: lay.id, biome: src.biome, type, seed, mask, start, props, furniture, tears, concurrency: d < 1 ? 1 : d < 13 ? 2 : 3,
+    id: lay.id, biome: src.biome, type, seed, mask, start, props, furniture, tears, concurrency: d < 1 ? 1 : d < 9 ? 2 : 3,
     hpScale: hpAt(d) * (1 + hard * 0.08), rule, par: 16 + count * 9,
   };
 };
@@ -150,7 +150,7 @@ export function* director(w: World, spec: RoomSpec): Generator<void, void, void>
   w.clear();
 }
 
-export const buildWorld = (spec: RoomSpec, defs: Map<string, EnemyDef>, props: Record<string, PropDef>): World => {
+export const buildWorld = (spec: RoomSpec, defs: Map<string, EnemyDef>, props: Record<string, PropDef>, furnish?: (w: World, spec: RoomSpec, rng: Rng) => void): World => {
   const w = new World(new Arena(spec.mask, CELL), spec.seed, defs);
   w.hpScale = spec.hpScale;
   w.autoClear = false;
@@ -159,6 +159,18 @@ export const buildWorld = (spec: RoomSpec, defs: Map<string, EnemyDef>, props: R
   p.x = p.px = spec.start.x;
   p.y = p.py = spec.start.y;
   for (const q of spec.props) w.addProp(props[q.def]!, q.x, q.y);
+  furnish?.(w, spec, new Rng(spec.seed).fork('furnish'));
   w.script = director(w, spec);
+  return w;
+};
+
+export const buildBoss = (b: import('../content/biomes/types.ts').BossDef, d: number, seed: number, defs: Map<string, EnemyDef>): World => {
+  const w = new World(new Arena(b.mask, CELL), seed, defs);
+  w.hpScale = hpAt(d);
+  w.autoClear = false;
+  w.player.x = w.player.px = b.start.x;
+  w.player.y = w.player.py = b.start.y;
+  b.setup(w, d);
+  w.script = b.script(w, d);
   return w;
 };

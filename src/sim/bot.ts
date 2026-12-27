@@ -24,10 +24,10 @@ export interface BotSkill {
 }
 
 export const BOTS: Record<string, BotSkill> = {
-  novice: { name: 'novice', react: 0.42, aim: 0.2, greed: 2.4, care: 0.35, tempo: 0.42, flair: 0 },
-  average: { name: 'average', react: 0.28, aim: 0.1, greed: 3.6, care: 0.62, tempo: 0.24, flair: 0.4 },
-  skilled: { name: 'skilled', react: 0.2, aim: 0.05, greed: 5, care: 0.82, tempo: 0.12, flair: 1 },
-  expert: { name: 'expert', react: 0.14, aim: 0.025, greed: 6.5, care: 0.95, tempo: 0.05, flair: 1.5 },
+  novice: { name: 'novice', react: 0.5, aim: 0.22, greed: 2.4, care: 0.3, tempo: 0.72, flair: 0 },
+  average: { name: 'average', react: 0.33, aim: 0.12, greed: 3.6, care: 0.58, tempo: 0.4, flair: 0.4 },
+  skilled: { name: 'skilled', react: 0.23, aim: 0.06, greed: 5, care: 0.8, tempo: 0.2, flair: 0.9 },
+  expert: { name: 'expert', react: 0.15, aim: 0.03, greed: 6.5, care: 0.95, tempo: 0.08, flair: 1.3 },
 };
 
 export class Bot {

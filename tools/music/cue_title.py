@@ -5,6 +5,10 @@ from themes import *
 BPM = 92
 
 
+METER = 3
+KEY = 'Dm'
+
+
 def harp_waltz(tr, bar, ch, vel=58, high=False):
     b, v = CHORDS[ch]
     up = [n(x) for x in v]
@@ -23,8 +27,8 @@ def build():
     harp = c.track('main', 'harp', gain=-6.5, pan=-0.28, send=0.4)
     vln = c.track('main', 'violin', gain=0, pan=0.14, send=0.5, human=0.018)
     clar = c.track('main', 'clarinet', gain=-0.5, pan=-0.12, send=0.45, human=0.018)
-    vc = c.track('main', 'cello', gain=-5, pan=0.3, send=0.45, human=0.018)
-    st = c.track('main', 'slowstrings', gain=-10, pan=0, send=0.55, width=1.2)
+    vc = c.track('main', 'cello', gain=-6.5, pan=0.3, send=0.45, human=0.018)
+    st = c.track('main', 'slowstrings', gain=-13, pan=0, send=0.55, width=1.2)
     hn = c.track('main', 'horns', gain=-12, pan=-0.25, send=0.6)
     bs = c.track('main', 'bpizz', gain=-6, pan=0.05, send=0.3)
     up = lambda s, k: transpose(s, k)

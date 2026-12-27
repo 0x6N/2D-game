@@ -1,24 +1,35 @@
 // Every registry in one place.
-import type { EnemyDef } from '../sim/ents.ts';
+import type { EnemyDef, PropDef } from '../sim/ents.ts';
 import type { PatchDef } from '../run/types.ts';
 import type { RoomSource } from '../run/rooms.ts';
-import { GARDEN } from './enemies/garden.ts';
+import type { BiomeDef, BiomeId, BossDef, RuleDef } from './biomes/types.ts';
 import { STARTER } from './patches/starter.ts';
 import { LAYOUTS } from './layouts.ts';
+import { garden } from './biomes/garden.ts';
+import { SCARECROW } from './bosses/scarecrow.ts';
+
+export const BIOMES: Record<BiomeId, BiomeDef> = { garden, harbour: garden, theatre: garden, kitchen: garden };
+export const BAND_ORDER: BiomeId[] = ['garden', 'harbour', 'theatre', 'kitchen'];
+
+export const BOSSES = new Map<string, BossDef>();
+for (const b of [SCARECROW] as BossDef[]) BOSSES.set(b.id, b);
+
+export const RULES = new Map<string, RuleDef>();
+for (const r of [] as RuleDef[]) RULES.set(r.id, r);
 
 export const ENEMIES = new Map<string, EnemyDef>();
-for (const e of [...GARDEN]) ENEMIES.set(e.id, e);
+export const PROP_DEFS: Record<string, PropDef> = {};
+for (const b of Object.values(BIOMES)) {
+  for (const e of b.enemies) ENEMIES.set(e.id, e);
+  for (const p of b.props) PROP_DEFS[p.id] = p;
+}
+for (const b of BOSSES.values()) {
+  for (const e of b.enemies) ENEMIES.set(e.id, e);
+  for (const p of b.props ?? []) PROP_DEFS[p.id] = p;
+}
 
 export const PATCHES = new Map<string, PatchDef>();
 for (const p of [...STARTER]) PATCHES.set(p.id, p);
 
-export const GARDEN_ROOMS: RoomSource = {
-  biome: 'garden', layouts: LAYOUTS, defs: ENEMIES, elites: ['snippet', 'pincushion', 'thimble'],
-  roster: [
-    { id: 'lint', weight: 5, from: 0 },
-    { id: 'moth', weight: 2.4, from: 0 },
-    { id: 'snippet', weight: 2, from: 1, max: 2 },
-    { id: 'pincushion', weight: 1.6, from: 1, max: 2 },
-    { id: 'thimble', weight: 1.2, from: 2, max: 1 },
-  ],
-};
+export const roomSource = (b: BiomeDef): RoomSource => ({ biome: b.id, layouts: [...LAYOUTS, ...(b.layouts ?? [])], defs: ENEMIES, elites: b.elites, roster: b.roster });
+export const GARDEN_ROOMS: RoomSource = roomSource(garden);

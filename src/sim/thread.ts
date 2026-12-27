@@ -2,7 +2,7 @@
 import { clamp, dist, dist2, pointInPolygon, polygonArea, segT } from '../core/math.ts';
 import type { Ent } from './types.ts';
 import type { Enemy, Tear } from './ents.ts';
-import { type Crossing, type Hand, type PatternHit, type Stroke, crossingsWith } from './patterns.ts';
+import { type Crossing, type Hand, type PatternHit, type Stroke, crossingsWith, pieces } from './patterns.ts';
 
 export type Caught = 'pierced' | 'snagged' | 'ringed';
 
@@ -16,6 +16,8 @@ export interface Bead {
   hx: number;
   hy: number;
   t: number;
+  /** Caught by the second line of a twin needle. */
+  side?: boolean;
 }
 
 export interface Lace {
@@ -88,9 +90,23 @@ export class Thread {
   }
 
   begin(x: number, y: number, t: number): void {
-    this.strokes.push({ x0: x, y0: y, x1: x, y1: y, hits: 0 });
+    this.strokes.push({ x0: x, y0: y, x1: x, y1: y, hits: 0, mid: [] });
     this.born.push(t);
     this.drawing = true;
+  }
+
+  /** Bends the stroke being drawn at this point. */
+  corner(x: number, y: number): void {
+    const s = this.strokes[this.strokes.length - 1];
+    if (s && this.drawing) s.mid.push(x, y);
+  }
+
+  /** Distance along the newest stroke up to its current end. */
+  get drawn(): number {
+    const s = this.strokes[this.strokes.length - 1];
+    let d = 0;
+    if (s) pieces(s, (ax, ay, bx, by, at) => void (d = at + dist(ax, ay, bx, by)));
+    return d;
   }
 
   /** Extends the stroke being drawn; returns crossings newly made by this step. */
@@ -100,15 +116,17 @@ export class Thread {
     s.x1 = x;
     s.y1 = y;
     if (Math.abs(x - ox) + Math.abs(y - oy) < 0.01) return [];
-    const found = crossingsWith(this.strokes, { x0: ox, y0: oy, x1: x, y1: y, hits: 0 }, k).filter((c) => !this.crossings.some((q) => q.a === c.a && q.b === c.b));
+    const found = crossingsWith(this.strokes, ox, oy, x, y, k).filter((c) => !this.crossings.some((q) => q.a === c.a && q.b === c.b));
     for (const c of found) {
       this.crossings.push(c);
       const poly = [c.x, c.y];
       for (let i = c.a; i < c.b; i++) {
-        poly.push(this.strokes[i]!.x1, this.strokes[i]!.y1);
-        const n = this.strokes[i + 1]!;
-        if (dist(n.x0, n.y0, this.strokes[i]!.x1, this.strokes[i]!.y1) > 12) poly.push(n.x0, n.y0);
+        const q = this.strokes[i]!, n = this.strokes[i + 1]!;
+        if (i > c.a) poly.push(...q.mid);
+        poly.push(q.x1, q.y1);
+        if (dist(n.x0, n.y0, q.x1, q.y1) > 12) poly.push(n.x0, n.y0);
       }
+      poly.push(...s.mid);
       if (Math.abs(polygonArea(poly)) > MIN_LOOP) this.loops.push({ poly, a: c.a, b: c.b, x: c.x, y: c.y });
     }
     return found;
@@ -140,12 +158,13 @@ export class Thread {
     const n = this.strokes.length - (this.drawing ? 1 : 0);
     for (let k = 0; k < n; k++) {
       if (now - this.born[k]! < age) continue;
-      const s = this.strokes[k]!, u = segT(x, y, s.x0, s.y0, s.x1, s.y1);
-      const qx = s.x0 + (s.x1 - s.x0) * u, qy = s.y0 + (s.y1 - s.y0) * u, d = dist2(x, y, qx, qy);
-      if (d < bd) {
-        bd = d;
-        best = { k, u: u * dist(s.x0, s.y0, s.x1, s.y1), x: qx, y: qy };
-      }
+      pieces(this.strokes[k]!, (ax, ay, bx, by, at) => {
+        const u = segT(x, y, ax, ay, bx, by), qx = ax + (bx - ax) * u, qy = ay + (by - ay) * u, d = dist2(x, y, qx, qy);
+        if (d < bd) {
+          bd = d;
+          best = { k, u: at + u * dist(ax, ay, bx, by), x: qx, y: qy };
+        }
+      });
     }
     return best;
   }
@@ -188,15 +207,23 @@ export class Thread {
   }
 
   /** Path along the thread from a bead to the end. */
-  pathFrom(k: number, x: number, y: number, ax: number, ay: number): number[] {
+  pathFrom(k: number, u: number, x: number, y: number, ax: number, ay: number): number[] {
     const p = [x, y];
     const put = (qx: number, qy: number): void => {
       if (dist(p[p.length - 2]!, p[p.length - 1]!, qx, qy) > 10) p.push(qx, qy);
     };
     const last = this.strokes.length - 1;
-    for (let i = k; i < last; i++) {
-      put(this.strokes[i]!.x1, this.strokes[i]!.y1);
-      put(this.strokes[i + 1]!.x0, this.strokes[i + 1]!.y0);
+    for (let i = k; i <= last; i++) {
+      const s = this.strokes[i]!;
+      if (i > k) put(s.x0, s.y0);
+      let d = 0, px = s.x0, py = s.y0;
+      for (let j = 0; j < s.mid.length; j += 2) {
+        d += dist(px, py, s.mid[j]!, s.mid[j + 1]!);
+        px = s.mid[j]!;
+        py = s.mid[j + 1]!;
+        if (i > k || d > u) put(px, py);
+      }
+      if (i < last) put(s.x1, s.y1);
     }
     p.push(ax, ay);
     return p;
@@ -210,10 +237,23 @@ export class Thread {
     for (let k = 0; k < this.strokes.length; k++) {
       const s = this.strokes[k]!, p = out[out.length - 1];
       if (!p || dist2(p.x, p.y, s.x0, s.y0) > 36) out.push({ x: s.x0, y: s.y0, ent: null, k });
-      while (bi < bs.length && bs[bi]!.k === k) {
-        const b = bs[bi++]!;
-        out.push({ x: b.ent.x, y: b.ent.y, ent: b.ent, k });
+      let d = 0, px = s.x0, py = s.y0;
+      const upto = (lim: number): void => {
+        while (bi < bs.length && bs[bi]!.k === k && bs[bi]!.u <= lim) {
+          const b = bs[bi++]!;
+          // Beads caught by the twin line hang off to the side; the main line does not detour to them.
+          if (b.side) continue;
+          out.push({ x: b.ent.x, y: b.ent.y, ent: b.ent, k });
+        }
+      };
+      for (let j = 0; j < s.mid.length; j += 2) {
+        d += dist(px, py, s.mid[j]!, s.mid[j + 1]!);
+        px = s.mid[j]!;
+        py = s.mid[j + 1]!;
+        upto(d);
+        out.push({ x: px, y: py, ent: null, k });
       }
+      upto(Infinity);
       out.push({ x: s.x1, y: s.y1, ent: null, k });
     }
     return out;

@@ -44,6 +44,25 @@ export interface Stats {
   /** How far from the thread loose things are tugged when it tightens. */
   gather: number;
   pierceRadius: number;
+  /** Extra weight multiplier for pierced things. */
+  beadWeight: number;
+  // ---- how the needle draws
+  /** Offset of a second, parallel line (0 = none). */
+  twin: number;
+  /** Carries the first thing pierced to the end of the lunge. */
+  hook: boolean;
+  /** Radians per second the lunge may bend toward the aim. */
+  curve: number;
+  /** Pieces per lunge; you may turn between them. */
+  steps: number;
+  /** Shove given to whatever is pierced. */
+  shove: number;
+  /** Radius of the little darn sewn where each lunge stops. */
+  darn: number;
+  /** Fliers and heavies are snagged too. */
+  sticky: boolean;
+  /** Extra touch radius of laid thread. */
+  snagRadius: number;
 }
 
 export const baseStats = (): Stats => ({
@@ -77,4 +96,13 @@ export const baseStats = (): Stats => ({
   crossGuard: 0.22,
   gather: 92,
   pierceRadius: 11,
+  beadWeight: 1,
+  twin: 0,
+  hook: false,
+  curve: 0,
+  steps: 1,
+  shove: 50,
+  darn: 0,
+  sticky: false,
+  snagRadius: 2,
 });

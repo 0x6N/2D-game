@@ -48,6 +48,11 @@ export class Player {
   pullT = 99;
   /** Consecutive lunges that pierced or crossed something. */
   flow = 0;
+  /** Turn accumulated since the last corner, and which piece of a stepped lunge we are on. */
+  bend = 0;
+  piece = 0;
+  /** What a crochet hook is carrying. */
+  hooked: Ent | null = null;
   /** Refunds earned by crossing her own thread since the last pull; capped so stars cannot fly forever. */
   crossRefunds = 0;
   moving = false;
@@ -71,6 +76,8 @@ export class World {
   hazards: Hazard[] = [];
   chalks: Chalk[] = [];
   thread = new Thread();
+  /** Threads that outlive their pull (Shadow Thread, last night's thread): they keep catching, then go. */
+  ghosts: { th: Thread; t: number; kind: string }[] = [];
   cinches: Cinch[] = [];
   events: SimEvent[] = [];
   stats: Stats = baseStats();
@@ -89,6 +96,13 @@ export class World {
   defs: Map<string, EnemyDef>;
   /** Scales enemy health and spawn pressure with depth. */
   hpScale = 1;
+  /** Buttons carried in from outside this room. */
+  purse = 0;
+  /** What the notion key does right now; set by the scene. */
+  notion: (() => boolean) | null = null;
+  private timers: { t: number; f: () => void }[] = [];
+  /** Boss bookkeeping for the HUD. */
+  boss: { name: string; hp: number; max: number; phase: number } | null = null;
   /** Free-form counters for patches and achievements. */
   n: Record<string, number> = {};
   private ids = 1;
@@ -245,6 +259,14 @@ export class World {
     this.savePrev();
     this.stepPlayer(input, dt);
     for (const h of this.hooks) h.tick?.(this, dt);
+    if (this.timers.length) {
+      const due = this.timers.filter((q) => q.t <= this.t);
+      if (due.length) {
+        this.timers = this.timers.filter((q) => q.t > this.t);
+        for (const q of due) q.f();
+      }
+    }
+    if (input.notion && this.notion && p.state !== 'dead' && this.notion()) this.emit({ e: 'notion', x: p.x, y: p.y });
     if (this.script && this.script.next().done) this.script = null;
     this.stepTears(dt);
     for (const e of this.enemies) this.stepEnemy(e, dt);
@@ -255,6 +277,7 @@ export class World {
     if (this.chalks.length) this.chalks = this.chalks.filter((c) => c.t < c.dur);
     this.stepProps(dt);
     this.stepThread();
+    if (this.ghosts.length) this.stepGhosts(dt);
     for (const c of this.cinches) stepCinch(this, c, dt);
     if (this.cinches.length) this.cinches = this.cinches.filter((c) => !c.done);
     this.stepPickups(dt);
@@ -284,6 +307,15 @@ export class World {
     if (this.props.some((e) => e.dead)) this.props = this.props.filter(alive);
     if (this.pickups.some((e) => e.dead)) this.pickups = this.pickups.filter((e) => !e.dead);
     if (this.hazards.some((e) => e.dead)) this.hazards = this.hazards.filter((e) => !e.dead);
+  }
+
+  /** Run something later, in game time. */
+  after(sec: number, f: () => void): void {
+    this.timers.push({ t: this.t + sec, f });
+  }
+
+  nearLine(x: number, y: number, h: { x: number; y: number; x2: number; y2: number }, r: number): boolean {
+    return segDist2(x, y, h.x, h.y, h.x2, h.y2) < r * r;
   }
 
   freeze(sec: number): void {
@@ -341,7 +373,7 @@ export class World {
     }
 
     if (p.state === 'lunge') {
-      this.stepLunge(dt);
+      this.stepLunge(dt, input.assist);
       const canChain = p.state !== 'lunge' || (p.refunded && p.lungeT > p.lungeDur * 0.62);
       if (canChain && p.bufLunge > 0 && p.charges > 0) this.startLunge(input);
       return;
@@ -432,6 +464,9 @@ export class World {
     p.lungeGone = 0;
     p.hits.clear();
     p.refunded = false;
+    p.bend = 0;
+    p.piece = 0;
+    p.hooked = null;
     p.iframes = Math.max(p.iframes, p.lungeDur + st.iframes);
     p.face = ang;
     p.kx = p.ky = 0;
@@ -478,10 +513,33 @@ export class World {
     return ang + clamp(best, -assist * 1.6, assist * 1.6) * 0.85;
   }
 
-  private stepLunge(dt: number): void {
-    const p = this.player;
+  private stepLunge(dt: number, assist: number): void {
+    const p = this.player, st = this.stats;
     p.lungeT += dt;
     const k = Math.min(1, p.lungeT / p.lungeDur);
+    if (st.curve > 0) {
+      const cur = Math.atan2(p.ldy, p.ldx), d = clamp(angleDiff(cur, p.aim), -st.curve * dt, st.curve * dt);
+      p.bend += Math.abs(d);
+      if (p.bend > 0.2) {
+        p.bend = 0;
+        this.thread.corner(p.x, p.y);
+      }
+      p.ldx = Math.cos(cur + d);
+      p.ldy = Math.sin(cur + d);
+      p.face = cur + d;
+    }
+    if (st.steps > 1) {
+      const i = Math.floor(p.lungeGone / (p.lungeDist / st.steps) + 0.02);
+      if (i > p.piece && i < st.steps) {
+        p.piece = i;
+        this.thread.corner(p.x, p.y);
+        const a = this.magnet(p.aim, assist);
+        p.ldx = Math.cos(a);
+        p.ldy = Math.sin(a);
+        p.face = a;
+        this.emit({ e: 'tick', x: p.x, y: p.y, dx: p.ldx, dy: p.ldy });
+      }
+    }
     // Fast off the mark, easing at the end so the eye can catch where you stopped.
     const s = (1 - (1 - k) ** 1.7) * p.lungeDist;
     const step = Math.max(0, s - p.lungeGone);
@@ -496,6 +554,17 @@ export class World {
     }
     for (const x of this.thread.extend(ox, oy, p.x, p.y)) this.crossed(x.x, x.y);
     this.sweepPierce(ox, oy, p.x + p.ldx * TIP, p.y + p.ldy * TIP);
+    const hk = p.hooked;
+    if (hk && !hk.dead && p.state === 'lunge') {
+      hk.x = p.x + p.ldx * (TIP + hk.r * 0.5);
+      hk.y = p.y + p.ldy * (TIP + hk.r * 0.5);
+      const b = this.thread.beads.find((q) => q.ent === hk);
+      if (b) {
+        b.hx = hk.x;
+        b.hy = hk.y;
+        b.u = this.thread.drawn + TIP;
+      }
+    }
     if (p.state !== 'lunge') return;
     if (k >= 1) this.endLunge();
   }
@@ -516,9 +585,22 @@ export class World {
   }
 
   private endLunge(): void {
-    const p = this.player;
+    const p = this.player, st = this.stats;
     this.thread.drawing = false;
     p.state = 'free';
+    p.hooked = null;
+    this.thread.sort();
+    if (st.darn > 0) {
+      const k = this.thread.strokes.length - 1, u = this.thread.drawn;
+      let n = 0;
+      for (const e of this.enemies) {
+        if (e.dead || e.strung || e.yank || e.hidden || e.boss || e.emerge > 0 || dist(e.x, e.y, p.x, p.y) > st.darn + e.r) continue;
+        this.catch({ ent: e, how: 'snagged', k, u, hx: p.x, hy: p.y, t: this.t });
+        e.stun = Math.max(e.stun, 0.35);
+        this.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: ++n });
+      }
+      this.emit({ e: 'darn', x: p.x, y: p.y, r: st.darn });
+    }
     p.sinceLunge = 0;
     p.vx = p.ldx * 300;
     p.vy = p.ldy * 300;
@@ -530,10 +612,16 @@ export class World {
 
   private sweepPierce(x0: number, y0: number, x1: number, y1: number): void {
     const p = this.player, pr = this.stats.pierceRadius;
-    const found: { ent: Ent; t: number; eyelet: number; hx: number; hy: number }[] = [];
+    const found: { ent: Ent; t: number; eyelet: number; hx: number; hy: number; side: boolean }[] = [];
+    const tw = this.stats.twin;
     const circ = (e: Ent, pad: number): void => {
       if (e.dead || e.yank || p.hits.has(e.id)) return;
-      const t = segCircle(x0, y0, x1, y1, e.x, e.y, e.r + pad);
+      let t = segCircle(x0, y0, x1, y1, e.x, e.y, e.r + pad), side = false;
+      if (t < 0 && tw !== 0) {
+        const ox = -p.ldy * tw, oy = p.ldx * tw;
+        t = segCircle(x0 + ox, y0 + oy, x1 + ox, y1 + oy, e.x, e.y, e.r + pad);
+        side = t >= 0;
+      }
       if (t < 0) return;
       const k = segT(e.x, e.y, x0, y0, x0 + p.ldx * 400, y0 + p.ldy * 400);
       let hx = x0 + p.ldx * 400 * k - e.x, hy = y0 + p.ldy * 400 * k - e.y;
@@ -542,7 +630,7 @@ export class World {
         hx *= m / l;
         hy *= m / l;
       }
-      found.push({ ent: e, t, eyelet: -1, hx, hy });
+      found.push({ ent: e, t, eyelet: -1, hx, hy, side });
     };
     for (const e of this.enemies) if (!e.hidden) circ(e, pr);
     for (const s of this.shots) if (!s.solid) circ(s, pr + 3);
@@ -563,17 +651,17 @@ export class World {
         }
       }
       const at = bi >= 0 ? t.eyeletPos(bi) : { x: cx, y: cy };
-      found.push({ ent: t, t: h.t, eyelet: bi, hx: at.x - t.x, hy: at.y - t.y });
+      found.push({ ent: t, t: h.t, eyelet: bi, hx: at.x - t.x, hy: at.y - t.y, side: false });
     }
     if (!found.length) return;
     found.sort((a, b) => a.t - b.t);
     for (const f of found) {
       if (p.state !== 'lunge') return;
-      this.pierce(f.ent, f.hx, f.hy, f.eyelet);
+      this.pierce(f.ent, f.hx, f.hy, f.eyelet, f.side);
     }
   }
 
-  private pierce(ent: Ent, hx: number, hy: number, eyelet: number): void {
+  private pierce(ent: Ent, hx: number, hy: number, eyelet: number, side: boolean): void {
     const p = this.player, st = this.stats, th = this.thread;
     p.hits.add(ent.id);
     let g: Guard = 'ok';
@@ -597,15 +685,17 @@ export class World {
     const x = ent.x + hx, y = ent.y + hy;
     if (fresh) {
       const k = th.strokes.length - 1, s = th.strokes[k]!;
-      const u = (x - s.x0) * p.ldx + (y - s.y0) * p.ldy;
+      const ahead = (ent.x - p.x) * p.ldx + (ent.y - p.y) * p.ldy, u = th.drawn + (tear ? (x - p.x) * p.ldx + (y - p.y) * p.ldy : ahead);
       if (tear) {
         tear.eyelets[eyelet] = 1;
         th.laces.push({ tear, eyelet, k, u });
         this.emit({ e: 'stitch', x, y, tear, have: tear.eyelets.length - tear.left, need: tear.eyelets.length });
       } else {
         if (had) th.beads.splice(th.beads.indexOf(had), 1);
-        this.catch({ ent, how: 'pierced', k, u, hx: s.x0 + p.ldx * u, hy: s.y0 + p.ldy * u, t: this.t });
+        const off = side ? st.twin : 0;
+        this.catch({ ent, how: 'pierced', k, u, hx: p.x + p.ldx * ahead - p.ldy * off, hy: p.y + p.ldy * ahead + p.ldx * off, t: this.t, side });
         s.hits++;
+        if (st.hook && !p.hooked && !boss && !ent.fixed && ent.etype !== 'shot') p.hooked = ent;
       }
     }
     this.emit({ e: 'pierce', ent, x, y, dx: p.ldx, dy: p.ldy, n: th.beads.length, again: !fresh });
@@ -621,8 +711,8 @@ export class World {
       this.freeze(0.02);
       this.damage(e, st.prick, 'prick', p.ldx, p.ldy);
       if (!e.boss) {
-        e.kx += p.ldx * 50;
-        e.ky += p.ldy * 50;
+        e.kx += p.ldx * st.shove;
+        e.ky += p.ldy * st.shove;
         // The puzzled quarter-second: contact feedback, and your safety margin.
         e.stun = Math.max(e.stun, 0.3);
       }
@@ -769,9 +859,9 @@ export class World {
     // Whatever blunders into a laid line is caught on it.
     for (const e of this.enemies) {
       if (e.dead || e.strung || e.yank || e.hidden || e.boss || e.emerge > 0) continue;
-      const mode = e.def.thread ?? (e.def.flying ? 'over' : 'catch');
+      const mode = this.stats.sticky ? 'catch' : e.def.thread ?? (e.def.flying ? 'over' : 'catch');
       if (mode === 'over' || (e.n['free'] ?? 0) > this.t) continue;
-      const h = th.touching(e.x, e.y, e.r * 0.45 + 2, this.t, 0.09);
+      const h = th.touching(e.x, e.y, e.r * 0.45 + this.stats.snagRadius, this.t, 0.09);
       if (!h) continue;
       if (mode === 'break') {
         if (e.stun <= 0 && len(e.vx, e.vy) > 20) this.snap('break', h.k + 1);
@@ -789,19 +879,38 @@ export class World {
     }
   }
 
+  private stepGhosts(dt: number): void {
+    for (const g of this.ghosts) {
+      g.t -= dt;
+      g.th.tether();
+      for (const e of this.enemies) {
+        if (e.dead || e.strung || e.yank || e.hidden || e.boss || e.emerge > 0 || (e.n['free'] ?? 0) > this.t) continue;
+        const h = g.th.touching(e.x, e.y, e.r * 0.5 + 3, this.t, 0.05);
+        if (!h) continue;
+        g.th.beads.push({ ent: e, how: 'snagged', k: h.k, u: h.u, hx: h.x, hy: h.y, t: this.t });
+        g.th.sort();
+        e.strung = 1;
+        e.stun = Math.max(e.stun, 0.35);
+        this.emit({ e: 'snag', ent: e, x: h.x, y: h.y, n: g.th.beads.length });
+      }
+      if (g.t <= 0) this.pullThread(g.th);
+    }
+    if (this.ghosts.some((g) => g.t <= 0)) this.ghosts = this.ghosts.filter((g) => g.t > 0);
+  }
+
   /** Loose things standing inside a closed loop right now. */
-  private ringed(): Enemy[] {
-    if (!this.thread.loops.length) return [];
-    return this.enemies.filter((e) => !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss && e.emerge <= 0 && this.thread.inLoop(e.x, e.y));
+  private ringed(th: Thread): Enemy[] {
+    if (!th.loops.length) return [];
+    return this.enemies.filter((e) => !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss && e.emerge <= 0 && th.inLoop(e.x, e.y));
   }
 
   /** What a pull would be worth this instant. Pure: also drives the live preview. */
-  tally(): Tally {
-    const th = this.thread, st = this.stats;
+  tally(th: Thread = this.thread): Tally {
+    const st = this.stats;
     let chips = st.chips + th.laces.length * st.laceChips, beads = 0, bestRun = 0;
     const species: string[] = [], seen = new Set<number>(), runs = new Map<number, number>();
     for (const b of th.beads) {
-      chips += b.ent.weight * (b.how === 'pierced' ? 1 : st.snagWeight);
+      chips += b.ent.weight * (b.how === 'pierced' ? st.beadWeight : st.snagWeight);
       if (b.how === 'pierced') {
         const r = (runs.get(b.k) ?? 0) + 1;
         runs.set(b.k, r);
@@ -812,7 +921,7 @@ export class World {
       seen.add(b.ent.id);
       species.push(b.ent.species);
     }
-    const ring = this.ringed();
+    const ring = this.ringed(th);
     for (const e of ring) {
       chips += e.weight * st.snagWeight;
       beads++;
@@ -835,23 +944,31 @@ export class World {
   }
 
   pull(): Cinch | null {
-    const p = this.player, th = this.thread;
+    const p = this.player;
     p.pullT = 0;
     p.crossRefunds = 0;
-    const anchor = th.anchor();
-    const ring = this.ringed();
-    if (!anchor || (!th.beads.length && !th.laces.length && !ring.length)) {
-      if (!th.empty) th.reset();
-      this.emit({ e: 'emptyPull', x: p.x, y: p.y });
-      return null;
-    }
     if (p.state === 'lunge') {
       p.state = 'free';
+      p.hooked = null;
+      this.thread.drawing = false;
+      this.thread.sort();
       p.vx = p.ldx * 260;
       p.vy = p.ldy * 260;
       p.sinceLunge = 0;
     }
-    const tally = this.tally();
+    return this.pullThread(this.thread);
+  }
+
+  pullThread(th: Thread): Cinch | null {
+    const p = this.player;
+    const anchor = th.anchor();
+    const ring = this.ringed(th);
+    if (!anchor || (!th.beads.length && !th.laces.length && !ring.length)) {
+      if (!th.empty) th.reset();
+      if (th === this.thread) this.emit({ e: 'emptyPull', x: p.x, y: p.y });
+      return null;
+    }
+    const tally = this.tally(th);
     const pts: number[] = [];
     for (const q of th.polyline()) pts.push(q.x, q.y);
     const forms: Partial<Record<PatternId, number>> = {};
@@ -870,7 +987,7 @@ export class World {
     }
     // Lay out what flies.
     const seen = new Set<Ent>();
-    const fly = (e: Ent, k: number): void => {
+    const fly = (e: Ent, k: number, u: number): void => {
       if (e === anchor.ent || seen.has(e) || e.dead) return;
       seen.add(e);
       e.yank = c.id;
@@ -879,13 +996,13 @@ export class World {
         c.still.push(e);
         return;
       }
-      const path = th.pathFrom(k, e.x, e.y, c.ax, c.ay);
+      const path = th.pathFrom(k, u, e.x, e.y, c.ax, c.ay);
       let L = 0;
       for (let i = 2; i < path.length; i += 2) L += dist(path[i - 2]!, path[i - 1]!, path[i]!, path[i + 1]!);
       c.flights.push({ ent: e, path, len: Math.max(L, 1), s: 0, at: 0, landed: false, struck: new Set(), dx: 0, dy: 0 });
     };
-    for (const b of th.beads) fly(b.ent, b.k);
-    for (const e of ring) fly(e, Math.max(0, th.strokes.length - 1));
+    for (const b of th.beads) fly(b.ent, b.k, b.u);
+    for (const e of ring) fly(e, Math.max(0, th.strokes.length - 1), Infinity);
     if (anchor.ent) {
       anchor.ent.yank = c.id;
       anchor.ent.strung = 0;
@@ -901,13 +1018,13 @@ export class World {
       }
     }
     launch(this, c);
-    th.reset();
-    this.syncLaces();
     this.cinches.push(c);
     this.emit({ e: 'pull', id: c.id, n: c.n, total: c.total, chips: tally.chips, mult: tally.mult * tally.final, patterns: tally.patterns, ax: c.ax, ay: c.ay, anchor: anchor.kind, closes: c.tears.some((t) => t.closes) });
     this.freeze(0.03 + Math.min(0.06, c.n * 0.008));
     if (c.n >= 4) this.slowmo(0.45, 0.1 + Math.min(0.12, c.n * 0.012));
-    for (const h of this.hooks) h.pull?.(this, c);
+    for (const h of this.hooks) h.pull?.(this, c, th);
+    th.reset();
+    this.syncLaces();
     return c;
   }
 

@@ -5,6 +5,12 @@ import type { PatternHit } from './patterns.ts';
 export type SimEvent =
   | { e: 'lunge'; x: number; y: number; dx: number; dy: number; dist: number }
   | { e: 'lungeEnd'; x: number; y: number; hits: number }
+  | { e: 'tick'; x: number; y: number; dx: number; dy: number } // a stepped lunge turning a corner
+  | { e: 'darn'; x: number; y: number; r: number }
+  | { e: 'arc'; x: number; y: number; x2: number; y2: number }
+  | { e: 'twang'; x: number; y: number; r: number }
+  | { e: 'shatter'; x: number; y: number; r: number }
+  | { e: 'notion'; x: number; y: number }
   | { e: 'dry' } // tried to lunge with no charge
   | { e: 'charge'; n: number }
   | { e: 'pierce'; ent: Ent; x: number; y: number; dx: number; dy: number; n: number; again: boolean }

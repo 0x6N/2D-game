@@ -1,0 +1,67 @@
+# Making things for Whipstitch
+
+Read `docs/GDD.md` first (sections 1-3, 6, 7, 9). This file is how to build content against the engine. Everything is TypeScript, strict. Simulation code (`src/sim`, `src/content`, `src/run`) must never touch the DOM or import from `src/gfx`, `src/view`, `src/ui` or `src/art`.
+Randomness comes from `w.rng` only. Units are world units; the screen is about 1080 x 610 of them. y points down.
+
+## The fight in thirty seconds (code names)
+
+`World` (`src/sim/world.ts`) holds `player, enemies, shots, props, tears, hazards, chalks, thread, cinches, ghosts, stats, hooks, rng, arena`. The player's lunge calls `pierce()` on what it passes, adding `Bead`s to `w.thread`. `pull()` makes a `Cinch` (`src/sim/cinch.ts`), which flies
+everything to the anchor and deals `total` damage to each (anchor twice). Tears are struck through `tearDamage`. Events (`src/sim/events.ts`) tell the view, audio and bots what happened: use `w.emit({ e: 'sfx', id, x, y })` for custom sounds.
+
+## Creatures
+
+`EnemyDef` in `src/sim/ents.ts`; see `src/content/enemies/garden.ts` for five good ones and `src/content/bosses/scarecrow.ts` for a boss and its crows. Behaviour is a generator `brain(e, w)`: `yield` = one tick (1/120 s). Helpers in `src/sim/brain.ts`: `wait, chase, orbit, wander, rush, go, stop, facePlayer, ring, fan, frontal, clock`. Use
+`clock(e)` / `wait(e, s)` rather than `w.t`, so that being strung or chilled slows the creature and being stunned pauses it. If a brain returns, it restarts. While reeled (`e.yank`), brains sleep.
+
+**Every creature must ask its own question about the thread.** `def.thread`: `'catch'` (snagged by laid thread; default), `'over'` (passes over; default for fliers), `'break'` (tears through, losing that stroke and all before it). You can also: cut (`w.cutThread(ax,ay,bx,by)`), refuse the needle (`guard` returning `'block'` or `'hurt'`),
+climb it, eat it, ride it (read `w.thread.strokes`), steal beads (remove from `w.thread.beads`, set `ent.strung = 0`), lay its own lines (`w.hazard`), change what an anchor does (`onLand(e, w, into, power)` runs when this creature is reeled into something), react to being strung (`onStrung`).
+
+Fairness rules, no exceptions:
+* Every damaging act is telegraphed for at least 0.45 s (0.6 s on first appearance bands) by a distinct pose **and**, if it covers ground, tailor's chalk: `w.chalkLine / chalkCircle / chalkCone(ownerId, ...)`. The chalk's shape is exactly the danger's shape.
+* Damage is 1. Only a boss's biggest, slowest attack may do 2.
+* Always leave a rest after an attack (0.6 s+) when it can be strung safely.
+* Shots: 150-260 u/s, radius 6-9, cold-looking. They can be strung as beads; that is a feature, so shooting should be tempting to lunge through.
+* Contact damage only from creatures that visibly mean it.
+* Use `e.setAnim(name)` for poses; the rig reads `e.anim` and `e.animT` (seconds in that anim).
+
+Numbers at difficulty 0 (health is multiplied by `hpAt(d)`; do not scale by hand): fodder hp 9-15 weight 3-5 cost 1-2; common hp 20-36 weight 6-8 cost 3-4; heavy hp 55-80 weight 12-16 cost 6-7 `armor` 8-14. Speeds: fodder 85-130, common 55-140, heavy 45-70. The player walks 252 and lunges 236 in 0.155 s.
+Weight is a gift to the player: annoying things should be worth stringing.
+
+## Art
+
+Read `src/art/emb.ts` (the stitch recorder), `src/art/shape.ts`, then `src/art/fray.ts`, `src/art/doll.ts`, `src/art/creatures/scarecrow.ts` for the standard. You write *recipes*: functions that record fabric pieces, satin fills, needle-painting, buttons, beads and knots around a pivot at (0,0). They are baked once into an atlas; a *rig* function poses the parts every frame with
+`g.part(name, x, y, rot, sx, sy)` (local units, -y up; `g.flip` mirrors by facing; set `g.flip = 1` to handle facing yourself).
+
+* Looks: folk embroidery and stuffed toys. Big readable silhouette first, then two or three materials (felt, burlap, velvet, knit, corduroy, buttons), then one charming detail. Fabric pieces need `puff` (roundness, about a third of the piece's width) and `lift` about 0.9.
+* **Colour law:** the Fray are cold and faded: ink `2b2438`, violets, plums, greys, bone `d9d0c0`, pewter; pale glowing `eye()` from `art/fray.ts`. Never saturated red/orange/gold on a hostile creature (those are the player's and rewards); muted ochre straw or brass is fine. Hostile shots read cold white-blue.
+* Props/furniture and floors may be colourful, but no reds near thread red `d2332e`, and stay mid-value so chalk, creatures and thread read on top.
+* Animate with purpose: anticipation, squash, overshoot, settle. Idle things breathe. Use `Math.sin(t * f + e.id)` for variation.
+* Budget: under about 350 stitches per part and 8 parts per creature; big boss parts up to 1500 stitches.
+* Bundle art as an `ArtPack` (`src/art/creatures/types.ts`) with `creatures`, `props`, `shots`, `hazards`, `extra`.
+
+## Looking at your work (do this constantly; the pictures are the point)
+
+    node tools/film.mjs kind=zoo id=<ids,comma> skill=none zoom=1.6 warm=1 frames=6 every=12 cols=3 w=960 h=540 tag=<yourtag>
+    node tools/film.mjs kind=room id=<biome> d=6 seed=4 skill=skilled warm=5 frames=6 every=6 w=960 h=540 tag=<yourtag>
+    node tools/film.mjs kind=room id=<biome> d=6 skill=none mended=1 warm=0.6 frames=1 w=1280 h=720 tag=<yourtag>      # the floor in full colour
+    node tools/film.mjs kind=boss id=<boss> d=5 skill=skilled warm=8 frames=6 every=10 w=960 h=540 tag=<yourtag>
+
+Each prints the path of a contact sheet; open it with the Read tool and *look*. Judge silhouettes at real size, contrast against the floor, whether poses explain themselves, whether anything pops or detaches. Iterate until you would be proud of a screenshot. Always use your own `tag`. The machine has 4 cores shared with others: never run more than one film at a time, keep w=960 h=540 or smaller except for finals.
+
+    node tools/run.mjs tools/boss.ts <bossId> <d> 8 [patches]      # headless boss fights at four skill levels
+    node tools/run.mjs tools/duel.ts <enemyId> [count] [d]          # headless: how the bots fare against one kind of creature
+    node tools/run.mjs tools/patches.ts <patchId,...|all>            # measures patches against a baseline
+    node_modules/.bin/tsc --noEmit                                   # must be clean for your files
+
+## Patches
+
+`PatchDef` in `src/run/types.ts`; examples in `src/content/patches/starter.ts`. A patch is one sentence you can act on, plus a short *matched* clause (active when it touches the same cloth). `make({ matched, lv, mem, night })` returns `Hooks` (`src/sim/hooks.ts`). `lv` is 2 once reinforced: scale your numbers. `mem` survives between rooms: use it for patches that grow. Scoring happens in
+`tally(w, t)`: add to `t.chips` (flat worth), `t.mult` (additive multiplier) or multiply `t.final` (rare, powerful). `tally` also runs every tick for the live preview, so it must have **no side effects**; count things in `knot`, `kill`, `mend`, `pierce` and read them back. Emit `w.emit({ e: 'patch', id, x, y })` when a patch visibly fires so its square can flash.
+
+Prefer patches that change what the player *does* (where to finish, what to draw, when to pull, what to risk) over bigger numbers. Power budget, early game: a plain patch is worth about +15-25% average tally or an equivalent comfort; matched about +35-50%; fine patches half as much again with a catch or a condition; heirlooms change a rule.
+
+## Biomes and bosses
+
+`BiomeDef`, `BossDef`, `RuleDef` in `src/content/biomes/types.ts`; registries in `src/content/index.ts` and `src/art/creatures/index.ts` (the integrator edits those two files unless you are told otherwise).
+A `FloorPalette` (`src/art/floors.ts`) gives four or five calm ground cloths, three or four accents, binding, quilting thread and a `scatter` embroidery function. Look at it with `mended=1` and with `mended=0`.
+Furniture is `PropDef` + `PropArt`, placed by `furnish(w, spec, rng)` on `spec.furniture` spots. Good furniture is something you can *use*: an anchor, a missile, cover, a hazard you can turn round.

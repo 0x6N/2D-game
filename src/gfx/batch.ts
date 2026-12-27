@@ -48,7 +48,7 @@ void main(){
   float a = c.a*v_tint.a;
   o0 = vec4(col*a, a);
   o1 = vec4((nn*.5+.5)*a, n.b/max(n.a,1e-3)*a, a);
-  o2 = vec4(col*v_fx.z*a + vec3(1.,.95,.85)*v_fx.x*.8*a, a);
+  o2 = vec4(col*v_fx.z*a + vec3(1.,.95,.85)*v_fx.x*.3*a, a);
 }`;
 
 const FLOATS = 24;

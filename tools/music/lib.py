@@ -289,6 +289,12 @@ class Cue:
         self.stems.setdefault(stem, []).append(t)
         return t
 
+    def perc(self, stem, events, gain=0.0, send=0.12, human=0.004):
+        """Haberdashery percussion (perc.py). events: (beat, name, vel, pan); see perc.grid."""
+        self.percs = getattr(self, 'percs', [])
+        self.percs.append((stem, list(events), gain, send, human))
+        self.stems.setdefault(stem, [])
+
     @property
     def seconds(self):
         return self.beats * 60 / self.bpm
@@ -297,13 +303,16 @@ class Cue:
         jobs = []
         for sname, tracks in self.stems.items():
             for i, tr in enumerate(tracks):
-                src = tr
+                seed = int(hashlib.sha1(f'{self.name}{sname}{i}{self.seed}'.encode()).hexdigest()[:8], 16)
+                # Humanise once, then repeat the very same performance on every pass, so loops are periodic.
+                rng = np.random.default_rng(seed)
+                base = [(t + (rng.normal(0, tr.human) if tr.human else 0), d, p, int(max(1, min(127, v + (rng.normal(0, tr.vel_human) if tr.vel_human else 0))))) for t, d, p, v in tr.notes]
+                src = Track(tr.inst, tr.gain, tr.pan, tr.send, 0, 0, width=tr.width, delay=tr.delay)
+                src.notes, src.cc = base, list(tr.cc)
                 if self.loop:
-                    src = Track(tr.inst, tr.gain, tr.pan, tr.send, tr.human, tr.vel_human, width=tr.width, delay=tr.delay)
-                    src.notes = tr.notes + [(t + self.beats, d, p, v) for t, d, p, v in tr.notes] + [(t + self.beats * 2, d, p, v) for t, d, p, v in tr.notes if t < 16]
+                    src.notes = base + [(t + self.beats, d, p, v) for t, d, p, v in base] + [(t + self.beats * 2, d, p, v) for t, d, p, v in base if t < 16]
                     src.cc = tr.cc + [(t + self.beats, c, v) for t, c, v in tr.cc] + [(t + self.beats * 2, c, v) for t, c, v in tr.cc if t < 16]
                 end = self.beats * (2 if self.loop else 1) + 16 + self.tail
-                seed = int(hashlib.sha1(f'{self.name}{sname}{i}{self.seed}'.encode()).hexdigest()[:8], 16)
                 jobs.append((sname, tr, _midi(src, self.tempo, seed, end)))
         with ThreadPoolExecutor(workers) as ex:
             audio = list(ex.map(lambda j: _render(j[2]), jobs))
@@ -325,17 +334,33 @@ class Cue:
             d = out.setdefault(sname, [np.zeros((total, 2)), np.zeros((total, 2))])
             d[0] += x
             d[1] += x * tr.send
+        import perc as P
+        for i, (sname, ev, g, send, hum) in enumerate(getattr(self, 'percs', [])):
+            rng = np.random.default_rng(self.seed * 31 + i)
+            ev = [(b + (rng.normal(0, hum) / spb if hum else 0), a, v * rng.uniform(0.92, 1.05), q, k) for k, (b, a, v, q) in enumerate(sorted(ev))]
+            if self.loop:
+                ev = ev + [(b + self.beats, a, v, q, k) for b, a, v, q, k in ev] + [(b + self.beats * 2, a, v, q, k) for b, a, v, q, k in ev if b < 16]
+            x = P.render(ev, total, spb) * db(g - 9)
+            d = out.setdefault(sname, [np.zeros((total, 2)), np.zeros((total, 2))])
+            d[0] += x
+            d[1] += x * send
+        for k in self.stems:
+            out.setdefault(k, [np.zeros((total, 2)), np.zeros((total, 2))])
         res = {}
         for k, (dry, wet) in out.items():
             res[k] = dry + reverb(filt(wet, 'high', 180, 1), self.space)
         return res
 
     def crop(self, x, lead=1.6):
-        """Second pass, plus a little of the third so the player can place its loop points safely."""
+        """The second pass, with what would have come next folded into its first 60 ms, then a little repeat
+        so the player can put its loop points anywhere (MP3 decoders disagree about where a file starts)."""
         if not self.loop:
             return x
-        s = int(round(SR * self.seconds))
-        return x[s:s + s + int(SR * lead)]
+        s, f = int(round(SR * self.seconds)), int(SR * 0.06)
+        y = x[s:s * 2].copy()
+        k = np.linspace(0, 1, f)[:, None]
+        y[:f] = y[:f] * np.sin(k * np.pi / 2) + x[s * 2:s * 2 + f] * np.cos(k * np.pi / 2)
+        return np.concatenate([y, y[:int(SR * lead)]])
 
 
 def balance(c, stem=None):

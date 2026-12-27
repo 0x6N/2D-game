@@ -5,6 +5,8 @@ import { type Emb, Weave } from './emb.ts';
 import * as S from './shape.ts';
 import { mix, ramp, shade, type Rgb } from '../core/color.ts';
 import type { Recipe } from '../gfx/atlas.ts';
+import type { ArtPack } from './creatures/types.ts';
+import { enemyRigs } from '../view/rigs.ts';
 
 export const FRAY = {
   ink: 0x2b2438 as Rgb,
@@ -16,7 +18,8 @@ export const FRAY = {
   steel: 0xaab4c4 as Rgb,
 };
 
-const eye = (e: Emb, x: number, y: number, r: number): void => {
+/** The cold pale eye every Fray has. */
+export const eye = (e: Emb, x: number, y: number, r: number): void => {
   e.satin(S.ellipse(x, y, r * 1.45, r * 1.6), 0x17111f, 0.3, { w: 1.3, shadow: 0.2 });
   e.bead(x, y, r, FRAY.eye, { shadow: 0.1 });
 };
@@ -149,4 +152,25 @@ export const frayRecipes: Record<string, Recipe> = {
     e.back(S.ellipse(0, -15, 16, 8), 0x8a5a2f, { w: 1.1, closed: true });
   },
   'prop/bigbutton': (e) => void e.button(0, 0, 20, 0x3f7f7a, 4, 0.4, 0xf3e6cf),
+};
+
+const pick = (pre: string): Record<string, Recipe> => Object.fromEntries(Object.entries(frayRecipes).filter(([k]) => k.startsWith(pre)));
+
+export const GARDEN_ART: ArtPack = {
+  creatures: [
+    { id: 'lint', colors: [0xb7b1c4, 0x8d879b, 0x57506a, 0xb99a5f], recipes: pick('lint/'), rig: enemyRigs['lint']! },
+    { id: 'snippet', colors: [0xc6ced9, 0x8a7a52, 0x7d8798], recipes: pick('snippet/'), rig: enemyRigs['snippet']! },
+    { id: 'pincushion', colors: [0x6d3f63, 0x8a5280, 0x3d2540, 0xe9e2d2], recipes: pick('pincushion/'), rig: enemyRigs['pincushion']! },
+    { id: 'thimble', colors: [0x9aa3b5, 0x4a4258, 0x596274], recipes: pick('thimble/'), rig: enemyRigs['thimble']! },
+    { id: 'moth', colors: [0xe2d8c6, 0xb9ae9f, 0x6b6072], recipes: pick('moth/'), rig: enemyRigs['moth']! },
+  ],
+  props: [
+    { id: 'reel', recipes: pick('prop/reel'), draw: (g, p) => g.part('prop/reel', 0, -10, Math.sin(p.wobble * 16) * p.wobble * 0.16) },
+    { id: 'bigbutton', recipes: pick('prop/bigbutton'), draw: (g, p, t) => g.part('prop/bigbutton', 0, -2, Math.sin(p.wobble * 16) * p.wobble * 0.16 + (p.yank ? t * 9 : 0)) },
+  ],
+  shots: [
+    { kind: 'pin', recipe: frayRecipes['shot/pin']!, turn: 'aim', r: 7.5 },
+    { kind: 'dust', recipe: frayRecipes['shot/dust']!, turn: 'spin', r: 8 },
+  ],
+  extra: { ...pick('blob'), ...pick('fx/'), ...pick('pick/') },
 };

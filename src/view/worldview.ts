@@ -5,7 +5,7 @@ import { Cloth } from '../gfx/cloth.ts';
 import { Ribbons } from '../gfx/ribbon.ts';
 import type { World } from '../sim/world.ts';
 import type { Cinch } from '../sim/cinch.ts';
-import type { Stroke } from '../sim/patterns.ts';
+import { type Stroke, pieces } from '../sim/patterns.ts';
 import type { Enemy, Prop, Shot, Tear } from '../sim/ents.ts';
 import type { SimEvent } from '../sim/events.ts';
 import { EYELET_GAP } from '../sim/ents.ts';
@@ -14,21 +14,14 @@ import { type Rgb, mix } from '../core/color.ts';
 import { Rng, hash1, noise1 } from '../core/rng.ts';
 import { Particles } from './particles.ts';
 import { Numbers, drawText } from './numbers.ts';
-import { Rig, drawDoll, enemyRigs, type DollPose } from './rigs.ts';
+import { Rig, drawDoll, type DollPose } from './rigs.ts';
+import { CREATURE_ART, HAZARD_ART, PROP_ART, SHOT_ART } from '../art/creatures/index.ts';
 import { type FloorPalette, quiltFloor } from '../art/floors.ts';
 import { PATTERNS } from '../sim/patterns.ts';
 
 export const RED: Rgb = 0xd2332e;
 const HOT: Rgb = 0xff8a5c;
 const COLD: Rgb = 0xbfe6ff;
-
-const PALETTE: Record<string, Rgb[]> = {
-  lint: [0xb7b1c4, 0x8d879b, 0x57506a, 0xb99a5f],
-  snippet: [0xc6ced9, 0x8a7a52, 0x7d8798],
-  pincushion: [0x6d3f63, 0x8a5280, 0x3d2540, 0xe9e2d2],
-  thimble: [0x9aa3b5, 0x4a4258, 0x596274],
-  moth: [0xe2d8c6, 0xb9ae9f, 0x6b6072],
-};
 
 interface Flower {
   sprite: string;
@@ -74,6 +67,8 @@ export class WorldView {
   private toastY = 0;
   private cam = { x: 0, y: 0, zoom: 1 };
   shakeScale = 1;
+  threadColor: Rgb = RED;
+  threadGlow = 0;
   faded = 1;
 
   constructor(readonly r: Renderer, readonly w: World, readonly pal: FloorPalette, seed = 1) {
@@ -97,7 +92,7 @@ export class WorldView {
   }
 
   colors(e: { def?: { id: string }; species: string }): Rgb[] {
-    return PALETTE[e.def?.id ?? ''] ?? [0x8d879b, 0x57506a, 0xd9d0c0];
+    return CREATURE_ART.get(e.def?.id ?? '')?.colors ?? [0x8d879b, 0x57506a, 0xd9d0c0];
   }
 
   // ------------------------------------------------------------------ events
@@ -293,6 +288,38 @@ export class WorldView {
         c.poke(e.x, e.y, e.r * 2, 620);
         this.bump(0.5);
         break;
+      case 'tick':
+        c.poke(e.x, e.y, 40, -90);
+        fx.burst(e.x, e.y, 2, [this.threadColor], 90, { life: 0.35, up: 70 });
+        break;
+      case 'darn':
+        fx.stitchRing(e.x, e.y, 8, e.r, [this.threadColor, 0xf3e6cf], 0.32, 0.8);
+        break;
+      case 'arc': {
+        const n = 6, d = dist(e.x, e.y, e.x2, e.y2), an = Math.atan2(e.y2 - e.y, e.x2 - e.x);
+        let ox = e.x, oy = e.y;
+        for (let i = 1; i <= n; i++) {
+          const u = i / n, j = i === n ? 0 : this.rng.spread(d * 0.11);
+          const x = lerp(e.x, e.x2, u) - Math.sin(an) * j, y = lerp(e.y, e.y2, u) + Math.cos(an) * j;
+          fx.spark({ kind: Glow.Streak, x: (ox + x) / 2, y: (oy + y) / 2 - 8, w0: dist(ox, oy, x, y) * 0.62, h0: 3.2, h1: 0.5, rot: Math.atan2(y - oy, x - ox), color: 0xffd9a0, life: 0.13, hdr: 2.6 });
+          ox = x;
+          oy = y;
+        }
+        break;
+      }
+      case 'twang':
+        fx.stitchRing(e.x, e.y, 10, e.r, [this.threadColor, 0xfff1d6], 0.4, 1.2);
+        c.pinch(e.x, e.y, e.r * 1.6, -700);
+        this.bump(0.25);
+        break;
+      case 'shatter':
+        fx.stitchRing(e.x, e.y, 6, e.r, [0xe4f4ff, 0xa8d3ea], 0.36, 1);
+        fx.burst(e.x, e.y, 14, [0xe4f4ff, 0xa8d3ea, 0xffffff], 300, { life: 0.6 });
+        this.bump(0.14);
+        break;
+      case 'notion':
+        fx.stitchRing(e.x, e.y, 8, 70, [0xe9b44c, 0xf3e6cf], 0.5, 1.1);
+        break;
       case 'slam':
         fx.fluff(e.x, e.y, 5, 0xd9d0c0, 160);
         c.poke(e.x, e.y, 90, -240);
@@ -366,15 +393,11 @@ export class WorldView {
 
   // ------------------------------------------------------------------ frame
 
-  /** `alpha` blends between the previous and current simulation tick; `dt` is real seconds. */
-  frame(alpha: number, dt: number, opts: { hud?: boolean } = {}): void {
+  /** Moves everything cosmetic forward without drawing. */
+  advance(dt: number, px = this.w.player.x, py = this.w.player.y): void {
     const r = this.r, w = this.w, p = w.player;
     this.t += dt;
     r.time = this.t;
-    const X = (e: { x: number; px: number }): number => lerp(e.px, e.x, alpha);
-    const Y = (e: { y: number; py: number }): number => lerp(e.py, e.y, alpha);
-    const px = X(p), py = Y(p);
-
     // Smoothed action envelopes.
     const lunging = p.state === 'lunge';
     this.lunge = lunging ? 1 : damp(this.lunge, 0, 16, dt);
@@ -397,19 +420,49 @@ export class WorldView {
     const a = w.arena;
     let ext = 0;
     for (const n of w.thread.strokes) ext = Math.max(ext, dist(n.x0, n.y0, px, py));
-    const zoomT = clamp(1.08 - Math.max(0, ext - 260) * 0.0006, 0.86, 1.08);
+    // Bosses share the frame.
+    let bx = 0, by = 0, bn = 0;
+    for (const e of w.enemies) if (e.boss && !e.dead) {
+      bx += e.x;
+      by += e.y;
+      bn++;
+    }
+    if (bn) {
+      bx /= bn;
+      by /= bn;
+      ext = Math.max(ext, dist(bx, by, px, py) * 1.1);
+    }
+    const zoomT = clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08);
     this.cam.zoom = damp(this.cam.zoom, zoomT, 2.4, dt);
     const vw = r.viewW / this.cam.zoom, vh = r.viewH / this.cam.zoom;
     const lead = 46;
     let tx = px + Math.cos(p.aim) * lead, ty = py + Math.sin(p.aim) * lead * 0.8;
+    if (bn) {
+      tx = lerp(tx, bx, 0.36);
+      ty = lerp(ty, by - 30, 0.36);
+    }
     const mx = Math.max(0, a.w / 2 + 70 - vw / 2), my = Math.max(0, a.h / 2 + 70 - vh / 2);
     tx = clamp(tx, -mx, mx);
     ty = clamp(ty, -my, my);
+    if (this.t < 0.1) {
+      this.cam.x = tx;
+      this.cam.y = ty;
+      this.cam.zoom = zoomT;
+    }
     this.cam.x = damp(this.cam.x, tx, 5.2, dt);
     this.cam.y = damp(this.cam.y, ty, 5.2, dt);
     this.shake = Math.max(0, this.shake - dt * 1.9);
     this.kickX = damp(this.kickX, 0, 13, dt);
     this.kickY = damp(this.kickY, 0, 13, dt);
+  }
+
+  /** `alpha` blends between the previous and current simulation tick; `dt` is real seconds. */
+  frame(alpha: number, dt: number, opts: { hud?: boolean } = {}): void {
+    const r = this.r, w = this.w, p = w.player;
+    const X = (e: { x: number; px: number }): number => lerp(e.px, e.x, alpha);
+    const Y = (e: { y: number; py: number }): number => lerp(e.py, e.y, alpha);
+    const px = X(p), py = Y(p);
+    this.advance(dt, px, py);
     const sh = this.shake * this.shake * 17;
     const c = r.cam;
     c.x = this.cam.x;
@@ -451,11 +504,23 @@ export class WorldView {
       else rb.drawChalk(cv, 2, [ch.x, ch.y, ch.r, 0], [ch.ang, ch.half], k, this.t, 0xe4f4ff);
     }
 
+    for (const hz of w.hazards) {
+      const art = HAZARD_ART.get(hz.kind);
+      if (!art || hz.dead) continue;
+      this.rig.at(b, hz.x, hz.y, 1, 1, 0, {});
+      art.draw(this.rig, hz, this.t, w);
+    }
+    b.flush(cv);
+
     // shadows
-    for (const q of w.props) if (!q.dead) b.shadow('blob', X(q) + 5, Y(q) + q.r * 0.55, { sx: q.r / 13, sy: q.r / 11 }, 0.42, 1.4);
+    for (const q of w.props) {
+      const k = PROP_ART.get(q.def.id)?.shadow ?? 1;
+      if (!q.dead && k > 0) b.shadow('blob', X(q) + 5, Y(q) + q.r * 0.55, { sx: (q.r / 13) * k, sy: (q.r / 11) * k }, 0.42, 1.4);
+    }
     for (const e of w.enemies) {
       if (e.hidden) continue;
-      const s = (e.r / 13) * this.emergeK(e), f = e.def.flying ? 0.7 : 1;
+      const s = (e.r / 13) * this.emergeK(e) * (CREATURE_ART.get(e.def.id)?.shadow ?? 1), f = e.def.flying ? 0.7 : 1;
+      if (s <= 0) continue;
       b.shadow('blob', X(e) + (e.def.flying ? 9 : 3), Y(e) + e.r * 0.62 + (e.def.flying ? 9 : 0), { sx: s * f, sy: s * f }, e.def.flying ? 0.26 : 0.4, 1.6);
     }
     for (const s of w.shots) b.shadow('blob', X(s) + 4, Y(s) + 9, { sx: s.r / 17, sy: s.r / 15 }, 0.3, 1.4);
@@ -503,14 +568,14 @@ export class WorldView {
   }
 
   private drawEnemy(e: Enemy, x: number, y: number): void {
-    const b = this.r.batch, rig = enemyRigs[e.def.id];
+    const b = this.r.batch, art = CREATURE_ART.get(e.def.id);
     const k = this.emergeK(e);
     const st = e.stun > 0 && !e.yank ? Math.sin(this.t * 34 + e.id) * 0.1 : 0;
     const strung = e.strung > 0 ? Math.sin(this.t * 22 + e.id * 3) * 1.3 : 0;
     const spin = e.yank ? this.t * 13 + e.id : st;
     const flash = e.flash > 0 ? e.flash / 0.12 : 0;
-    this.rig.at(b, x + strung, y, k, Math.cos(e.face) < 0 ? -1 : 1, spin, { flash: flash * 0.85, fade: 0, a: e.emerge > 0.45 ? (0.55 - e.emerge) * 10 : 1 });
-    if (rig) rig(this.rig, e, this.t, this.w);
+    this.rig.at(b, x + strung, y, k, Math.cos(e.face) < 0 ? -1 : 1, spin, { flash: flash * (e.boss ? 0.22 : 0.6), fade: 0, a: e.emerge > 0.45 ? (0.55 - e.emerge) * 10 : 1 });
+    if (art) art.rig(this.rig, e, this.t, this.w);
     else this.rig.part('lint/body', 0, -4);
     if (e.hp < e.maxHp && e.tough && !e.boss) this.hpBar(x, y - e.r * e.scale - 22, e.hp / e.maxHp, e.r * 1.5);
   }
@@ -521,16 +586,16 @@ export class WorldView {
   }
 
   private drawShot(s: Shot, x: number, y: number): void {
-    const b = this.r.batch;
-    const n = s.kind === 'dust' ? 'shot/dust' : 'shot/pin';
-    const rot = s.kind === 'dust' ? this.t * 5 + s.id : s.spin;
-    const k = Math.min(1, s.age * 9);
-    b.draw(n, x, y - 6, { rot, sx: (s.r / 7.5) * k, glow: s.strung ? 0.1 : 0.55 });
+    const art = SHOT_ART.get(s.kind) ?? SHOT_ART.get('pin')!;
+    const rot = art.turn === 'spin' ? this.t * 5 + s.id : art.turn === 'aim' ? (s.strung ? s.spin : Math.atan2(s.vy, s.vx)) : 0;
+    this.r.batch.draw(`shot/${art.kind}`, x, y - 6, { rot, sx: (s.r / art.r) * Math.min(1, s.age * 9), glow: s.strung ? 0.1 : 0.55 });
   }
 
   private drawProp(q: Prop, x: number, y: number): void {
-    const wb = Math.sin(q.wobble * 16) * q.wobble * 0.16;
-    this.r.batch.draw(`prop/${q.def.id}`, x, y - (q.def.id === 'reel' ? 10 : 2), { rot: wb + (q.yank ? this.t * 9 : 0) });
+    const art = PROP_ART.get(q.def.id);
+    if (!art) return;
+    this.rig.at(this.r.batch, x, y, 1, 1, 0, {});
+    art.draw(this.rig, q, this.t, this.w);
   }
 
   private pose: DollPose = { x: 0, y: 0, aim: 0, face: 0, run: 0, walk: 0, lunge: 0, lungeAng: 0, land: 0, hurt: 0, pull: 0, dead: 0, t: 0, lean: 0, scale: 1 };
@@ -591,7 +656,8 @@ export class WorldView {
     const th = this.w.thread, strokes = th.strokes, n = th.tally?.beads ?? 0;
     for (const k of this.slack.keys()) if (!strokes.includes(k)) this.slack.delete(k);
     const heat = clamp01((n - 2) / 7), tail = strokes.length >= this.w.stats.spool;
-    const col = mix(RED, 0xff5a3c, heat * 0.8);
+    const base = this.threadColor, col = mix(base, mix(base, 0xffb070, 0.45), heat * 0.8);
+    const twin = this.w.stats.twin;
     const ex = this.tipX || px, ey = this.tipY || py;
     // Fill the loops very faintly so a closed ring reads as a trap.
     const line = th.polyline();
@@ -616,7 +682,23 @@ export class WorldView {
       // The end that is about to slip loose frays and pales.
       if (tail && a.k === 0 && line[i + 1]?.k !== 0) this.emit(rb, 1.6, mix(col, 0xe9b7a4, 0.45 + 0.25 * Math.sin(this.t * 12)), 0);
     }
-    this.emit(rb, 1.75, col, heat * 0.4);
+    this.emit(rb, 1.75, col, this.threadGlow + heat * 0.12);
+    // The second line of a twin needle.
+    if (twin) for (const s of strokes) {
+      const live = th.drawing && s === strokes[strokes.length - 1];
+      pieces(s, (ax, ay, bx, by) => {
+        const l = dist(ax, ay, bx, by) || 1, nx = (-(by - ay) / l) * twin, ny = ((bx - ax) / l) * twin;
+        this.bn = 0;
+        this.seg(ax + nx, ay + ny, bx + nx, by + ny, this.slack.get(s), live ? 0.8 : 0.55);
+        this.emit(rb, 1.5, mix(col, 0xf3e6cf, 0.18), this.threadGlow);
+      });
+    }
+    for (const g of this.w.ghosts) for (const s of g.th.strokes) pieces(s, (ax, ay, bx, by) => {
+      this.bn = 0;
+      this.seg(ax, ay, bx, by, undefined, 0.7);
+      rb.strand(this.buf, this.bn, 1.9, g.kind === 'shadow' ? 0x5a3f86 : 0xb0524a, Math.min(1, g.t * 2) * 0.8, 0.05);
+      this.bn = 0;
+    });
     // Stitches where the needle went in and out of the cloth.
     for (const s of strokes) for (const [x, y] of [[s.x0, s.y0], [s.x1, s.y1]] as const) {
       if (th.drawing && s === strokes[strokes.length - 1] && x === s.x1) continue;
@@ -635,7 +717,7 @@ export class WorldView {
         this.buf[i * 2 + 1] = ey + Math.sin(back) * L * u * 0.8 + Math.cos(this.t * 4.3 + u * 6) * 2.6 * u;
         this.bn++;
       }
-      rb.strand(this.buf, this.bn, 1.5, RED, 1, 0.05, 0.5);
+      rb.strand(this.buf, this.bn, 1.5, this.threadColor, 1, 0.02 + this.threadGlow, 0.5);
       this.bn = 0;
     }
     // Pulls in flight.
@@ -675,7 +757,7 @@ export class WorldView {
         this.buf[this.bn * 2 + 1] = lerp(c.ay - 6, ey, k);
         this.bn++;
       }
-      this.emit(rb, 2.1, 0xff7a4a, 0.45);
+      this.emit(rb, 2.1, mix(this.threadColor, 0xffc08a, 0.4), 0.2 + this.threadGlow);
     }
     this.yanks = this.yanks.filter((y) => !y.c.done && y.t < 3);
   }
@@ -688,13 +770,13 @@ export class WorldView {
       const lift = e.etype === 'enemy' && (e as Enemy).def.flying ? 18 : 7;
       this.buf.set([e.x - ux, e.y - uy - lift, e.x, e.y - lift - 2.5, e.x + ux, e.y + uy - lift]);
       rb.strandShadow(this.buf, 3, 2, 1, 2, 0.5);
-      rb.strand(this.buf, 3, w, col, 1, 0.25);
+      rb.strand(this.buf, 3, w, col, 1, 0.08);
     };
     for (const b of th.beads) {
       const s = th.strokes[b.k];
       if (!s) continue;
       const l = dist(s.x0, s.y0, s.x1, s.y1) || 1;
-      mark(b.ent, (s.x1 - s.x0) / l, (s.y1 - s.y0) / l, b.how === 'pierced' ? 0xff5a3c : 0xe08a6a, b.how === 'pierced' ? 2.3 : 1.5);
+      mark(b.ent, (s.x1 - s.x0) / l, (s.y1 - s.y0) / l, b.how === 'pierced' ? mix(this.threadColor, 0xff8a5c, 0.35) : mix(this.threadColor, 0xf3e6cf, 0.35), b.how === 'pierced' ? 2.3 : 1.5);
     }
   }
 
@@ -709,7 +791,7 @@ export class WorldView {
         for (let k = 0; k < q; k++) {
           const a = (k + 0.22) / q, b = (k + 0.78) / q;
           this.buf.set([lerp(x0, x1, a), lerp(y0, y1, a) - 6, lerp(x0, x1, b), lerp(y0, y1, b) - 6]);
-          rb.strand(this.buf, 2, 1.5 + this.loopFlash, mix(0xe9b44c, 0xffffff, this.loopFlash * 0.6), 0.95, 0.12 + this.loopFlash * 0.3);
+          rb.strand(this.buf, 2, 1.5 + this.loopFlash, mix(0xe9b44c, 0xfff0cf, this.loopFlash * 0.5), 0.95, 0.03 + this.loopFlash * 0.12);
         }
       }
     }
@@ -717,9 +799,9 @@ export class WorldView {
       const r = 7.5;
       this.buf.set([c.x - r, c.y - r - 6, c.x + r, c.y + r - 6]);
       rb.strandShadow(this.buf, 2, 2.4, 1, 3, 0.5);
-      rb.strand(this.buf, 2, 2.4, 0xf6c04a, 1, 0.12);
+      rb.strand(this.buf, 2, 2.4, 0xf6c04a, 1, 0.03);
       this.buf.set([c.x + r, c.y - r - 6, c.x - r, c.y + r - 6]);
-      rb.strand(this.buf, 2, 2.4, 0xffd978, 1, 0.16);
+      rb.strand(this.buf, 2, 2.4, 0xffd978, 1, 0.05);
     }
   }
 
@@ -764,7 +846,7 @@ export class WorldView {
           const j = t.eyelets[i + 1] ? 1 : 0, u2 = u + (j ? EYELET_GAP : 0);
           this.buf.set([x0, y0, t.x + t.dx * u - t.dy * h, t.y + t.dy * u + t.dx * h, t.x + t.dx * u2 + t.dy * h, t.y + t.dy * u2 - t.dx * h]);
           this.ribbons.strandShadow(this.buf, j ? 3 : 2, 1.9, 2, 4, 0.4);
-          this.ribbons.strand(this.buf, j ? 3 : 2, 1.9, 0xff6a44, 1, 0.3);
+          this.ribbons.strand(this.buf, j ? 3 : 2, 1.9, mix(this.threadColor, 0xff8a5c, 0.3), 1, t.ready ? 0.3 : 0.06);
         }
       }
       if (!t.mending) {
@@ -778,13 +860,17 @@ export class WorldView {
 
   private lights(px: number, py: number): void {
     const r = this.r, w = this.w;
-    r.light(px, py - 20, 110, 430, 0xffd9a0, 0.95);
+    r.light(px, py + 10, 130, 430, 0xffd9a0, 0.62);
     
     for (const t of w.tears) if (t.gape > 0.05) r.light(t.x, t.y, 34, t.len * 1.25, 0x8a7cff, 0.95 * t.gape);
     for (const s of w.shots) if (!s.strung) r.light(s.x, s.y, 26, 96, COLD, 1.05);
     const n = w.thread.tally?.beads ?? 0;
     if (n > 2) for (const q of w.thread.beads) r.light(q.ent.x, q.ent.y, 30, 110, 0xff6a3c, 0.25 + n * 0.04);
     for (const y of this.yanks) r.light(y.c.ax, y.c.ay, 70, 260, 0xffc890, 0.7);
+    for (const q of w.props) {
+      const l = PROP_ART.get(q.def.id)?.light;
+      if (l && !q.dead) r.light(q.x, q.y - 14, 60, l[0], l[1], l[2]);
+    }
     for (const c of w.chalks) if (c.kind !== 'line') r.light(c.x, c.y, 40, c.r * 1.7, COLD, 0.5 * (c.t / c.dur));
   }
 

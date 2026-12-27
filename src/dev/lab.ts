@@ -5,7 +5,7 @@ import { mix, shade, ramp } from '../core/color.ts';
 import { StitchRenderer } from '../gfx/stitchgl.ts';
 import * as D from '../art/doll.ts';
 import { letter, type GlyphFont } from '../art/lettering.ts';
-import { frayRecipes } from '../art/fray.ts';
+import { ART_RECIPES as frayRecipes } from '../art/creatures/index.ts';
 import capr from '../../.cache/fonts/caprasimo.json';
 import chan from '../../.cache/fonts/chango.json';
 import corb from '../../.cache/fonts/corben.json';

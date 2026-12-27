@@ -1,12 +1,11 @@
 // Plays whole nights with bots and reports how far they get, how strong they grow and how rooms pace out.
 // node tools/run.mjs tools/night.ts [nights] [skills,comma] [--verbose]
 import { BOTS, Bot } from '../src/sim/bot.ts';
-import { ENEMIES, GARDEN_ROOMS, PATCHES } from '../src/content/index.ts';
-import { PROPS } from '../src/content/props.ts';
+import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, roomSource } from '../src/content/index.ts';
 import { crossSeam, difficulty, mendSquare, newRun, patchSource } from '../src/run/run.ts';
 import { activePatches, equip, isHeirloom } from '../src/run/build.ts';
-import { buildWorld, makeRoom } from '../src/run/rooms.ts';
-import { previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
+import { buildBoss, buildWorld, makeRoom } from '../src/run/rooms.ts';
+import { bandOf, currentBand, previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
 import { Rng } from '../src/core/rng.ts';
 
 const N = Number(process.argv[2] ?? 12), skills = (process.argv[3] ?? 'novice,average,skilled,expert').split(',');
@@ -16,18 +15,42 @@ const wild = isHeirloom(PATCHES);
 for (const name of skills) {
   const sk = BOTS[name]!;
   const by: { n: number; t: number; hit: number; T: number; max: number; pulls: number; beads: number; died: number; strain: number; spool: number }[] = [];
-  let far = 0, fin = 0, rooms = 0, totalT = 0;
+  let far = 0, fin = 0, rooms = 0, totalT = 0, bossT = 0, bossN = 0, bossHurt = 0, bossDied = 0;
   for (let s = 0; s < N; s++) {
     const run = newRun({ seed: 9000 + s * 77, night: 1 }, src), rng = new Rng(s + 5);
     while (!run.over) {
       const opts = reachable(run);
-      if (seamOpen(run) && (rng.chance(0.55) || !opts.length)) {
+      // Keep pace with the clock: about five squares a band, then the seam.
+      const inBand = run.squares.filter((o) => o.state === 'mended' && bandOf(o.r) === currentBand(run)).length;
+      if (seamOpen(run) && (inBand >= 4 || !opts.length || run.clock > (run.seams + 1) * 150)) {
+        const boss = [...BOSSES.values()].find((b) => b.band === run.seams);
+        if (boss) {
+          const w = buildBoss(boss, difficulty(run), s + 1, ENEMIES);
+          w.player.hp = run.hp;
+          equip(w, activePatches(run, PATCHES));
+          const bot = new Bot(sk, s * 7 + 1);
+          let steps = 0;
+          while (!w.cleared && w.player.state !== 'dead' && steps++ < 120 * 240) {
+            w.step(bot.update(w));
+            w.events.length = 0;
+          }
+          bossT += w.t;
+          bossN++;
+          bossHurt += run.hp - w.player.hp;
+          run.hp = w.player.hp;
+          if (!w.cleared) {
+            bossDied++;
+            run.over = 'fell';
+            break;
+          }
+          run.hp = Math.min(6, run.hp + 2);
+        }
         crossSeam(run);
         continue;
       }
       if (!opts.length) break;
       // macro policy: matched power squares first, forward progress second
-      const q = opts.map((o) => ({ o, s: (o.patch ? 1 : 0) + (o.patch && previewLink(run, o, wild).matched ? 1.4 : 0) + (o.r % 3) * 0.35 + (o.type === 'snarl' ? 0.2 : 0) + (o.type === 'tea' && run.hp <= 3 ? 3 : 0) + rng.next() * 0.8 })).sort((a, b) => b.s - a.s)[0]!.o;
+      const q = opts.map((o) => ({ o, s: (o.patch ? 1 : 0) + (o.patch && previewLink(run, o, wild).matched ? 1.4 : 0) + (o.r % 3) * 0.9 + (o.type === 'snarl' ? 0.2 : 0) + (o.type === 'tea' && run.hp <= 3 ? 3 : 0) + rng.next() * 0.8 })).sort((a, b) => b.s - a.s)[0]!.o;
       const d = difficulty(run);
       if (q.type === 'tea') {
         run.hp = Math.min(6, run.hp + 3);
@@ -38,8 +61,9 @@ for (const name of skills) {
         mendSquare(run, q, false);
         continue;
       }
-      const spec = makeRoom(q.seed, q.type, d, GARDEN_ROOMS);
-      const w = buildWorld(spec, ENEMIES, PROPS);
+      const biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
+      const spec = makeRoom(q.seed, q.type, d, roomSource(biome));
+      const w = buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
       w.player.hp = run.hp;
       equip(w, activePatches(run, PATCHES));
       const bot = new Bot(sk, s * 31 + d);
@@ -62,7 +86,7 @@ for (const name of skills) {
     far += difficulty(run);
     if (run.over === 'finished') fin++;
   }
-  console.log(`\n== ${name}: finished ${fin}/${N}, average depth ${(far / N).toFixed(1)}, rooms ${rooms}, avg room ${(totalT / rooms).toFixed(0)}s`);
+  console.log(`\n== ${name}: finished ${fin}/${N}, average depth ${(far / N).toFixed(1)}, rooms ${rooms}, avg room ${(totalT / rooms).toFixed(0)}s, bosses ${bossN} avg ${(bossT / Math.max(1, bossN)).toFixed(0)}s hurt ${(bossHurt / Math.max(1, bossN)).toFixed(1)} died ${bossDied}`);
   console.log(' d   n  time  hits  pulls beads   avgT   maxT  strain died');
   by.forEach((r, d) => r && console.log(`${String(d).padStart(2)} ${String(r.n).padStart(3)} ${(r.t / r.n).toFixed(0).padStart(5)} ${(r.hit / r.n).toFixed(2).padStart(5)} ${(r.pulls / r.n).toFixed(1).padStart(6)} ${(r.beads / Math.max(1, r.pulls)).toFixed(1).padStart(5)} ${(r.T / Math.max(1, r.pulls)).toFixed(0).padStart(6)} ${String(r.max).padStart(6)} ${(r.strain / r.n).toFixed(0).padStart(6)} ${String(r.died).padStart(4)}`));
 }
