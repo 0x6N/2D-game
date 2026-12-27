@@ -407,7 +407,7 @@ export class WorldView {
         this.aber = Math.max(this.aber, k * 0.034);
         // And the whole quilt hears about it.
         if (k > 0.72) this.swells.push({ x: e.x, y: e.y, t: 0, k });
-        this.numbers.add(String(e.felt), e.x, e.y - 40, 24 + k * 56, k > 0.72 ? 0xffe9a8 : k > 0.42 ? 0xffd27a : 0xfff1d6, { life: 0.95 + k * 0.7, vy: -60, punch: 0.9 + k * 1.3, rot: this.rng.spread(0.08) });
+        this.numbers.add(String(e.felt), e.x, e.y - 40, 24 + k * 56, k > 0.72 ? 0xffe9a8 : k > 0.42 ? 0xffd27a : 0xfff1d6, { life: 0.95 + k * 0.7, vy: -60, punch: 0.9 + k * 1.3, rot: this.rng.spread(0.08), total: true });
         break;
       }
       case 'hit':
@@ -1665,15 +1665,25 @@ export class WorldView {
     this.snipped = this.snipped.filter((q) => q.t <= 0.64);
   }
 
+  /** How far the names of a pull and its sum have been moved out of the way. */
+  private nudge = 0;
   private drawToasts(b: Renderer['batch'], dt: number): void {
     // A pull's names go up together, and stay together in the picture.
     const on = this.shown();
     let high = 1e9;
     for (const q of this.toasts) if (!q.small && q.t >= 0) high = Math.min(high, q.y - q.t * 16);
-    const down = Math.max(0, on.y0 + 12 - high);
+    // Out from under the top edge; and clear of the total, wherever that has got to: over it if there is room up there, and under it if not.
+    let want = Math.max(0, on.y0 + 12 - high);
+    const T = this.numbers.place(on), up = this.toasts.filter((q) => !q.small && q.t >= 0), sum = this.adding, group = up.length || sum;
+    if (T && group) {
+      const ys = [...up.map((q) => q.y - q.t * 16), ...(sum ? [sum.y - Math.min(sum.t, 1.25) * 16] : [])], top = Math.min(...ys) - 13, bot = Math.max(...ys) + 12;
+      if (top + want < T.y + T.h && bot + want > T.y - T.h) want = T.y - T.h - 3 - bot + top >= on.y0 ? T.y - T.h - 3 - bot : T.y + T.h + 5 - top;
+    }
+    this.nudge = group ? (T ? damp(this.nudge, want, 16, dt) : want) : 0;
+    const down = this.nudge;
     for (const q of this.pats) {
       q.t += dt;
-      const k = clamp01(q.t / 0.13), s = (0.35 + 0.65 * k) * (1 + 0.35 * Math.sin(Math.min(1, q.t / 0.22) * Math.PI)), a = q.t > 0.62 ? 1 - (q.t - 0.62) / 0.26 : 1, y = q.y - 20 * (1 - (1 - Math.min(1, q.t / 0.7)) ** 2);
+      const k = clamp01(q.t / 0.13), s = (0.35 + 0.65 * k) * (1 + 0.35 * Math.sin(Math.min(1, q.t / 0.22) * Math.PI)), a = q.t > 0.62 ? 1 - (q.t - 0.62) / 0.26 : 1, y0 = q.y - 20 * (1 - (1 - Math.min(1, q.t / 0.7)) ** 2), y = T && Math.abs(q.x - T.x) < T.w + 14 && Math.abs(y0 - T.y) < T.h + 12 ? T.y + T.h + 15 : y0;
       if (a <= 0) continue;
       b.shadow(q.n, q.x + 2, y + 4, { sx: s }, 0.35 * a, 1.5);
       b.draw(q.n, q.x, y, { sx: s, a, rot: -0.09 + 0.05 * k, glow: 0.22 * (1 - k) + 0.08 });

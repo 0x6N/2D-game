@@ -26,6 +26,8 @@ interface Pop {
   /** One of several the same. */
   of?: number;
   n?: number;
+  /** What a pull came to: everything else keeps clear of it. */
+  total?: boolean;
 }
 
 const WORD = 30;
@@ -76,6 +78,16 @@ export class Numbers {
   }
   clear(): void {
     this.pops.length = 0;
+  }
+  /** Where the latest total is, as it is being drawn: its middle, and how far it goes to either side. Nothing once it has begun to fade. */
+  place(box: Box): { x: number; y: number; w: number; h: number } | null {
+    for (let i = this.pops.length - 1; i >= 0; i--) {
+      const p = this.pops[i]!;
+      if (!p.total || p.t > p.life * 0.9) continue;
+      const w = textWidth(p.text, p.size / SIZE) / 2, h = p.size * 0.44;
+      return { x: clamp(p.x, box.x0 + w, Math.max(box.x0 + w, box.x1 - w)), y: clamp(p.y, box.y0 + p.size * 0.5, box.y1 - p.size * 0.5), w, h };
+    }
+    return null;
   }
   update(dt: number): void {
     for (const p of this.pops) {

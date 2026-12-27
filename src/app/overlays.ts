@@ -446,7 +446,15 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
       if (i >= 0) rows[i]!.focus({ preventScroll: true });
       rows[i]?.scrollIntoView({ block: 'nearest' });
     });
-    layer.addEventListener('click', (e) => rows[hit(e)]?.click());
+    // (A finger cannot point without touching: the first time it says which, and the second time it means it.)
+    layer.addEventListener('click', (e) => {
+      const i = hit(e);
+      if (i < 0) return;
+      if (i === was) return rows[i]!.click();
+      was = i;
+      if (!o.options[i]!.disabled) rows[i]!.focus({ preventScroll: true });
+      rows[i]!.scrollIntoView({ block: 'nearest' });
+    });
   }
   // Back from trying something on: the list is where it was left.
   if (first) requestAnimationFrame(() => first?.scrollIntoView({ block: 'center' }));
