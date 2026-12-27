@@ -547,8 +547,9 @@ export class Game {
     if (this.folded.has(run)) return;
     this.folded.add(run);
     const { found, scraps } = this.settle(run, by);
-    const beast = ENEMIES.get(by), who = BOSSES.has(by) ? said(BOSSES.get(by)!, this.meta.done).saying : by === 'tear' ? 'The breath of a tear' : beast?.name ?? '';
-    const tip = by === 'tear' ? 'It swells before it blows. Go through it, or get outside the ring.' : BOSSES.has(by) ? BOSSES.get(by)!.enemies[0]?.about ?? '' : beast?.about ?? '';
+    // (Somebody who holds a seam is known by what they said, and by how they were saying it this time.)
+    const beast = ENEMIES.get(by), boss = BOSSES.get(by), way = boss?.leans?.[(this.meta.leant[boss.id] ?? 0) - 1], who = boss ? way?.saying ?? said(boss, this.meta.done).saying : by === 'tear' ? 'The breath of a tear' : beast?.name ?? '';
+    const tip = by === 'tear' ? 'It swells before it blows. Go through it, or get outside the ring.' : boss ? way?.about ?? boss.enemies[0]?.about ?? '' : beast?.about ?? '';
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : by === 'gave-up' ? 'You went back to bed.' : who ? `You came apart. (${who}, mostly.)${tip ? `\n${tip}` : ''}` : 'You came apart.';
     const s = run.stats, rec = this.meta.gallery[0]!, rows: [string, string][] = [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]];
     const most = Object.entries(s.did ?? {}).sort((a, b) => b[1][0] - a[1][0])[0];
