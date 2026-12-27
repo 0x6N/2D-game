@@ -21,5 +21,5 @@ export const LAYOUTS: Layout[] = [
   { id: 'fork', size: 2, rows: ['#T#.#T#', '###.###', '#X###X#', '.##B##.', '..#P#..'] },
   { id: 'bridge', size: 3, rows: ['##T..T##', '#X#..#X#', '###TT###', '#X#..#X#', '##P..T##'] },
   { id: 'box', size: 1, rows: ['##T##', 'T#B#T', '##X##', 'T#P#T'] },
-  { id: 'long', size: 3, rows: ['T####T####T', '##X##R##X##', '#####P#####', 'T####T####T'] },
+  { id: 'long', size: 3, rows: ['##T###T##', 'T#X#R#X#T', '#########', '##T#P#T##'] },
 ];
