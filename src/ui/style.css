@@ -242,7 +242,7 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 @media (max-aspect-ratio:1/1){.tpause:not(.left){top:calc(5px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));width:40px;height:40px} .knobbed .hud .tr{right:calc(58px + env(safe-area-inset-right))}}
 .askew{margin:0 0 calc(4*var(--u));opacity:.85} @media (max-aspect-ratio:1/1){.askew{flex-basis:100%;order:9}}
 .choice.sure small::after{content:' Tap again to buy it.';color:var(--red);font-style:italic}
-/* A little more of them than can be seen: a near miss is still meant. */
-.tbtn::before{content:'';position:absolute;inset:-9px;border-radius:50%} .tpull::before{inset:-20px}
+/* A little more of them than can be seen: a near miss is still meant. (Not of the pocket, which spends something: the gap between the two belongs to the other.) */
+.tbtn::before{content:'';position:absolute;inset:-9px;border-radius:50%} .tpull::before{inset:-20px} .tnotion::before{content:none}
 /* For a thumb it is a button and not a line of small print. */
 @media (pointer:coarse){.lgall{justify-self:start;min-height:40px;padding:0 calc(16*var(--u));border:2px dashed rgba(246,234,210,.5);border-radius:calc(12*var(--u));background:rgba(50,40,63,.7);text-decoration:none;opacity:1}}
