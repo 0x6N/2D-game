@@ -2,6 +2,10 @@
 import type { App } from './app.ts';
 import { MapScene } from './scenes/map.ts';
 import { RoomScene, type RoomResult } from './scenes/room.ts';
+import type { PlaceScene } from './scenes/place.ts';
+import { TeaScene } from './scenes/tea.ts';
+import { type Goods, StallScene } from './scenes/stall.ts';
+import { KeepsakeScene } from './scenes/keepsake.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../content/index.ts';
 import { crossSeam, depthAt, mendSquare, mercy, newRun, nextQuilt, patchSource, progress, seamDepth, STALL, stallPrice, type NewRun } from '../run/run.ts';
 import { isHeirloom, activePatches, equip } from '../run/build.ts';
@@ -462,12 +466,23 @@ export class Night {
     return list[i] ?? null;
   }
 
+  /** Goes somewhere quiet, and is there when the lights are up. */
+  private visit<T extends PlaceScene>(make: () => T): Promise<T> {
+    return new Promise((there) => this.app.go(() => {
+      const s = make();
+      s.onPause = () => this.onPause();
+      void s.ready.then(() => there(s));
+      return s;
+    }));
+  }
+
   private async tea(q: Square): Promise<void> {
-    const run = this.run, u = this.app.ui;
+    const run = this.run;
     this.app.audio.play('tea');
+    const place = await this.visit(() => new TeaScene(this.app, BAND_ORDER[bandOf(q.r)]!, q.seed));
     while (true) {
       const i = await choose(this.app, {
-        title: 'Tea', cls: 'linen shown', picture: u.icon('type.tea.big', (e) => emblem(e, 'tea', 2.4), 4), text: 'A cup the size of a bath, still warm. Somebody has left the biscuit tin where a person could reach it.',
+        title: 'Tea', aside: true, on: (o) => (place.at = o), text: 'A cup the size of a bath, still warm. Somebody has left the biscuit tin where a person could reach it.',
         options: [
           { label: 'Drink it while it is hot', note: `${words(mercy(run).tea)} stuffing back. (${run.hp} of ${run.hpMax})`, disabled: run.hp >= run.hpMax },
           { label: 'See to a patch', note: 'Reinforce one: its numbers double.', disabled: !run.squares.some((s) => s.state === 'mended' && s.patch && s.level < 2) },
@@ -487,9 +502,10 @@ export class Night {
           (run.owe ??= {}).found = got;
         }
       }
+      this.app.audio.sfx('heal');
+      await place.show(i);
       break;
     }
-    this.app.audio.sfx('heal');
     this.done(q);
   }
 
@@ -497,12 +513,12 @@ export class Night {
     const run = this.run, rng = new Rng(q.seed), u = this.app.ui, ask = (base: number): number => stallPrice(base, bandOf(q.r));
     this.app.audio.play('tea');
     this.app.audio.mix({ lift: 1 });
-    const goods: { label: string; note: string; price: number; icon?: HTMLElement; /** Why not, if not. */ not?: () => string; buy: () => Promise<boolean> | boolean }[] = [];
-    for (const n of rng.shuffle([...NOTIONS]).slice(0, 2)) goods.push({ label: n.name, note: `For your pocket, once: ${n.text.charAt(0).toLowerCase()}${n.text.slice(1)}`, price: ask(n.price * STALL.notion), icon: u.icon(`notion.${n.id}`, n.icon), not: () => (run.notions.length >= POCKETS ? 'Your pockets are full.' : ''), buy: () => run.notions.length < POCKETS && !!run.notions.push(n.id) });
+    const goods: { label: string; note: string; price: number; on: Goods; icon?: HTMLElement; /** Why not, if not. */ not?: () => string; buy: () => Promise<boolean> | boolean }[] = [];
+    for (const n of rng.shuffle([...NOTIONS]).slice(0, 2)) goods.push({ on: { kind: 'notion', id: n.id }, label: n.name, note: `For your pocket, once: ${n.text.charAt(0).toLowerCase()}${n.text.slice(1)}`, price: ask(n.price * STALL.notion), icon: u.icon(`notion.${n.id}`, n.icon), not: () => (run.notions.length >= POCKETS ? 'Your pockets are full.' : ''), buy: () => run.notions.length < POCKETS && !!run.notions.push(n.id) });
     const pat = rng.pick(PATTERN_IDS);
-    goods.push({ label: `Pattern Slip: ${PATTERNS[pat].name}`, note: `${PATTERNS[pat].how} Worth half as much again, tonight.`, price: ask(STALL.slip), buy: () => !!this.slip(rng, pat) });
-    goods.push({ label: 'Half an hour with a darning mushroom', note: `${words(mercy(run).mushroom)} stuffing back.`, price: ask(STALL.mushroom), not: () => (run.hp >= run.hpMax ? 'You are as full as you go.' : ''), buy: () => run.hp < run.hpMax && !!(run.hp = Math.min(run.hpMax, run.hp + mercy(run).mushroom)) });
-    goods.push({ label: 'Re-cover a patch', note: 'Same patch, different cloth. Useful if it is sitting next to the wrong people.', price: ask(STALL.recover), buy: async () => {
+    goods.push({ on: { kind: 'slip', id: pat }, label: `Pattern Slip: ${PATTERNS[pat].name}`, note: `${PATTERNS[pat].how} Worth half as much again, tonight.`, price: ask(STALL.slip), buy: () => !!this.slip(rng, pat) });
+    goods.push({ on: { kind: 'mushroom' }, label: 'Half an hour with a darning mushroom', note: `${words(mercy(run).mushroom)} stuffing back.`, price: ask(STALL.mushroom), not: () => (run.hp >= run.hpMax ? 'You are as full as you go.' : ''), buy: () => run.hp < run.hpMax && !!(run.hp = Math.min(run.hpMax, run.hp + mercy(run).mushroom)) });
+    goods.push({ on: { kind: 'swatches' }, label: 'Re-cover a patch', note: 'Same patch, different cloth. Useful if it is sitting next to the wrong people.', price: ask(STALL.recover), buy: async () => {
       const s = await this.pickPatch('Which one?', 'He holds up swatches.');
       if (!s) return false;
       const f = await choose(this.app, { title: 'In what?', text: 'Mind the nap.', options: FABRICS.map((k) => ({ label: FABRIC[k].name, note: FABRIC[k].about, disabled: k === s.fabric, icon: this.app.ui.icon(`pack.${k}`, (e) => emblem(e, k, 1)) })) });
@@ -511,23 +527,25 @@ export class Night {
     } });
     if (rng.chance(0.6)) {
       const t = rng.pick(THREADS.filter((x) => x.id !== run.thread));
-      goods.push({ label: t.name, note: `Instead of your ${threadById(run.thread).name}, tonight. ${t.how}`, price: ask(STALL.thread), buy: () => !!(run.thread = t.id) });
+      goods.push({ on: { kind: 'thread', id: t.id }, label: t.name, note: `Instead of your ${threadById(run.thread).name}, tonight. ${t.how}`, price: ask(STALL.thread), buy: () => !!(run.thread = t.id) });
     }
-    const sold = new Set<number>();
+    const sold = new Set<number>(), place = await this.visit(() => new StallScene(this.app, goods.map((g) => g.on), BAND_ORDER[bandOf(q.r)]!, q.seed));
     while (true) {
       const opts: ChoiceOpt[] = goods.map((g, i) => ({ label: g.label, note: `${sold.has(i) ? 'Sold.' : `**${g.price}** buttons. ${g.not?.() || g.note}`}`, disabled: sold.has(i) || run.buttons < g.price || !!g.not?.(), icon: g.icon ? (g.icon.cloneNode(true) as HTMLElement) : null }));
       goods.forEach((g, i) => {
         if (g.icon) opts[i]!.icon = u.icon(`notion.${NOTIONS.find((n) => n.name === g.label)?.id}`, NOTIONS.find((n) => n.name === g.label)!.icon);
       });
-      const i = await choose(this.app, { title: 'Mr. Pomfret\'s Stall', cls: 'wide linen', picture: u.icon('type.stall.big', (e) => emblem(e, 'stall', 2.2)), text: `"Everything must go. Not tonight. In general." You have **${run.buttons}** button${run.buttons === 1 ? '' : 's'}. What you do not spend goes in the tin.`, options: [...opts, { label: 'That will be all' }] });
+      const i = await choose(this.app, { title: 'Mr. Pomfret\'s Stall', aside: true, on: (o) => (place.at = o), text: `"Everything must go. Not tonight. In general." You have **${run.buttons}** button${run.buttons === 1 ? '' : 's'}. What you do not spend goes in the tin.`, options: [...opts, { label: 'That will be all' }] });
       const g = goods[i];
       if (!g) break;
       if (await g.buy()) {
         run.buttons -= g.price;
         sold.add(i);
         this.app.audio.sfx('ui.buy');
+        void place.show(i);
       } else this.app.audio.sfx('ui.no');
     }
+    await place.show(-1);
     this.done(q);
   }
 
@@ -538,16 +556,19 @@ export class Night {
     const k = rng.pick(pool);
     run.seen.push(k.id);
     this.app.audio.play('keepsake');
-    const pic = MOTIFS[k.id];
-    const i = await choose(this.app, { title: k.title, text: k.text, cls: k.id in MOTIFS ? 'linen shown' : 'linen', picture: pic ? this.app.ui.icon(`motif.${k.id}`, pic, 4) : null, options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${c.cost}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
-    const c = k.choices[i]!;
+    const place = await this.visit(() => new KeepsakeScene(this.app, k.id, BAND_ORDER[band]!, k.choices.map((o) => o.effects), q.seed));
+    const i = await choose(this.app, { title: k.title, text: k.text, aside: true, on: (o) => (place.at = o), options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${c.cost}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
+    const c = k.choices[i]!, seen = place.show(i);
     if (c.cost) run.buttons -= c.cost;
+    // Anything that has to be asked about waits until everybody has seen what happened. The rest is told while it happens.
+    if (c.effects.some((e) => /^patch:(reinforce|lose)|matched/.test(e))) await seen;
     const notes: string[] = [];
     for (const e of c.effects) {
       const n = await this.effect(e, rng);
       if (n) notes.push(n);
     }
-    await notice(this.app, '', `${c.result}${notes.length ? `\n\n*${notes.join(' ')}*` : ''}`, 'Go on', 'linen', pic ? this.app.ui.icon(`motif.${k.id}`, pic, 4) : undefined);
+    await notice(this.app, '', `${c.result}${notes.length ? `\n\n*${notes.join(' ')}*` : ''}`, 'Go on', 'linen', undefined, true);
+    await seen;
     if (run.hp <= 0) {
       run.over = 'fell';
       this.by = 'keepsake';
