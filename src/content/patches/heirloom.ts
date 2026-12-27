@@ -1,3 +1,423 @@
+// The heirlooms: twelve things that this house and this street have never been able to throw away. Each one changes a rule.
+// They count as every cloth, so almost any neighbour matches them: write the matched clause as part of the thing, not as a treat.
+//
+// Where each one comes from, in the words the player may have read. Change both or neither.
+//   prince-tights     theatre.tights    'Stand still,' said Nell, to Prince Charming, who was being darned.
+//   second-prize      harbour.regatta   Regatta, under-twelves: second, to a boy with a moustache.
+//   usherettes-torch  theatre.ices      Forty pence a tub in the interval, from Linnet, who also told you how it ended.
+//   fifth-fitting     reel.plum         Mr. Ormerod's dressing-gown. It fitted the first time. (btn.ormerod counts to five.)
+//   fifty-four-loops  btn.bride         A wedding dress. Fifty-four of them down the back, with loops.
+//   nells-pinny       garden.pins       Pins off the workroom floor, a penny a dozen. (She has a mouthful of them in btn.porter.)
+//   exit-pursued      theatre.bear      By a bear, except the night Linnet was the bear, and caught him.
+//   left-on-the-line  btn.frozen        Linnet's blue cardigan, forgotten on the line, frozen solid with its arms out.
+//   landing-curtain   reel.hem          Four inches too long, so Nell took it up. Pocket is the four inches. It asks after her.
+//   home-sweet-ho     garden.sampler    It says HOME SWEET HO, and Nell had it framed.
+//   nine-feet         theatre.scarf     Nell never waited up. She was knitting. (kitchen.parcel is where it went.)
+//   coat-came-back    btn.sevenforsix   Posted to Linnet. Returned: 'not known at this address'.
 import type { PatchDef } from '../../run/types.ts';
+import type { Enemy, Tear } from '../../sim/ents.ts';
+import type { World } from '../../sim/world.ts';
+import { type Bead, Thread } from '../../sim/thread.ts';
+import { DT, type Brain } from '../../sim/types.ts';
+import { MATERIALS, SHAPE_IDS, type ShapeId, newStroke, readSet, strokeLength } from '../../sim/patterns.ts';
+import { dist, len, pointInPolygon, polygonArea, segIntersect, segT } from '../../core/math.ts';
 
-export const HEIRLOOM: PatchDef[] = [];
+// ------------------------------------------------------------------ shared
+
+/** Lets the square on the map, and anybody listening, know that it has just done something. */
+const fires = (w: World, id: string, x: number, y: number): void => w.emit({ e: 'patch', id, x, y });
+const small = (e: Enemy): boolean => !e.tough && e.def.cost < 3;
+const free = (e: Enemy): boolean => !e.dead && !e.hidden && !e.strung && !e.yank;
+
+/** A small creature that has seen a bear. It does what it always did, but turns tail whenever that would bring it any nearer. */
+const FEAR = 190;
+function* spooked(e: Enemy, w: World, inner: Brain): Brain {
+  let vx = 0, vy = 0, face = e.face;
+  while (true) {
+    e.vx = vx;
+    e.vy = vy;
+    e.face = face;
+    if (inner.next().done) inner = e.def.brain(e, w);
+    vx = e.vx;
+    vy = e.vy;
+    face = e.face;
+    const p = w.toPlayer(e), v = len(vx, vy), k = v / 40;
+    // Only its walk is turned round. Once it has made up its mind to jump, it jumps.
+    if (p.d < FEAR && v < e.def.speed * 1.4 && k > 0.2) {
+      const s = Math.max(e.def.speed * 1.15, 110) * Math.min(1, k);
+      e.vx = -p.x * s;
+      e.vy = -p.y * s;
+      e.face = Math.atan2(e.vy, e.vx);
+    }
+    yield;
+  }
+}
+
+export const HEIRLOOM: PatchDef[] = [
+  // Everything runs at a tenth of the pace while she stands there. It only holds its breath when there is something in the room to be
+  // still for, so waiting for the next tear to open takes no longer than it ever did.
+  {
+    id: 'prince-tights', name: 'The Prince\'s Tights', fabric: 'silk', rarity: 'heirloom',
+    text: 'While you stand still, so does everything else.', matched: 'And your pins come back while you do.',
+    make: (c) => {
+      let held = 0;
+      return { tick: (w) => {
+        const p = w.player;
+        if (p.state !== 'free' || p.moving || p.landT > 0 || p.sinceLunge < 0.16 || p.hurtT < 0.4 || w.cinches.length || w.cleared || !(w.enemies.some((e) => free(e) && e.emerge <= 0) || w.shots.some((s) => !s.strung))) {
+          held = 0;
+          return;
+        }
+        if (held % 66 === 0) w.emit({ e: 'sfx', id: 'clock', x: p.x, y: p.y, power: 2 });
+        if (held++ === 0) fires(w, 'prince-tights', p.x, p.y);
+        w.slowmo(0.1 / c.lv, 0.03);
+        if (c.matched && p.charges < w.stats.pins) p.regen += ((DT - w.dt) / w.stats.pinRegen) * c.lv;
+      } };
+    },
+  },
+  // A rosette is for wearing. Draw one good figure early and every pull after it is that much better, however plain.
+  {
+    id: 'second-prize', name: 'Second Prize', fabric: 'cotton', rarity: 'heirloom',
+    text: 'Once sewn, your best figure counts on every pull you make for the rest of the square.', matched: 'And you wear it into the next one.',
+    make: (c) => {
+      let worn: { id: ShapeId; mult: number } | null = null;
+      return {
+        roomStart: () => {
+          if (c.matched && c.mem['mult']) worn = { id: SHAPE_IDS[c.mem['fig']!]!, mult: c.mem['mult'] };
+          c.mem['mult'] = 0;
+        },
+        tally: (_w, t) => void (worn && t.beads > 0 && (t.mult += worn.mult * c.lv)),
+        pull: (w, k, th) => {
+          const p = w.player, s = k.tally.shape;
+          if (worn) w.emit({ e: 'shape', id: worn.id, x: k.ax, y: k.ay + 40, r: 46, strokes: [] });
+          if (!s || th !== w.thread) return;
+          if (s.mult > (c.mem['mult'] ?? 0)) {
+            c.mem['mult'] = s.mult;
+            c.mem['fig'] = SHAPE_IDS.indexOf(s.id);
+          }
+          if (worn && worn.mult >= s.mult) return;
+          worn = { id: s.id, mult: s.mult };
+          fires(w, 'second-prize', p.x, p.y);
+          w.emit({ e: 'darn', x: p.x, y: p.y, r: 52 });
+          w.emit({ e: 'sfx', id: 'notion', x: p.x, y: p.y, power: 0.8 });
+        },
+      };
+    },
+  },
+  // The end comes first: lace the tear, then go and fetch whatever you want to throw at it.
+  {
+    id: 'usherettes-torch', name: 'The Usherette\'s Torch', fabric: 'velvet', rarity: 'heirloom',
+    text: 'Once your thread has been through a tear it ends there, whatever you go through afterwards.', matched: 'Things strung after that are worth 3 more each.',
+    make: (c) => {
+      const since = new WeakMap<Thread, number>();
+      return {
+        pierce: (w, k) => {
+          const th = w.thread, l = [...th.laces].reverse().find((q) => q.tear.open && !q.tear.dead && !q.tear.mending);
+          if (!l) return;
+          if (!since.has(th)) {
+            since.set(th, w.t);
+            fires(w, 'usherettes-torch', l.tear.x, l.tear.y);
+          }
+          if (k.ent.etype === 'tear' || th.ends.some((e) => e.ent === l.tear)) return;
+          const q = l.tear.eyeletPos(l.eyelet);
+          th.ends.push({ ent: l.tear, k: l.k, u: l.u, ox: q.x - l.tear.x, oy: q.y - l.tear.y });
+        },
+        tally: (_w, t) => {
+          const from = since.get(t.thread);
+          if (c.matched && from !== undefined) for (const b of t.thread.beads) if (b.t > from && b.ent.etype !== 'shot') t.chips += 3 * c.lv;
+        },
+      };
+    },
+  },
+  // He had it fitted five times. What is left after the fourth is one stitch, and the number on the tear says so.
+  {
+    id: 'fifth-fitting', name: 'The Fifth Fitting', fabric: 'velvet', rarity: 'heirloom',
+    text: 'The 5th pull to end on a tear shuts it, however small it is.', matched: 'The 4th.',
+    make: (c) => {
+      const seen = new Map<number, number>();
+      return { knot: (w, k) => {
+        const t = k.tear?.tear;
+        if (!t || t.dead || k.tear!.closes) return;
+        const n = (seen.get(t.id) ?? 0) + 1;
+        seen.set(t.id, n);
+        w.emit({ e: 'crossing', x: t.x, y: t.y, n: n * 2 });
+        if (n < (c.matched ? 4 : 5) - c.lv) return;
+        t.strain = t.maxStrain = 1;
+        t.flash = 1;
+        fires(w, 'fifth-fitting', t.x, t.y);
+        w.emit({ e: 'twang', x: t.x, y: t.y, r: 70 });
+      } };
+    },
+  },
+  {
+    id: 'fifty-four-loops', name: 'Fifty-Four Loops', fabric: 'lace', rarity: 'heirloom',
+    text: 'Close a loop round a tear and it is laced all the way along, and your thread ends on it.', matched: 'And a quarter of its strain comes off.',
+    make: (c) => {
+      const done = new Map<Tear, Thread>();
+      return { loop: (w, l) => {
+        const th = w.thread, k = th.strokes.length - 1, u = th.drawn;
+        for (const t of w.tears) {
+          if (!t.open || t.dead || t.mending || done.get(t) === th || !pointInPolygon(t.x, t.y, l.poly)) continue;
+          done.set(t, th);
+          let i = 0;
+          for (let j = 0; j < t.eyelets.length; j++) {
+            if (t.eyelets[j] !== 0) continue;
+            t.eyelets[j] = 1;
+            th.laces.push({ tear: t, eyelet: j, k, u });
+            const q = t.eyeletPos(j), have = j + 1;
+            w.after(0.04 * i++, () => w.emit({ e: 'stitch', x: q.x, y: q.y, tear: t, have, need: t.eyelets.length }));
+          }
+          th.touch(t, u, 0, 0);
+          fires(w, 'fifty-four-loops', t.x, t.y);
+          const off = c.matched && (t.warden === null || t.warden.dead) ? Math.min(t.strain - 1, Math.ceil(t.maxStrain * 0.25 * c.lv)) : 0;
+          if (off < 1) continue;
+          t.strain -= off;
+          t.flash = 1;
+          w.emit({ e: 'tearHit', ent: t, amount: off, left: t.strain });
+        }
+      } };
+    },
+  },
+  {
+    id: 'nells-pinny', name: 'Nell\'s Pinny', fabric: 'cotton', rarity: 'heirloom',
+    text: 'Lunge as often as you like: you never run out of pins.', matched: 'And each pin you have adds +0.3 multiplier.',
+    make: (c) => ({
+      stats: (s) => void (s.whiff = Math.min(s.whiff, s.landing)),
+      tally: (w, t) => void (c.matched && t.beads > 0 && (t.mult += w.stats.pins * 0.3 * c.lv)),
+      tick: (w) => {
+        const p = w.player;
+        if (p.charges >= w.stats.pins) return;
+        // It only makes a point of it when it was the last one.
+        if (p.charges <= 0) fires(w, 'nells-pinny', p.x, p.y);
+        p.charges = w.stats.pins;
+      },
+    }),
+  },
+  {
+    id: 'exit-pursued', name: 'Exit, Pursued', fabric: 'velvet', rarity: 'heirloom',
+    text: 'Small creatures run away from you instead of at you.', matched: 'Snagged or looped, they count double.',
+    make: (c) => ({
+      stats: (s) => void (c.matched && (s.snagWeight += 1.5 * c.lv)),
+      tick: (w) => {
+        for (const e of w.enemies) {
+          if (e.n['spooked'] || !e.brain || !small(e)) continue;
+          e.n['spooked'] = 1;
+          e.brain = spooked(e, w, e.brain);
+        }
+      },
+    }),
+  },
+  {
+    id: 'left-on-the-line', name: 'Left Out on the Line', fabric: 'denim', rarity: 'heirloom',
+    text: 'The first time a pull would finish something off it freezes stiff instead, and can be strung again.', matched: 'Frozen things are worth half as much again.',
+    make: (c) => ({ damage: (w, d) => {
+      const e = d.ent as unknown as Enemy;
+      if ((d.src !== 'cinch' && d.src !== 'impact' && d.src !== 'knot') || e.tough || (e.n['stiff'] ?? 0) >= c.lv || d.amount - (d.pierce ? 0 : e.armor) < e.hp) return;
+      e.n['stiff'] = (e.n['stiff'] ?? 0) + 1;
+      if (c.matched) e.weight *= 1.5;
+      d.amount = 0;
+      e.hp = 1;
+      e.armor = 0;
+      e.guarding = e.spiky = false;
+      e.invuln = 0.6;
+      e.stun = Math.max(e.stun, 7);
+      e.chill = Math.max(e.chill, 7);
+      w.emit({ e: 'shatter', x: e.x, y: e.y, r: e.r + 14 });
+      fires(w, 'left-on-the-line', e.x, e.y);
+    } }),
+  },
+  // She was four inches of it once, and there is plenty more where she came from.
+  {
+    id: 'landing-curtain', name: 'The Landing Curtain', fabric: 'silk', rarity: 'heirloom',
+    text: 'However you left the last square, you start the next one with at least 4 stuffing.', matched: 'At least 5.',
+    make: (c) => {
+      let done = false;
+      return { tick: (w) => {
+        if (done) return;
+        done = true;
+        const p = w.player, n = Math.min(w.stats.maxHp, (c.matched ? 5 : 4) + c.lv - 1) - p.hp;
+        if (n <= 0 || p.state === 'dead') return;
+        w.heal(n);
+        fires(w, 'landing-curtain', p.x, p.y);
+        w.emit({ e: 'darn', x: p.x, y: p.y, r: 58 });
+      } };
+    },
+  },
+  {
+    id: 'home-sweet-ho', name: 'Home Sweet Ho', fabric: 'lace', rarity: 'heirloom',
+    text: 'Any 3 of the 4 materials make a Sampler.', matched: 'And sets of either kind count double.',
+    make: (c) => ({
+      tally: (w, t) => {
+        // Count it as if the last thing it needs were there, in the space where Linnet ran out of room.
+        const short = MATERIALS.filter((m) => t.kinds[m] === 0), s = short.length === 1 ? readSet({ ...t.kinds, [short[0]!]: 1 }, w.levels) : null, old = t.set;
+        if (s && s.mult > (old?.mult ?? 0)) {
+          t.mult += s.mult - (old?.mult ?? 0);
+          t.set = s;
+          if (old) t.patterns.splice(t.patterns.indexOf(old), 1);
+          t.patterns.unshift(s);
+        }
+        if (c.matched && t.set) t.mult += t.set.mult * c.lv;
+      },
+      pull: (w, k) => void (k.tally.set && fires(w, 'home-sweet-ho', k.ax, k.ay)),
+    }),
+  },
+  // A thread of its own that follows her about. What touches it is towed along behind like tins after a wedding, and belongs to whatever
+  // she is sewing at the time. They end up in a row, so the thing to do is turn round. Scissors and the like cut themselves free of it.
+  {
+    id: 'nine-feet', name: 'Nine Feet of Scarf', fabric: 'wool', rarity: 'heirloom',
+    text: 'It trails behind you wherever you go, and whatever touches it is strung.', matched: 'So is anything you run a ring round.',
+    make: (c) => {
+      const scarf = new Thread(), ghost = { th: scarf, t: Infinity, kind: 'scarf' }, on = new WeakMap<Bead, number>(), long = 9 * 66 * c.lv;
+      /** The way she came, newest first: x, y, x, y... */
+      const way: number[] = [];
+      let tow: { e: Enemy; s: number }[] = [], ringT = 0;
+      scarf.strokes = [newStroke(0, 0), newStroke(0, 0), newStroke(0, 0)];
+      scarf.born = [-9, -9, -9];
+      const leg = (i: number): number => dist(way[i]!, way[i + 1]!, way[i + 2]!, way[i + 3]!);
+      /** So many paces back along it. */
+      const back = (s: number): [number, number] => {
+        let i = 0;
+        for (; i + 3 < way.length; i += 2) {
+          const l = leg(i), u = s / (l || 1);
+          if (u <= 1) return [way[i]! + (way[i + 2]! - way[i]!) * u, way[i + 1]! + (way[i + 3]! - way[i + 1]!) * u];
+          s -= l;
+        }
+        return [way[i]!, way[i + 1]!];
+      };
+      /** How far along it a point lies, and how far off. */
+      const along = (x: number, y: number): { s: number; d: number } => {
+        const r = { s: 0, d: Infinity };
+        for (let i = 0, s = 0; i + 3 < way.length; s += leg(i), i += 2) {
+          const u = segT(x, y, way[i]!, way[i + 1]!, way[i + 2]!, way[i + 3]!), d = dist(x, y, way[i]! + (way[i + 2]! - way[i]!) * u, way[i + 1]! + (way[i + 3]! - way[i + 1]!) * u);
+          if (d < r.d) {
+            r.d = d;
+            r.s = s + leg(i) * u;
+          }
+        }
+        return r;
+      };
+      const wind = (w: World, e: Enemy, s: number): void => {
+        tow.push({ e, s });
+        e.strung = 1;
+        e.toss = null;
+        e.stun = Math.max(e.stun, 0.4);
+        w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: w.thread.beads.length + tow.length });
+        fires(w, 'nine-feet', e.x, e.y);
+      };
+      const can = (w: World, e: Enemy): boolean => free(e) && !e.boss && !e.fixed && e.emerge <= 0 && !e.def.onHeld && (e.n['free'] ?? 0) <= w.t;
+      return {
+        tick: (w, dt) => {
+          const p = w.player, th = w.thread, k = th.strokes.length - 1;
+          ringT -= dt;
+          if (w.cleared || p.state === 'dead') {
+            w.ghosts = w.ghosts.filter((g) => g !== ghost);
+            return;
+          }
+          if (!w.ghosts.includes(ghost)) w.ghosts.push(ghost);
+          if (way.length < 4 || dist(p.x, p.y, way[2]!, way[3]!) > 15) way.unshift(p.x, p.y);
+          way[0] = p.x;
+          way[1] = p.y;
+          for (let i = 0, d = 0; i + 3 < way.length; i += 2) if ((d += leg(i)) > long) way.length = i + 4;
+          // Three strands side by side, which is as near as thread gets to knitting.
+          for (const j of [0, 1, 2]) {
+            const s = scarf.strokes[j]!, pts: number[] = [];
+            for (let i = 0; i < way.length; i += 2) {
+              const a = Math.max(0, i - 2), b = Math.min(way.length - 2, i + 2), dx = way[b]! - way[a]!, dy = way[b + 1]! - way[a + 1]!, l = len(dx, dy) || 1, o = (j - 1) * 4.4;
+              pts.push(way[i]! - (dy / l) * o, way[i + 1]! + (dx / l) * o);
+            }
+            [s.x0, s.y0] = [pts[0]!, pts[1]!];
+            [s.x1, s.y1] = [pts[pts.length - 2]!, pts[pts.length - 1]!];
+            s.mid = pts.slice(2, -2);
+          }
+          // Whatever the engine has caught on it for itself is let go and wound in properly here.
+          for (const b of scarf.beads) if (!b.ent.dead && !b.ent.yank) b.ent.strung = 0;
+          scarf.beads = [];
+          for (const e of w.enemies) {
+            if (!can(w, e)) continue;
+            const q = along(e.x, e.y);
+            if (q.s > 24 && q.d < e.r * 0.7 + 11) wind(w, e, q.s);
+          }
+          // Crossing her own scarf closes a ring, on foot or in the air.
+          if (c.matched && ringT <= 0) for (let i = 6; i + 3 < way.length; i += 2) {
+            if (!segIntersect(way[0]!, way[1]!, way[2]!, way[3]!, way[i]!, way[i + 1]!, way[i + 2]!, way[i + 3]!)) continue;
+            const poly = way.slice(2, i + 2);
+            if (Math.abs(polygonArea(poly)) < 3000) continue;
+            ringT = 0.35;
+            const n = tow.length;
+            for (const e of w.enemies) if (can(w, e) && pointInPolygon(e.x, e.y, poly)) wind(w, e, along(e.x, e.y).s);
+            w.emit({ e: 'loop', poly, x: p.x, y: p.y, n: tow.length - n });
+            break;
+          }
+          tow = tow.filter((q) => !q.e.dead && !q.e.yank);
+          for (const { e, s } of tow) {
+            const [x, y] = back(s);
+            if (k < 0) {
+              e.x += (x - e.x) * 0.2;
+              e.y += (y - e.y) * 0.2;
+              continue;
+            }
+            const b: Bead = { ent: e, how: 'snagged', k, u: 1e5 + s, hx: x, hy: y, t: w.t, side: true };
+            on.set(b, s);
+            w.catch(b);
+          }
+          if (k < 0) return;
+          tow = [];
+          for (const b of th.beads) {
+            const s = on.get(b);
+            if (s === undefined) continue;
+            b.k = k;
+            [b.hx, b.hy] = back(s);
+          }
+        },
+      };
+    },
+  },
+  {
+    id: 'coat-came-back', name: 'The Coat Came Back', fabric: 'denim', rarity: 'heirloom',
+    text: 'A thread knocked out of your hand comes after you, with everything still on it.', matched: 'And strings whatever it meets on the way.',
+    make: (c) => {
+      let on: World['fallen'] = null, tail = newStroke(0, 0);
+      return {
+        tick: (w) => {
+          const f = w.fallen, p = w.player;
+          if (!f) {
+            on = null;
+            return;
+          }
+          const th = f.th, gone = f.dur - f.t;
+          if (f !== on) {
+            // The loose end gets a length of its own to come after her on; it is wound in again when it arrives.
+            on = f;
+            tail = newStroke(f.x, f.y);
+            th.strokes.push(tail);
+            th.born.push(w.t);
+          }
+          if (gone < 0.3 || p.state === 'dead') return;
+          f.t = Math.max(f.t, 0.4);
+          const k = th.strokes.length - 1, d = dist(p.x, p.y, f.x, f.y) || 1, s = Math.min(d, (260 + gone * 520) * c.lv * w.dt);
+          f.x += ((p.x - f.x) / d) * s;
+          f.y += ((p.y - f.y) / d) * s;
+          tail.x1 = f.x;
+          tail.y1 = f.y;
+          if (c.matched) for (const e of w.enemies) {
+            if (!free(e) || e.boss || e.emerge > 0 || dist(e.x, e.y, f.x, f.y) > e.r + 18) continue;
+            th.beads.push({ ent: e, how: 'snagged', k, u: strokeLength(tail), hx: e.x, hy: e.y, t: w.t });
+            e.strung = 1;
+            e.stun = Math.max(e.stun, 0.6);
+            w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
+          }
+          if (dist(p.x, p.y, f.x, f.y) > 40) return;
+          // Wound in: what it met hangs from the last real stroke, so nothing slips off the far end to make room.
+          const z = th.strokes[k - 1];
+          if (z) for (const b of th.beads) if (b.k === k) {
+            b.k = k - 1;
+            b.u += strokeLength(z) + 1;
+          }
+          th.strokes.pop();
+          th.born.pop();
+          on = null;
+          fires(w, 'coat-came-back', p.x, p.y);
+        },
+      };
+    },
+  },
+];

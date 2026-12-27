@@ -1,3 +1,429 @@
+// Denim: what you end on, and what is heavy. Work clothes. Every patch here sends the eye round the room for the right thing
+// to hit, hit it with, or stand well back from.
+//
+// Three ways of wearing it, and they mix:
+//   the anvil     end on a reel instead of the tear: Knuckle Down, Dinner Gong, Back Pocket, Bootstraps, Souvenir Badges
+//   the hammer    one heavy thing, over and over: Loose Button, Copper Rivets, Triple Stitching, Bar Tack, Hammer Loop
+//   the heave     hang on before you pull: Double Knee, Long Braces
+// "Furniture" is every prop that can be strung: reels, pots, crates, bollards, stoves.
 import type { PatchDef } from '../../run/types.ts';
+import type { World } from '../../sim/world.ts';
+import type { Ent } from '../../sim/types.ts';
+import type { Enemy, Prop, Tear } from '../../sim/ents.ts';
+import type { Cinch } from '../../sim/cinch.ts';
+import { Thread } from '../../sim/thread.ts';
+import { materialOf } from '../../sim/world.ts';
+import { clamp, dist, segDist2 } from '../../core/math.ts';
+import { PROPS } from '../props.ts';
 
-export const DENIM: PatchDef[] = [];
+const flash = (w: World, id: string, x: number, y: number): void => w.emit({ e: 'patch', id, x, y });
+const sound = (w: World, id: string, x: number, y: number, power = 1): void => w.emit({ e: 'sfx', id, x, y, power });
+
+/** Reels, pots, stoves. Pearl pins are not bodies, and scenery is held out of reach by its `yank`. */
+const furniture = (e: Ent | null | undefined): e is Prop => !!e && e.etype === 'prop' && !(e as Prop).def.pin;
+const free = (e: Enemy | Prop): boolean => !e.dead && !e.strung && !e.yank && (e.etype === 'prop' ? !e.def.pin && e.weight > 0 : !e.hidden && !e.boss);
+
+/** How far the burst reached: exactly the ring that was drawn. */
+const burst = (w: World, c: Cinch): number => {
+  for (let i = w.events.length - 1; i >= 0; i--) {
+    const e = w.events[i]!;
+    if (e.e === 'knot' && e.id === c.id) return e.r;
+  }
+  return w.stats.knotRadius;
+};
+
+/** A knock from outside: takes strain off a tear, and shuts it if that is enough, but is not a pull and does not count as one. */
+const knock = (w: World, t: Tear, n: number): void => {
+  n = Math.round(n);
+  if (n < 1) return;
+  if (t.warden && !t.warden.dead) return w.emit({ e: 'held', ent: t, x: t.x, y: t.y });
+  if (n >= t.strain) return w.mend(t, t.tugs === 0, 0);
+  t.strain -= n;
+  t.flash = 1;
+  w.emit({ e: 'tearHit', ent: t, amount: n, left: t.strain });
+};
+const nearestTear = (w: World, x: number, y: number): Tear | null => {
+  let best: Tear | null = null, bd = Infinity;
+  for (const t of w.tears) {
+    if (!t.open || t.dead || t.mending) continue;
+    const d = dist(t.x, t.y, x, y);
+    if (d < bd) {
+      bd = d;
+      best = t;
+    }
+  }
+  return best;
+};
+
+export const DENIM: PatchDef[] = [
+  // ------------------------------------------------------------------ plain
+  {
+    // Kneel and heave. Watch the tear: when it turns gold, that is long enough. (BIG, living dangerously)
+    id: 'double-knee', name: 'Double Knee', fabric: 'denim', rarity: 'plain',
+    text: 'Stand still before you pull and it grows, to half as much again after 1 second.', matched: 'And goes on growing, to double after 2.',
+    make: (c) => {
+      let still = 0, at = -1;
+      const most = c.matched ? 1 : 0.5, grown = (): number => Math.min(most, still / 2);
+      return {
+        tick: (w, dt) => {
+          if (at === w.ticks) return;
+          at = w.ticks;
+          const p = w.player, was = grown();
+          still = p.state === 'free' && !p.moving && p.landT <= 0 && w.thread.beads.length > 0 ? still + dt : 0;
+          if (was >= most || grown() < most) return;
+          flash(w, 'double-knee', p.x, p.y);
+          w.emit({ e: 'darn', x: p.x, y: p.y + 10, r: 34 });
+        },
+        tally: (_w, t) => void (t.final *= 1 + grown() * c.lv),
+      };
+    },
+  },
+  {
+    // Go by way of the furniture. (SETS, BIG)
+    id: 'rivets', name: 'Copper Rivets', fabric: 'denim', rarity: 'plain',
+    text: 'Reels, pots, crates and other furniture on your thread are worth 5 more each.', matched: 'And +0.2 multiplier each.',
+    make: (c) => ({
+      strung: (w, b) => {
+        if (!furniture(b.ent)) return;
+        flash(w, 'rivets', b.ent.x, b.ent.y);
+        sound(w, 'pierce_steel', b.ent.x, b.ent.y, 0.5);
+      },
+      tally: (_w, t) => {
+        for (const b of t.thread.beads) if (furniture(b.ent)) {
+          t.chips += 5 * c.lv;
+          if (c.matched) t.mult += 0.2 * c.lv;
+        }
+      },
+    }),
+  },
+  {
+    // Ending somewhere else stops being a waste of a pull. (ANCHORS, QUICK)
+    id: 'knuckles', name: 'Knuckle Down', fabric: 'denim', rarity: 'plain',
+    text: 'End a pull on anything but a tear, and the nearest tear feels half of it anyway.', matched: 'All of it.',
+    make: (c) => ({
+      knot: (w, k) => {
+        if (k.anchor.kind === 'tear') return;
+        const t = nearestTear(w, k.ax, k.ay);
+        if (!t) return;
+        flash(w, 'knuckles', k.ax, k.ay);
+        w.emit({ e: 'spill', x: k.ax, y: k.ay, x2: t.x, y2: t.y });
+        knock(w, t, k.total * (c.matched ? 1 : 0.5) * c.lv);
+      },
+    }),
+  },
+  {
+    // Something heavy to start with, to finish on, and to hit people with. (ANCHORS, SETS)
+    id: 'loose-button', name: 'Loose Button', fabric: 'denim', rarity: 'plain',
+    text: 'A big loose button comes with you into every square.', matched: 'Two of them.',
+    make: (c) => {
+      let n = 0;
+      return {
+        roomStart: (w) => {
+          const p = w.player, up = p.y > 0 ? -1 : 1;
+          for (let i = 0; i < (c.matched ? 2 : 1) * c.lv; i++) {
+            const q = w.freeSpot(p.x + (n % 2 ? 56 : -56), p.y + up * (62 + Math.floor(n++ / 2) * 52), 20), b = w.addProp(PROPS['bigbutton']!, q.x, q.y);
+            b.wobble = 1;
+            flash(w, 'loose-button', b.x, b.y);
+          }
+        },
+      };
+    },
+  },
+  {
+    // Hammer one thing until it gives. (QUICK, ANCHORS)
+    id: 'bar-tack', name: 'Bar Tack', fabric: 'denim', rarity: 'plain',
+    text: 'Keep ending on the same thing, and each pull is worth 25% more than the last.', matched: '40% more.',
+    make: (c) => {
+      let on = 0, n = 0, seen = 0;
+      return {
+        tally: (_w, t) => void (n > 0 && t.thread.anchor()?.ent?.id === on && (t.final *= 1 + n * (c.matched ? 0.4 : 0.25) * c.lv)),
+        pull: (w, k, th) => {
+          if (k.id === seen || th !== w.thread) return;
+          seen = k.id;
+          const id = k.anchor.ent?.id ?? 0;
+          if (id !== on) n = 0;
+          on = id;
+          if (!id) return;
+          if (n) {
+            flash(w, 'bar-tack', k.ax, k.ay);
+            w.emit({ e: 'darn', x: k.ax, y: k.ay, r: 22 + Math.min(60, n * 12) });
+          }
+          n++;
+        },
+      };
+    },
+  },
+  {
+    // End, then get away from it: dodges do not move the end of the thread. (BIG, living dangerously)
+    id: 'braces', name: 'Long Braces', fabric: 'denim', rarity: 'plain',
+    text: 'The further you are from what you end on, the harder it pulls: +10% for every 100 paces.', matched: '+20%.',
+    make: (c) => ({
+      tally: (w, t) => {
+        const a = t.thread.anchor();
+        if (a) t.final *= 1 + (dist(w.player.x, w.player.y, a.x, a.y) / 100) * (c.matched ? 0.2 : 0.1) * c.lv;
+      },
+      pull: (w, k) => {
+        const d = dist(w.player.x, w.player.y, k.anchor.x, k.anchor.y);
+        if (d < 260) return;
+        flash(w, 'braces', w.player.x, w.player.y);
+        w.emit({ e: 'twang', x: w.player.x, y: w.player.y, r: Math.min(90, d * 0.2) });
+      },
+    }),
+  },
+  {
+    // Spend a pull to have the room to yourself. (COMFORT, FIGURES, ANCHORS)
+    id: 'gong', name: 'Dinner Gong', fabric: 'denim', rarity: 'plain',
+    text: 'End a pull on a reel or other furniture and the room stands still, 0.4 seconds for each thing on it.', matched: 'And comes in close first.',
+    make: (c) => ({
+      knot: (w, k) => {
+        if (!furniture(k.anchor.ent) || k.n < 2) return;
+        const s = Math.min(5, k.n * 0.4) * c.lv;
+        flash(w, 'gong', k.ax, k.ay);
+        sound(w, 'bell', k.ax, k.ay);
+        w.emit({ e: 'darn', x: k.ax, y: k.ay, r: 300 });
+        for (const e of w.enemies) {
+          if (e.dead || e.hidden) continue;
+          const t = e.boss ? Math.min(1.2, s * 0.4) : s;
+          e.stun = Math.max(e.stun, t);
+          // Whatever it was about to do, it will still do: the chalk waits with it.
+          for (const q of w.chalks) if (q.owner === e.id) q.dur += t;
+          if (!c.matched || e.boss || e.fixed || e.strung || e.yank) continue;
+          const dx = k.ax - e.x, dy = k.ay - e.y, d = Math.hypot(dx, dy) || 1, v = Math.min(1700, Math.max(0, d - 70) * 5.5);
+          e.kx += (dx / d) * v;
+          e.ky += (dy / d) * v;
+        }
+      },
+    }),
+  },
+  {
+    // Steer past the tin things, not through them. (SETS, FIGURES)
+    id: 'magnet', name: 'Magnetic Clasp', fabric: 'denim', rarity: 'plain',
+    text: 'The nearest steel or loose furniture jumps into the path of every lunge.', matched: 'The nearest two.',
+    make: (c) => {
+      let on = false, got: { e: Enemy | Prop; u: number }[] = [];
+      return {
+        tick: (w) => {
+          const p = w.player;
+          if (p.state !== 'lunge') {
+            on = false;
+            got = [];
+            return;
+          }
+          const L = p.lungeDist, x0 = p.x - p.ldx * p.lungeGone, y0 = p.y - p.ldy * p.lungeGone;
+          if (!on) {
+            on = true;
+            const all: { e: Enemy | Prop; u: number; d: number }[] = [];
+            for (const list of [w.enemies, w.props] as (Enemy | Prop)[][]) for (const e of list) {
+              if (!free(e) || e.fixed || e.mass > 4.5 || (e.etype === 'enemy' && (materialOf(e) !== 'steel' || (e.def.guard?.(e, w, p.ldx, p.ldy) ?? 'ok') !== 'ok'))) continue;
+              const d = Math.sqrt(segDist2(e.x, e.y, x0, y0, x0 + p.ldx * L, y0 + p.ldy * L)) - e.r;
+              if (d > w.stats.pierceRadius && d < 120) all.push({ e, d, u: clamp((e.x - x0) * p.ldx + (e.y - y0) * p.ldy, 30, L) });
+            }
+            got = all.sort((a, b) => a.d - b.d).slice(0, (c.matched ? 2 : 1) * c.lv);
+            for (const q of got) {
+              flash(w, 'magnet', q.e.x, q.e.y);
+              w.emit({ e: 'arc', x: q.e.x, y: q.e.y, x2: x0 + p.ldx * q.u, y2: y0 + p.ldy * q.u });
+            }
+          }
+          // Straight at the needle, wherever it has got to.
+          for (const q of got) {
+            if (!free(q.e)) continue;
+            const u = clamp(Math.max(q.u, p.lungeGone + 34), 0, L + 14), dx = x0 + p.ldx * u - q.e.x, dy = y0 + p.ldy * u - q.e.y, d = Math.hypot(dx, dy) || 1, s = Math.min(d, 17);
+            q.e.x += (dx / d) * s;
+            q.e.y += (dy / d) * s;
+          }
+        },
+      };
+    },
+  },
+  // ------------------------------------------------------------------ fine
+  {
+    // Bank two, spend three. The number leaps when the thread stops ending on the reel. (BIG, ANCHORS, dropped thread)
+    id: 'back-pocket', name: 'Back Pocket', fabric: 'denim', rarity: 'fine',
+    text: 'Pulls that end on a reel or other furniture are kept, and added whole to the next one that does not.', matched: 'So is a thread knocked out of your hand.',
+    make: (c) => {
+      let kept = 0, seen = 0, fell: World['fallen'] = null;
+      return {
+        // Goes to the back of the queue, so that what was kept is added after every other patch has had its say, and not multiplied.
+        roomStart: (w) => void w.hooks.push({ tally: (q, t) => {
+          if (kept <= 0 || t.thread !== q.thread || !t.beads || furniture(t.thread.anchor()?.ent)) return;
+          t.final *= 1 + (kept * c.lv) / Math.max(1, t.chips * t.mult * t.final);
+        } }),
+        pull: (w, k, th) => {
+          if (k.id === seen || th !== w.thread) return;
+          seen = k.id;
+          const p = w.player, keep = furniture(k.anchor.ent);
+          if (!keep && !kept) return;
+          flash(w, 'back-pocket', k.ax, k.ay);
+          w.emit(keep ? { e: 'spill', x: k.ax, y: k.ay, x2: p.x, y2: p.y } : { e: 'spill', x: p.x, y: p.y, x2: k.ax, y2: k.ay });
+          kept = keep ? kept + k.total : 0;
+        },
+        tick: (w) => {
+          const f = w.fallen;
+          if (f === fell) return;
+          fell = f;
+          if (!f || !c.matched) return;
+          kept += w.tally(f.th).total;
+          flash(w, 'back-pocket', f.x, f.y);
+          w.emit({ e: 'spill', x: f.x, y: f.y, x2: w.player.x, y2: w.player.y });
+        },
+      };
+    },
+  },
+  {
+    // Moor yourself to a reel, go round the back of everybody, and come home through the middle. (ANCHORS, FIGURES)
+    id: 'bootstraps', name: 'Bootstraps', fabric: 'denim', rarity: 'fine',
+    text: 'Pull with only a reel on your thread and you fly to it, stringing everything you pass.', matched: 'And everything near where you land.',
+    make: (c) => {
+      let on: { th: Thread; x: number; y: number; to: Prop | null } | null = null;
+      const sweep = (w: World, x0: number, y0: number, x1: number, y1: number, pad: number, how: 'pierced' | 'snagged'): void => {
+        const th = w.thread, s = th.strokes[th.strokes.length - 1], p = w.player, face = Math.atan2(p.zy - p.y, p.zx - p.x), dx = Math.cos(face), dy = Math.sin(face);
+        if (!s) return;
+        for (const list of [w.enemies, w.props] as (Enemy | Prop)[][]) for (const e of list.slice()) {
+          if (!free(e) || segDist2(e.x, e.y, x0, y0, x1, y1) > (e.r + pad) ** 2 || (e.etype === 'enemy' && (e.def.guard?.(e, w, dx, dy) ?? 'ok') !== 'ok')) continue;
+          w.catch({ ent: e, how, k: th.strokes.length - 1, u: th.drawn, hx: e.x, hy: e.y, t: w.t });
+          if (how === 'pierced') {
+            s.loaded = true;
+            s.hits++;
+          }
+          if (e.etype === 'enemy') {
+            e.toss = null;
+            e.stun = Math.max(e.stun, 0.4);
+            e.def.onStrung?.(e, w);
+          } else e.wobble = 1;
+          w.emit({ e: 'pierce', ent: e, x: e.x, y: e.y, dx, dy, n: th.beads.length, again: false });
+        }
+      };
+      return {
+        tick: (w) => {
+          const p = w.player;
+          if (p.state === 'zip') {
+            const th = w.thread;
+            if (!on) {
+              th.begin(p.x, p.y, w.t);
+              on = { th, x: p.x, y: p.y, to: w.props.find((q) => q.fixed && furniture(q) && !q.dead && dist(q.x, q.y, p.zx, p.zy) < q.r + 44) ?? null };
+              flash(w, 'bootstraps', p.x, p.y);
+            }
+            if (on.th !== th) return;
+            th.extend(on.x, on.y, p.x, p.y);
+            sweep(w, on.x, on.y, p.x, p.y, 20, 'pierced');
+            on.x = p.x;
+            on.y = p.y;
+          } else if (on) {
+            const { th, to, x, y } = on;
+            on = null;
+            if (th !== w.thread || p.state !== 'free') return;
+            th.extend(x, y, p.x, p.y);
+            sweep(w, x, y, p.x, p.y, 20, 'pierced');
+            if (to && free(to)) {
+              w.catch({ ent: to, how: 'pierced', k: th.strokes.length - 1, u: th.drawn + 1, hx: to.x, hy: to.y, t: w.t });
+              th.touch(to, th.drawn + 1, 0, 0);
+            }
+            if (c.matched) {
+              w.emit({ e: 'darn', x: p.x, y: p.y, r: 120 });
+              sweep(w, p.x, p.y, p.x, p.y, 120, 'snagged');
+            }
+            th.drawing = false;
+            th.sort();
+            th.read(w.levels);
+            const s = th.shape;
+            if (!s) return;
+            if (p.charges < w.stats.pins) p.charges++;
+            w.emit({ e: 'shape', id: s.id, x: s.x, y: s.y, r: s.r, strokes: s.strokes });
+            for (const h of w.hooks) h.shape?.(w, s);
+          }
+        },
+      };
+    },
+  },
+  {
+    // End in the thick of them, not at the edge. (QUICK, SETS, COMFORT)
+    id: 'turn-ups', name: 'Turn-Ups', fabric: 'denim', rarity: 'fine',
+    text: 'The burst at the end of a pull strings what it reaches on your next thread, and does not hurt it.', matched: 'It reaches half as far again.',
+    make: (c) => ({
+      stats: (s) => {
+        s.knotDamage = 0;
+        s.knotRadius += (c.matched ? 200 : 90) * c.lv;
+      },
+      knot: (w, k) => {
+        if (w.cleared || k.n < 2) return;
+        const r = burst(w, k), got = ([...w.enemies, ...w.props] as (Enemy | Prop)[]).filter((e) => free(e) && !(e.etype === 'enemy' && e.emerge > 0) && dist(e.x, e.y, k.ax, k.ay) < r + e.r * 0.5);
+        if (!got.length) return;
+        // An old end of thread, already lying there, with whatever she had in her hand tied on after it.
+        const th = new Thread();
+        th.begin(k.ax, k.ay, w.t);
+        th.extend(k.ax, k.ay, k.ax + 1, k.ay);
+        th.drawing = false;
+        th.splice(w.thread, w.levels);
+        w.thread = th;
+        got.forEach((e, i) => {
+          w.catch({ ent: e, how: 'snagged', k: 0, u: i * 0.01, hx: e.x, hy: e.y, t: w.t });
+          if (e.etype === 'enemy') e.stun = Math.max(e.stun, 0.6);
+          w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
+        });
+        flash(w, 'turn-ups', k.ax, k.ay);
+      },
+    }),
+  },
+  {
+    // There and back and there again, through the biggest thing in the room. It costs pins, and strokes. (BIG, ANCHORS)
+    id: 'triple-stitch', name: 'Triple Stitching', fabric: 'denim', rarity: 'fine',
+    text: 'Go through the same thing 3 times on one thread and it is worth 5 times as much.', matched: 'And all your pins come back.',
+    make: (c) => {
+      // Passes through each thing, and when it was strung: caught again on a later thread, it starts again.
+      const passes = new Map<number, { t: number; n: number }>();
+      let at = '';
+      return {
+        pierce: (w, q) => {
+          const b = q.again ? w.thread.beads.find((o) => o.ent === q.ent) : undefined, key = `${w.ticks} ${q.ent.id}`;
+          if (!b || key === at) return;
+          at = key;
+          const m = passes.get(b.ent.id), n = (m?.t === b.t ? m.n : 1) + 1;
+          passes.set(b.ent.id, { t: b.t, n });
+          if (n !== 3) return;
+          flash(w, 'triple-stitch', b.ent.x, b.ent.y);
+          w.emit({ e: 'darn', x: b.ent.x, y: b.ent.y, r: b.ent.r + 26 });
+          sound(w, 'loop', b.ent.x, b.ent.y);
+          if (!c.matched) return;
+          w.player.charges = w.stats.pins;
+          w.emit({ e: 'charge', n: w.stats.pins });
+        },
+        tally: (w, t) => {
+          for (const b of t.thread.beads) {
+            const m = passes.get(b.ent.id);
+            if (m?.t === b.t && m.n >= 3) t.chips += 4 * b.ent.weight * w.stats.beadWeight * c.lv;
+          }
+        },
+      };
+    },
+  },
+  {
+    // I-spy. Finish on one of everything before it gets light. (GROWTH, ANCHORS, BUTTONS)
+    id: 'badges', name: 'Souvenir Badges', fabric: 'denim', rarity: 'fine',
+    text: 'The first pull tonight to end on each kind of thing earns a badge: +0.1 multiplier till morning.', matched: 'And 5 buttons.',
+    make: (c) => ({
+      tally: (_w, t) => void (t.mult += (c.mem['n'] ?? 0) * 0.1 * c.lv),
+      pull: (w, k) => {
+        const kind = k.anchor.ent?.species;
+        if (!kind || c.mem[`on ${kind}`]) return;
+        c.mem[`on ${kind}`] = 1;
+        c.mem['n'] = (c.mem['n'] ?? 0) + 1;
+        flash(w, 'badges', k.ax, k.ay);
+        w.emit({ e: 'notion', x: k.ax, y: k.ay });
+        if (c.matched) w.dropButtons(k.ax, k.ay, 5);
+      },
+    }),
+  },
+  {
+    // One heavy thing, one clean line, and mind nothing blunders into it. (QUICK, ANCHORS)
+    id: 'hammer-loop', name: 'Hammer Loop', fabric: 'denim', rarity: 'fine',
+    text: 'With only 1 thing on your thread, a pull is worth 6 times as much.', matched: '8 times as much.',
+    make: (c) => ({
+      tally: (_w, t) => void (t.beads === 1 && (t.final *= 1 + (c.matched ? 7 : 5) * c.lv)),
+      knot: (w, k) => {
+        if (k.n !== 1) return;
+        flash(w, 'hammer-loop', k.ax, k.ay);
+        w.emit({ e: 'slam', x: k.ax, y: k.ay, power: 620 });
+      },
+    }),
+  },
+];

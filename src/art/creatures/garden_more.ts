@@ -9,6 +9,7 @@ import type { World } from '../../sim/world.ts';
 import type { Rig } from '../../view/rigs.ts';
 import type { ArtPack } from './types.ts';
 import { FRAY, eye } from '../fray.ts';
+import { FALL, RISE } from '../../content/bosses/scarecrow.ts';
 
 const wob = (t: number, f: number, a: number): number => Math.sin(t * f) * a;
 /** Quick out, a little too far, and back. */
@@ -32,7 +33,7 @@ const tone = (g: Rig, x: number, y: number, rx: number, ry: number, rot: number,
 };
 /** One stitch of a given colour. */
 const bit = (g: Rig, x: number, y: number, rot: number, len: number, w: number, c: readonly [number, number, number], a: number): void => g.part('fx/bit', x, y, rot, len, w, { r: c[0], g: c[1], b: c[2], a });
-const PALE = [0.98, 0.95, 0.88] as const, AQUA = [0.55, 0.76, 0.8] as const, DEEP = [0.2, 0.17, 0.25] as const;
+const PALE = [0.98, 0.95, 0.88] as const, CHALK = [0.89, 0.96, 1] as const, GOLD = [1, 0.76, 0.34] as const, POND = [0.36, 0.61, 0.57] as const, WEED = [0.62, 0.8, 0.68] as const, DEEP = [0.2, 0.17, 0.25] as const;
 
 // ------------------------------------------------------------------ Bobble
 
@@ -535,6 +536,36 @@ export const GARDEN_MORE_ART: ArtPack = {
       },
       shadow: 0.55,
     },
+    {
+      id: 'loosestraw', colors: [0xcdb98a, 0xa4926a, 0x8d7f63],
+      recipes: {
+        'loosestraw/ball': (e) => {
+          e.fabric(S.ellipse(0, 0, 9.4, 9), { color: 0x5b4d3b, weave: Weave.Burlap, puff: 7, lift: 0.9, shadow: 0.75 });
+          // Bent round and round, with the ends sticking out.
+          for (let i = 0; i < 46; i++) {
+            const a = i * 2.39996, r = 3 + 9.6 * Math.sqrt((i + 0.5) / 46), b = a + 0.7 + e.rnd() * 0.5, q = r * (0.92 + e.rnd() * 0.22);
+            e.line(Math.cos(a) * r, Math.sin(a) * r, Math.cos(b) * q, Math.sin(b) * q, mix(0xdac79a, 0x8d7a55, clamp01(0.3 + (Math.sin(a) * r) / 26 + e.rnd() * 0.35)), { w: 1.7, gloss: 0.35, shadow: 0.45 });
+          }
+          for (let i = 0; i < 9; i++) {
+            const a = i * 0.7 + 0.2, c = a + 0.5;
+            e.line(Math.cos(a) * 11, Math.sin(a) * 11, Math.cos(a) * 11 + Math.cos(c) * 6, Math.sin(a) * 11 + Math.sin(c) * 6, mix(0xe2d1a6, 0xa4926a, e.rnd()), { w: 1.4, gloss: 0.4 });
+          }
+        },
+        'loosestraw/eyes': (e) => {
+          eye(e, -4, 0.2, 2);
+          eye(e, 4.4, 0, 2.4);
+        },
+      },
+      rig: (g, e, t) => {
+        g.flip = 1;
+        brace(g, e, t);
+        const r = e.n['roll'] ?? 0, fly = aloft(e) || e.toss !== null, hop = fly ? 0 : Math.abs(Math.sin(r * 1.5 + e.id)) * 3.4 * clamp01(Math.hypot(e.vx, e.vy) / 40);
+        g.part('loosestraw/ball', 0, -4 - hop, r + (fly ? t * 9 : 0));
+        // The rest of it goes round. The eyes would rather not.
+        g.part('loosestraw/eyes', Math.sin(r) * 1.6, -5 - hop + Math.cos(r) * 0.8, wob(t + e.id, 2.4, 0.08), 1, Math.sin(t * 0.7 + e.id * 2.3) > 0.975 ? 0.15 : 1);
+      },
+      shadow: 0.85,
+    },
   ],
   props: [
     {
@@ -646,6 +677,49 @@ export const GARDEN_MORE_ART: ArtPack = {
       shadow: 0.9,
     },
     {
+      // What is left of the scarecrow, and the small brown bird that will not stop.
+      id: 'barepole',
+      recipes: {
+        'linnet/bird': (e) => {
+          e.satin(S.pts(-7, -9, -21, -4.4, -20, -0.6, -6, -4), 0x5f4634, 0.25, { w: 1.4, gloss: 0.3 });
+          e.fabric(S.blob(S.pts(-10, -8, -5, -15, 3, -19, 9.6, -23.6, 15.6, -21, 15.4, -14.6, 10.4, -6, 3, -2.2, -5, -3), 5), { color: 0x8a6a4c, weave: Weave.Felt, puff: 7.4, lift: 1, shadow: 0.7 });
+          e.satin(S.blob(S.pts(14.4, -15, 10, -6, 3, -2.8, -1, -5, 6, -12.6), 5), (_x, y) => mix(0xc98f7c, 0xe9dcc2, clamp01((y + 14) / 11)), 0.5, { w: 1.3, gloss: 0.4, shadow: 0.1 });
+          e.satin(S.blob(S.pts(5.4, -19, 9.6, -23, 15, -21.4, 14.4, -17.6, 9, -16.4), 4), 0x9b8f86, 0.3, { w: 1.2, shadow: 0.1 });
+          e.satin(S.pts(15.2, -20, 21.4, -17.6, 15.2, -15.8), 0xb9a27c, 0, { w: 1 });
+          e.bead(12.2, -18.8, 1.4, 0x2a2036, { shadow: 0 });
+          for (const x of [1.6, 5.4]) e.line(x, -2.8, x + 0.4, 1.8, 0xa8876a, { w: 1.1 });
+        },
+        'linnet/wing': (e) => {
+          e.satin(S.leaf(3, 0, 19, 9, 2.86, 0.4), (x) => mix(0x6b4f3a, 0x8f6f50, clamp01((x + 16) / 19)), 2.6, { w: 1.4, gloss: 0.4 });
+          for (const y of [-1.6, 1]) e.line(0, y * 0.5, -13, 4.4 + y, 0xe9dcc2, { w: 0.9, shadow: 0.1 });
+        },
+        'linnet/note': (e) => {
+          e.satin(S.ellipse(0, 0, 3.4, 2.5, -0.4), 0xf3e6cf, 0.6, { w: 1.2 });
+          e.stem(S.curve(S.pts(3, -0.6, 3.2, -6, 3, -11.6)), 0xf3e6cf, { w: 1.2 });
+          e.stem(S.curve(S.pts(3, -11.6, 6.4, -9.6, 6, -6)), 0xf3e6cf, { w: 1.3 });
+        },
+      },
+      draw: (g, p, t) => {
+        const a = p.age, down = clamp01(a / 0.45), land = Math.max(0, a - 0.45), top = lerp(-176, -84, down * down) - Math.abs(Math.sin(land * 11)) * 9 * Math.exp(-land * 6);
+        g.part('scarecrow/pole', 0, -36, Math.sin(a * 17) * 0.05 * Math.exp(-a * 3), 1, 1.36);
+        g.part('scarecrow/pole', 8, -70, Math.PI / 2, 0.76, 1.16);
+        g.part('scarecrow/hat', 0, top, 0.14 + Math.sin(land * 9) * 0.1 * Math.exp(-land * 5), 1, 1);
+        // In from the hedge, once it has looked about.
+        const k = clamp01((a - 0.62) / 0.6), u = 1 - (1 - k) ** 2.2;
+        if (k <= 0) return;
+        const seat = top - 27, x = lerp(-250, -1, u), y = lerp(-250, seat, u) + Math.sin(k * 9) * 9 * (1 - k), n = p.n['note'], sing = n === undefined ? 0 : Math.exp(-(a - n) * 6), flap = k < 1 ? Math.sin(t * 38) : 0, still = k >= 1;
+        const nod = still ? (Math.sin(t * 1.9) > 0.86 ? 0.2 : 0) - sing * 0.42 : -0.12;
+        if (!still) g.part('linnet/wing', x + 1, y - 14, 0.5 + flap * 0.5, 1, 0.55 + 0.6 * Math.abs(flap), { r: 0.8, g: 0.8, b: 0.84 });
+        g.part('linnet/bird', x, y, nod, 1, 1 + sing * 0.1);
+        g.part('linnet/wing', x + 1, y - 13, still ? nod - 0.1 + sing * 0.2 * Math.sin(t * 30) : -0.3 - flap * 0.7, 1, still ? 1 : 0.5 + 0.7 * Math.abs(flap));
+        for (let i = 0; i < (p.n['sung'] ?? 0); i++) {
+          const s = (a - [1.3, 1.52, 1.86][i]!) / 1.5;
+          if (s > 0 && s < 1) g.part('linnet/note', x + 22 + i * 11 + s * 16 + Math.sin(s * 8 + i) * 4, y - 24 - s * 46 - i * 3, Math.sin(s * 7 + i) * 0.25, 1.1, 1.1, { a: clamp01((1 - s) * 2.4), glow: 0.25 });
+        }
+      },
+      shadow: 0.9,
+    },
+    {
       id: 'linepost',
       recipes: {
         'linepost/pole': (e) => {
@@ -705,6 +779,52 @@ export const GARDEN_MORE_ART: ArtPack = {
     },
   ],
   hazards: [
+    {
+      // Where its one foot is going to come down. Gold once there is something there for it to catch on.
+      kind: 'scarecrow-foot',
+      recipes: {},
+      draw: (g, h, t) => {
+        const on = h.data > 0, z = clamp01(h.t * 7), c = on ? GOLD : CHALK;
+        for (let i = 0; i < 4; i++) {
+          const a = Math.PI / 4 + (i * Math.PI) / 2, r = 8.5 * z;
+          g.part('fx/bit', Math.cos(a) * r, Math.sin(a) * r * 0.84, Math.atan2(Math.sin(a) * 0.84, Math.cos(a)), 1.15, 1.15, { r: c[0], g: c[1], b: c[2], a: 0.95 * z, glow: on ? 0.8 : 0.3 });
+        }
+        if (on) for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * TAU + t * 1.6, r = 31 + Math.sin(t * 13) * 2;
+          g.part('fx/bit', Math.cos(a) * r, Math.sin(a) * r * 0.84, Math.atan2(Math.cos(a) * 0.84, -Math.sin(a)), 1.15, 1.35, { r: GOLD[0], g: GOLD[1], b: GOLD[2], a: 1, glow: 0.9 });
+        }
+      },
+    },
+    {
+      // Over it goes. Pivots on the foot, lands on its back, and cannot get up for its own arms.
+      kind: 'scarecrow-over',
+      recipes: {},
+      draw: (g, h, t, w) => {
+        const e = w.enemies.find((q) => q.id === h.owner), dir = h.data, up = h.t - h.x2 + RISE, on = h.t - FALL, k = clamp01((h.t - 0.14) / (FALL - 0.14));
+        const A = h.t < 0.14 ? -0.16 * Math.sin((h.t / 0.14) * Math.PI) : on < 0 ? 1.42 * k * k : up < 0 ? 1.42 - 0.17 * Math.abs(Math.sin(on * 12)) * Math.exp(-on * 6) : 1.42 * (1 - pop(clamp01(up / RISE) * 1.02));
+        const lie = clamp01(A / 1.42), o = { flash: ((e?.flash ?? 0) / 0.12) * 0.22 };
+        g.y += 28;
+        g.b.shadow('blob', g.x + Math.sin(A) * dir * 62 + 5, g.y - 24 + 18 * lie, { sx: 2.3 + lie * 2.4, sy: 2.6 }, 0.42, 1.8);
+        g.rot = dir * A;
+        // Paddling. It does not help.
+        const beat = on > 0.25 && up < 0 ? Math.sin(t * 9) * (0.55 + 0.45 * Math.sin(t * 1.7)) : 0, flap = on < 0 ? Math.sin(t * 40) * 0.5 : beat * 0.34, open = on < 0 ? 0.5 * k : 0.1 + 0.18 * Math.sin(t * 2.1);
+        const at = (n: string, x: number, y: number, r = 0, sx = 1, sy = 1): void => g.part(n, x, y - 28, r, sx, sy, o);
+        at('scarecrow/pole', 0, -14);
+        at('scarecrow/arm', -15, -71, Math.PI - 0.18 + flap + open, 1, -1);
+        at('scarecrow/arm', 15, -71, 0.18 + flap * 0.8 - open);
+        at('scarecrow/coat', 0, -46, flap * 0.08, 1 + 0.08 * lie, 1 - 0.05 * lie);
+        at('scarecrow/head', beat * 2, -96 - Math.max(0, beat) * 3, beat * 0.13);
+        // The hat has its own ideas.
+        const off = up < 0 ? pop(clamp01((on + 0.05) * 1.7)) : 1 - clamp01((up / RISE) * 1.6);
+        at('scarecrow/hat', -14 * dir * off, -112 - 30 * off, (0.9 + 0.12 * Math.sin(t * 2)) * off * dir);
+        g.rot = 0;
+        // What was in the pockets.
+        if (on > 0 && on < 0.6) for (let i = 0; i < 20; i++) {
+          const a = i * 2.4 + h.id, u = on / 0.6, r = 26 + (20 + ((i * 17) % 50)) * (1 - (1 - u) ** 2.4);
+          bit(g, dir * 66 + Math.cos(a) * r * 1.4, -26 + Math.sin(a) * r * 0.7 - Math.sin(u * Math.PI) * (10 + (i % 5) * 5), a + u * 6, 1, 0.8, i % 3 ? [0.8, 0.72, 0.52] : [0.62, 0.55, 0.42], clamp01((1 - u) * 3));
+        }
+      },
+    },
     {
       // The travelling bump. Nothing but light and shade: it is the cloth, and whatever is printed on it goes over him.
       kind: 'garden-hump',
@@ -791,15 +911,15 @@ export const GARDEN_MORE_ART: ArtPack = {
     {
       kind: 'garden-splash',
       recipes: {
-        'garden-splash/drop': (e) => void e.bead(0, 0, 3.1, 0x86bccb, { shadow: 0.3 }),
-        'garden-splash/drip': (e) => void e.bead(0, 0, 2, 0x9fd0da, { shadow: 0.3 }),
+        'garden-splash/drop': (e) => void e.bead(0, 0, 3.1, 0x6fa99c, { shadow: 0.3 }),
+        'garden-splash/drip': (e) => void e.bead(0, 0, 2, 0x9ccab4, { shadow: 0.3 }),
       },
       draw: (g, h) => {
         const u = h.t / h.dur, k = 1 - (1 - u) ** 2.6;
-        // Two rings of stitches running out, and beads of water going up and over.
-        for (const [r0, n, w, d] of [[1, 44, 1.15, 0], [0.8, 36, 0.8, 0.5]] as const) for (let i = 0; i < n; i++) {
-          const a = ((i + d) / n) * TAU, r = h.r * r0 * k;
-          bit(g, Math.cos(a) * r, Math.sin(a) * r * 0.84, Math.atan2(Math.cos(a) * 0.84, -Math.sin(a)), 0.5 + k * 0.85, w, AQUA, clamp01((1 - u) * 2.4) * 0.95);
+        // Water, so it goes outward in tongues and is never a ring: rings on this cloth mean somebody is about to land in them.
+        for (let i = 0; i < 46; i++) {
+          const a = ((i + ((i * 29) % 10) / 14) / 46) * TAU + h.id, far = 0.62 + ((i * 53) % 39) / 100, head = h.r * far * k, tail = head * clamp01(u * 1.5 - 0.12), m = (head + tail) / 2, l = head - tail;
+          if (l > 1) bit(g, Math.cos(a) * m, Math.sin(a) * m * 0.84, Math.atan2(Math.sin(a) * 0.84, Math.cos(a)), l / 9.5, i % 3 ? 1.25 : 0.8, i % 3 ? POND : WEED, clamp01((1 - u) * 2.6));
         }
         for (let i = 0; i < 26; i++) {
           const a = (i / 26) * TAU + (i % 3) * 0.13, r = h.r * (0.4 + ((i * 37) % 60) / 100) * k, hi = Math.sin(Math.min(1, u * 1.12) * Math.PI) * (26 + ((i * 23) % 38));
@@ -820,7 +940,7 @@ export const GARDEN_MORE_ART: ArtPack = {
           const rp = (h.t * 0.42 + q * 0.5) % 1, n = 22;
           for (let i = 0; i < n; i++) {
             const a = (i / n) * TAU + q, r = 64 * z * rp;
-            bit(g, Math.cos(a) * r, 3 + Math.sin(a) * r * 0.66, Math.atan2(Math.cos(a) * 0.66, -Math.sin(a)), 0.4 + rp * 0.9, 0.62, AQUA, 0.6 * Math.sin(rp * Math.PI) * off);
+            bit(g, Math.cos(a) * r, 3 + Math.sin(a) * r * 0.66, Math.atan2(Math.cos(a) * 0.66, -Math.sin(a)), 0.4 + rp * 0.9, 0.62, POND, 0.5 * Math.sin(rp * Math.PI) * off);
           }
         }
         for (let i = 0; i < 9; i++) {

@@ -3,7 +3,7 @@
 //   Hatpin            a thing with a needle on it, once threaded, sews
 //   Moleskin          stitches hold the layers together: nothing under the cloth can pass a line of them
 //   Dandelion Clock   how many you catch matters more than how heavy they are
-import type { Enemy, EnemyDef, Prop, PropDef, Shot } from '../../sim/ents.ts';
+import type { Enemy, EnemyDef, Prop, PropDef, Shot, Tear } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { Bead } from '../../sim/thread.ts';
 import type { Brain, Chalk } from '../../sim/types.ts';
@@ -82,6 +82,22 @@ const eat = (w: World, d: number): number => {
   return n;
 };
 
+/** Holds a pose while its mark burns down, both on the creature's own clock: chilled, the chalk waits for it. Knocked silly for long
+ *  enough to lose the mark, it has to start again. False if it never got there. */
+export function* windUp(e: Enemy, w: World, c: Chalk, sec: number, each?: () => void): Generator<void, boolean, void> {
+  const from = now(e);
+  while (now(e) - from < sec) {
+    if (e.strung || !w.chalks.includes(c)) {
+      w.dropChalk(e.id);
+      return false;
+    }
+    c.t = Math.min(now(e) - from, c.dur - 0.02);
+    each?.();
+    yield;
+  }
+  return true;
+}
+
 /** Something other than her finished the figure. She still gets the credit, and the pin. */
 const reread = (w: World): void => {
   const th = w.thread, was = th.shape, p = w.player;
@@ -113,7 +129,7 @@ const inch = (e: Enemy, w: World, dx: number, dy: number, speed: number): void =
 /** A caterpillar off the edge of a lampshade. Harmless, and always hungry; it eats your thread from the far end, and
  *  every inch makes it better worth catching. Left to finish, it turns into somebody else's problem. */
 export const bobble: EnemyDef = {
-  id: 'bobble', name: 'Bobble', kind: 'fluff', hp: 18, r: 16, mass: 0.9, speed: 66, weight: 4, contact: 0, cost: 2, loot: 1.2, thread: 'over',
+  id: 'bobble', name: 'Bobble', about: 'Eats your thread from the far end. It goes to its weight.', kind: 'fluff', hp: 18, r: 16, mass: 0.9, speed: 66, weight: 4, contact: 0, cost: 2, loot: 1.2, thread: 'over',
   *brain(e, w) {
     const side = w.rng.chance(0.5) ? 1 : -1;
     let miffed = 0;
@@ -200,6 +216,7 @@ function* cocoon(e: Enemy, w: World): Brain {
   e.setAnim('cocoon');
   yield* wait(e, 5.2);
   e.setAnim('hatch');
+  w.emit({ e: 'sfx', id: 'cross_burst', x: e.x, y: e.y, power: 0.9 });
   yield* wait(e, 0.6);
   while (e.strung) yield;
   for (const s of [-1, 1]) {
@@ -212,8 +229,30 @@ function* cocoon(e: Enemy, w: World): Brain {
 
 // ------------------------------------------------------------------ Hatpin
 
-/** How far a threaded Hatpin runs on with your thread. */
-const BOLT = 340;
+/** How far a threaded Hatpin runs on with your thread, and how far one dives when nobody has asked it to. */
+const BOLT = 340, L = 330;
+
+/** A tear across its path gets a stitch like anybody else's, and that is then where the thread ends. */
+const lace = (w: World, t: Tear, b: Bead, ox: number, oy: number, x: number, y: number): void => {
+  if (!t.open || t.dead || t.mending) return;
+  const hx = t.dx * (t.len / 2 + 6), hy = t.dy * (t.len / 2 + 6), h = segIntersect(ox, oy, x, y, t.x - hx, t.y - hy, t.x + hx, t.y + hy);
+  if (!h) return;
+  const cx = ox + (x - ox) * h.t, cy = oy + (y - oy) * h.t, th = w.thread;
+  let k = -1, bd = 40;
+  for (let i = 0; i < t.eyelets.length; i++) {
+    const q = t.eyeletPos(i), d = dist(cx, cy, q.x, q.y);
+    if (t.eyelets[i] === 0 && d < bd) {
+      bd = d;
+      k = i;
+    }
+  }
+  if (k < 0) return;
+  const q = t.eyeletPos(k);
+  t.eyelets[k] = 1;
+  th.laces.push({ tear: t, eyelet: k, k: b.k, u: b.u });
+  if (!th.ends.length || th.ends[0]!.k === b.k) th.ends = [...th.ends.filter((o) => o.ent !== t), { ent: t, k: b.k, u: b.u, ox: q.x - t.x, oy: q.y - t.y }];
+  w.emit({ e: 'stitch', x: q.x, y: q.y, tear: t, have: t.eyelets.length - t.left, need: t.eyelets.length });
+};
 
 /** You have threaded a needle that can fly. It goes on the way you were going, and sews what it meets. */
 function* bolt(e: Enemy, w: World, bx: number, by: number, reach: number): Brain {
@@ -249,6 +288,7 @@ function* bolt(e: Enemy, w: World, bx: number, by: number, reach: number): Brain
       sew(o);
       o.vx = o.vy = 0;
     }
+    for (const t of w.tears) lace(w, t, me, ox, oy, e.x, e.y);
     yield;
   }
   stop(e);
@@ -277,7 +317,7 @@ function* twang(e: Enemy, w: World, bx: number, by: number): Brain {
 
 /** A wasp with a hatpin where the sting goes. Lunges the way you do: a straight line, all the way, no steering. */
 export const hatpin: EnemyDef = {
-  id: 'hatpin', name: 'Hatpin', kind: 'wing', hp: 14, r: 14, mass: 0.6, speed: 128, weight: 5, contact: 0, cost: 3, loot: 1.4, flying: true,
+  id: 'hatpin', name: 'Hatpin', about: 'Thread it, and it flies on and sews whatever it meets.', kind: 'wing', hp: 14, r: 14, mass: 0.6, speed: 128, weight: 5, contact: 0, cost: 3, loot: 1.4, flying: true,
   *brain(e, w) {
     const dir = w.rng.chance(0.5) ? 1 : -1;
     e.n['bolted'] = 0;
@@ -296,24 +336,28 @@ export const hatpin: EnemyDef = {
         yield;
         continue;
       }
-      if (!w.mayStrike(e, 1.4)) continue;
+      // Never from somewhere she cannot see it.
+      const p = w.toPlayer(e);
+      if (p.d > L - 20 || Math.abs(p.y * p.d) > 265 || !w.mayStrike(e, 1.4)) {
+        yield;
+        continue;
+      }
       // Tips up, points, draws back.
       stop(e);
       e.setAnim('aim');
-      const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), L = 330, cx = Math.cos(a), cy = Math.sin(a);
+      const a = Math.atan2(p.y, p.x), cx = Math.cos(a), cy = Math.sin(a);
       e.face = a;
       w.emit({ e: 'sfx', id: 'flutter', x: e.x, y: e.y, power: 1.2 });
       const c = w.chalkLine(e.id, e.x, e.y, e.x + cx * L, e.y + cy * L, 22, 0.64) as Extract<Chalk, { kind: 'line' }>;
-      const x0 = e.x, y0 = e.y, till = now(e) + 0.64;
-      while (now(e) < till) {
+      const x0 = e.x, y0 = e.y;
+      if (!(yield* windUp(e, w, c, 0.64, () => {
         // The mark stops where it will stop: at any line you have laid across it, or anything solid.
         const f = fence(w, x0, y0, cx * L, cy * L), q = wall(w, x0, y0, cx * L, cy * L), r = Math.min(f < 0 ? 1 : f, q ? q.t : 1) * L;
         c.x2 = x0 + cx * r;
         c.y2 = y0 + cy * r;
         e.vx = -cx * 26;
         e.vy = -cy * 26;
-        yield;
-      }
+      }))) continue;
       e.setAnim('dive');
       w.emit({ e: 'sfx', id: 'shot', x: e.x, y: e.y, power: 1.5 });
       let gone = 0, into: Prop | null = null;
@@ -334,7 +378,7 @@ export const hatpin: EnemyDef = {
           return;
         }
         const q = w.player;
-        if (dist(e.x + cx * 10, e.y + cy * 10, q.x, q.y) < 13 + q.r) w.hurt(1, e.x, e.y);
+        if (dist(e.x + cx * 10, e.y + cy * 10, q.x, q.y) < 11 + q.r) w.hurt(1, e.x, e.y);
         // Never mind the hair.
         for (const o of w.enemies) if (o.def.id === 'dandelion' && !o.strung && !o.yank && (o.n['grow'] ?? 0) >= 1 && dist(o.x, o.y, e.x, e.y) < o.r + 12) blow(o, w);
         into = wall(w, e.x - cx * step, e.y - cy * step, cx * (step + 8), cy * (step + 8))?.p ?? null;
@@ -372,7 +416,7 @@ export const hatpin: EnemyDef = {
 
 /** A heap of what came up with the mole. Light, loose, and free to anyone with a needle. */
 export const molehill: PropDef = {
-  id: 'molehill', kind: 'fluff', r: 14, solid: false, fixed: false, weight: 3, mass: 0.8,
+  id: 'molehill', name: 'Molehill', about: 'What he left behind. Light, loose, and yours to string.', kind: 'fluff', r: 14, solid: false, fixed: false, weight: 3, mass: 0.8,
   onTick: (p, _w, dt) => {
     p.n['life'] = (p.n['life'] ?? 14) - dt;
     if (p.n['life'] <= 0 && !p.strung) p.dead = true;
@@ -432,7 +476,7 @@ function* look(e: Enemy, w: World, sec: number): Brain {
 /** A mole, short-sighted, between the top and the backing. The stitching is what stops the layers sliding about, so
  *  it is also what stops him. */
 export const moleskin: EnemyDef = {
-  id: 'moleskin', name: 'Moleskin', kind: 'fluff', hp: 24, r: 17, mass: 1.7, speed: 60, weight: 8, contact: 0, cost: 4, loot: 2.2,
+  id: 'moleskin', name: 'Moleskin', about: 'Goes under everything except your stitching.', kind: 'fluff', hp: 24, r: 17, mass: 1.7, speed: 60, weight: 8, contact: 0, cost: 4, loot: 2.2,
   *brain(e, w) {
     if (!e.n['hump']) {
       e.n['hump'] = 1;
@@ -504,8 +548,11 @@ export const moleskin: EnemyDef = {
       // Underneath you. The cloth starts to lift.
       stop(e);
       e.setAnim('heave');
-      w.chalkCircle(e.id, e.x, e.y, HEAVE, 0.66);
-      yield* wait(e, 0.66);
+      if (!(yield* windUp(e, w, w.chalkCircle(e.id, e.x, e.y, HEAVE, 0.66), 0.66))) {
+        surface(e, w, 'up');
+        yield* look(e, w, 1.2);
+        continue;
+      }
       surface(e, w, 'up');
       w.emit({ e: 'strike', x: e.x, y: e.y, kind: 'slam', r: HEAVE });
       const q = w.player;
@@ -529,7 +576,7 @@ export const moleskin: EnemyDef = {
 
 /** One seed and its parachute. Worth almost nothing, and it counts just the same. */
 export const seed: EnemyDef = {
-  id: 'seed', name: 'Dandelion Seed', kind: 'wing', hp: 6, r: 11, mass: 0.15, speed: 30, weight: 1, contact: 0, cost: 1, loot: 0, flying: true, thread: 'catch',
+  id: 'seed', name: 'Dandelion Seed', about: 'Weighs nothing. Counts the same as anybody.', kind: 'wing', hp: 6, r: 11, mass: 0.15, speed: 30, weight: 1, contact: 0, cost: 1, loot: 0, flying: true, thread: 'catch',
   *brain(e, w) {
     const ph = w.rng.angle(), life = w.rng.range(6.5, 8.5);
     e.setAnim('float');
@@ -577,7 +624,7 @@ const blow = (e: Enemy, w: World): void => {
 
 /** Tells the time by losing its hair. */
 export const dandelion: EnemyDef = {
-  id: 'dandelion', name: 'Dandelion Clock', kind: 'fluff', hp: 10, r: 15, mass: 0.7, speed: 78, weight: 3, contact: 0, cost: 2, loot: 0.5,
+  id: 'dandelion', name: 'Dandelion Clock', about: 'Go through it once, then go back for the rest.', kind: 'fluff', hp: 10, r: 15, mass: 0.7, speed: 78, weight: 3, contact: 0, cost: 2, loot: 0.5,
   *brain(e, w) {
     const n = e.n;
     if (!n['planted']) {

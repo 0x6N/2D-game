@@ -8,9 +8,13 @@ import type { ArtPack, CreatureArt, HazardArt, PropArt, ShotArt } from './types.
 import type { Recipe } from '../../gfx/atlas.ts';
 import type { Rig } from '../../view/rigs.ts';
 import type { DrawOpts } from '../../gfx/batch.ts';
+import type { Enemy } from '../../sim/ents.ts';
+import type { World } from '../../sim/world.ts';
 
 import { eye } from '../fray.ts';
-import { holeOf, hushRadius, maw } from '../../content/enemies/kitchen.ts';
+import { snowdrop } from '../floors_kitchen.ts';
+import { BITE, holeOf, hushRadius, maw } from '../../content/enemies/kitchen.ts';
+import { pieces } from '../../sim/patterns.ts';
 
 const n = (e: { n: Record<string, number> }, k: string): number => e.n[k] ?? 0;
 const wave = (t: number, f: number, p = 0): number => Math.sin(t * f + p);
@@ -52,25 +56,29 @@ const wordArt = (id: string): CreatureArt => {
   const s = SPELL[id]!, [hi, lo] = LETTER_INK[id]!, recipes: Record<string, Recipe> = {
     'word/eye': (e) => eye(e, 0, 0, 2.5),
     'word/brow': (e) => void e.satinPath(S.pts(-4.6, 0, 4.6, 0), 2, 0x17111f, { w: 1.4, shadow: 0.4 }),
+    // Ruled under a word that has been strung where it belongs.
+    'word/line': (e) => void e.stem(S.curve(S.pts(-20, 0.4, -7, -0.6, 7, 0.5, 20, -0.3)), 0xe9b44c, { w: 2.2, gloss: 0.9, shadow: 0.7 }),
   };
   for (const ch of new Set(s)) recipes[`${id}/${ch}`] = sewn(GLYPH[ch]!, hi, lo);
   const total = [...s].reduce((a, c) => a + GLYPH[c]!.w, 0);
   return {
     id, colors: [hi, lo, 0xd6cede], recipes,
-    rig: (g, e, t) => {
+    rig: (g, e, t, w0) => {
       g.flip = 1;
-      const a = e.anim, k = e.animT, lx = n(e, 'lx'), ly = n(e, 'ly'), look = Math.cos(e.face) * 0.7;
+      const a = e.anim, k = e.animT, lx = n(e, 'lx'), ly = n(e, 'ly'), look = Math.cos(e.face) * 0.7, of = n(e, 'of') || s.length;
+      // In its right place in the sentence: stands up straight and stops fidgeting.
+      const said = e.strung && n(e, 'reads') > 1 ? clamp01((w0.t - n(e, 'since')) * 5) : 0;
       let x = -total / 2;
       const pose = [...s].map((ch, i) => {
         const w = GLYPH[ch]!.w, cx = x + w / 2, ph = t * 10.5 + i * 1.25 + e.id * 1.7, h = hash1(e.id * 7 + i * 3) - 0.5;
         x += w;
         const p = { ch, x: cx, y: 9, rot: 0, sx: 1, sy: 1 };
         if (a === 'breath') {
-          // Draws itself up, leans back, shakes.
-          const u = 1 - Math.exp(-k * 6);
+          // Spelt out, a letter at a time from the first word to the last; then all of them lean back, and shake.
+          const q = Math.max(0, k - ((n(e, 'at') + i) / of) * (of > 4 ? 0.56 : 0.28)), u = 1 - Math.exp(-q * 13), pop = Math.sin(clamp01(q * 7) * Math.PI);
           p.x += -lx * 6 * u;
-          p.y += -ly * 5 * u + u * 1.5;
-          p.sy = 1 + 0.24 * u;
+          p.y += -ly * 5 * u + u * 1.5 - pop * 7;
+          p.sy = 1 + 0.26 * u + pop * 0.2;
           p.sx = 1 - 0.05 * u;
           p.rot = -lx * 0.2 * u + wave(t, 47, i * 2.1) * 0.04 * u;
         } else if (a === 'said') {
@@ -85,14 +93,16 @@ const wordArt = (id: string): CreatureArt => {
           p.x += h * 9 * u;
           p.y += (1 + Math.abs(h) * 5) * u - Math.max(0, Math.sin(clamp01((k - 0.1 - i * 0.09) * 4) * Math.PI)) * 5;
         } else if (a === 'held') {
-          p.rot = wave(t, 19, i * 1.6) * 0.1;
-          p.y += wave(t, 23, i) * 0.9;
+          p.rot = wave(t, 19, i * 1.6) * 0.1 * (1 - said);
+          p.y += wave(t, 23, i) * 0.9 * (1 - said) - said * (1.5 + Math.sin(clamp01((w0.t - n(e, 'since')) * 4 - i * 0.25) * Math.PI) * 6);
+          p.sy = 1 + said * 0.08;
         } else {
           p.y -= Math.max(0, Math.sin(ph)) * 3.8;
           p.rot = Math.cos(ph) * 0.1;
         }
         return p;
       });
+      if (said > 0) g.part('word/line', -(total / 2) * (1 - said), 12.5, 0, (said * (total + 4)) / 40, 1, { glow: 0.3 + 0.5 * (1 - said) });
       for (const p of pose) g.part(`${id}/${p.ch}`, p.x, p.y, p.rot, p.sx, p.sy);
       const on = (i: number, ex: number, ey: number): [number, number] => {
         const p = pose[i]!, c = Math.cos(p.rot), q = Math.sin(p.rot);
@@ -257,10 +267,10 @@ const kettleArt: CreatureArt = {
     const boil = smoothstep(0.45, 0.85, h), st = t * (7 + h * 8) + e.id, sh = sing ? wave(t, 71) * 1.3 : 0;
     // Leans back, holds it, and lets go three times.
     const full = spit ? smoothstep(0, 0.42, k) * (k < 0.5 ? 1 : Math.max(0, 1 - (k - 0.5) * 3)) : 0, kick = spit && k > 0.5 && k < 0.86 ? Math.exp(-((k - 0.5) % 0.11) * 26) : 0;
-    const swell = sing * (0.05 + 0.13 * smoothstep(0, 1.1, k)) - dry * 0.1 * Math.exp(-k * 1.4) + full * 0.09, sx = 1 + swell + wave(t, 3, e.id) * 0.012, sy = 1 + swell * 0.7 - wave(t, 3, e.id) * 0.014 + dry * 0.02;
+    const swell = sing * (0.05 + 0.13 * smoothstep(0, 1.1, k)) - dry * 0.1 * Math.exp(-k * 1.4) + full * 0.09 + (1 - sing) * (1 - dry) * smoothstep(0.3, 0.8, h) * 0.05, sx = 1 + swell + wave(t, 3, e.id) * 0.012, sy = 1 + swell * 0.7 - wave(t, 3, e.id) * 0.014 + dry * 0.02;
     const bob = Math.abs(Math.sin(st)) * 3 * walk, tilt = Math.cos(st) * 0.07 * walk + (dry ? Math.exp(-k * 2) * 0.16 * Math.cos(k * 9) : 0) + sh * 0.012 - full * 0.3 + kick * 0.2, y = -bob - sing * 2 - 1;
-    // She goes pale before she goes.
-    const hot: DrawOpts = { r: 1 + sing * 0.5, g: 1 + sing * 0.62, b: 1 + sing * 0.7, glow: sing * 0.22 * (0.6 + 0.4 * wave(t, 24)) };
+    // Paler for every degree, and white before she goes.
+    const warm = (1 - dry) * smoothstep(0.12, 0.82, h) * (1 - sing), hot: DrawOpts = { r: 1 + warm * 0.36 + sing * 0.5, g: 1 + warm * 0.46 + sing * 0.62, b: 1 + warm * 0.5 + sing * 0.7, glow: warm * 0.12 + sing * 0.22 * (0.6 + 0.4 * wave(t, 24)) };
     g.part('kettle/foot', -9, 13 - Math.max(0, Math.sin(st)) * 5 * walk);
     g.part('kettle/foot', 9, 13 - Math.max(0, -Math.sin(st)) * 5 * walk);
     const R = (x: number, yy: number): [number, number] => [x * sx * Math.cos(tilt) - yy * sy * Math.sin(tilt) + sh, x * sx * Math.sin(tilt) + yy * sy * Math.cos(tilt) + y];
@@ -275,7 +285,7 @@ const kettleArt: CreatureArt = {
     const f = R(2, -5);
     g.part(sing ? 'kettle/shout' : full > 0.25 ? 'kettle/puffed' : 'kettle/face', f[0], f[1], tilt, 1, sing || full > 0.25 ? 1 : dry ? 0.35 : blink(t, e.id));
     // Steam: a wisp when she is warm, a column when she is not to be spoken to.
-    const m = Math.round(h * 3) + (sing ? 6 : 0) + (dry ? 2 : 0), tip = R(37, -16);
+    const m = Math.round(h * 4.4) + (sing ? 5 : 0) + (dry ? 2 : 0), tip = R(37, -16);
     for (let i = 0; i < m; i++) {
       const u = (t * (0.7 + h * 0.9 + sing) + i / Math.max(1, m) + e.id * 0.31) % 1, far = sing ? 62 : 26, sc = (0.35 + u * (0.7 + sing * 0.7)) * (0.7 + h * 0.4);
       g.part('kettle/puff', tip[0] + u * far * (sing ? 0.75 : 0.35) + wave(t, 4, i * 2) * 4 * u, tip[1] - u * far * (sing ? 0.7 : 1), t * 0.8 + i, sc, sc, { a: Math.min(1, (1 - u) * 1.6) * 0.85, glow: sing * 0.3 });
@@ -452,6 +462,8 @@ const shoulderArt: CreatureArt = {
 // ------------------------------------------------------------------ Wishbone
 
 const LEG = 60;
+/** Feet that have been seen standing on their own. */
+const standing = new WeakSet<Enemy>();
 const bone = ramp([[0, 0xf0e9dc], [0.55, 0xd2c8b8], [1, 0x9a8f8c]]);
 const wishArt: CreatureArt = {
   id: 'wishbone', colors: [BONE, 0xa89d96, 0x7d6f9c], shadow: 0.8,
@@ -504,13 +516,18 @@ const wishArt: CreatureArt = {
     const oz = n(o, 'z'), bob = wave(t, 3, Math.min(e.id, o.id)) * 0.8 - (a === 'whirl' || o.anim === 'whirl' ? 4 : 0);
     // Where the two of them meet, seen from this foot.
     const lean = wave(t, 26, e.id) * (a === 'splay' || o.anim === 'splay' ? 1.8 : 0), jx = dx / 2 + lean, jy = dy / 2 + 8 - H + bob - (z + oz) * 0.3;
-    const fy = 8 - z, lx = jx, ly = jy - fy, L = Math.hypot(lx, ly), bow = dx > 0 || (dx === 0 && e.id < o.id) ? -1 : 1;
-    g.part('wish/leg', 0, fy, Math.atan2(lx, -ly), bow, L / LEG);
+    const bow = dx > 0 || (dx === 0 && e.id < o.id) ? -1 : 1, leg = (fx: number, fy: number, b: number): void => g.part('wish/leg', fx, fy, Math.atan2(jx - fx, fy - jy), b, Math.hypot(jx - fx, jy - fy) / LEG);
+    // Each foot draws its own leg. If the other half never comes to be drawn (it does not get asked to sit for portraits), do both.
+    const both = !standing.has(o);
+    standing.add(e);
+    if (both) leg(dx, dy + 8 - oz, -bow);
+    leg(0, 8 - z, bow);
     // Whichever foot is nearer carries the head.
-    if (e.y > o.y || (e.y === o.y && e.id > o.id)) {
+    if (both || e.y > o.y || (e.y === o.y && e.id > o.id)) {
       const tip = clamp(dx * 0.002, -0.2, 0.2) + (a === 'swing' || o.anim === 'swing' ? wave(t, 6) * 0.05 : 0) + lean * 0.05;
       g.part('wish/head', jx, jy + 1, tip, 1, 1);
-      g.part('wish/bow', jx, jy + 8.5, tip + wave(t, 4, e.id) * 0.07);
+      const lucky = e.strung && o.strung;
+      g.part('wish/bow', jx, jy + 8.5, tip + wave(t, lucky ? 11 : 4, e.id) * (lucky ? 0.14 : 0.07), lucky ? 1.25 : 1, lucky ? 1.25 : 1, lucky ? { r: 1.72, g: 1.45, b: 0.42, glow: 0.35 } : undefined);
       if (a === 'splay' || o.anim === 'splay') for (let i = 0; i < 3; i++) g.part('fx/bit', jx + Math.cos(t * 6 + i * 2.1) * 15, jy - 17 + Math.sin(t * 6 + i * 2.1) * 4, t * 3 + i, 0.8, 0.8, { r: 0.8, g: 0.85, b: 1 });
     }
   },
@@ -670,12 +687,50 @@ const silenceArt: HazardArt = {
     }
   },
 };
-/** It has no body to draw, only a place where one ought to be. */
-const silenceBody: CreatureArt = { id: 'silence', colors: [0x8d879b, 0x57506a, 0xb7b1c2, 0xd2332e], recipes: {}, rig: () => undefined, shadow: 0 };
+/** What it is doing to your thread, drawn over the thread: whatever lies in the ring comes apart in little pieces, and then is not there. */
+const nibble: PropArt['draw'] = (g, p, t, w) => {
+  const e = w.enemies.find((q) => q.id === n(p, 'of')), o = e && holeOf(e);
+  if (!e || !o) return;
+  const R = hushRadius(e);
+  for (const [s, sec] of o.chew) {
+    const k = clamp01(sec / BITE);
+    pieces(s, (ax, ay, bx, by, at) => {
+      const l = Math.hypot(bx - ax, by - ay) || 1, m = Math.round(l / 11);
+      for (let i = 0; i < m; i++) {
+        const q = hash1(i * 7 + Math.round(at) + 3), x = lerp(ax, bx, (i + q) / m) - p.x, y = lerp(ay, by, (i + q) / m) - p.y;
+        if (q > k * 1.15 || Math.hypot(x, y) > R) continue;
+        const off = (hash1(i * 5 + 1) - 0.5) * (6 + 16 * k);
+        g.part('fx/bit', x + off, y - 6 + off * 0.7 + wave(t, 9, i) * 1.5, q * TAU + t * 2.4, 1 + k * 0.5, 1 + k * 0.5, { r: 1.05, g: 1, b: 1.15 });
+      }
+    });
+  }
+};
+/** It has no body to draw, only a place where one ought to be. This is for the record book, where something has to go in the frame. */
+const silenceBody: CreatureArt = {
+  id: 'silence', colors: [0x8d879b, 0x57506a, 0xb7b1c2, 0xd2332e], recipes: {}, shadow: 0,
+  rig: (g) => {
+    g.flip = 1;
+    g.part('silence/veil', 0, 0, 0, 1.9, 1.9, { a: 0.5 });
+    g.part('silence/holes', 0, 0, 0.1, 1.9, 1.9);
+    g.part('silence/hole', 0, 0);
+    g.part('silence/eyes', 2, 2, 0, 1, 1, { glow: 0.3 });
+    g.part('silence/darn', 3, -24, -0.3, 1.02, 1);
+    g.part('silence/darn', -2, 26, -0.18, 1.06, 1);
+  },
+};
 
 // ------------------------------------------------------------------ frost
 
 const ICE = ramp([[0, 0xf4f8fd], [0.5, 0xc9d6e6], [1, 0x93a6c2]]);
+/** Frost and chalk are nearly the same white, so frost gives way: gently, and only as far as it has to. */
+const giveWay = (w: World, x: number, y: number): number => {
+  let k = 0;
+  for (const c of w.chalks) {
+    const cx = c.kind === 'line' ? (c.x + c.x2) / 2 : c.x, cy = c.kind === 'line' ? (c.y + c.y2) / 2 : c.y;
+    k = Math.max(k, smoothstep(280, 130, Math.hypot(cx - x, cy - y)) * clamp01((c.t / c.dur) * 8) * clamp01((1 - c.t / c.dur) * 8));
+  }
+  return 1 - 0.5 * k;
+};
 /** A frond as it grows on a window: a spine, and barbs that lean the way it is going. */
 const fern = (e: Emb, x0: number, x1: number, w0: number, w1: number, seed: number): void => {
   const L = x1 - x0;
@@ -705,11 +760,10 @@ const frostArt: HazardArt = {
     'frost/b': (e) => fern(e, -4, 62, 40, 32, 5),
     'frost/c': (e) => fern(e, -4, 58, 31, 5, 9),
   },
-  draw: (g, h, t, w) => {
+  draw: (g, h, _t, w) => {
     const len = h.data, dx = h.x2 - h.x, dy = h.y2 - h.y;
     if (len < 6) return;
-    const a = Math.atan2(dy, dx), c = Math.cos(a), s = Math.sin(a), dim = w.chalks.some((q) => Math.hypot(q.x - (h.x + dx * 0.5), q.y - (h.y + dy * 0.5)) < 190) ? 0.55 : 1;
-    void t;
+    const a = Math.atan2(dy, dx), c = Math.cos(a), s = Math.sin(a), dim = giveWay(w, h.x + dx * 0.5, h.y + dy * 0.5);
     // Grows a length at a time, and each length opens as it comes.
     const at = (d: number): [number, number] => [c * d, s * d], up = h.id % 2 ? 1 : -1;
     g.part('frost/satin', 0, 0, a, Math.max(0.12, len / 170), (0.45 + 0.55 * clamp01(len / 90)) * up, { a: 0.5 * clamp01(len / 40) * dim });
@@ -737,10 +791,53 @@ const rimeArt: HazardArt = {
     },
   },
   draw: (g, h, _t, w) => {
-    const k = smoothstep(0, 0.35, h.t) * smoothstep(h.dur, h.dur - 1.2, h.t), s = (h.r / 44) * (0.5 + 0.5 * k), dim = w.chalks.length ? 0.7 : 1;
+    const k = smoothstep(0, 0.35, h.t) * smoothstep(h.dur, h.dur - 1.2, h.t), s = (h.r / 44) * (0.5 + 0.5 * k), dim = giveWay(w, h.x, h.y);
     if (k <= 0) return;
     g.part('frost/patch', 0, 0, h.id, s, s * 0.95, { a: 0.5 * k * dim });
     g.part('frost/star', 0, 0, h.id * 1.7, s, s, { a: 0.85 * k * dim });
+  },
+};
+
+// ------------------------------------------------------------------ what comes up afterwards
+
+/** January's flowers, for wherever it has stopped being quite so cold. */
+const FLOWERS: Record<string, Recipe> = {
+  'kitchen/snowdrop': (e) => {
+    for (const [x, h, l] of [[-7, 21, -4], [6, 18, 5], [0, 26, 2]] as const) snowdrop(e, x, 11 + (x ? -1 : 1), h, l);
+  },
+  // Seen from above, wide open: it only opens if there is sun.
+  'kitchen/crocus': (e) => {
+    for (const [a, l] of [[2.5, 15], [0.5, 14], [1.7, 13], [3.6, 12]] as const) e.satinPath(S.curve(S.pts(0, 3, Math.cos(a) * l * 0.6, 3 + Math.sin(a) * l * 0.5, Math.cos(a) * l, 3 + Math.sin(a) * l * 0.8)), (t) => 2.6 * (1 - t * 0.8), (_x, _y, r) => mix(0x6d8f63, 0x92ae86, r), { w: 1.1, gloss: 0.4, shadow: 0.4 });
+    for (const [o, r, w, hi, lo] of [[0.5, 11.5, 7, 0xb9a6dc, 0x7f6bb4], [1.02, 9.5, 6.2, 0xd8caf0, 0x9584c6]] as const) for (let i = 0; i < 3; i++) {
+      const a = o + (i / 3) * TAU;
+      e.satin(S.leaf(Math.cos(a) * 1.6, Math.sin(a) * 1.6 - 1, r, w, a, 0.6), (x, y, q) => mix(lo, hi, clamp01(Math.hypot(x, y + 1) / 12 + (q - 0.5) * 0.3)), a + 0.2, { w: 1.2, gloss: 0.7, shadow: 0.5 });
+    }
+    for (const [x, y] of [[0, -3], [-1.4, -0.4], [1.5, -0.6]] as const) e.knot(x, y, 1.5, 0xe9a43c, { gloss: 0.6 });
+  },
+  // Flowers on bare wood, because it could not wait for the leaves.
+  'kitchen/jasmine': (e) => {
+    const w = S.curve(S.pts(-15, 9, -6, 4, 3, 0, 14, -10));
+    e.stem(w, 0x6f8f5e, { w: 1.7, shadow: 0.5 });
+    e.stem(S.curve(S.pts(-3, 3, -2, -4, -5, -11)), 0x6f8f5e, { w: 1.4, shadow: 0.5 });
+    for (const [x, y] of [[-14, 8.4], [9, -5]] as const) e.satin(S.leaf(x, y, 3.4, 2, -2.2), 0xb9704a, 0.4, { w: 1 });
+    for (const [x, y, r] of [[-5, -12, 6.6], [4, -1.4, 7.2], [14, -11, 6], [-8, 5, 5.4]] as const) e.flower(x, y, r, (px, py, q) => mix(0xf7e6a0, 0xe6b740, clamp01(Math.hypot(px - x, py - y) / r * 0.7 + (q - 0.5) * 0.4)), 0xc98f2c, 6, { w: 1.2, gloss: 0.6, shadow: 0.4 });
+  },
+  'kitchen/blades': (e) => {
+    for (const [x, k, h] of [[-6, -0.42, 17], [-3, -0.16, 22], [1, 0.08, 19], [4, 0.3, 21], [7, 0.56, 14]] as const) e.satinPath(S.curve(S.pts(x * 0.5, 10, x * 0.5 + k * h * 0.3, 10 - h * 0.55, x * 0.5 + k * h, 10 - h)), (t) => 3 * (1 - t * 0.85), (_x, y, r) => shade(mix(0x9ab98c, 0x5f8058, clamp01((y + 12) / 22)), (r - 0.5) * 0.08), { w: 1.2, gloss: 0.5, shadow: 0.45 });
+  },
+};
+/** The frost is gone from here for good, and look. */
+const thawArt: HazardArt = {
+  kind: 'thaw',
+  recipes: FLOWERS,
+  draw: (g, h, t) => {
+    const r = hash1(h.id * 3 + 1), m = r < 0.4 ? 3 : 2;
+    for (let i = 0; i < m; i++) {
+      const q = hash1(h.id * 7 + i * 13), u = clamp01((h.t - 0.15 - i * 0.16 - q * 0.3) / 0.5);
+      if (u <= 0) continue;
+      const kind = q < 0.62 ? 'kitchen/snowdrop' : q < 0.8 ? 'kitchen/crocus' : 'kitchen/blades', s = (0.72 + hash1(h.id + i * 5) * 0.34) * (u < 1 ? u * (1 + 0.5 * Math.sin(u * Math.PI)) : 1);
+      g.part(kind, (i - (m - 1) / 2) * 26 + (r - 0.5) * 14, (hash1(h.id * 5 + i) - 0.5) * 22, wave(t, 1.3, h.x + i * 2) * 0.04, s, s);
+    }
   },
 };
 
@@ -1034,8 +1131,8 @@ const shards: HazardArt = {
 
 export const KITCHEN_ART: ArtPack = {
   creatures: [...Object.keys(SPELL).map(wordArt), dripArt, kettleArt, shoulderArt, wishArt, supperArt, silenceBody],
-  props: [stoveArt, chairArt, plateArt, pipeArt, doorArt, phoneArt, moonlight, breath, ember, hearth],
-  hazards: [silenceArt, frostArt, rimeArt, shards, { kind: 'warmth', recipes: {}, draw: () => undefined }],
+  props: [stoveArt, chairArt, plateArt, pipeArt, doorArt, phoneArt, moonlight, breath, ember, hearth, airArt('silence', {}, nibble)],
+  hazards: [silenceArt, frostArt, rimeArt, thawArt, shards, { kind: 'warmth', recipes: {}, draw: () => undefined }],
   shots: [...([['well', 'W'], ['no', 'N'], ['so', 'S'], ['fine', 'F']] as const).map(([id, ch]): ShotArt => ({
     kind: `said-${id}`, turn: 'none', r: 10,
     recipe: (e) => {

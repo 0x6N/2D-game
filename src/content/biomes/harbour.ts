@@ -1,5 +1,5 @@
-// The Harbour: Linnet, eight to fourteen. Summers, ferries, the chandlery. The sea is denim and the foam is lace, and four times a
-// minute it comes in and moves everything that is not stitched down.
+// The Harbour: Linnet, eight to fourteen. Summers, ferries, the chandlery. The sea is denim and the foam is lace, and every ten or
+// twelve seconds it comes in, moves everything that is not stitched down, and leaves something on the cloth.
 import type { BiomeDef } from './types.ts';
 import type { Enemy, Prop, PropDef } from '../../sim/ents.ts';
 import type { Ent, Hazard } from '../../sim/types.ts';
@@ -16,11 +16,24 @@ import { clamp, dist } from '../../core/math.ts';
 export const TIDE = {
   /** Front to back of the wave, and how fast it crosses. */
   depth: 170, speed: 440,
-  /** How fast it takes things along with it. */
-  carry: 250,
+  /** How fast it takes things along with it, and what share of that she feels: she has shoes on. */
+  carry: 250, doll: 0.72,
   /** Seconds of foam lapping at the hem before it comes. */
   warn: 2.4,
 };
+
+/**
+ * What is coming in on the next wave: a row of something, square across the way it is going, set down in front of her. Lay a line across
+ * their path and they wash onto it; or run the needle along the row as it goes by, or while they are still lying there wondering.
+ */
+export interface Haul {
+  id: string;
+  /** How far across the cloth it is carried before it is put down. */
+  drop: number;
+  /** One place in the row: how far to the side, where on its way it first comes over a hem, and who is in it. */
+  row: { v: number; from: number; e: Enemy | null; off: boolean }[];
+}
+export const HAULS = new WeakMap<Hazard, Haul>();
 
 /** How hard the wave is pulling at a point; 0 outside it. `half` is half the arena, measured the way it is going. */
 const flow = (h: Hazard, x: number, y: number, half: number): number => {
@@ -36,28 +49,59 @@ export const moored = (w: World): Ent | null => {
   return null;
 };
 
+/** Picks the place for a row of five: near her, all on cloth, and clear of the tears. */
+const haul = (w: World, h: Hazard, half: number, rng: Rng, id: string): Haul | null => {
+  if (w.enemies.length > 17 || !w.tears.some((t) => !t.dead)) return null;
+  const p = w.player, u0 = p.x * h.x2 + p.y * h.y2 + half, v0 = p.y * h.x2 - p.x * h.y2;
+  const X = (u: number, v: number): number => h.x2 * (u - half) - h.y2 * v, Y = (u: number, v: number): number => h.y2 * (u - half) + h.x2 * v;
+  const on = (u: number, v: number): boolean => w.arena.inside(X(u, v), Y(u, v), 18);
+  let best: Haul | null = null, bs = 2.6;
+  for (let i = 0; i < 14; i++) {
+    const mid = v0 + rng.spread(130), drop = u0 + rng.range(-30, 120), row: Haul['row'] = [];
+    let s = -Math.abs(drop - u0) / 400;
+    for (let j = -2; j <= 2; j++) {
+      const v = mid + j * 44;
+      if (!on(drop, v)) continue;
+      let from = drop;
+      while (on(from - 16, v)) from -= 16;
+      row.push({ v, from, e: null, off: false });
+      s += drop - from > 90 ? 1 : 0.5;
+      for (const t of w.tears) if (!t.dead && dist(X(drop, v), Y(drop, v), t.x, t.y) < t.len / 2 + 8) s -= 0.4;
+      for (const q of w.props) if (!q.dead && q.def.solid && dist(X(drop, v), Y(drop, v), q.x, q.y) < q.r + 14) s -= 0.5;
+    }
+    if (s <= bs) continue;
+    bs = s;
+    best = { id, drop, row };
+  }
+  return best;
+};
+
 /**
  * One hazard runs the sea for the whole room. While `data` is below 0 it is out, and `arm` counts down to the next wave; then `data` is
  * how far across the front has come. (x2, y2) is the way it is going. It hurts nobody. It carries off whatever is loose, and whatever is
  * loose catches on thread: a line laid across the tide is a net.
  */
-export const tide = (w: World, rng: Rng, first = rng.range(6.5, 9)): Hazard => {
-  const a = w.arena, wide = rng.chance(a.w > a.h * 1.3 ? 0.62 : 0.5), s = rng.chance(0.5) ? 1 : -1;
+export const tide = (w: World, rng: Rng, o: { first?: number; brings?: readonly string[] } = {}): Hazard => {
+  const a = w.arena, wide = rng.chance(a.w > a.h * 1.3 ? 0.62 : 0.5), s = rng.chance(0.5) ? 1 : -1, brings = o.brings ?? ['sprat', 'sprat', 'starfish'];
   const span = wide ? a.w : a.h, half = span / 2;
   let tugged = false;
   return w.hazard({
-    kind: 'tide', x: 0, y: 0, x2: wide ? s : 0, y2: wide ? 0 : s, r: half, dur: Infinity, dmg: 0, arm: first, data: -1,
+    kind: 'tide', x: 0, y: 0, x2: wide ? s : 0, y2: wide ? 0 : s, r: half, dur: Infinity, dmg: 0, arm: o.first ?? rng.range(4.8, 6.4), data: -1,
     tick: (h, ww, dt) => {
       if (h.data < 0) {
         const was = h.arm;
         h.arm -= dt;
-        if (was > TIDE.warn && h.arm <= TIDE.warn) ww.emit({ e: 'sfx', id: 'tide', x: -h.x2 * half, y: -h.y2 * half });
+        if (was > TIDE.warn && h.arm <= TIDE.warn) {
+          ww.emit({ e: 'sfx', id: 'tide', x: -h.x2 * half, y: -h.y2 * half });
+          const q = haul(ww, h, half, rng, rng.pick(brings));
+          if (q) HAULS.set(h, q);
+        }
         if (h.arm > 0) return;
         h.data = 0;
         tugged = false;
       }
       h.data += TIDE.speed * dt;
-      const p = ww.player, pull = p.state === 'free' ? flow(h, p.x, p.y, half) : 0;
+      const p = ww.player, pull = p.state === 'free' ? flow(h, p.x, p.y, half) * TIDE.doll : 0;
       if (pull > 0) {
         const to = moored(ww), k = to ? 0.12 : 1;
         if (to && !tugged) {
@@ -67,8 +111,34 @@ export const tide = (w: World, rng: Rng, first = rng.range(6.5, 9)): Hazard => {
         p.x += h.x2 * pull * k * dt;
         p.y += h.y2 * pull * k * dt;
       }
+      const row = HAULS.get(h);
+      if (row) for (const r of row.row) {
+        if (r.off) continue;
+        // On the crest until they are put down, or something stops them.
+        const u = Math.min(h.data - 26, row.drop), x = h.x2 * (u - half) - h.y2 * r.v, y = h.y2 * (u - half) + h.x2 * r.v;
+        if (!r.e) {
+          if (u < r.from) continue;
+          r.e = ww.spawn(row.id, x, y);
+          r.e.poor = true;
+          r.e.face = Math.atan2(h.y2, h.x2);
+          if (!row.row.some((q) => q !== r && q.e)) ww.emit({ e: 'sfx', id: 'spawn', x, y, power: 1.2 });
+        }
+        const e = r.e;
+        if (e.dead || e.strung || e.yank || (e.n['net'] ?? 0) > ww.t) r.off = true;
+        else if (u >= row.drop) {
+          r.off = true;
+          e.stun = Math.max(e.stun, 1.1);
+          e.n['ashore'] = ww.t + 1.1;
+          ww.emit({ e: 'slam', x: e.x, y: e.y, power: 160 });
+        } else {
+          e.x = x;
+          e.y = y;
+          e.n['surf'] = ww.t + 0.03;
+          e.n['wet'] = ww.t;
+        }
+      }
       for (const e of ww.enemies) {
-        if (e.dead || e.hidden || e.yank || e.boss || e.fixed || e.emerge > 0 || (e.n['net'] ?? 0) > ww.t) continue;
+        if (e.dead || e.hidden || e.yank || e.boss || e.fixed || e.emerge > 0 || Math.max(e.n['net'] ?? 0, e.n['surf'] ?? 0, e.n['ashore'] ?? 0) > ww.t) continue;
         // Fliers only get wet with their feet down.
         if (e.def.flying && DRIFT[e.def.id] === undefined && (e.n['alt'] ?? 1) > 0.3) continue;
         const f = flow(h, e.x, e.y, half);
@@ -92,19 +162,26 @@ export const tide = (w: World, rng: Rng, first = rng.range(6.5, 9)): Hazard => {
         const f = flow(h, q.x, q.y, half);
         if (f <= 0) continue;
         q.n['wet'] = ww.t;
-        if (q.fixed || q.yank) continue;
+        if (q.fixed || q.yank || q.strung) continue;
         q.x += h.x2 * f * 0.95 * dt;
         q.y += h.y2 * f * 0.95 * dt;
       }
       if (h.data > span + TIDE.depth) {
         // And out again, the other way.
+        HAULS.delete(h);
         h.data = -1;
-        h.arm = rng.range(12, 16) - span / TIDE.speed;
+        h.arm = rng.range(10, 12) - span / TIDE.speed;
         h.x2 = -h.x2;
         h.y2 = -h.y2;
       }
     },
   });
+};
+
+/** The square is mended. Whatever the sea was doing, it finishes quietly. */
+const ebb = (w: World, h: Hazard): void => {
+  if (h.data < 0 && h.arm > TIDE.warn) return;
+  w.hazard({ kind: 'tide', x: 0, y: 0, x2: h.x2, y2: h.y2, r: h.r, dur: 0.9, dmg: 0, arm: h.arm, data: h.data, tick: (q, _w, dt) => void (q.data >= 0 && (q.data += TIDE.speed * 0.5 * dt)) });
 };
 
 // ------------------------------------------------------------------ furniture
@@ -117,7 +194,8 @@ const clang = (p: Prop, w: World, by: Ent, id: string, power = 0.8): void => {
 
 /** Bollard: cast iron. The best thing in the harbour to finish on: whatever is reeled into it takes a third again. */
 export const bollard: PropDef = {
-  id: 'bollard', kind: 'steel', r: 19, solid: true, fixed: true, weight: 5, mass: 1e6,
+  id: 'bollard', name: 'Bollard', about: 'Tie on, and the tide cannot shift you. Finish here: it hits back.',
+  kind: 'steel', r: 19, solid: true, fixed: true, weight: 5, mass: 1e6,
   onStruck(p, w, by, power) {
     clang(p, w, by, 'pierce_steel');
     if (by.etype === 'enemy' && !by.dead) w.damage(by as Enemy, power * 0.35, 'impact');
@@ -126,7 +204,7 @@ export const bollard: PropDef = {
 
 /** Something coming off a buoy: straight at the next thing along. */
 const bounce = (w: World, from: Prop, e: Enemy, power: number): void => {
-  if (e.dead || e.yank || e.strung) return;
+  if (e.dead || e.yank || e.strung || w.cleared) return;
   const to = w.nearestEnemy(from.x, from.y, 340, (q) => q === e || q.yank > 0 || q.emerge > 0);
   const a = to ? Math.atan2(to.y - e.y, to.x - e.x) : Math.atan2(e.y - from.y, e.x - from.x);
   let v = 820;
@@ -161,8 +239,9 @@ const PEAL = 125;
 
 /** Buoy: rings for everything that lands on it, and everybody within earshot feels it. What survives the landing is given back. */
 export const buoy: PropDef = {
-  id: 'buoy', kind: 'steel', r: 20, solid: true, fixed: true, weight: 6, mass: 1e6,
-  onPierce: (p, w) => w.emit({ e: 'sfx', id: 'bell', x: p.x, y: p.y }),
+  id: 'buoy', name: 'Bell Buoy', about: 'Pull something into it. The whole neighbourhood feels it ring.',
+  kind: 'steel', r: 20, solid: true, fixed: true, weight: 6, mass: 1e6,
+  onPierce: (p, w) => w.emit({ e: 'sfx', id: 'bell', x: p.x, y: p.y, power: 0.7 }),
   onStruck(p, w, by, power) {
     clang(p, w, by, 'bell', 1);
     w.emit({ e: 'darn', x: p.x, y: p.y, r: PEAL });
@@ -185,7 +264,8 @@ const wreck = (w: World, p: Prop, kind: string): void => void w.hazard({ kind, x
 
 /** Crate: floats, slides, and comes to bits over whatever it lands on. */
 export const crate: PropDef = {
-  id: 'crate', kind: 'button', r: 19, solid: true, fixed: false, weight: 8, mass: 2.2,
+  id: 'crate', name: 'Fish Box', about: 'Floats about. Goes to pieces all over whatever it lands on.',
+  kind: 'button', r: 19, solid: true, fixed: false, weight: 8, mass: 2.2,
   onLand: (p, w, _into, power) => smash(p, w, power),
   onStruck: (p, w, _by, power) => smash(p, w, power),
 };
@@ -200,7 +280,8 @@ const smash = (p: Prop, w: World, power: number): void => {
 
 /** Lobster pot: something is in it. */
 export const pot: PropDef = {
-  id: 'pot', kind: 'button', r: 18, solid: true, fixed: false, weight: 7, mass: 1.8,
+  id: 'pot', name: 'Lobster Pot', about: 'Somebody is in it. Break it open and they are yours, for a bit.',
+  kind: 'button', r: 18, solid: true, fixed: false, weight: 7, mass: 1.8,
   onLand: (p, w, _into, power) => spill(p, w, power),
   onStruck: (p, w, _by, power) => spill(p, w, power),
 };
@@ -224,7 +305,8 @@ const spill = (p: Prop, w: World, power: number): void => {
 
 /** Net: holds whatever blunders in. Put the needle through it and the whole catch is on your thread. */
 export const net: PropDef = {
-  id: 'net', kind: 'fluff', r: 52, solid: false, fixed: true, weight: 2, mass: 1e6,
+  id: 'net', name: 'Net', about: 'Holds what wanders in. Put a needle through it and have the lot.',
+  kind: 'fluff', r: 52, solid: false, fixed: true, weight: 2, mass: 1e6,
   onTick(p, w, dt) {
     p.n['shut'] = Math.max(0, (p.n['shut'] ?? 0) - dt);
     if (p.n['shut'] > 0 || p.strung) return;
@@ -281,41 +363,46 @@ export const HARBOUR_LAYOUTS: Layout[] = [
 ];
 
 const ROSTER: Roster[] = [
-  { id: 'sprat', weight: 4.2, from: 0 },
-  { id: 'limpet', weight: 3.6, from: 0 },
-  { id: 'gull', weight: 1.5, from: 0, max: 1 },
+  { id: 'sprat', weight: 4, from: 0 },
+  { id: 'limpet', weight: 3.2, from: 0 },
+  { id: 'starfish', weight: 2, from: 0 },
+  { id: 'gull', weight: 1.6, from: 0, max: 1 },
   { id: 'doily', weight: 1.7, from: 0, max: 2 },
   { id: 'angler', weight: 1.8, from: 0, max: 2 },
-  { id: 'conger', weight: 1.5, from: 4.8, max: 1 },
-  { id: 'hermit', weight: 1.5, from: 5.4, max: 2 },
-  { id: 'mooring', weight: 1.3, from: 6, max: 1 },
+  { id: 'conger', weight: 1.6, from: 4.8, max: 1 },
+  { id: 'hermit', weight: 1.6, from: 5.4, max: 2 },
+  { id: 'mooring', weight: 1.4, from: 6, max: 1 },
 ];
-const PLAIN = ['sprat', 'limpet'];
+const PLAIN = ['sprat', 'limpet', 'starfish'] as const;
+/** Some squares are all fish, and some have not been scraped for years. How many of each, to a dozen or so. */
+const WATERS = [[6, 2, 2], [2, 6, 2], [4, 2, 4], [2, 4, 4], [5, 5, 0], [4, 4, 3]] as const;
 
 /** Nobody can meet the whole harbour at once: each square gets two or three of its characters, and as much flotsam as it likes. */
-const cast = (w: World, spec: RoomSpec, rng: Rng, d: number): void => {
+const cast = (w: World, spec: RoomSpec, rng: Rng, d: number): readonly string[] => {
+  const water = rng.pick(WATERS), plain = (): string => rng.weighted([...PLAIN], (id) => water[PLAIN.indexOf(id)]!);
   const lists = spec.tears.flatMap((t) => [t.burst, t.brood ?? []]), cost = (id: string): number => w.defs.get(id)?.cost ?? 1;
-  const special = (id: string): boolean => !id.startsWith('*') && !PLAIN.includes(id);
+  const special = (id: string): boolean => !id.startsWith('*') && !(PLAIN as readonly string[]).includes(id);
   const stars = lists.flat().filter((id) => id.startsWith('*')).map((id) => id.slice(1));
   const on = [...new Set([...stars, ...rng.shuffle([...new Set(lists.flat().filter(special))])])].slice(0, d < 6 ? 2 : 3);
   for (const l of lists) {
-    const had: Record<string, number> = {};
+    const had: Record<string, number> = {}, burst = l.length <= 9;
     for (let i = 0, m = l.length; i < m; i++) {
       const id = l[i]!;
-      if (!special(id)) continue;
-      const as = on.includes(id) ? id : on.find((q) => cost(q) <= cost(id) && cost(q) >= cost(id) - 2);
-      const cap = (ROSTER.find((q) => q.id === as)?.max ?? 9) * (l.length > 9 ? 2 : 1);
-      if (as && (had[as] = (had[as] ?? 0) + 1) <= cap) l[i] = as;
-      else {
-        l[i] = rng.pick(PLAIN);
-        if (cost(id) > 2 && l.length < 9) l.push(rng.pick(PLAIN));
-      }
+      if (id.startsWith('*')) continue;
+      // Whichever of tonight's characters has been seen least, near enough the size of whoever was asked for.
+      const as = special(id) ? rng.shuffle(on.filter((q) => cost(q) <= cost(id) + 1 && (had[q] ?? 0) < (ROSTER.find((o) => o.id === q)?.max ?? 9) * (burst ? 1 : 2))).sort((p, q) => (had[p] ?? 0) - (had[q] ?? 0))[0] : undefined;
+      if (as) had[as] = (had[as] ?? 0) + 1;
+      l[i] = as ?? plain();
     }
+    // Things come out of the sea in numbers.
+    while (burst && l.length < 8) l.push(plain());
   }
+  // What the tide brings in is whatever these waters are full of, and can swim or float.
+  return [...Array<string>(water[0]).fill('sprat'), ...Array<string>(water[2] + 1).fill('starfish')];
 };
 
 const furnish: BiomeDef['furnish'] = (w, spec, rng) => {
-  cast(w, spec, rng, Math.log(Math.max(1, spec.hpScale)) / Math.log(1.1));
+  const brings = cast(w, spec, rng, Math.log(Math.max(1, spec.hpScale)) / Math.log(1.1));
   // Something to tie up to first; then something to throw; then something odd.
   const deck: PropDef[] = [bollard, ...rng.shuffle([crate, net, buoy, bollard, pot, crate])];
   const spots = rng.shuffle([...spec.furniture]);
@@ -327,7 +414,8 @@ const furnish: BiomeDef['furnish'] = (w, spec, rng) => {
       w.addProp(crate, q.x, q.y);
     }
   });
-  tide(w, rng);
+  const sea = tide(w, rng, { brings });
+  w.hooks.push({ clear: () => ebb(w, sea) });
 };
 
 export const harbour: BiomeDef = {

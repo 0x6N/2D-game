@@ -11,7 +11,8 @@ import type { Enemy } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { ArtPack } from './types.ts';
 import { FRAY, eye } from '../fray.ts';
-import { TIDE } from '../../content/biomes/harbour.ts';
+import { HAULS, TIDE } from '../../content/biomes/harbour.ts';
+import { glimpse, lined } from '../../content/enemies/harbour.ts';
 
 const C = {
   ink: FRAY.ink, night: 0x17111f as Rgb, bone: FRAY.bone, slate: 0x5a5370 as Rgb, deep: 0x353048 as Rgb, pewter: 0xa7b0c2 as Rgb,
@@ -197,7 +198,7 @@ const spratArt: NonNullable<ArtPack['creatures']>[number] = {
     g.flip = 1;
     // Lies on the cloth pointing where it is going, wherever that is.
     let ang = e.face, y = -4, sx = 1, sy = 1, glow = 0;
-    const f = a === 'dart' ? 38 : a === 'held' ? 27 : 10 + pace * 0.09, beat = Math.sin(t * f + id * 1.9);
+    const c0 = Math.cos(e.face), f = a === 'dart' ? 38 : a === 'held' ? 27 : 10 + pace * 0.09, beat = Math.sin(t * f + id * 1.9);
     let flick = beat * (a === 'dart' ? 0.5 : 0.62), yaw = -beat * 0.1;
     if (a === 'flash') {
       // Draws itself up, and all the sequins catch the light at once. It would be pretty if it were not about you.
@@ -217,6 +218,12 @@ const spratArt: NonNullable<ArtPack['creatures']>[number] = {
       y -= Math.abs(flop) * 5;
       yaw = 0;
       flick = -flop * 0.95;
+    } else if (a === 'surf') {
+      // In and out of the front of the wave, each a beat behind the next.
+      const q = t * 10 + id * 1.3;
+      y -= 8 + Math.max(0, Math.sin(q)) * 15;
+      ang += -Math.cos(q) * 0.55 * (Math.abs(c0) > 0.5 ? Math.sign(c0) : 0);
+      flick = Math.sin(t * 34 + id) * 0.5;
     } else if (wet(e, w)) ang += wag(t + id, 15, 0.3);
     const c = Math.cos(ang), s = Math.sin(ang), at = (u: number, v: number): [number, number] => [c * u - s * v, y + s * u + c * v];
     if (a === 'dart' && k < 0.8) g.part('sprat/dash', ...at(-20, 0), ang, 1 + Math.min(0.5, k * 2), 1, { a: 0.6 });
@@ -226,6 +233,67 @@ const spratArt: NonNullable<ArtPack['creatures']>[number] = {
     g.part('sprat/fin', ...at(5, -3.4 * sy), ang + splay + row, 1, 1, { glow });
     g.part('sprat/fin', ...at(5, 3.4 * sy), ang - splay + row, 1, -1, { glow });
     g.part(limp ? 'sprat/belly' : id % 2 ? 'sprat/bodyA' : 'sprat/bodyB', 0, y, ang + yaw, sx, sy, { glow });
+  },
+};
+
+// ------------------------------------------------------------------ starfish
+
+const FIFTH = TAU / 5;
+const starfishArt: NonNullable<ArtPack['creatures']>[number] = {
+  id: 'starfish', colors: [0xb79f84, 0x7a6a72, C.bone, 0x574a5e],
+  recipes: {
+    // Two thicknesses of felt with a rib down each arm, and a French knot for every sucker it wishes it had.
+    'starfish/body': (e) => {
+      e.fabric(S.blob(S.star(0, 0, 18.6, 7.8, 5), 4), { color: 0x65566a, weave: Weave.Felt, puff: 6, lift: 0.9, shadow: 0.9 });
+      const top = S.blob(S.star(0, -0.8, 16.8, 6.6, 5), 4);
+      e.fabric(top, { color: 0xa9927c, weave: Weave.Felt, puff: 7, lift: 1.1, shadow: 0.3 });
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + i * FIFTH, c = Math.cos(a), n = Math.sin(a);
+        e.satinPath(S.pts(c * 4, n * 4 - 0.8, c * 14, n * 14 - 0.8), (t) => 4.2 - t * 2.6, (_x, _y, r) => shade(0xc9b69a, (r - 0.5) * 0.08), { w: 1.2, shadow: 0.35 });
+        for (const [r, o] of [[6.2, 3], [9.4, 2.5], [12.4, 1.9]] as const) for (const sd of [-1, 1]) e.knot(c * r - n * o * sd, n * r + c * o * sd - 0.8, 0.95, C.chalk, { shadow: 0.3 });
+        e.line(c * 14.6 - n * 1.5, n * 14.6 + c * 1.5 - 0.8, c * 16.4, n * 16.4 - 0.8, 0x7d6a6c, { w: 1.1 });
+      }
+    },
+    'starfish/eye': (e) => {
+      e.fabric(S.ellipse(0, 0, 5.4, 5), { color: 0x8a7672, weave: Weave.Felt, puff: 3, lift: 1.1, shadow: 0.5 });
+      eye(e, 0, 0.3, 2.5);
+      e.satinPath(S.curve(S.pts(-4.4, -1.4, 0, -3.8, 4.4, -1.4)), 2.2, 0x7a676a, { w: 1.1, shadow: 0.4 });
+    },
+    // What a cross on top of it does for it.
+    'starfish/gilt': (e) => {
+      for (const [x0, y0, x1, y1] of [[-9, -9, 9, 9], [9, -9, -9, 9]] as const) e.satinPath(S.pts(x0, y0, x1, y1), 3.6, (_x, _y, r) => mix(0xe9b44c, 0xffe0a0, r * 0.7), { w: 1.4, gloss: 1, shadow: 0.7 });
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + i * FIFTH;
+        e.knot(Math.cos(a) * 14, Math.sin(a) * 14 - 0.8, 1.7, 0xf3c766);
+      }
+    },
+  },
+  rig: (g, e, t, w) => {
+    const a = e.anim, id = e.id, held = e.strung > 0, on = held && (e.n['crossed'] ?? 0) > 0, flat = e.stun > 0 && !held;
+    g.flip = 1;
+    // One arm, and then the next arm: a wheel with five spokes and no rim.
+    const r = (e.n['roll'] ?? 0) / FIFTH + id * 0.37, i = Math.floor(r), f = r - i, step = smoothstep(0.1, 0.95, f);
+    let rot = (i + step) * FIFTH, y = -5, sx = 1, sy = 1;
+    if (a === 'wheel') {
+      y -= Math.sin(step * Math.PI) * 6.5;
+      sy = 1 - 0.14 * Math.exp(-f * 9);
+      sx = 1 + 0.12 * Math.exp(-f * 9);
+    } else if (a === 'surf') {
+      rot += t * 9;
+      y -= 9 + Math.max(0, Math.sin(t * 8 + id)) * 11;
+    } else if (on) {
+      // Never been so pleased with itself in its life.
+      const k = spring(clamp01((w.t - (e.n['crossT'] ?? 0)) * 4), 2.6);
+      sx = sy = 1 + 0.2 * k;
+      rot += Math.sin(t * 3) * 0.16;
+      y -= 2 + Math.abs(Math.sin(t * 4.4)) * 2.4;
+    } else if (held) rot += Math.sin(t * 15 + id) * 0.24;
+    else sx = sy = 1 + wag(t + id, 2.1, 0.025);
+    if (wet(e, w) && a !== 'surf') rot += t * 5;
+    g.part('starfish/body', 0, y, rot, sx, sy, { glow: on ? 0.14 : 0 });
+    if (on) g.part('starfish/gilt', 0, y, rot * 0.25, sx, sy, { glow: 0.3 + 0.12 * Math.sin(t * 7) });
+    // It keeps its head, whatever the rest of it is up to.
+    else g.part('starfish/eye', 0, y - 0.8, a === 'surf' ? 0 : Math.sin(rot * 2.5) * 0.12, 1, flat ? 0.4 : Math.sin(t * 0.9 + id * 2) > 0.965 ? 0.2 : 1);
   },
 };
 
@@ -622,6 +690,12 @@ const doilyArt: NonNullable<ArtPack['creatures']>[number] = {
       g.part(`doily/${kind}A`, hx, hy, r1, 1, s, o);
       g.part(`doily/${kind}B`, hx - Math.sin(r1) * 16.4 * s, hy + Math.cos(r1) * 16.4 * s, r2, 1, s, o);
     };
+    // Aim at her and she will tell you where you are going. She has nothing to hide; she is all holes.
+    const out = glimpse(e, w);
+    if (out) inWorld(g, (X, Y) => {
+      const c = Math.cos(out.a), n = Math.sin(out.a), m = Math.floor(out.far / 17);
+      for (let i = 1; i <= m; i++) g.part('fx/dash', X(out.x + c * i * 17), Y(out.y + n * i * 17) - 6, out.a, i === m ? 1.5 : 1.15, i === m ? 1.7 : 1.15, { a: 0.9 - (i / m) * 0.25, glow: 0.3 });
+    });
     ten('thread', -12, 0, 0);
     ten('thread', 12, 1, 0);
     ten('ribbon', -1, 2, -2);
@@ -761,8 +835,8 @@ const hermitArt: NonNullable<ArtPack['creatures']>[number] = {
       e.back(S.curve(S.pts(4, 2.6, 6, 1.2, 8, 2.4)), C.night, { w: 1.2 });
     },
   },
-  rig: (g, e, t) => {
-    const a = e.anim, k = e.animT, n = e.n, st = Math.sin((n['clock'] ?? 0) * 9);
+  rig: (g, e, t, w) => {
+    const a = e.anim, k = e.animT, n = e.n, st = Math.sin((n['clock'] ?? 0) * 9), got = lined(e, w);
     let axle = n['axle'] ?? 0;
     g.flip = 1;
     // Keep the drawn axle within a half turn so his face comes out of the end that is nearer the way he looks.
@@ -781,11 +855,13 @@ const hermitArt: NonNullable<ArtPack['creatures']>[number] = {
       g.part('hermit/claw', lx + sd * 2, ly + 5, sd * 0.35 + dz * 0.4 + st * 0.12, sd * out, out);
       g.part('hermit/claw', lx + sd * 1, ly - 2, -sd * 0.35 - dz * 0.4 - st * 0.12, sd * out * 0.72, out * 0.72);
       const look = clamp(Math.cos(e.face) * 0.35, -0.35, 0.35);
-      g.part('hermit/stalk', lx - sd * 1, ly - 3, look - 0.24 + dz, out, out);
-      g.part('hermit/stalk', lx + sd * 5, ly - 2, look + 0.24 - dz, out, out);
+      // He can tell when you have the angle on him.
+      const up = got ? 1.28 + wag(t, 31, 0.05) : 1;
+      g.part('hermit/stalk', lx - sd * 1, ly - 3, look - 0.24 * up + dz, out, out * up);
+      g.part('hermit/stalk', lx + sd * 5, ly - 2, look + 0.24 * up - dz, out, out * up);
     };
     if (s < -0.25) crab();
-    g.part('hermit/reel', shake, y, axle + wob);
+    g.part('hermit/reel', shake, y, axle + wob, 1, 1, { glow: got ? 0.3 + 0.12 * Math.sin(t * 13) : 0 });
     // Whatever he has wound up.
     const wound = Math.round(n['wound'] ?? 0);
     for (let i = 0; i < wound; i++) {
@@ -1190,7 +1266,6 @@ const clam = (cloth: Rgb, line: Rgb, crest: boolean): Recipe => (e) => {
 };
 
 const hazards: NonNullable<ArtPack['hazards']> = [
-  { kind: 'none', recipes: {}, draw: () => undefined },
   {
     kind: 'tide',
     recipes: {
@@ -1223,6 +1298,8 @@ const hazards: NonNullable<ArtPack['hazards']> = [
     draw: (g, h, t, w) => {
       const A = w.arena, dx = h.x2, dy = h.y2, half = h.r, cell = A.cell, px = -dy, py = dx, ang = Math.atan2(dy, dx);
       const lat = dx ? A.h : A.w, long = half * 2, STEP = cell / 4, n = Math.round(lat / STEP);
+      // The last of it, once the square is mended, simply goes.
+      const life = h.dur < 99 ? smoothstep(1, 0.1, h.t / h.dur) : 1;
       const X = (u: number, v: number): number => dx * (u - half) + px * v, Y = (u: number, v: number): number => dy * (u - half) + py * v;
       // Every strip of cloth has its own stretch of sea; between two islands of cloth it goes under and comes up again.
       const lanes: [number, number][][] = [];
@@ -1240,14 +1317,14 @@ const hazards: NonNullable<ArtPack['hazards']> = [
       const holes = w.tears.filter((q) => q.open && !q.dead && q.gape > 0.15);
       /** It drains away round a tear, and goes thin over anything chalked: it may not hide what matters. */
       const thin = (x: number, y: number): number => {
-        let a = 1;
+        let a = life;
         for (const q of holes) {
           const c = Math.cos(q.ang), n = Math.sin(q.ang), lx = Math.abs((x - q.x) * c + (y - q.y) * n) - q.len / 2, ly = Math.abs((y - q.y) * c - (x - q.x) * n);
           if (lx < 26) a = Math.min(a, smoothstep(24, 46, Math.max(ly, lx + 24)));
         }
         for (const q of w.chalks) {
           const d = q.kind === 'line' ? Math.sqrt(segDist2(x, y, q.x, q.y, q.x2, q.y2)) - q.w / 2 : Math.hypot(x - q.x, y - q.y) - q.r;
-          if (d < 16) a = Math.min(a, 0.42);
+          if (d < 16) a = Math.min(a, 0.42 * life);
         }
         return a;
       };
@@ -1256,7 +1333,7 @@ const hazards: NonNullable<ArtPack['hazards']> = [
         for (let i = 0; i < n; i++) {
           // It has some height: shade under the lip of it.
           const v = (i + 0.5) * STEP - lat / 2;
-          for (const [a, b] of lane(v)) if (f > a - 10 && f < b) g.b.shadow('blob', g.x + X(f + 20, v), g.y + Y(f + 20, v), { rot: ang, sx: 1.6, sy: 4.2 }, 0.3 * amp, 3);
+          for (const [a, b] of lane(v)) if (f > a - 10 && f < b) g.b.shadow('blob', g.x + X(f + 20, v), g.y + Y(f + 20, v), { rot: ang, sx: 1.6, sy: 4.2 }, 0.3 * amp * life, 3);
         }
         for (let k = 0; k < rows; k++) for (let i = 0; i < n + (k % 2 ? 1 : 0); i++) {
           const v = (i + (k % 2 ? 0 : 0.5)) * STEP - lat / 2;
@@ -1282,10 +1359,22 @@ const hazards: NonNullable<ArtPack['hazards']> = [
           const v = (i + 2) * STEP - lat / 2;
           for (const [a, b] of lane(v)) for (let q = a + 40; q < b; q += cell) {
             const o = (t * 74 + hash1(i * 13 + q) * cell) % cell;
-            g.part('tide/ripple', X(q - 40 + o, v), Y(q - 40 + o, v), ang, 1, 1, { a: Math.sin((o / cell) * Math.PI) * smoothstep(0, 0.35, k) * 0.62 });
+            g.part('tide/ripple', X(q - 40 + o, v), Y(q - 40 + o, v), ang, 1, 1, { a: Math.sin((o / cell) * Math.PI) * smoothstep(0, 0.35, k) * 0.62 * life });
           }
         }
         const starts = new Set(lanes.flatMap((l) => l.map(([a]) => a)));
+        // Something is coming in on it, just there. They can hardly wait.
+        for (const [i, q] of (HAULS.get(h)?.row ?? []).entries()) {
+          const s = (t * 1.5 + i * 0.29) % 1, z = Math.sin(s * Math.PI), u = q.from - 30 + s * 34, x = X(u, q.v), y = Y(u, q.v) - z * 30, a = smoothstep(0.05, 0.3, k) * smoothstep(0, 0.12, s) * smoothstep(1, 0.86, s);
+          if (HAULS.get(h)!.id === 'starfish') {
+            g.part('starfish/body', x, y, t * 7 + i, 0.92, 0.92, { a });
+            g.part('starfish/eye', x, y, 0, 0.92, 0.92, { a });
+          } else {
+            const r = ang + (dx ? Math.sign(dx) * (s - 0.5) * 2 : 0), c = Math.cos(r), m = Math.sin(r);
+            g.part('sprat/tail', x - c * 13.4, y - m * 13.4, r + Math.sin(t * 30 + i) * 0.5, 1, 1, { a });
+            g.part(i % 2 ? 'sprat/bodyA' : 'sprat/bodyB', x, y, r, 1, 1, { a });
+          }
+        }
         for (const a of starts) hem(a + reach, a);
         return;
       }
@@ -1298,11 +1387,11 @@ const hazards: NonNullable<ArtPack['hazards']> = [
             const age = f - q;
             if (age < 60 || age > 460) continue;
             const j = hash2(i * 7 + 3, Math.round(q));
-            g.part('tide/foam', X(q + j * 20, v + (j - 0.5) * 30), Y(q + j * 20, v + (j - 0.5) * 30), ang + (j - 0.5) * 0.8, 0.8 + j * 0.5, 0.8 + j * 0.5, { a: (1 - age / 460) ** 1.4 * 0.95 });
+            g.part('tide/foam', X(q + j * 20, v + (j - 0.5) * 30), Y(q + j * 20, v + (j - 0.5) * 30), ang + (j - 0.5) * 0.8, 0.8 + j * 0.5, 0.8 + j * 0.5, { a: (1 - age / 460) ** 1.4 * 0.95 * life });
           }
           for (let k = 0; k < 5; k++) {
             const hi = Math.min(b, f - 70 - k * 46), lo = Math.max(a, f - 116 - k * 46);
-            if (hi - lo > 2) g.part('tide/sheet', X(hi, v), Y(hi, v), ang, (hi - lo) / 48, 1, { a: 0.6 * (1 - k / 5) });
+            if (hi - lo > 2) g.part('tide/sheet', X(hi, v), Y(hi, v), ang, (hi - lo) / 48, 1, { a: 0.6 * (1 - k / 5) * life });
           }
         }
       }
@@ -1312,7 +1401,7 @@ const hazards: NonNullable<ArtPack['hazards']> = [
         for (let k = 0; k < 3; k++) for (let i = 0; i < n + (k % 2 ? 1 : 0); i++) {
           const v = (i + (k % 2 ? 0 : 0.5)) * STEP - lat / 2;
           if (!lane(clamp(v, -lat / 2 + 2, lat / 2 - 2)).some(([a]) => a === a0)) continue;
-          const u = at - k * 21 - SHELL * 0.7 + Math.sin(v * 0.05 + t * 3 - k * 0.6) * 4, fade = (1 - clamp01((a0 - u) / 74)) * (1 - k * 0.2);
+          const u = at - k * 21 - SHELL * 0.7 + Math.sin(v * 0.05 + t * 3 - k * 0.6) * 4, fade = (1 - clamp01((a0 - u) / 74)) * (1 - k * 0.2) * life;
           if (fade > 0.02) g.part(k === 0 ? 'tide/crest' : (k + i) % 2 ? 'tide/swellA' : 'tide/swellB', X(u, v), Y(u, v), ang, 1, 1, { a: fade });
         }
       }
@@ -1332,10 +1421,6 @@ const hazards: NonNullable<ArtPack['hazards']> = [
     },
   },
   {
-    kind: 'bounce', recipes: {},
-    draw: () => undefined,
-  },
-  {
     // Bird's-eye view, as it were.
     kind: 'opinion',
     recipes: {
@@ -1350,9 +1435,9 @@ const hazards: NonNullable<ArtPack['hazards']> = [
           const b = a + TAU / n / 2, r = 17 + hash1(i * 11) * 13;
           p.push(Math.cos(b) * r, Math.sin(b) * r * 0.8);
         }
-        e.fabric(S.blob(p, 3), { color: 0xe6edf0, weave: Weave.Felt, puff: 4, lift: 0.9, shadow: 0.6 });
+        e.fabric(S.blob(p, 3), { color: 0xc9c1b4, weave: Weave.Felt, puff: 4, lift: 0.9, shadow: 0.5 });
         e.paint(S.ellipse(1, -1, 8, 6), (_x, _y, r) => mix(0xb9c3c9, 0x6f7a86, r), (x, y) => Math.atan2(y, x) + 1.3, { w: 1.4, len: 5 });
-        for (let i = 0; i < 5; i++) e.knot(Math.cos(i * 2.2) * 30, Math.sin(i * 2.2) * 23, 1.6, 0xe6edf0);
+        for (let i = 0; i < 5; i++) e.knot(Math.cos(i * 2.2) * 30, Math.sin(i * 2.2) * 23, 1.6, 0xc9c1b4);
       },
     },
     draw: (g, h) => {
@@ -1362,7 +1447,7 @@ const hazards: NonNullable<ArtPack['hazards']> = [
         return;
       }
       const k = clamp01((h.t - 0.64) * 9), left = h.dur - h.t;
-      g.part('gull/splat', 0, 0, h.id * 1.7, spring(k, 2.4) * 0.95, spring(k, 2.4) * 0.9, { a: clamp01(left / 1.4) * 0.92 });
+      g.part('gull/splat', 0, 0, h.id * 1.7, spring(k, 2.4) * 0.95, spring(k, 2.4) * 0.9, { a: clamp01(left / 1.8) * 0.88 });
     },
   },
   {
@@ -1426,6 +1511,6 @@ const extra: Record<string, Recipe> = {
 };
 
 export const HARBOUR_ART: ArtPack = {
-  creatures: [limpetArt, spratArt, gullArt, anglerArt, doilyArt, congerArt, humpArt, hermitArt, bareArt, mooringArt],
+  creatures: [limpetArt, spratArt, starfishArt, gullArt, anglerArt, doilyArt, congerArt, humpArt, hermitArt, bareArt, mooringArt],
   props, hazards, extra,
 };

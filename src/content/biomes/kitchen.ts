@@ -1,16 +1,18 @@
 // The Kitchen: the night of the quarrel, and twenty years of quiet since. The pipes are frozen. Frost comes in from the
-// edges and turns the cloth to satin; the stove pushes it back, and so does mending.
+// edges and turns the cloth to satin; the stove pushes it back, and so does mending. Where it has gone for good there are
+// snowdrops. The stove is the other thing worth finishing a thread on: what it burns, every open tear in the room can feel.
 import type { BiomeDef } from './types.ts';
 import type { World } from '../../sim/world.ts';
 import type { Enemy, Prop, PropDef } from '../../sim/ents.ts';
 import type { Hazard } from '../../sim/types.ts';
 import type { Hooks } from '../../sim/hooks.ts';
+import type { Stats } from '../../sim/stats.ts';
 import type { Rng } from '../../core/rng.ts';
 import type { RoomSpec } from '../../run/rooms.ts';
 import type { Layout } from '../layouts.ts';
 import { clamp, damp, dist, segDist2 } from '../../core/math.ts';
 import { PROPS } from '../props.ts';
-import { KITCHEN, hushed } from '../enemies/kitchen.ts';
+import { KITCHEN, hearOut, hushed, interrupt } from '../enemies/kitchen.ts';
 import { KITCHEN_FLOOR, KITCHEN_MOOD } from '../../art/floors_kitchen.ts';
 
 // ------------------------------------------------------------------ frost
@@ -29,6 +31,8 @@ interface Frond {
   k: number;
   len: number;
   want: number;
+  /** What comes up in its place, once it has gone for good. */
+  flower: Hazard | null;
 }
 interface Cold {
   fronds: Frond[];
@@ -47,7 +51,7 @@ const colds = new WeakMap<World, Cold>();
 
 const frond = (w: World, x: number, y: number, dx: number, dy: number, k: number, kind = 0): Frond => {
   const h = w.hazard({ kind: 'frost', x, y, r: FROND, dur: 1e9, dmg: 0, data: 0, owner: kind });
-  return { h, x, y, dx, dy, k, len: 0, want: 0 };
+  return { h, x, y, dx, dy, k, len: 0, want: 0, flower: null };
 };
 
 /** Everything in the room that gives off heat. */
@@ -85,6 +89,12 @@ const creep = (w: World, c: Cold, dt: number): void => {
     f.h.x2 = f.x + f.dx * f.len;
     f.h.y2 = f.y + f.dy * f.len;
     f.h.data = f.len;
+    if (f.flower) {
+      // The last tear sweeps these up as well. They are only just out: put them back as they were.
+      if (f.flower.dead) f.flower = w.hazard({ ...f.flower, dead: false });
+    } else if (f.h.owner === 0 && f.len < 3 && (w.cleared || c.mended.some((q) => dist(q.x, q.y, f.x, f.y) < q.r))) {
+      f.flower = w.hazard({ kind: 'thaw', x: f.x + f.dx * 26, y: f.y + f.dy * 26, r: 0, dur: 1e9, dmg: 0, data: f.k });
+    }
   }
 };
 
@@ -98,9 +108,9 @@ export const slippery = (w: World, x: number, y: number): boolean => {
   return false;
 };
 
-const slide = (w: World, c: Cold, dt: number): void => {
+const slide = (w: World, c: Cold, dt: number, ice: boolean): void => {
   const p = w.player;
-  if (p.state !== 'free' || !slippery(w, p.x, p.y + 6)) {
+  if (p.state !== 'free' || !ice) {
     c.on = false;
     return;
   }
@@ -121,24 +131,48 @@ const slide = (w: World, c: Cold, dt: number): void => {
   p.ky = c.sy - p.vy;
 };
 
-const winter = (w: World, c: Cold): Hooks => ({
-  tick: (_w, dt) => {
-    creep(w, c, dt);
-    slide(w, c, dt);
-  },
-  // Satin: the needle runs, if you ask it to.
-  lunge: (_w, l) => {
-    if (l.dist >= w.stats.lungeDist - 1 && slippery(w, w.player.x, w.player.y + 6)) l.dist *= 1.32;
-  },
-  // Down in the Silence nothing reaches you, whoever it comes from.
-  hurt: (_w, h) => {
-    if (hushed(w, w.player.x, w.player.y)) h.cancel = true;
-  },
-  mend: (_w, m) => {
-    c.mended.push({ x: m.tear.x, y: m.tear.y, r: 260 + m.tear.eyelets.length * 22 });
-    hang(w, AIR.ember, m.tear.x, m.tear.y);
-  },
-});
+/** How much further a needle runs on satin. */
+const GLIDE = 1.32;
+const winter = (w: World, c: Cold): Hooks => {
+  let sheet: Stats | null = null, gliding = false;
+  // Written on the sheet itself, so that the aiming line tells the truth about it.
+  const glide = (ice: boolean): void => {
+    if (w.stats !== sheet) {
+      sheet = w.stats;
+      gliding = false;
+    }
+    if (ice === gliding) return;
+    const k = ice ? GLIDE : 1 / GLIDE;
+    w.stats.lungeDist *= k;
+    w.stats.lungeTime *= k;
+    gliding = ice;
+  };
+  return {
+    tick: (_w, dt) => {
+      const p = w.player, ice = slippery(w, p.x, p.y + 6);
+      creep(w, c, dt);
+      slide(w, c, dt, ice);
+      if (p.state === 'free') glide(ice);
+      hearOut(w);
+    },
+    // Down in the Silence nothing reaches you, whoever it comes from.
+    hurt: (_w, h) => {
+      if (hushed(w, w.player.x, w.player.y)) h.cancel = true;
+    },
+    mend: (_w, m) => {
+      c.mended.push({ x: m.tear.x, y: m.tear.y, r: 260 + m.tear.eyelets.length * 22 });
+      hang(w, AIR.ember, m.tear.x, m.tear.y);
+    },
+    strung: (_w, b) => {
+      const e = foe(b.ent);
+      if (e) interrupt(w, e);
+    },
+    // On its way somewhere else now.
+    pull: (_w, k) => {
+      for (const f of k.flights) w.dropChalk(f.ent.id);
+    },
+  };
+};
 
 // ------------------------------------------------------------------ furniture
 
@@ -146,8 +180,24 @@ const foe = (e: { etype: string }): Enemy | null => (e.etype === 'enemy' ? (e as
 
 /** How far the stove keeps the frost off. It wants feeding. */
 export const stoveReach = (p: Prop): number => 165 + 95 * (p.n['fire'] ?? 0.5);
+/** What each open tear feels of a pull that ends in the stove. Never as good as sewing; but it is all of them at once, and you need not lace a thing. */
+const WARMTH = 0.3;
+/** Cloth is easier to work when it is warm. */
+const thaw = (p: Prop, w: World, total: number): void => {
+  for (const t of w.tears) {
+    if (!t.open || t.dead || t.mending) continue;
+    w.emit({ e: 'spill', x: p.x, y: p.y, x2: t.x, y2: t.y });
+    w.after(0.34, () => {
+      const n = Math.round(Math.min(t.strain - 1, total * WARMTH));
+      if (t.dead || t.mending || w.cleared || n < 1) return;
+      t.strain -= n;
+      t.flash = 1;
+      w.emit({ e: 'tearHit', ent: t, amount: n, left: t.strain });
+    });
+  }
+};
 export const stove: PropDef = {
-  id: 'stove', kind: 'steel', r: 38, solid: true, fixed: true, weight: 4, mass: 1e6,
+  id: 'stove', name: 'The Stove', about: 'Pull things into it. Every open tear feels the warmth.', kind: 'steel', r: 38, solid: true, fixed: true, weight: 4, mass: 1e6,
   onTick: (p, _w, dt) => {
     p.n['fire'] = Math.max(0.3, (p.n['fire'] ?? 0.75) - dt / 60);
     p.n['roar'] = Math.max(0, (p.n['roar'] ?? 0) - dt * 1.4);
@@ -158,6 +208,11 @@ export const stove: PropDef = {
     // Burns whatever you put in it. Except supper.
     p.n['fire'] = Math.min(1, (p.n['fire'] ?? 0.5) + 0.2);
     p.n['roar'] = 1;
+    const c = w.cinches.find((q) => q.id === e.yank);
+    if (c && c.anchor.ent === p && p.n['fed'] !== c.id) {
+      p.n['fed'] = c.id;
+      thaw(p, w, c.total);
+    }
     if (e.def.id === 'supper') e.n['warm'] = 1;
     else {
       if (e.def.id === 'kettle') e.n['h'] = 1;
@@ -170,7 +225,7 @@ export const stove: PropDef = {
 
 /** A kitchen chair. Heavy, and it slides, and it does not care who it hits. */
 export const chair: PropDef = {
-  id: 'chair', r: 18, solid: false, fixed: false, weight: 8, mass: 2.2, hp: 3,
+  id: 'chair', name: 'A Kitchen Chair', about: 'Heavy, and it slides. Does not mind who it lands on.', kind: 'button', r: 18, solid: false, fixed: false, weight: 8, mass: 2.2, hp: 3,
   onLand: (p, w, _into, power) => {
     w.areaDamage(p.x, p.y, 84, power * 0.5, 'impact', 0, 340);
     w.emit({ e: 'slam', x: p.x, y: p.y, power: 420 });
@@ -188,7 +243,7 @@ const smash = (p: Prop, w: World, power: number): void => {
   w.hazard({ kind: 'shards', x: p.x, y: p.y, r: 30, dur: 9, dmg: 0 });
 };
 export const plate: PropDef = {
-  id: 'plate', r: 15, solid: false, fixed: false, weight: 5, mass: 0.8,
+  id: 'plate', name: 'The Good Plates', about: 'For best. Nobody has ever dared throw one.', kind: 'button', r: 15, solid: false, fixed: false, weight: 5, mass: 0.8,
   onLand: (p, w, _into, power) => smash(p, w, power),
   onStruck: (p, w, by, power) => {
     if (by !== p) smash(p, w, power * 0.6);
@@ -197,7 +252,7 @@ export const plate: PropDef = {
 
 /** Frozen solid. Knock it and it lets go of whatever it has been holding back. */
 export const pipe: PropDef = {
-  id: 'pipe', kind: 'steel', r: 19, solid: true, fixed: true, weight: 4, mass: 1e6,
+  id: 'pipe', name: 'A Frozen Pipe', about: 'Put a needle in it and three drips come out.', kind: 'steel', r: 19, solid: true, fixed: true, weight: 4, mass: 1e6,
   onTick: (p, w, dt) => {
     p.n['dry'] = Math.max(0, (p.n['dry'] ?? 0) - dt);
     p.n['drip'] = (p.n['drip'] ?? w.rng.range(0, 3)) + (p.n['dry'] > 0 ? 0 : dt);
@@ -215,6 +270,7 @@ const burst = (p: Prop, w: World): void => {
   w.emit({ e: 'shatter', x: p.x, y: p.y, r: 60 });
   for (let i = 0; i < 3; i++) {
     const a = 0.5 + i * 1.05, e = w.spawn('drip', p.x + Math.cos(a) * 24, p.y + Math.sin(a) * 24, { emerge: 0.3 });
+    e.poor = true;
     e.kx = Math.cos(a) * 260;
     e.ky = Math.sin(a) * 260;
   }
@@ -222,7 +278,7 @@ const burst = (p: Prop, w: World): void => {
 
 /** Somebody left it open. Reel something into it and it will slam. */
 export const door: PropDef = {
-  id: 'door', r: 26, solid: true, fixed: true, weight: 4, mass: 1e6,
+  id: 'door', name: 'The Back Door', about: 'Lets the cold in. Pull something into it and it will slam.', kind: 'button', r: 26, solid: true, fixed: true, weight: 4, mass: 1e6,
   onTick: (p, _w, dt) => void (p.n['shut'] = p.n['slam'] ? Math.min(1, (p.n['shut'] ?? 0) + dt * 9) : 0),
   onStruck: (p, w) => {
     if (p.n['slam']) return;
@@ -249,9 +305,59 @@ const hang = (w: World, d: PropDef, x: number, y: number): Prop => {
 
 export const KITCHEN_PROPS: PropDef[] = [stove, chair, plate, pipe, door, telephone, ...Object.values(AIR)];
 
+// ------------------------------------------------------------------ who is in tonight
+
+/** There is always somebody talking, or something dripping. */
+const PLAIN = ['word-well', 'word-no', 'word-so', 'word-fine', 'drip'];
+/** Who does the talking depends on what it is about. In the same order as above. */
+const VOICES: Record<string, readonly number[]> = { kettle: [3, 3, 3, 3, 1.6], shoulder: [1.2, 4, 1.2, 4, 1.6], wishbone: [4, 1.2, 4, 2, 3], silence: [0.4, 0.4, 0.4, 3, 6] };
+/**
+ * One thing going on at a time. The first of each pair is what the square is about, and there are two of it at once: two coats
+ * creeping up from different sides, two kettles at different heats. The second is what makes the first one awkward.
+ */
+const SCENES: readonly (readonly [string, string])[] = [
+  ['kettle', 'supper'], ['kettle', 'shoulder'], ['shoulder', 'kettle'], ['shoulder', 'wishbone'], ['wishbone', 'supper'], ['wishbone', 'kettle'],
+  ['shoulder', 'silence'], ['kettle', 'silence'], ['wishbone', 'silence'],
+];
+/** Some rooms know what they are for. */
+const HERE: Record<string, readonly [string, string]> = {
+  supper: ['kettle', 'supper'], hearth: ['wishbone', 'supper'], backdoor: ['shoulder', 'kettle'], passage: ['shoulder', 'silence'],
+};
+const cast = (spec: RoomSpec, rng: Rng): void => {
+  const star = spec.tears.flatMap((t) => t.burst).find((id) => id.startsWith('*'))?.slice(1);
+  const late = spec.hpScale > 3.6, ok = (s: readonly [string, string]): boolean => (!star || s[0] === star) && (late || s[1] !== 'silence');
+  const here = HERE[spec.id], [lead, second] = here && ok(here) && rng.chance(0.8) ? here : rng.pick(SCENES.filter(ok));
+  const quiet = second === 'silence', other = quiet ? 'supper' : second, voice = VOICES[quiet ? second : lead]!;
+  const plain = (): string => rng.weighted(PLAIN, (id) => voice[PLAIN.indexOf(id)]!);
+  spec.tears.forEach((t, k) => {
+    for (const list of [t.burst, t.brood ?? []]) {
+      const had: Record<string, number> = {};
+      for (let i = 0, m = list.length; i < m; i++) {
+        const id = list[i]!;
+        if (id.startsWith('*')) continue;
+        if (PLAIN.includes(id)) {
+          list[i] = plain();
+          continue;
+        }
+        const as = (had[lead] ?? 0) <= (had[other] ?? 0) ? lead : (had[other] ?? 0) < 1 ? other : lead;
+        if ((had[as] = (had[as] ?? 0) + 1) <= (as === lead ? 2 : 1)) {
+          list[i] = as;
+          continue;
+        }
+        // Three is a crowd. A couple of words instead.
+        list[i] = plain();
+        if (list === t.burst && list.length < 9) list.push(plain());
+      }
+    }
+    // Quiet never comes in first.
+    if (quiet && k % 2 === 1) t.burst[Math.max(0, t.burst.findIndex((id) => PLAIN.includes(id)))] = 'silence';
+  });
+};
+
 // ------------------------------------------------------------------ laying the room
 
 const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {
+  cast(spec, rng);
   const a = w.arena, spots = spec.furniture.map((q) => ({ ...q }));
   // One stove, always, as near the middle of things as there is room for it.
   const free = spots.length ? spots : a.floorCells().filter((f) => dist(f.x, f.y, spec.start.x, spec.start.y) > 200 && spec.tears.every((t) => dist(t.x, t.y, f.x, f.y) > 120) && spec.props.every((p) => dist(p.x, p.y, f.x, f.y) > 100));

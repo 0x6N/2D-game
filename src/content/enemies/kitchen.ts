@@ -1,13 +1,16 @@
 // The Kitchen, January. What was said, what was not, and supper going cold.
 //
-//   Cross Words            WELL, NO, SO, FINE. Let them finish the sentence, then run it through.
+//   Cross Words            WELL, NO, SO, FINE. Let them finish the sentence, then run it through from the beginning.
 //   Drip                   every line you lay is a road to you.
 //   The Kettle             how hot dare you let her get?
 //   Cold Shoulder          plays Grandmother's Footsteps. Look away.
 //   Wishbone               it takes two people to hold one.
 //   The Silence            the safest place in the house. Nothing gets sewn there.
 //   The Plate Kept Warm    has never hurt anybody.
-import type { Enemy, EnemyDef } from '../../sim/ents.ts';
+//
+// Nearly everything here is worth something different from one moment to the next: the kettle on her way up, supper on its way
+// down, a drip for every yard it has run, a word for the word before it. The thread is a stove with four things on it.
+import type { Enemy, EnemyDef, Prop, PropDef } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { Brain, Chalk, Hazard } from '../../sim/types.ts';
 import { type Stroke, pieces, strokeLength } from '../../sim/patterns.ts';
@@ -21,6 +24,37 @@ const able = (e: Enemy): boolean => !e.dead && !e.strung && !e.yank && e.stun <=
 const sfx = (w: World, e: { x: number; y: number }, id: string, power = 1): void => w.emit({ e: 'sfx', id, x: e.x, y: e.y, power });
 /** The later it gets the shorter everybody's rests are. Warnings never get shorter. */
 const rest = (w: World, sec: number): number => sec / (1 + clamp((w.hpScale - 3.3) / 9, 0, 0.35));
+/** Can she see it from where she is standing? Nobody starts anything from off the edge of the picture. */
+const inView = (w: World, e: { x: number; y: number }): boolean => Math.abs(e.x - w.player.x) < 460 && Math.abs(e.y - w.player.y) < 236;
+/** A tick of everybody else's time: for a moment after each catch the whole room holds its breath, and so do its warnings. */
+const beat = (w: World): number => (w.hushT > 0 ? w.dt * 0.55 : w.dt);
+/** A full thread hums, and loose things hurry. Not in the middle of a strike they don't: chalk is a promise. */
+const steadied = (w: World, v: number): number => v / (1 + Math.min(0.6, Math.max(0, w.thread.beads.length - 3) * w.stats.hum));
+/** A warning that fills exactly as fast as whoever is giving it, however cold they are. Whoever starts one must rub it out. */
+const LONG = 9;
+const fill = (c: Chalk, k: number): void => void (c.t = c.dur * clamp(k, 0, 0.998));
+/** Stands there and means it. */
+function* warn(e: Enemy, c: Chalk, sec: number): Brain {
+  const t0 = clock(e);
+  while (clock(e) - t0 < sec && !e.strung) {
+    fill(c, (clock(e) - t0) / sec);
+    yield;
+  }
+}
+/** `rush`, but it stops where the chalk said it would. */
+const dash = (e: Enemy, w: World, ang: number, v: number, L: number, onStep: () => void): Generator<void, boolean, void> => rush(e, w, ang, v, L, () => {
+  e.vx = Math.cos(ang) * steadied(w, v);
+  e.vy = Math.sin(ang) * steadied(w, v);
+  onStep();
+});
+/** Cold drops, thrown outwards, and always with a gap where she is standing: whoever read the chalk is not hit by the change. */
+const spray = (w: World, x: number, y: number, n: number, owner: number): void => {
+  const a0 = Math.atan2(w.player.y - y, w.player.x - x) + TAU / n / 2;
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (i / n) * TAU;
+    w.shoot({ kind: 'drop', x: x + Math.cos(a) * 16, y: y + Math.sin(a) * 16, vx: Math.cos(a) * 152, vy: Math.sin(a) * 152, r: 6.5, life: 1.25, owner });
+  }
+};
 
 // ------------------------------------------------------------------ the hush
 
@@ -41,6 +75,7 @@ const harm = (w: World, x: number, y: number): boolean => !hushed(w, w.player.x,
 /** Reading order. "Well, no, so, fine." */
 const ORDER = ['word-well', 'word-no', 'word-so', 'word-fine'];
 const HALF: Record<string, number> = { 'word-well': 28, 'word-no': 15, 'word-so': 14, 'word-fine': 24 };
+const LETTERS: Record<string, number> = { 'word-well': 4, 'word-no': 2, 'word-so': 2, 'word-fine': 4 };
 const GAP = 8, BREATH = 0.82, SAY = 610;
 
 export interface Sentence {
@@ -75,6 +110,14 @@ const measure = (s: Sentence): void => {
   });
   s.half = (x - GAP) / 2;
   s.seats = s.seats.map((v) => v - s.half);
+  // Where in the breath each of them comes, for whoever is watching the letters go up.
+  const of = s.words.reduce((a, q) => a + LETTERS[q.def.id]!, 0);
+  let at = 0;
+  for (const q of s.words) {
+    q.n['at'] = at;
+    q.n['of'] = of;
+    at += LETTERS[q.def.id]!;
+  }
 };
 
 const endSentence = (w: World, s: Sentence): void => {
@@ -83,10 +126,17 @@ const endSentence = (w: World, s: Sentence): void => {
   talk.set(w, (talk.get(w) ?? []).filter((q) => q !== s));
 };
 
-/** Once it has been said it cannot be taken back. The word stops; what it said keeps going. */
+/** Once it has been said it cannot be taken back. The word stops; what it said peels off it, and goes on. */
 const echo = (e: Enemy, w: World, dx: number, dy: number): void => {
   if (e.strung || e.dead || hushed(w, e.x, e.y)) return;
-  w.shoot({ kind: `said-${e.def.id.slice(5)}`, x: e.x + dx * 16, y: e.y + dy * 16, vx: dx * 205, vy: dy * 205, r: 8, life: 2.1, owner: e.id });
+  w.shoot({
+    kind: `said-${e.def.id.slice(5)}`, x: e.x + dx * 10, y: e.y + dy * 10, vx: dx * 44, vy: dy * 44, r: 8, life: 2.3, owner: e.id,
+    tick: (s) => {
+      const v = 44 + 176 * smoothstep(0.12, 0.7, s.age);
+      s.vx = dx * v;
+      s.vy = dy * v;
+    },
+  });
 };
 
 /** Finds a sentence with room in it, or somebody to begin one with. */
@@ -130,23 +180,24 @@ const stepSentence = (w: World, s: Sentence): void => {
   // Pull words out of it and the rest carry on regardless, until there is only one of them.
   if (s.words.length < 2) return endSentence(w, s);
   if (lost && s.st === 'form') measure(s);
-  s.t += w.dt;
+  const dt = beat(w);
+  s.t += dt;
   if (s.st === 'form') {
     const ox = s.x - p.x, oy = s.y - p.y, flat = Math.abs(ox) > Math.abs(oy) * 1.15 + s.half * 0.4;
     const near = flat ? Math.abs(oy) < 80 && Math.abs(ox) > s.half + 70 && Math.abs(ox) < s.half + 300 : Math.abs(ox) < s.half + 70 && Math.abs(oy) > 80 && Math.abs(oy) < 285;
     if (!near) {
-      const gx = flat ? p.x + Math.sign(ox) * (s.half + 170) : p.x, gy = flat ? p.y : p.y + (oy < 0 ? -175 : 175), d = dist(s.x, s.y, gx, gy) || 1, v = Math.min(150, d * 4) * w.dt;
+      const gx = flat ? p.x + Math.sign(ox) * (s.half + 170) : p.x, gy = flat ? p.y : p.y + (oy < 0 ? -175 : 175), d = dist(s.x, s.y, gx, gy) || 1, v = Math.min(195, d * 4) * dt;
       s.x += ((gx - s.x) / d) * v;
       s.y += ((gy - s.y) / d) * v;
     }
     // Both ends of the line stay on the cloth.
     const l = w.arena.inside(s.x - s.half - 10, s.y), r = w.arena.inside(s.x + s.half + 10, s.y);
-    if (l !== r) s.x += (l ? -1 : 1) * 200 * w.dt;
-    else if (!l) s.y -= Math.sign(s.y) * 140 * w.dt;
+    if (l !== r) s.x += (l ? -1 : 1) * 200 * dt;
+    else if (!l) s.y -= Math.sign(s.y) * 140 * dt;
     const seated = s.words.every((q, i) => dist(q.x, q.y, s.x + s.seats[i]!, s.y) < 19);
-    s.hold = seated ? s.hold + w.dt : 0;
+    s.hold = seated ? s.hold + dt : 0;
     // In their places, and in a line with you. That is a sentence.
-    if (s.hold > 0.08 && near && (s.words.length >= 3 || s.t > 0.8) && !hushed(w, s.x, s.y) && w.mayStrike(s.words[0]!, BREATH + 0.5)) {
+    if (s.hold > 0.08 && near && (s.words.length >= 3 || s.t > 0.6) && !hushed(w, s.x, s.y) && w.mayStrike(s.words[0]!, BREATH + 0.5)) {
       s.st = 'breath';
       s.t = 0;
       s.dx = flat ? -Math.sign(ox) : 0;
@@ -163,9 +214,9 @@ const stepSentence = (w: World, s: Sentence): void => {
       sfx(w, s, 'swipe');
     }
   } else {
-    s.gone += SAY * w.dt;
-    s.x += s.dx * SAY * w.dt;
-    s.y += s.dy * SAY * w.dt;
+    s.gone += SAY * dt;
+    s.x += s.dx * SAY * dt;
+    s.y += s.dy * SAY * dt;
     if (s.gone >= s.reach) {
       for (const q of s.words) echo(q, w, s.dx, s.dy);
       endSentence(w, s);
@@ -180,18 +231,17 @@ const follow = (w: World, e: Enemy, s: Sentence): void => {
   const i = s.words.indexOf(e);
   if (i < 0) return;
   const dx = s.x + s.seats[i]! - e.x, dy = s.y - e.y, d = Math.hypot(dx, dy);
-  e.n['seat'] = i;
   e.n['lx'] = s.dx;
   e.n['ly'] = s.dy;
   if (s.st === 'said') {
     e.setAnim('said');
-    e.vx = s.dx * SAY;
-    e.vy = s.dy * SAY;
+    e.vx = s.dx * steadied(w, SAY);
+    e.vy = s.dy * steadied(w, SAY);
     if (bumps(e, w)) harm(w, e.x - s.dx * 30, e.y - s.dy * 30);
     return;
   }
   e.setAnim(s.st === 'breath' ? 'breath' : 'walk');
-  const v = Math.min(s.st === 'breath' ? 90 : 225, d * 9);
+  const v = Math.min(s.st === 'breath' ? 90 : 265, d * 9);
   go(e, w, dx, dy, v, 18);
 };
 
@@ -201,12 +251,15 @@ function* mutter(e: Enemy, w: World): Brain {
   stop(e);
   e.n['lx'] = p.x;
   e.n['ly'] = p.y;
+  e.n['at'] = 0;
+  e.n['of'] = LETTERS[e.def.id]!;
   e.setAnim('breath');
-  w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 28, 0.5);
-  yield* wait(e, 0.5);
-  if (e.strung || hushed(w, e.x, e.y)) return w.dropChalk(e.id);
+  yield* warn(e, w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 28, LONG), 0.5);
+  w.dropChalk(e.id);
+  if (e.strung || hushed(w, e.x, e.y)) return;
   e.setAnim('said');
-  yield* rush(e, w, a, 440, L, () => {
+  sfx(w, e, 'swipe', 0.45);
+  yield* dash(e, w, a, 440, L, () => {
     if (!e.strung && bumps(e, w)) harm(w, e.x, e.y);
   });
   echo(e, w, p.x, p.y);
@@ -217,6 +270,8 @@ function* mutter(e: Enemy, w: World): Brain {
 
 function* word(e: Enemy, w: World): Brain {
   let lone = 0;
+  e.weight = WORTH;
+  e.n['reads'] = 0;
   e.setAnim('walk');
   yield* wander(e, w, w.rng.range(0, 0.15));
   while (true) {
@@ -225,6 +280,10 @@ function* word(e: Enemy, w: World): Brain {
       e.setAnim('held');
       yield;
       continue;
+    }
+    if (num(e, 'reads')) {
+      e.n['reads'] = 0;
+      e.weight = WORTH;
     }
     const s = sentenceOf(w, e) ?? join(w, e);
     if (s) {
@@ -250,7 +309,7 @@ function* word(e: Enemy, w: World): Brain {
     e.setAnim('walk');
     go(e, w, p.x - p.y * sw, p.y + p.x * sw, e.def.speed);
     lone += w.dt;
-    if (lone > 0.6 && p.d < 160 && !hushed(w, e.x, e.y) && w.mayStrike(e, 1)) {
+    if (lone > 0.6 && p.d < 160 && inView(w, e) && !hushed(w, e.x, e.y) && w.mayStrike(e, 1)) {
       lone = 0;
       yield* mutter(e, w);
     }
@@ -258,10 +317,39 @@ function* word(e: Enemy, w: World): Brain {
   }
 }
 
-const cross = (id: string, name: string, r: number, hp: number): EnemyDef => ({
-  id, name, kind: 'fluff', hp, r, mass: 0.6, speed: 100, weight: 4, contact: 1, cost: 1, loot: 0.6, brain: word,
+const WORTH = 4;
+/** Reads the thread through from its far end. A word strung after one that would be said before it counts twice. */
+export const hearOut = (w: World): void => {
+  let n = 0, was = -1;
+  for (const b of w.thread.beads) {
+    const at = ORDER.indexOf(b.ent.species);
+    if (at < 0) continue;
+    const e = b.ent as Enemy;
+    n = at > was ? n + 1 : 1;
+    was = at;
+    if (n > 1 && num(e, 'reads') < 2) e.n['since'] = w.t;
+    // Three in a row is a sentence, and you can hear it land.
+    if (n > 2 && num(e, 'reads') < 3) sfx(w, e, 'pin_back');
+    e.n['reads'] = n;
+    e.weight = n > 1 ? WORTH * 2 : WORTH;
+  }
+};
+/** Something has been caught, whichever way: whatever it was about to do, it is not doing it now. */
+export const interrupt = (w: World, e: Enemy): void => {
+  const s = sentenceOf(w, e);
+  if (s && s.words.filter(able).length < 2) endSentence(w, s);
+  // Except her. She has started.
+  if (e.def.id !== 'kettle') w.dropChalk(e.id);
+};
+const cross = (id: string, name: string, r: number, hp: number, about: string): EnemyDef => ({
+  id, name, about, kind: 'fluff', hp, r, mass: 0.6, speed: 100, weight: WORTH, contact: 0, cost: 1, loot: 0.6, brain: word,
 });
-export const WORDS: EnemyDef[] = [cross('word-well', '"Well"', 20, 9), cross('word-no', '"No"', 15, 8), cross('word-so', '"So"', 14, 7), cross('word-fine', '"Fine"', 18, 9)];
+export const WORDS: EnemyDef[] = [
+  cross('word-well', '"Well"', 20, 9, 'Starts sentences. Hear it out, then run the lot through.'),
+  cross('word-no', '"No"', 15, 8, 'Counts double after a "well". Words like to be in order.'),
+  cross('word-so', '"So"', 14, 7, 'Gathers company, then comes straight at you. Step aside.'),
+  cross('word-fine', '"Fine"', 18, 9, 'Has the last word. Counts double after any of the others.'),
+];
 
 // ------------------------------------------------------------------ Drip
 
@@ -283,31 +371,35 @@ const pointOn = (s: Stroke, u: number): { x: number; y: number } => {
 
 const splash = (e: Enemy, w: World, x: number, y: number): void => {
   w.emit({ e: 'shatter', x, y, r: SPLASH });
+  sfx(w, { x, y }, 'puff', 0.7);
   if (dist(x, y, w.player.x, w.player.y) < SPLASH + w.player.r * 0.5) harm(w, x, y);
-  const a0 = w.rng.angle(), n = e.elite ? 8 : 5;
-  if (!hushed(w, x, y)) for (let i = 0; i < n; i++) {
-    const a = a0 + (i / n) * TAU;
-    w.shoot({ kind: 'drop', x: x + Math.cos(a) * 16, y: y + Math.sin(a) * 16, vx: Math.cos(a) * 152, vy: Math.sin(a) * 152, r: 6.5, life: 1.25, owner: e.id });
-  }
+  if (!hushed(w, x, y)) spray(w, x, y, e.elite ? 8 : 5, e.id);
   w.hazard({ kind: 'rime', x, y, r: 46, dur: 9, dmg: 0 });
 };
 
+const letGo = (e: Enemy, w: World): void => {
+  w.dropChalk(e.id);
+  e.n['hang'] = 0;
+};
 /** It has found a line. Water goes one way along a line: down it, to whoever is holding the end. */
 const ride = (e: Enemy, w: World): void => {
   const th = w.thread, b = th.beads.find((q) => q.ent === e), n = e.n;
-  if (!b) return;
-  if (!n['on']) {
-    n['on'] = 1;
+  // Knocked out of her hand, it waits to see who picks it up.
+  if (!b) return void (num(e, 'hang') && letGo(e, w));
+  if (n['on'] !== b.t) {
+    // A new line, or a better hold on the old one. It keeps what it has gathered.
+    if (!n['on']) n['ran'] = 0;
+    n['on'] = b.t;
     n['u'] = b.u;
-    n['ran'] = n['hang'] = 0;
+    n['hang'] = 0;
   }
   const last = th.strokes.length - 1, end = th.drawing ? last - 1 : last;
   if (b.k > end) return;
-  const s = th.strokes[b.k]!, L = strokeLength(s), step = Math.min(RUN * w.dt, Math.max(0, L - n['u']!));
+  const s = th.strokes[b.k]!, L = strokeLength(s), step = Math.min(RUN * beat(w), Math.max(0, L - n['u']!));
   n['u'] = clamp(n['u']! + step, 0, L);
   n['ran'] = num(e, 'ran') + step;
   // It gathers as it comes.
-  e.weight = 4 + Math.min(11, n['ran'] / 42);
+  e.weight = 4 + Math.min(12, n['ran'] / 38);
   if (n['u'] >= L - 0.01 && b.k < end) {
     b.k++;
     n['u'] = 0;
@@ -322,11 +414,8 @@ const ride = (e: Enemy, w: World): void => {
   if (b.how === 'ringed') b.how = 'snagged';
   th.sort();
   if (b.k === last && n['u'] >= strokeLength(at) - 0.01) {
-    if (!num(e, 'hang')) {
-      w.chalkCircle(e.id, q.x, q.y, SPLASH, HANG);
-      sfx(w, e, 'chalk', 0.6);
-    }
-    n['hang'] = num(e, 'hang') + w.dt;
+    if (!num(e, 'hang')) w.chalkCircle(e.id, q.x, q.y, SPLASH, HANG);
+    n['hang'] = num(e, 'hang') + beat(w);
     if (n['hang'] < HANG) return;
     w.dropChalk(e.id);
     th.beads.splice(th.beads.indexOf(b), 1);
@@ -335,24 +424,26 @@ const ride = (e: Enemy, w: World): void => {
     n['on'] = n['hang'] = 0;
     n['flat'] = 1;
     splash(e, w, q.x, q.y);
-  } else if (num(e, 'hang')) {
-    // You moved on, and so does it.
-    w.dropChalk(e.id);
-    n['hang'] = 0;
-  }
+  } else if (num(e, 'hang')) letGo(e, w); // You moved on, and so does it.
 };
 
-function* bound(e: Enemy, w: World, tx: number, ty: number, reach: number, squat: number): Brain {
+/** Squats, and jumps. If it means harm there is chalk where it will come down. */
+function* bound(e: Enemy, w: World, tx: number, ty: number, reach: number, squat: number, c: Chalk | null = null): Brain {
   const d = dist(e.x, e.y, tx, ty), k = d > reach ? reach / d : 1, q = w.arena.resolve(e.x + (tx - e.x) * k, e.y + (ty - e.y) * k, e.r), gx = q.x, gy = q.y;
+  const T = 0.4, at = clock(e), all = squat + T;
   stop(e);
   e.face = Math.atan2(ty - e.y, tx - e.x);
   e.setAnim('squat');
-  yield* wait(e, squat);
+  while (clock(e) - at < squat && !e.strung) {
+    if (c) fill(c, (clock(e) - at) / all);
+    yield;
+  }
   if (e.strung) return;
   e.setAnim('air');
-  const t0 = clock(e), sx = e.x, sy = e.y, T = 0.4;
+  const t0 = clock(e), sx = e.x, sy = e.y;
   while (clock(e) - t0 < T && !e.strung) {
     const u = (clock(e) - t0) / T;
+    if (c) fill(c, (clock(e) - at) / all);
     e.x = lerp(sx, gx, u);
     e.y = lerp(sy, gy, u);
     e.n['z'] = Math.sin(u * Math.PI) * 28;
@@ -364,7 +455,7 @@ function* bound(e: Enemy, w: World, tx: number, ty: number, reach: number, squat
 }
 
 export const drip: EnemyDef = {
-  id: 'drip', name: 'Drip', kind: 'button', hp: 8, r: 12, mass: 0.4, speed: 80, weight: 4, contact: 0, cost: 2, loot: 0.6,
+  id: 'drip', name: 'Drip', about: 'Climbs your thread to you, gathering. Pull before it arrives.', kind: 'button', hp: 8, r: 12, mass: 0.4, speed: 80, weight: 4, contact: 0, cost: 2, loot: 0.6,
   *brain(e, w) {
     while (true) {
       if (e.strung) {
@@ -385,14 +476,12 @@ export const drip: EnemyDef = {
         continue;
       }
       const p = w.toPlayer(e), line = w.thread.touching(e.x, e.y, 230, w.t, 0);
-      if (!line && p.d < 165 && !hushed(w, e.x, e.y) && w.mayStrike(e, 1.1)) {
-        const tx = w.player.x, ty = w.player.y;
-        w.chalkCircle(e.id, tx, ty, SPLASH, 0.95);
-        yield* bound(e, w, tx, ty, 220, 0.55);
-        if (e.strung) {
-          w.dropChalk(e.id);
-          continue;
-        }
+      if (!line && p.d < 165 && inView(w, e) && !hushed(w, e.x, e.y) && w.mayStrike(e, 1.1)) {
+        // Where it can get to, which is not always quite where she is.
+        const q = w.freeSpot(w.player.x, w.player.y, e.r);
+        yield* bound(e, w, q.x, q.y, 220, 0.55, w.chalkCircle(e.id, q.x, q.y, SPLASH, LONG));
+        w.dropChalk(e.id);
+        if (e.strung) continue;
         splash(e, w, e.x, e.y);
         e.n['flat'] = 1;
         continue;
@@ -400,14 +489,17 @@ export const drip: EnemyDef = {
       yield* bound(e, w, line ? line.x : w.player.x, line ? line.y : w.player.y, line ? 110 : 92, 0.2);
       if (e.strung) continue;
       e.setAnim('plip');
-      sfx(w, e, 'shot_end', 0.8);
+      sfx(w, e, 'shot_end', 0.55);
       yield* wait(e, rest(w, w.rng.range(0.15, 0.34)));
     }
   },
   onTick: (e, w) => {
     if (e.strung) ride(e, w);
   },
-  onLand: (e, w) => w.dropChalk(e.id),
+  onLand: (e, w) => {
+    letGo(e, w);
+    e.n['on'] = 0;
+  },
   onDeath: (e, w) => w.dropChalk(e.id),
 };
 
@@ -424,6 +516,7 @@ const boilOver = (e: Enemy, w: World): void => {
   w.dropChalk(e.id);
   w.emit({ e: 'strike', x: e.x, y: e.y, kind: 'steam', r });
   w.emit({ e: 'shake', power: 0.5 });
+  sfx(w, e, 'burn', 1.2);
   // Held too long: she takes the thread with her, up to and including the stroke she was on.
   if (b) w.snap('break', b.k + 1);
   w.areaDamage(e.x, e.y, r, 24 * w.hpScale, 'blast', 0, 340);
@@ -434,11 +527,17 @@ const boilOver = (e: Enemy, w: World): void => {
 /** Yours: she goes off where you sent her. */
 const scald = (e: Enemy, w: World, power: number): void => {
   const h = num(e, 'h');
-  if (h < 0.34) return;
+  // When the square is mended somebody takes her off the heat.
+  if (h < 0.34 || w.cleared) return;
   e.n['h'] = 0;
   const r = roar(e, h);
-  w.emit({ e: 'blast', x: e.x, y: e.y, r, kind: 'steam' });
+  w.emit({ e: 'blast', x: e.x, y: e.y, r: r * 0.75, kind: 'steam' });
+  sfx(w, e, 'burn', 0.5 + h * 0.6);
+  // Everybody but herself: she still has a tear to be sewn into.
+  const was = e.invuln;
+  e.invuln = 1;
   w.areaDamage(e.x, e.y, r, Math.max(16 * w.hpScale, power * 0.7) * h, 'blast', 0, 320);
+  e.invuln = was;
   w.hazard({ kind: 'warmth', x: e.x, y: e.y, r: r + 60, dur: 9, dmg: 0 });
 };
 
@@ -464,14 +563,14 @@ function* splutter(e: Enemy, w: World): Brain {
 }
 
 export const kettle: EnemyDef = {
-  id: 'kettle', name: 'The Kettle', kind: 'steel', hp: 36, r: 20, mass: 2.4, speed: 56, weight: 7, contact: 1, cost: 5, loot: 3,
+  id: 'kettle', name: 'The Kettle', about: 'Worth more the hotter she gets. Pull before she boils over.', kind: 'steel', hp: 36, r: 20, mass: 2.4, speed: 56, weight: 7, contact: 0, cost: 5, loot: 3,
   *brain(e, w) {
     e.n['h'] ??= w.rng.range(0.2, 0.5);
     let due = w.rng.range(0.3, 1);
     while (true) {
       while (num(e, 'h') < SING) {
         due -= w.dt * (0.4 + num(e, 'h'));
-        if (due < 0 && !e.strung && w.toPlayer(e).d < 420 && !hushed(w, e.x, e.y) && w.mayStrike(e, 0.8)) {
+        if (due < 0 && !e.strung && w.toPlayer(e).d < 420 && inView(w, e) && !hushed(w, e.x, e.y) && w.mayStrike(e, 0.8)) {
           due = rest(w, 1.15);
           yield* splutter(e, w);
           continue;
@@ -502,16 +601,18 @@ export const kettle: EnemyDef = {
       stop(e);
       e.setAnim('sing');
       sfx(w, e, 'whistle');
-      const c: Chalk = w.chalkCircle(e.id, e.x, e.y, roar(e), 9), t0 = clock(e);
+      const c = w.chalkCircle(e.id, e.x, e.y, roar(e), LONG), t0 = clock(e);
       let k = 0;
       while (k < 1 && num(e, 'h') >= SING) {
         k = (clock(e) - t0) / WHISTLE;
         // The warning goes where she goes, at the speed she is boiling.
-        c.x = e.x;
-        c.y = e.y;
-        c.t = c.dur * Math.min(0.998, k);
-        // Loose, she sprays.
-        if (!e.strung && clock(e) > num(e, 'next')) {
+        if (c.kind === 'circle') {
+          c.x = e.x;
+          c.y = e.y;
+        }
+        fill(c, k);
+        // Loose, she sprays. Not at once: whoever is standing next to her gets a moment to regret it.
+        if (!e.strung && k > 0.3 && inView(w, e) && clock(e) > num(e, 'next')) {
           e.n['next'] = clock(e) + 0.13;
           e.n['a'] = num(e, 'a') + 2.4;
           spit(e, w, num(e, 'a'), 165);
@@ -532,7 +633,7 @@ export const kettle: EnemyDef = {
     if (e.anim !== 'dry') e.n['h'] = Math.min(1, num(e, 'h') + dt / 6.6);
     const h = num(e, 'h');
     // The whole of her: what she is worth goes up with the temperature, and so does the danger.
-    e.weight = 7 + 16 * h * h;
+    e.weight = 7 + 18 * h * h;
     if (hushed(w, e.x, e.y)) e.n['h'] = Math.max(0, h - dt * 0.3);
   },
   // A live one. Everything on the thread is waiting to see how long you will leave it.
@@ -550,7 +651,7 @@ export const kettle: EnemyDef = {
 
 // ------------------------------------------------------------------ Cold Shoulder
 
-const HUG = 90;
+const HUG = 90, REACHING = 0.75;
 /** Half the angle you can get a needle in at. The rest is back, and the back is all icicles. */
 const FRONT = 1.95;
 /** Is the doll looking this way? */
@@ -580,15 +681,16 @@ function* caught(e: Enemy, w: World): Brain {
 function* embrace(e: Enemy, w: World): Brain {
   stop(e);
   e.setAnim('reach');
-  w.chalkCircle(e.id, e.x, e.y, HUG, 0.75);
-  const end = clock(e) + 0.75;
-  while (clock(e) < end) {
+  const c = w.chalkCircle(e.id, e.x, e.y, HUG, LONG), t0 = clock(e);
+  while (clock(e) - t0 < REACHING) {
     if (e.strung || hushed(w, e.x, e.y)) return w.dropChalk(e.id);
     if (watched(e, w)) return yield* caught(e, w);
     const p = w.toPlayer(e);
     turn(e, w, Math.atan2(p.y, p.x), 3);
+    fill(c, (clock(e) - t0) / REACHING);
     yield;
   }
+  w.dropChalk(e.id);
   e.setAnim('hug');
   w.emit({ e: 'strike', x: e.x, y: e.y, kind: 'sweep', r: HUG });
   if (dist(e.x, e.y, w.player.x, w.player.y) < HUG + w.player.r * 0.5) harm(w, e.x, e.y);
@@ -599,10 +701,11 @@ function* embrace(e: Enemy, w: World): Brain {
 }
 
 export const shoulder: EnemyDef = {
-  id: 'shoulder', name: 'Cold Shoulder', kind: 'fluff', hp: 38, r: 20, mass: 2, speed: 68, weight: 13, contact: 0, cost: 5, loot: 3,
+  id: 'shoulder', name: 'Cold Shoulder', about: 'Never go at its back. Look away, let it creep up, then turn.', kind: 'fluff', hp: 38, r: 20, mass: 2, speed: 68, weight: 14, contact: 0, cost: 5, loot: 3,
   guard: (e, _w, dx, dy) => (e.strung || e.stun > 0 || e.emerge > 0 || Math.abs(angleDiff(num(e, 'yaw'), Math.atan2(-dy, -dx))) < FRONT ? 'ok' : 'hurt'),
   *brain(e, w) {
-    e.n['yaw'] ??= e.face + Math.PI;
+    // Comes in looking at nobody in particular. Then it sees who it is.
+    e.n['yaw'] ??= 1.3;
     let alone = 0;
     while (true) {
       if (e.strung) {
@@ -684,13 +787,13 @@ const snapBone = (w: World, a: Enemy, b: Enemy): void => {
   w.emit({ e: 'slam', x: b.x, y: b.y, power: 320 });
 };
 
-/** Both ends, one thread. */
+/** Both ends, one thread. The first is worth having; after that it is mostly wishing for more wishes. */
 const wish = (w: World, e: Enemy): void => {
-  w.n['wishes'] = (w.n['wishes'] ?? 0) + 1;
-  sfx(w, e, 'heal');
+  const n = (w.n['wishes'] = (w.n['wishes'] ?? 0) + 1);
+  sfx(w, e, 'bone', 0.7);
   w.emit({ e: 'notion', x: e.x, y: e.y });
-  if (w.n['wishes'] === 1 && w.player.hp < w.stats.maxHp) w.dropStuffing(e.x, e.y);
-  else w.dropButtons(e.x, e.y, 5);
+  if (n === 1 && w.player.hp < w.stats.maxHp) w.dropStuffing(e.x, e.y);
+  else w.dropButtons(e.x, e.y, Math.max(1, 6 - n));
   w.player.charges = w.stats.pins;
   w.emit({ e: 'charge', n: w.stats.pins });
 };
@@ -703,9 +806,10 @@ function* stride(e: Enemy, b: Enemy, w: World): Brain {
   const lx = P.x + Math.cos(a1) * reach, ly = P.y + Math.sin(a1) * reach;
   P.setAnim('plant');
   S.setAnim('swing');
-  if (stab) w.chalkCircle(e.id, lx, ly, POINT, T);
+  const c = stab ? w.chalkCircle(e.id, lx, ly, POINT, LONG) : null;
   while (clock(e) - t0 < T) {
     if (!steady(P) || !steady(S)) return w.dropChalk(e.id);
+    if (c) fill(c, (clock(e) - t0) / T);
     // A stab hangs in the air until the last moment and comes straight down.
     const k = (clock(e) - t0) / T, u = smoothstep(0, stab ? 0.8 : 1, k), a = lerp(a0, a1, u), r = lerp(r0, reach, u);
     place(w, S, P.x + Math.cos(a) * r, P.y + Math.sin(a) * r, stab ? 34 * Math.min(1, k * 2.4) * (1 - smoothstep(0.8, 1, k)) : Math.sin(u * Math.PI) * 22);
@@ -714,6 +818,7 @@ function* stride(e: Enemy, b: Enemy, w: World): Brain {
   S.n['z'] = 0;
   S.setAnim('plant');
   if (stab) {
+    w.dropChalk(e.id);
     w.emit({ e: 'slam', x: S.x, y: S.y, power: 240 });
     if (dist(lx, ly, p.x, p.y) < POINT + p.r * 0.5) harm(w, lx, ly);
   } else sfx(w, S, 'pierce_wood', 0.35);
@@ -725,9 +830,9 @@ function* pirouette(e: Enemy, b: Enemy, w: World): Brain {
   const p = w.player, near = dist(e.x, e.y, p.x, p.y) < dist(b.x, b.y, p.x, p.y), P = near ? e : b, S = near ? b : e;
   P.setAnim('point');
   S.setAnim('lift');
-  w.chalkCircle(e.id, P.x, P.y, REACH, 0.74);
-  const a0 = Math.atan2(S.y - P.y, S.x - P.x), t0 = clock(e);
+  const c = w.chalkCircle(e.id, P.x, P.y, REACH, LONG), a0 = Math.atan2(S.y - P.y, S.x - P.x), t0 = clock(e);
   while (clock(e) - t0 < 0.74) {
+    fill(c, (clock(e) - t0) / 0.74);
     if (!steady(P) || !steady(S) || hushed(w, P.x, P.y)) {
       w.dropChalk(e.id);
       S.n['z'] = 0;
@@ -741,15 +846,18 @@ function* pirouette(e: Enemy, b: Enemy, w: World): Brain {
   }
   S.setAnim('whirl');
   sfx(w, P, 'swipe');
+  // The circle stays on the floor for as long as it is not safe to stand in.
   const t1 = clock(e), T = 0.58;
   while (clock(e) - t1 < T) {
     if (!steady(P) || !steady(S)) break;
+    fill(c, 1);
     const u = (clock(e) - t1) / T, a = a0 - 0.7 + (1 - (1 - u) ** 1.6) * TAU * 2;
     place(w, S, P.x + Math.cos(a) * STAND, P.y + Math.sin(a) * STAND, 14 * (1 - u * u) + 2);
     if (dist(P.x, P.y, w.player.x, w.player.y) < REACH) harm(w, P.x, P.y);
     yield;
   }
   S.n['z'] = 0;
+  w.dropChalk(e.id);
   // Dizzy. Legs all over the place, and in a perfectly straight line.
   P.setAnim('splay');
   S.setAnim('splay');
@@ -787,14 +895,12 @@ function* half(e: Enemy, w: World): Brain {
     if (!o && p.d < 130 && !hushed(w, e.x, e.y) && w.mayStrike(e, 1)) {
       stop(e);
       e.setAnim('crouch');
-      w.chalkLine(e.id, e.x, e.y, e.x + p.x * 140, e.y + p.y * 140, 28, 0.6);
-      yield* wait(e, 0.6);
-      if (e.strung) {
-        w.dropChalk(e.id);
-        continue;
-      }
+      yield* warn(e, w.chalkLine(e.id, e.x, e.y, e.x + p.x * 140, e.y + p.y * 140, 28, LONG), 0.6);
+      w.dropChalk(e.id);
+      if (e.strung) continue;
       e.setAnim('hop');
-      yield* rush(e, w, Math.atan2(p.y, p.x), 430, 140, () => {
+      sfx(w, e, 'swipe', 0.45);
+      yield* dash(e, w, Math.atan2(p.y, p.x), 430, 140, () => {
         if (!e.strung && dist(e.x, e.y, w.player.x, w.player.y) < e.r * 0.85 + w.player.r) harm(w, e.x, e.y);
       });
       e.setAnim('half');
@@ -814,11 +920,12 @@ function* half(e: Enemy, w: World): Brain {
 }
 
 export const wishbone: EnemyDef = {
-  id: 'wishbone', name: 'Wishbone', kind: 'wing', hp: 17, r: 12, mass: 0.9, speed: 100, weight: 6, contact: 0, cost: 5, loot: 1.6,
+  id: 'wishbone', name: 'Wishbone', about: 'Two feet, one thread. Pull both at once and make a wish.', kind: 'wing', hp: 17, r: 12, mass: 0.9, speed: 100, weight: 6, contact: 0, cost: 5, loot: 1.6,
   *brain(e, w) {
     if (!num(e, 'twin') && !num(e, 'lost')) {
       // Comes out folded. The other foot was behind this one.
       const b = w.spawn('wishbone', e.x + 13, e.y + 2, { tear: e.tear, elite: e.elite });
+      b.poor = e.poor;
       b.n['twin'] = e.id;
       b.n['second'] = 1;
       e.n['twin'] = b.id;
@@ -901,17 +1008,24 @@ export interface Hole {
   /** Bodies that were thrown in. */
   fed: Set<number>;
   art: Hazard;
+  tag: Prop;
 }
 const holes = new WeakMap<Enemy, Hole>();
 export const holeOf = (e: Enemy): Hole | null => holes.get(e) ?? null;
 
-const BITE = 0.95, DARN = 3.6;
+/** How long a line can lie in it before it goes; how long a line laid across it holds. */
+export const BITE = 0.95;
+const DARN = 3.6;
 export const darnsNeeded = (e: Enemy): number => (e.elite ? 4 : 3);
 
+const mend = (e: Enemy): void => {
+  const h = holes.get(e);
+  if (h) h.art.dead = h.tag.dead = true;
+};
 /** Enough has been put across it. Everything it swallowed comes back up at once. */
-const closeHole = (e: Enemy, h: Hole, w: World): void => {
+const closeHole = (e: Enemy, w: World): void => {
   const ate = num(e, 'ate'), r = 150 + Math.min(130, ate * 16);
-  h.art.dead = true;
+  mend(e);
   w.emit({ e: 'star', x: e.x, y: e.y });
   w.emit({ e: 'cross', x: e.x, y: e.y, r });
   w.areaDamage(e.x, e.y, r, (16 + ate * 7) * w.hpScale, 'knot', 0, 380);
@@ -925,8 +1039,8 @@ const gnaw = (e: Enemy, w: World, dt: number): void => {
   if (!h) return;
   const R = maw(e), ring = hushRadius(e), th = w.thread, near: Set<Stroke> = new Set();
   e.n['open'] = damp(num(e, 'open'), 1, 3, dt);
-  h.art.x = h.art.x2 = e.x;
-  h.art.y = h.art.y2 = e.y;
+  h.art.x = h.art.x2 = h.tag.x = e.x;
+  h.art.y = h.art.y2 = h.tag.y = e.y;
   h.art.r = R;
   for (const c of h.chords) c.t -= dt;
   h.chords = h.chords.filter((c) => c.t > 0);
@@ -961,7 +1075,7 @@ const gnaw = (e: Enemy, w: World, dt: number): void => {
   for (const s of h.chew.keys()) if (!near.has(s)) h.chew.delete(s);
   // Things reeled into it fill it as well as thread does.
   for (const c of w.cinches) if (dist(c.ax, c.ay, e.x, e.y) < R * 1.15) for (const f of c.flights) if (f.landed && f.ent !== c.anchor.ent && !h.fed.has(f.ent.id)) h.fed.add(f.ent.id);
-  if (h.chords.length + h.fed.size >= darnsNeeded(e)) return closeHole(e, h, w);
+  if (h.chords.length + h.fed.size >= darnsNeeded(e)) return closeHole(e, w);
   if (eaten >= 0) {
     const n = eaten + 1;
     e.n['ate'] = num(e, 'ate') + n;
@@ -979,8 +1093,7 @@ function* drift(e: Enemy, w: World): Brain {
       if (q === e || q.def.id !== 'silence' || q.dead || dist(q.x, q.y, e.x, e.y) > maw(e) || num(q, 'fat') > num(e, 'fat')) continue;
       e.n['fat'] = Math.min(46, num(e, 'fat') + 14 + num(q, 'fat'));
       e.n['ate'] = num(e, 'ate') + num(q, 'ate');
-      const h = holes.get(q);
-      if (h) h.art.dead = true;
+      mend(q);
       q.dead = true;
     }
     // Comes to wherever something is about to be said.
@@ -991,26 +1104,31 @@ function* drift(e: Enemy, w: World): Brain {
   }
 }
 
+const HUSHED = { name: 'The Silence', about: 'Eats any thread left near it. Darn it: three lines across.' };
+/** Nothing there to pin a label to, so the label has a body of its own. It goes where the quiet goes and cannot be touched. */
+export const quiet: PropDef = { id: 'silence', ...HUSHED, r: 30, solid: false, fixed: true, weight: 0, mass: 1e6 };
 export const silence: EnemyDef = {
-  id: 'silence', name: 'The Silence', hp: 60, r: 40, mass: 60, speed: 36, weight: 0, contact: 0, cost: 6, loot: 6, thread: 'over',
+  id: 'silence', ...HUSHED, kind: 'fluff', hp: 60, r: 40, mass: 60, speed: 36, weight: 0, contact: 0, cost: 6, loot: 6, thread: 'over',
   brain: (e, w) => {
     // There is nothing there to put a needle through.
     e.hidden = true;
-    if (!holes.has(e)) holes.set(e, { chew: new Map(), known: new Set(), chords: [], fed: new Set(), art: w.hazard({ kind: 'silence', x: e.x, y: e.y, r: 0, dur: 1e9, dmg: 0, owner: e.id }) });
+    if (!holes.has(e)) {
+      const tag = w.addProp(quiet, e.x, e.y);
+      tag.yank = -1;
+      tag.n['of'] = e.id;
+      holes.set(e, { chew: new Map(), known: new Set(), chords: [], fed: new Set(), art: w.hazard({ kind: 'silence', x: e.x, y: e.y, r: 0, dur: 1e9, dmg: 0, owner: e.id }), tag });
+    }
     return drift(e, w);
   },
   onTick: gnaw,
-  onDeath: (e) => {
-    const h = holes.get(e);
-    if (h) h.art.dead = true;
-  },
+  onDeath: mend,
 };
 
 // ------------------------------------------------------------------ The Plate Kept Warm
 
 const COOL = 12, SIT = 1;
 export const supper: EnemyDef = {
-  id: 'supper', name: 'The Plate Kept Warm', kind: 'button', hp: 14, r: 17, mass: 1.6, speed: 48, weight: 22, contact: 0, cost: 4, loot: 2,
+  id: 'supper', name: 'The Plate Kept Warm', about: 'Has never hurt anybody. Eat it, or string it while it is hot.', kind: 'button', hp: 14, r: 17, mass: 1.6, speed: 48, weight: 22, contact: 0, cost: 4, loot: 2,
   *brain(e, w) {
     e.n['warm'] ??= 1;
     while (true) {

@@ -3,13 +3,13 @@
 import { type Emb, Print, Weave } from '../emb.ts';
 import * as S from '../shape.ts';
 import { mix, ramp, shade, type Rgb } from '../../core/color.ts';
-import { TAU, clamp01, dampAngle, damp, lerp, smoothstep } from '../../core/math.ts';
+import { TAU, clamp01, dampAngle, damp, lerp, segIntersect, smoothstep } from '../../core/math.ts';
 import type { ArtPack } from './types.ts';
 import type { Rig } from '../../view/rigs.ts';
 import type { Enemy } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import { FRAY } from '../fray.ts';
-import { FRONT, HALF, SEWING } from '../../content/bosses/shears.ts';
+import { FRONTING, HALF, SEAMS, SEWING } from '../../content/bosses/shears.ts';
 import { hash1 } from '../../core/rng.ts';
 
 type Draw = (g: Rig, e: Enemy, t: number, w: World) => void;
@@ -303,7 +303,7 @@ const shade2 = (g: Rig, name: string, h: Limb, up: number): void => {
   if (up < 0.98) g.b.shadow(name, g.x + h.x + 9, g.y + h.y + 17, { rot: turnOf(h), sx: h.sx, sy: h.sy }, 0.34 * (1 - up), 1.6);
 };
 
-const FLAT = new Set(['aim', 'cut', 'gape', 'gape2', 'jam', 'work', 'turn']);
+const FLAT = new Set(['aim', 'cut', 'gape', 'gape2', 'jam', 'work', 'turn', 'look']);
 const pairRig: Draw = (g, e, t, w) => {
   const k = e.animT, a = e.anim, n = e.n, dir = n['a'] ?? 0, phi = n['phi'] ?? 0, quiet = (n['last'] ?? 0) > 0;
   const rest = Math.round(phi / Math.PI) * Math.PI, side = Math.cos(phi) < 0 ? -1 : 1, breathe = Math.sin(t * (quiet ? 0.9 : 1.7) + e.id);
@@ -318,6 +318,13 @@ const pairRig: Draw = (g, e, t, w) => {
     q = standing(0.03 + (k > 0.86 ? 0.36 * o : 0), rest, k > 0.86 ? 0 : 5 + Math.sin(k * 60) * (k > 0.7 ? 1.4 : 0), 0, 0);
     r = [30, 10, 34, 15];
     lid = k < 0.42 ? 1 : k < 0.5 ? 0.2 : k < 0.62 ? 1 : 0.3;
+  } else if (a === 'spot') {
+    // Thread. Two quick ones, for joy.
+    const o = k < 0.4 ? Math.abs(Math.sin(k * 15.7)) : 0;
+    q = standing(0.375 + 0.3 * o, rest, -5 * o, 0, 0);
+    r = [30, 10, 60, 60];
+    lid = 0;
+    frown = 0;
   } else if (a === 'step') {
     q = standing(0.382, phi, -(n['lift'] ?? 0) * 7, (n['lift'] ?? 0) * 15, n['free'] ?? 0);
     r = [40, 30, 60, 60];
@@ -367,6 +374,12 @@ const pairRig: Draw = (g, e, t, w) => {
     const o = a === 'work' ? 0.03 + 0.42 * (1 - smoothstep(0, 0.8, k)) : 0.03 + 0.42 * smoothstep(0, 0.42, k);
     q = flat(dir, o, side, 22, 11);
     r = [40, 34, 26, 15];
+    up = 0;
+  } else if (a === 'look') {
+    // Shut, over somebody else's stitches.
+    q = flat(dir, 0.05 + 0.02 * breathe, side, 22, 11);
+    r = [12, 10, 9, 15];
+    lid = 0.16;
     up = 0;
   } else if (a === 'done') {
     q = standing(0.3, rest, 0, 0, 0);
@@ -423,7 +436,9 @@ const bladeRig: Draw = (g, e, t, w) => {
   g.flip = 1;
   g.rot = 0;
   if (e.flash > 0) g.x += Math.sin(t * 95) * 34 * e.flash;
-  let r: Rates = [24, 16, 20, 18], lid = 0.28, frown = 0.34, up = 1;
+  const both = w.thread.touched.size > 1 && w.enemies.every((o) => o.def.id !== 'blade' || w.thread.touched.has(o.id));
+  if (both) g.x += Math.sin(t * 57 + v * 2) * 1.5;
+  let r: Rates = [24, 16, 20, 18], lid = both ? 0 : 0.28, frown = both ? -0.3 : 0.34, up = 1;
   // Balanced on its point, leaning by `z`.
   const poise = (z: number, lift = 0, sx = 1): Limb => ({ x: Math.sin(z) * BLADE, y: FOOT - lift - Math.cos(z) * BLADE, ax: 0, o: z, sx, sy: 1 });
   const level = (d: number, behind: number, high: number, sy = 1): Limb => ({ x: -Math.cos(d) * behind, y: -high - Math.sin(d) * behind, ax: d - HALF_PI, o: 0, sx: 1, sy });
@@ -511,18 +526,16 @@ const bladeRig: Draw = (g, e, t, w) => {
   }
   // Threaded: the needle has been through the hole. With both of them on it, it only wants pulling.
   if (w.thread.touched.has(e.id)) {
-    let n = 0;
-    for (const o of w.enemies) if (o.def.id === 'blade' && w.thread.touched.has(o.id)) n++;
-    const z = n > 1 ? 1.25 + 0.16 * Math.sin(t * 15) : 1;
-    g.part('shears/loop', L.x, L.y, turnOf(L) + t * 0.6 * (n - 1), z, z, { glow: n > 1 ? 0.7 : 0.2 });
+    const z = both ? 1.35 + 0.2 * Math.sin(t * 15) : 1.1;
+    g.part('shears/loop', L.x, L.y, turnOf(L) + (both ? t * 0.6 : 0), z, z, { glow: both ? 0.75 : 0.25 });
   }
 };
 
 // ------------------------------------------------------------------ the scraps
 
-const scrapRig: Draw = (g, e, t) => {
+const scrapRig: Draw = (g, e, t, w) => {
   const k = e.animT, a = e.anim, id = e.id, hx = e.n['hx'] ?? 1, step = Math.sin(t * 10 + id * 1.7), held = e.strung > 0;
-  let dir = hx || (id % 2 ? 1 : -1), x = 0, y = -15, rot = 0, sx = 1, sy = 1, alpha = 1, kick = 0, br = -0.66, bx = 7, by = -3;
+  let dir = hx < 0 ? -1 : hx > 0 ? 1 : id % 2 ? 1 : -1, x = 0, y = -15, rot = 0, sx = 1, sy = 1, alpha = 1, kick = 0, br = -0.66, bx = 7, by = -3;
   if (a === 'lie') {
     y = -5;
     sy = 0.4;
@@ -554,7 +567,7 @@ const scrapRig: Draw = (g, e, t) => {
     br = -1.36;
     bx = -9;
     by = 6;
-    dir = e.x > 0 ? -1 : 1;
+    dir = w.player.x < e.x ? -1 : 1;
   } else if (a === 'off') {
     const u = clamp01(k / 0.6), hy = e.n['hy'] ?? 0;
     x = dir * hx * u * 40;
@@ -582,19 +595,45 @@ const scrapRig: Draw = (g, e, t) => {
 /** One side of the coat from the neck round to the middle of the hem, as distances along it. */
 const SIDE = (() => {
   let at = 0;
-  const q = HALF.slice(0, -1).map((h) => {
-    const l = Math.hypot(h[2] - h[0], h[3] - h[1]), o = { x: h[0], y: h[1], dx: (h[2] - h[0]) / l, dy: (h[3] - h[1]) / l, at, l };
+  const q = HALF.slice(0, -1).map((h, i) => {
+    const l = Math.hypot(h[2] - h[0], h[3] - h[1]), o = { x: h[0], y: h[1], dx: (h[2] - h[0]) / l, dy: (h[3] - h[1]) / l, at, l, seam: SEAMS.includes(i) };
     at += l;
     return o;
   });
-  return { q, l: at };
+  // The lines nobody cuts open are sewn last, one after another.
+  let late = 0;
+  const all = q.reduce((m, o) => m + (o.seam ? 0 : o.l), 0);
+  return { l: at, q: q.map((o) => {
+    const t0 = late / all;
+    if (!o.seam) late += o.l;
+    return { ...o, t0, t1: late / all };
+  }) };
 })();
-const walk = (d: number): { x: number; y: number; a: number } => {
-  const s = SIDE.q.find((o) => d <= o.at + o.l) ?? SIDE.q[SIDE.q.length - 1]!, u = Math.min(s.l, d - s.at);
-  return { x: s.x + s.dx * u, y: s.y + s.dy * u, a: Math.atan2(s.dy, s.dx) };
-};
+type Line = (typeof SIDE.q)[number];
+const lineAt = (d: number): Line => SIDE.q.find((o) => d <= o.at + o.l) ?? SIDE.q[SIDE.q.length - 1]!;
 const FLOWERS = ['deco/flowerA', 'deco/flowerB', 'deco/leafs', 'deco/flowerC', 'deco/leafs'] as const;
 const BUTTONS = 5;
+
+/** Stitches and flowers along one side of the coat, from one distance to another. `since` is how long ago the needle went by. */
+const embroider = (g: Rig, m: number, from: number, to: number, t: number, since: (d: number, q: Line) => number): void => {
+  for (let i = 0, d = 14; d < to; i++, d += 18) {
+    if (d < from) continue;
+    const q = lineAt(d), n = i + (m > 0 ? 0 : 500), k = clamp01((since(d, q) - 0.1 - hash1(n * 2) * 0.3) / 0.42);
+    if (k <= 0) continue;
+    const o = (hash1(n * 3 + 1) < 0.5 ? -1 : 1) * (11 + hash1(n) * 17), u = d - q.at;
+    g.part(FLOWERS[Math.floor(hash1(n * 7 + 3) * FLOWERS.length)]!, (q.x + q.dx * u - q.dy * o) * m, q.y + q.dy * u + q.dx * o, (hash1(n * 5) - 0.5) * 1.2 + (1 - k) * 1.3 + Math.sin(t * 1.6 + n) * 0.05, back(k) * (0.68 + hash1(n * 11) * 0.42));
+  }
+  for (let d = 8; d < to; d += 15.4) {
+    if (d < from) continue;
+    const q = lineAt(d), k = clamp01(since(d, q) * 12), u = d - q.at, a = Math.atan2(q.dy, q.dx);
+    if (k > 0) g.part('shears/sew', (q.x + q.dx * u) * m, q.y + q.dy * u, a * m + (m < 0 ? Math.PI : 0), k, 1);
+  }
+};
+/** A needle, and nobody holding it. */
+const lone = (g: Rig, m: number, q: Line, k: number, t: number): void => {
+  const dip = Math.sin(t * 34), a = Math.atan2(q.dy, q.dx), u = q.l * k + 6;
+  g.part('doll/needle', (q.x + q.dx * u) * m, q.y + q.dy * u - 5 - dip * 3, m > 0 ? a + dip * 0.14 : Math.PI - a - dip * 0.14, 0.95);
+};
 
 const along = (h: { x: number; y: number; x2: number; y2: number }, gap: number, f: (x: number, y: number, a: number, i: number, k: number) => void): void => {
   const dx = h.x2 - h.x, dy = h.y2 - h.y, l = Math.hypot(dx, dy) || 1, n = Math.max(1, Math.round(l / gap)), a = Math.atan2(dy, dx);
@@ -622,15 +661,17 @@ export const SHEARS_ART: ArtPack = {
   }],
   hazards: [
     {
-      // Her stitches. While they are whole, nothing with an edge gets past.
+      // Her stitches. While they are whole, nothing with an edge gets past; and they know when something means to try.
       kind: 'shears.darn', recipes: {},
-      draw: (g, h, t) => {
-        along(h, 15, (x, y, a, i) => g.part('shears/ridge', x, y, a, 1, i % 2 ? 1 : -1, h.data > 0 ? undefined : { a: 0.7 }));
-        const hit = h.data > 0 ? 0 : Math.exp(-h.t * 5);
+      draw: (g, h, t, w) => {
+        const whole = h.data > 0, fade = clamp01((h.dur - h.t) * 1.2), hit = whole ? 0 : Math.exp(-h.t * 5);
+        let near = 0;
+        if (whole) for (const c of w.chalks) if (c.kind === 'line' && segIntersect(c.x, c.y, c.x2, c.y2, h.x, h.y, h.x2, h.y2)) near = Math.max(near, 0.45 + 0.55 * clamp01(c.t / c.dur));
+        along(h, 15, (x, y, a, i) => g.part('shears/ridge', x, y, a, 1, i % 2 ? 1 : -1, { a: (whole ? 1 : 0.7) * fade }));
         along(h, 12, (x, y, a, _i, k) => {
-          const s = smoothstep(k * 0.3, k * 0.3 + 0.16, h.t + (h.data > 0 ? 0 : 9));
-          if (h.data > 0) g.part('shears/whip', x, y - 1, a + 0.25, s * 1.02, s, { glow: 0.06 + 0.05 * Math.sin(t * 2.4 - k * 9) });
-          else g.part('shears/whipOff', x, y - 1, a + 0.25 + hit * Math.sin(k * 40) * 0.6, 1, 1, { a: 0.75 });
+          const s = smoothstep(k * 0.3, k * 0.3 + 0.16, h.t) * (1 + near * 0.22);
+          if (whole) g.part('shears/whip', x, y - 1 - near * Math.abs(Math.sin(t * 23 + k * 30)) * 2.4, a + 0.25, s * 1.02, s, { glow: 0.06 + near * 0.42 + 0.05 * Math.sin(t * 2.4 - k * 9), a: fade });
+          else g.part('shears/whipOff', x, y - 1, a + 0.25 + hit * Math.sin(k * 40) * 0.6, 1, 1, { a: 0.75 * fade });
         });
       },
     },
@@ -645,9 +686,9 @@ export const SHEARS_ART: ArtPack = {
       // The whole pattern, chalked out before anything is cut: a coat, front view, with its buttons marked and one pocket.
       kind: 'shears.pattern', recipes: {},
       draw: (g, h) => {
-        const line = (x: number, y: number, x2: number, y2: number, at: number, gap = 19, k = 1.15, a = 0.5): void => along({ x, y, x2, y2 }, gap, (px, py, r, i, u) => {
+        const line = (x: number, y: number, x2: number, y2: number, at: number, gap = 17, k = 1.3, a = 0.8): void => along({ x, y, x2, y2 }, gap, (px, py, r, i, u) => {
           const v = clamp01((h.t - at - u * 0.5) * 6);
-          if (v > 0) g.part('shears/dash', x + px, y + py, r + (i % 3 - 1) * 0.05, k * v, 1, { a: a * v, glow: 0.3 });
+          if (v > 0) g.part('shears/dash', x + px, y + py, r + (i % 3 - 1) * 0.05, k * v, 1, { a: a * v, glow: 0.35 });
         });
         HALF.forEach((q, i) => {
           if ((h.data >> i) & 1) return;
@@ -673,41 +714,40 @@ export const SHEARS_ART: ArtPack = {
       },
     },
     {
-      // Sewn. Two needles, nobody holding either.
+      // One line of it, sewn. `data`: which line, and eight more for the far side of the fold.
+      kind: 'shears.sewn', recipes: {},
+      draw: (g, h, t) => {
+        const q = SIDE.q[h.data & 7]!, m = h.data & 8 ? -1 : 1, T = 0.5;
+        embroider(g, m, q.at, q.at + q.l, t, (d) => h.t - ((d - q.at) / q.l) * T);
+        if (h.t < T) lone(g, m, q, h.t / T, h.t);
+      },
+    },
+    {
+      // All of it. Two needles, nobody holding either.
       kind: 'shears.coat', recipes: {},
       draw: (g, h, t) => {
-        const head = Math.min(1, h.t / SEWING) * SIDE.l;
-        const grow = (x: number, y: number, at: number, i: number): void => {
-          const k = clamp01((h.t - at) / 0.42);
-          if (k > 0) g.part(FLOWERS[Math.floor(hash1(i * 7 + 3) * FLOWERS.length)]!, x, y, (hash1(i * 5) - 0.5) * 1.2 + (1 - k) * 1.3 + Math.sin(t * 1.6 + i) * 0.05, back(k) * (0.68 + hash1(i * 11) * 0.42));
-        };
+        const done = h.t / SEWING;
         const sew = (x: number, y: number, x2: number, y2: number, at: number, dur: number): void => along({ x, y, x2, y2 }, 15, (px, py, a, i, u) => {
           const k = clamp01((h.t - at - u * dur) * 9);
           if (k > 0) g.part('shears/sew', x + px, y + py, a + (i % 2 ? 0.06 : -0.06), k, 1);
         });
         for (const m of [1, -1]) {
-          for (let d = 14, i = 0; d < SIDE.l; d += 18, i++) {
-            const p = walk(d), n = i + (m > 0 ? 0 : 500), o = (hash1(n * 3 + 1) < 0.5 ? -1 : 1) * (11 + hash1(n) * 17);
-            grow((p.x - Math.sin(p.a) * o) * m, p.y + Math.cos(p.a) * o, (d / SIDE.l) * SEWING + 0.12 + hash1(n * 2) * 0.3, n);
-          }
-          for (let d = 8; d < head; d += 15.4) {
-            const p = walk(d);
-            g.part('shears/sew', p.x * m, p.y, p.a * m + (m < 0 ? Math.PI : 0), Math.min(1, (head - d) / 14), 1);
-          }
-          if (h.t < SEWING) {
-            const p = walk(head), dip = Math.sin(h.t * 34);
-            g.part('doll/needle', (p.x + Math.cos(p.a) * 6) * m, p.y + Math.sin(p.a) * 6 - 5 - dip * 3, m > 0 ? p.a + dip * 0.14 : Math.PI - p.a - dip * 0.14, 0.95);
-          }
-          sew(8 * m, -246, 62 * m, -186, SEWING * 0.4, 0.2);
-          sew(62 * m, -186, 14 * m, -148, SEWING * 0.4 + 0.2, 0.2);
+          embroider(g, m, 0, SIDE.l, t, (d, q) => (q.seam ? 9 : h.t - SEWING * lerp(q.t0, q.t1, (d - q.at) / q.l)));
+          for (const q of SIDE.q) if (!q.seam && done >= q.t0 && done < q.t1) lone(g, m, q, (done - q.t0) / (q.t1 - q.t0), h.t);
+          sew(8 * m, -246, 62 * m, -186, SEWING * 0.5, 0.2);
+          sew(62 * m, -186, 14 * m, -148, SEWING * 0.5 + 0.2, 0.2);
         }
         // Up the front, and one pocket.
-        sew(0, 250, 0, -148, SEWING, FRONT);
-        sew(76, -52, 78, 16, SEWING * 0.7, 0.16);
-        sew(78, 16, 134, 16, SEWING * 0.7 + 0.16, 0.14);
-        sew(134, 16, 138, -52, SEWING * 0.7 + 0.3, 0.16);
+        sew(0, 250, 0, -148, SEWING, FRONTING);
+        if (done >= 1 && h.t < SEWING + FRONTING) {
+          const k = (h.t - SEWING) / FRONTING, dip = Math.sin(h.t * 34);
+          g.part('doll/needle', 0, 250 - 398 * k - 6 - dip * 3, -HALF_PI + dip * 0.14, 0.95);
+        }
+        sew(76, -52, 78, 16, SEWING * 0.8, 0.16);
+        sew(78, 16, 134, 16, SEWING * 0.8 + 0.16, 0.14);
+        sew(134, 16, 138, -52, SEWING * 0.8 + 0.3, 0.16);
         for (let i = 0; i <= BUTTONS; i++) {
-          const k = clamp01((h.t - SEWING - FRONT - i * 0.12) / 0.2), y = -118 + i * 66;
+          const k = clamp01((h.t - SEWING - FRONTING - 0.1 - i * 0.13) / 0.2), y = -118 + i * 66;
           if (k > 0) g.part(i === 1 ? 'shears/ends' : 'shears/button', 22, y, 0.1 * (i - 2) + (1 - k) * 1.5, back(k) * 1.05);
         }
       },

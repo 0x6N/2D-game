@@ -25,7 +25,7 @@ export const PIPS = 5;
 
 /** A fixed anchor that pays. Looks wherever the thread ends. */
 export const sunflower: PropDef = {
-  id: 'sunflower', kind: 'button', r: 15, solid: true, fixed: true, weight: 5, mass: 1e6,
+  id: 'sunflower', name: 'Sunflower', about: 'Watches the end of your thread. Pays if you end on it.', kind: 'button', r: 15, solid: true, fixed: true, weight: 5, mass: 1e6,
   onTick: (p, w, dt) => {
     const n = p.n;
     n['pips'] ??= PIPS;
@@ -50,7 +50,7 @@ const SPLASH = 128;
 
 /** Full to the brim. Whatever hits it, or whatever it hits, everybody gets wet. */
 export const wateringcan: PropDef = {
-  id: 'wateringcan', kind: 'steel', r: 19, solid: true, fixed: false, weight: 8, mass: 3,
+  id: 'wateringcan', name: 'Watering Can', about: 'Knock it, or throw it. Everyone near stands about dripping.', kind: 'steel', r: 19, solid: true, fixed: false, weight: 8, mass: 3,
   onTick: (p, _w, dt) => {
     const n = p.n;
     n['full'] = Math.min(1, (n['full'] ?? 1) + dt / 9);
@@ -92,7 +92,7 @@ const spill = (p: Prop, w: World): void => {
 
 /** Breaks. That is what they are for. */
 export const flowerpot: PropDef = {
-  id: 'flowerpot', kind: 'button', r: 14, solid: true, fixed: false, weight: 6, mass: 1.4,
+  id: 'flowerpot', name: 'Flowerpot', about: 'Breaks over whoever it lands on. That is what it is for.', kind: 'button', r: 14, solid: true, fixed: false, weight: 6, mass: 1.4,
   onLand: (p, w, _into, power) => smash(p, w, power),
   onStruck: (p, w, _by, power) => smash(p, w, power),
 };
@@ -115,7 +115,7 @@ export const LINE_Y = 10;
 /** Room for one thing between pegs. */
 const PEG_GAP = 58;
 
-export const linepost: PropDef = { id: 'linepost', kind: 'button', r: 9, solid: true, fixed: true, weight: 4, mass: 1e6 };
+export const linepost: PropDef = { id: 'linepost', name: 'Washing Line', about: 'Catches whoever blunders in, and hangs them up in a row.', kind: 'button', r: 9, solid: true, fixed: true, weight: 4, mass: 1e6 };
 
 interface Pegged {
   e: Enemy;
@@ -217,7 +217,7 @@ const ROSTER: Roster[] = [
   { id: 'lint', weight: 5, from: 0 },
   { id: 'moth', weight: 1.8, from: 0 },
   { id: 'dandelion', weight: 0.9, from: 0, max: 1 },
-  { id: 'bobble', weight: 1.6, from: 0.3, max: 1 },
+  { id: 'bobble', weight: 1.6, from: 0, max: 1 },
   { id: 'hatpin', weight: 1.8, from: 1, max: 2 },
   { id: 'snippet', weight: 1.6, from: 1, max: 2 },
   { id: 'pincushion', weight: 1.4, from: 1, max: 2 },
@@ -230,7 +230,7 @@ const PLAIN = ['lint', 'moth'];
 const cast = (w: World, spec: RoomSpec, rng: Rng, d: number): void => {
   const special = (id: string): boolean => !PLAIN.includes(id) && !id.startsWith('*'), cost = (id: string): number => w.defs.get(id)?.cost ?? 1;
   const lists = spec.tears.flatMap((t) => [t.burst, t.brood ?? []]), stars = lists.flat().filter((id) => id.startsWith('*')).map((id) => id.slice(1));
-  const on = [...new Set([...stars, ...rng.shuffle([...new Set(lists.flat().filter(special))])])].slice(0, d < 1 ? 1 : d < 3.2 ? 2 : 3);
+  const on = [...new Set([...stars, ...rng.shuffle([...new Set(lists.flat().filter(special))])])].slice(0, d < 2 ? 1 : d < 3.4 ? 2 : 3);
   for (const l of lists) {
     const had: Record<string, number> = {};
     for (let i = 0, m = l.length; i < m; i++) {
@@ -248,6 +248,44 @@ const cast = (w: World, spec: RoomSpec, rng: Rng, d: number): void => {
   }
 };
 
+/** Somewhere a rip would fit: on the cloth, clear of the others, of the doll and of the furniture, and lying the way there is most room to cross it. */
+const gap = (w: World, spec: RoomSpec, rng: Rng, others: readonly { x: number; y: number }[]): { x: number; y: number; ang: number } | null => {
+  const near = (x: number, y: number, l: readonly { x: number; y: number }[]): number => l.reduce((m, q) => Math.min(m, dist(x, y, q.x, q.y)), 900);
+  let at: { x: number; y: number } | null = null, best = 0;
+  for (const c of w.arena.floorCells()) {
+    const x = c.x + rng.spread(26), y = c.y + rng.spread(26), room = near(x, y, others);
+    if (!w.arena.inside(x, y, 52) || room < 215 || near(x, y, [spec.start]) < 175 || near(x, y, spec.furniture) < 118 || near(x, y, w.props.filter((p) => !p.def.pin)) < 104) continue;
+    const v = Math.min(room, 420) + rng.next() * 160 - w.props.filter((p) => p.def.pin && dist(p.x, p.y, x, y) < 86).length * 120;
+    if (v > best) {
+      best = v;
+      at = { x, y };
+    }
+  }
+  if (!at) return null;
+  const { x, y } = at, across = (a: number): number => [-1, 1].reduce((n, s) => n + Number(w.arena.inside(x - Math.sin(a) * 130 * s, y + Math.cos(a) * 130 * s, 16)), rng.next() * 0.9);
+  return { x, y, ang: [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4].map((a) => ({ a, n: across(a) })).sort((a, b) => b.n - a.n)[0]!.a + rng.spread(0.3) };
+};
+
+/** This is where the knees went: small rips, and one more of them than anywhere else. Mending is the best of it, so there is more mending. */
+const knees = (w: World, spec: RoomSpec, rng: Rng, d: number): void => {
+  const l = spec.tears;
+  // Never two in the same hole.
+  l.forEach((t, i) => {
+    const q = l.slice(0, i).some((o) => dist(o.x, o.y, t.x, t.y) < 120) ? gap(w, spec, rng, l.filter((o) => o !== t)) : null;
+    if (q) Object.assign(t, q);
+  });
+  if (spec.type !== 'patch' || d >= 5) return;
+  for (const t of l) t.eyelets = 3;
+  const at = l.length < 4 ? gap(w, spec, rng, l) : null, k = at ? 1.12 : 1.4;
+  if (at) {
+    const like = rng.pick(l);
+    l.splice(rng.int(1, l.length), 0, { ...like, ...at, opensAt: 0.25, swatch: null, burst: rng.shuffle(like.burst.filter((id) => !id.startsWith('*'))), brood: rng.shuffle([...(like.brood ?? [])]) });
+    w.tearTotal = l.length;
+    spec.par += 8;
+  }
+  for (const t of l) t.strain = Math.round(t.strain! * k);
+};
+
 const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {
   // A bit of a breeze, always the same way in the same bed.
   const wind = rng.angle();
@@ -255,6 +293,7 @@ const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {
   w.n['windY'] = Math.sin(wind) * 0.6;
 
   const d = Math.log(Math.max(1, spec.hpScale)) / Math.log(1.1);
+  knees(w, spec, rng, d);
   cast(w, spec, rng, d);
   let spots = [...spec.furniture], line: { x1: number; x2: number; y: number } | null = null;
   // Two spots facing each other across the bed are a washing line, more often than not.
@@ -266,9 +305,11 @@ const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {
     spots = spots.filter((q) => q !== a && q !== b);
     break;
   }
-  const deck = rng.shuffle(['sunflower', 'can', 'pots', 'clocks']);
+  // One thing is worth looking at in each bed to begin with, and two later on. The rest is pots: there are always pots.
+  const deck = rng.shuffle(['sunflower', 'can', 'clocks']);
   if (spec.id === 'lawn') deck.sort((a, b) => Number(b === 'clocks') - Number(a === 'clocks'));
-  spots.forEach((s, i) => bed(w, deck[i % deck.length]!, s.x, s.y, rng));
+  const many = d < 2 ? 1 : 2, star = deck.slice(0, many - (line ? 1 : 0));
+  rng.shuffle(spots).forEach((s, i) => bed(w, i < star.length * (3 - many) ? star[i % star.length]! : 'pots', s.x, s.y, rng));
 
   // Something within reach of the first lunge, and a few things lying about.
   const cell = 160, rows = spec.mask.length, cols = spec.mask[0]!.length, free: { x: number; y: number }[] = [];
@@ -282,14 +323,12 @@ const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {
   }));
   free.sort((a, b) => dist(a.x, a.y, spec.start.x, spec.start.y) - dist(b.x, b.y, spec.start.x, spec.start.y));
   const first = free.splice(0, 1)[0];
-  if (first && d < 5) plant(w, first.x, first.y);
-  rng.shuffle(free);
-  for (const kind of d < 2 ? ['pot', 'pot'] : ['pot']) {
-    const s = free.pop();
-    if (!s) break;
-    if (kind === 'pot') w.addProp(flowerpot, s.x, s.y);
-    else plant(w, s.x, s.y);
+  if (first && d < 5) {
+    if (spec.id === 'lawn' || rng.chance(0.55)) plant(w, first.x, first.y);
+    else w.addProp(flowerpot, first.x, first.y);
   }
+  rng.shuffle(free);
+  for (const s of free.slice(0, d < 2 ? 2 : 1)) w.addProp(flowerpot, s.x, s.y);
 
   let shut = 0, next = rng.range(3, 6), gust = -1;
   w.hooks.push({
