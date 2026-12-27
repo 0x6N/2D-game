@@ -316,10 +316,9 @@ export interface LastOpts {
 export class LastSquare extends LastStage {
   private card = 0;
   private cardAt = { x: 0, y: 0 };
-  /** The words there are to choose from, while there are; the ones she has been through on this lunge; which she was standing on when it began; which has been pointed at; and one she has to go on to. */
+  /** The words there are to choose from, while there are; the ones she has been through on this lunge; which has been pointed at; and one she has to go on to. */
   private tags: Prop[] = [];
   private hits: number[] = [];
-  private stood = -1;
   private meant = -1;
   private onTo: Prop | null = null;
 
@@ -383,7 +382,6 @@ export class LastSquare extends LastStage {
       this.onTo = null;
     } else if (inp.lunge && p.state === 'free') {
       this.hits.length = 0;
-      this.stood = this.tagAt(p.x, p.y);
       // With a pointer, or a finger, one of them has been pointed at or it has not.
       this.meant = inp.reach === undefined ? -1 : this.tagAt(p.x + inp.ax * k, p.y - 8 + inp.ay * k, 12);
     }
@@ -493,10 +491,15 @@ export class LastSquare extends LastStage {
     });
     yield* this.tween(0.5, (k) => ps.forEach((p) => (p.n['k'] = easeOut(k))));
     this.tags = ps;
+    // (Not from on top of one of them: whichever way she went, that would be the first she went through; and nobody could read it.)
+    if (this.tagAt(w.player.x, w.player.y, 30) >= 0) {
+      yield* this.stroll(w.player.x, ROW_Y[i]! + 122, 2);
+      this.free = true;
+    }
     this.hits.length = 0;
-    this.meant = this.stood = -1;
+    this.meant = -1;
     this.hint('{lunge} Choose one||**Tap** the one you mean', i > 3);
-    // The one that was meant, and not whichever happens to hang in between. Without a pointer it is the last she went through, not counting the one she was standing on.
+    // The one that was meant, and not whichever happens to hang in between. Without a pointer it is the last she went through.
     let got = -1, tries = 0;
     while (got < 0) {
       yield;
@@ -506,7 +509,7 @@ export class LastSquare extends LastStage {
         if (this.hits.includes(this.meant) || this.tagAt(p.x, p.y) === this.meant || ++tries > 4) got = this.meant;
         else if (!this.onTo) this.onTo = ps[this.meant]!;
       } else {
-        got = this.hits.filter((q) => q !== this.stood).at(-1) ?? -1;
+        got = this.hits.at(-1) ?? -1;
         this.hits.length = 0;
       }
     }
