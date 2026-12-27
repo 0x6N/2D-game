@@ -50,11 +50,11 @@ export class Hud {
     this.corners = Array.from(this.el.querySelectorAll<HTMLElement>('.tl,.tr,.bl,.br,.tc,.strip'));
   }
 
-  wear(list: readonly { id: string; on: boolean; el: HTMLElement }[]): void {
+  wear(list: readonly { id: string; on: boolean; under: boolean; el: HTMLElement }[]): void {
     this.worn.clear();
     for (const p of list) this.worn.set(p.id, [...(this.worn.get(p.id) ?? []), p.el]);
     for (const p of list) p.el.classList.toggle('matched', p.on);
-    this.strip.replaceChildren(...list.map((p) => h('span', { class: 'worn' }, p.el)));
+    this.strip.replaceChildren(...list.map((p) => h('span', { class: `worn ${p.under ? 'under' : ''}` }, p.el)));
   }
   set showStrip(on: boolean) {
     this.strip.style.display = on ? '' : 'none';

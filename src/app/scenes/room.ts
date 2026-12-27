@@ -42,7 +42,7 @@ export interface RoomOpts {
   onPatches?: (figures?: boolean) => void;
   onEvents?: (e: readonly SimEvent[], w: World) => void;
   /** What is working tonight, in the order it was mended. */
-  patches?: readonly { id: string; fabric: Fabric; on: boolean }[];
+  patches?: readonly { id: string; fabric: Fabric; on: boolean; /** Off a quilt that is folded away underneath this one. */ under?: boolean }[];
   /** Lessons learned so far (mutated), and how many squares have ever been entered. */
   coach?: { learned: string[]; rooms: number };
   /** Who has been introduced already (mutated). Leave out for no labels. */
@@ -129,7 +129,7 @@ export class RoomScene implements Scene {
       this.hud.saying = { text: o.card, after: app.settings.calm ? 1.2 : 2.1 };
     }
     if (o.patches) {
-      this.hud.wear(o.patches.map((p) => ({ id: p.id, on: p.on, el: patchThumb(app, p.id, p.fabric) })));
+      this.hud.wear(o.patches.map((p) => ({ id: p.id, on: p.on, under: p.under === true, el: patchThumb(app, p.id, p.fabric) })));
       for (const p of o.patches) app.r.atlas.define(`pat/${p.id}`, (e) => patchFace(e, p.id, p.fabric, 0.5), 1.5);
       app.r.atlas.warm((n) => n.startsWith('pat/'));
     }
@@ -216,7 +216,7 @@ export class RoomScene implements Scene {
       w.events.length = 0;
       this.hud.update(w, this.time, (this.o.since ?? 0) + this.time);
       // A swatch closed as it asked to be counts whatever the time.
-      if (this.o.par) this.hud.haste(Math.max(0, 1 - this.time / this.o.par), this.quick || (w.cleared && this.time < this.o.par));
+      if (this.o.par && app.run?.mode !== 'sleepless') this.hud.haste(Math.max(0, 1 - this.time / this.o.par), this.quick || (w.cleared && this.time < this.o.par));
       if (this.card) {
         this.cardT += dt;
         if (this.cardT > 2.5) {

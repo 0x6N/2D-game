@@ -103,6 +103,8 @@ export class Game {
     if (!NEEDLES.some((n) => n.id === m.needle)) m.needle = 'sharp';
     if (!THREADS.some((t) => t.id === m.thread)) m.thread = 'cotton';
     if (m.pack && !FABRICS.includes(m.pack as Fabric)) m.pack = null;
+    // Given in a conversation that was had before there was anything to give.
+    for (const p of PIN_DEFS) if (p.gift && m.heard[p.gift] !== undefined && !m.pins.includes(p.id)) m.pins.push(p.id);
     return m;
   }
 

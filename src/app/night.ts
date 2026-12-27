@@ -22,10 +22,11 @@ import { BINDINGS, bindingById } from '../content/bindings.ts';
 import { PIN_DEFS } from '../content/pins.ts';
 import { share } from '../sim/sum.ts';
 import { PATTERNS, PATTERN_IDS, SHAPE_IDS, type PatternId, type ShapeId } from '../sim/patterns.ts';
-import { award, choose, notice, type ChoiceOpt } from './overlays.ts';
+import { award, choose, notice, type ChoiceOpt, morningCard } from './overlays.ts';
 import { earn, feats } from '../run/badges.ts';
 import type { World } from '../sim/world.ts';
-import type { Meta } from '../run/meta.ts';
+import { recordOf, type Meta } from '../run/meta.ts';
+import { turnable } from '../view/quiltpicture.ts';
 import { Rng, hashString } from '../core/rng.ts';
 import { KEEPSAKE_LIST, memoryLine, memorySource } from '../content/words.ts';
 import { FABRIC } from '../art/fabrics.ts';
@@ -117,10 +118,15 @@ export class Night {
     const run = this.run;
     if (run.owe) return void this.handOver().then(() => this.map(fresh));
     if (run.mode === 'sleepless' && run.over === 'finished') {
-      const had = run.looseThreads;
+      const had = run.looseThreads, rec = recordOf(run, run.night);
       nextQuilt(run, this.src);
       const more = LOOSE.slice(had, run.looseThreads).map((t) => `**${t.name}.** ${t.text}`).join('\n');
-      return void notice(this.app, 'And another one', `That quilt is folded. Whatever was **reinforced** on it still works from the bottom of the pile. It is not going to get light, and there is a little less of you than there was. (**${run.stats.mended}** squares so far.)${more ? `\n\nAnd something has come loose.\n${more}` : ''}`).then(() => this.map());
+      const quilt = turnable(this.app, rec, 0.8), kept = run.folded?.length ?? 0;
+      return void morningCard(this.app, {
+        go: 'And another one', name: rec.name, picture: quilt.el, turn: quilt.turn, found: [], best: false,
+        how: `Folded, and there is another one underneath. Whatever was **reinforced** on it goes on working from the bottom of the pile. It is not going to get light, and there is a little less of you than there was.${more ? `\n\nAnd something has come loose.\n${more}` : ''}`,
+        rows: [['Quilts folded', `${run.quilts}`], ['Squares mended so far', `${run.stats.mended}`], ['Patches still working underneath', `${kept}`]],
+      }).then(() => this.map());
     }
     this.save();
     if (run.over === 'finished') {
@@ -357,7 +363,10 @@ export class Night {
       notions: () => this.run.notions.map((n) => notionById(n)!).filter(Boolean),
       coach: { learned: this.meta.learned, rooms: this.meta.totals.mended + this.run.stats.mended },
       since: this.run.stats.time,
-      patches: this.run.squares.filter((q) => q.state === 'mended' && q.patch && PATCHES.has(q.patch)).map((q) => ({ id: q.patch!, fabric: q.fabric, on: linkOf(this.run, q, isHeirloom(PATCHES)).matched })),
+      patches: [
+        ...(this.run.folded ?? []).filter((q) => PATCHES.has(q.patch)).map((q) => ({ id: q.patch, fabric: PATCHES.get(q.patch)!.fabric, on: false, under: true })),
+        ...this.run.squares.filter((q) => q.state === 'mended' && q.patch && PATCHES.has(q.patch)).map((q) => ({ id: q.patch!, fabric: q.fabric, on: linkOf(this.run, q, isHeirloom(PATCHES)).matched, under: false })),
+      ],
       met: this.meta.learned.includes('mend') ? this.meta.met : undefined,
       known: new Set<string>([...Object.keys(this.meta.patterns), ...Object.keys(this.run.stats.patterns)]),
       // It is over the moment it happens, whatever anybody does with the window while she comes apart.

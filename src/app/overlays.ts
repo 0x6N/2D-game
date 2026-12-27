@@ -363,12 +363,12 @@ const copyOut = async (app: App, text: string, b: HTMLElement): Promise<void> =>
   }
 };
 
-export const morningCard = (app: App, o: { /** The quilt in a few lines, for showing to somebody. */ share?: string; name: string; how: string; picture: HTMLElement; turn?: HTMLElement; rows: [string, string][]; found: string[]; best: boolean; scraps?: { name: string; text: string; cloth: string; icon: HTMLElement }[] }): Promise<void> => new Promise((done) => {
+export const morningCard = (app: App, o: { /** What the button says, if it is not morning. */ go?: string; /** The quilt in a few lines, for showing to somebody. */ share?: string; name: string; how: string; picture: HTMLElement; turn?: HTMLElement; rows: [string, string][]; found: string[]; best: boolean; scraps?: { name: string; text: string; cloth: string; icon: HTMLElement }[] }): Promise<void> => new Promise((done) => {
   const u = app.ui, end = (): void => {
     close();
     done();
   };
-  const on = u.button('Morning', end);
+  const on = u.button(o.go ?? 'Morning', end);
   const show = u.button('Show somebody', () => void copyOut(app, o.share!, show), { class: 'quiet' });
   // The quilt has the whole height to itself. Everything there is to say about it goes beside it, and scrolls if it must.
   const panel = h('div', { class: 'panel morning linen drop' }, h('div', { class: 'pic pop' }, o.picture), h('div', { class: 'grow col' }, h('div', { class: 'scroll on body' },

@@ -58,7 +58,10 @@ export const patchList = (app: App, run: RunState): Node[] => {
   if (folded.length) {
     const n = new Map<string, number>();
     for (const q of folded) n.set(q.patch, (n.get(q.patch) ?? 0) + 1);
-    out.push(h('h2', { class: 'fabhead' }, 'Folded underneath', h('small', null, ' still working')), h('p', { class: 'small' }, [...n].map(([id, k]) => `${PATCHES.get(id)?.name ?? id}${k > 1 ? ` ×${k}` : ''}`).join(', ')));
+    out.push(h('h2', { class: 'fabhead' }, 'Folded underneath', h('small', null, ' and still working')), h('div', { class: 'grid two' }, ...[...n].map(([id, k]) => {
+      const d = PATCHES.get(id);
+      return d ? h('div', { class: 'cell' }, patchThumb(app, id, d.fabric), h('b', null, d.name, h('span', { class: 'red' }, ` ×2${k > 1 ? `, ${k} times over` : ''}`)), h('small', null, ...rich(say(d.text, 2)))) : null;
+    })));
   }
   return out.length ? out : [h('p', null, 'Nothing yet. Every square you mend lends you its patch until morning.')];
 };

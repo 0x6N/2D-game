@@ -1,4 +1,8 @@
 // Choosing the next square.
+import type { Recipe } from '../../gfx/atlas.ts';
+import { Weave } from '../../art/emb.ts';
+import * as S from '../../art/shape.ts';
+import { patchThumb } from '../tonight.ts';
 import type { App, Scene } from '../app.ts';
 import { MapView, squarePos, seamPos, type MapStage, type Pick, type Icon } from '../../view/mapview.ts';
 import { DEFAULT_MOOD } from '../../gfx/renderer.ts';
@@ -70,11 +74,18 @@ const TIPS: Tip[] = [
   { id: 'map.match', when: (r, o) => r.stats.mended > 0 && reachable(r).some((q) => previewLink(r, q, isHeirloom(o.patches)).matched), text: 'A patch works harder *beside its own cloth*. The card says how much' },
   { id: 'map.seam', when: (r) => seamOpen(r), text: 'The seam is within reach, and something is holding it. Go now, or mend a little more first' },
   { id: 'map.behind', when: (r) => r.seams > 0 && r.squares.some((q) => q.state === 'loose' && bandOf(q.r) < r.seams), text: 'What you left behind is **coming loose**. One more of it, if you like, and then it is gone' },
-  { id: 'map.quick', when: (r) => r.quick === true, text: 'That was **quick work**: twenty minutes gone, not thirty. While there are stitches under the tears, there is time for it' },
+  { id: 'map.quick', when: (r) => r.quick === true && r.mode !== 'sleepless', text: 'That was **quick work**: twenty minutes gone, not thirty. While there are stitches under the tears, there is time for it' },
   { id: 'map.loose', when: (r) => r.squares.some((q) => q.state === 'loose'), text: 'One of these is **coming loose**. It will be gone once you have mended something else' },
   { id: 'map.four', when: (r) => reachable(r).some((q) => previewLink(r, q).four), text: 'Four mended squares in a block make a **Four-Patch**, and one of them may be reinforced' },
-  { id: 'map.clock', when: (r) => r.clock > 220, text: 'It gets light at six. Not everything has to be mended: only far enough to reach the top' },
+  { id: 'map.clock', when: (r) => r.clock > 220 && r.mode !== 'sleepless', text: 'It gets light at six. Not everything has to be mended: only far enough to reach the top' },
 ];
+
+/** A quilt, folded: what can be seen of it is the edge. */
+const folded = (i: number): Recipe => (e) => {
+  const f = [FABRIC.cotton, FABRIC.denim, FABRIC.silk, FABRIC.velvet, FABRIC.wool][i % 5]!;
+  for (let k = 0; k < 3; k++) e.fabric(S.rect(-22, 7 - k * 7, 44, 8.5, 4), { ...(k === 1 ? f.cloth : { color: 0xe9dcc0, weave: Weave.Linen }), puff: 4, lift: 0.8, shadow: 0.7 });
+  e.run(S.pts(-18, 11, 18, 11), 0xd2332e, { w: 1.4, len: 4, gap: 3 });
+};
 
 /** One word for what a pointer can be over. */
 const keyOf = (p: Pick): string => (!p ? '' : p.kind === 'seam' ? `s${p.band}` : `q${idx(p.q.c, p.q.r)}`);
@@ -163,8 +174,10 @@ export class MapScene implements Scene {
   private drawBar(): void {
     const k = Math.min(1, this.run.clock / nightOf(this.run)), u = this.app.ui;
     this.bar.replaceChildren(
-      h('div', { class: 'row night' }, u.icon('moon', moonIcon), h('div', { class: 'thread' }, h('i', { style: { width: `${k * 100}%` } }), h('b', { style: { left: `${k * 100}%` } })), u.icon('sun', sunIcon)),
-      h('div', { class: 'row time disp' }, clockText(this.run.clock), this.run.quick ? h('small', { class: 'quickwork' }, 'quick work: 20 min') : null),
+      ...(this.run.mode === 'sleepless' ? this.pile() : [
+        h('div', { class: 'row night' }, u.icon('moon', moonIcon), h('div', { class: 'thread' }, h('i', { style: { width: `${k * 100}%` } }), h('b', { style: { left: `${k * 100}%` } })), u.icon('sun', sunIcon)),
+        h('div', { class: 'row time disp' }, clockText(this.run.clock), this.run.quick ? h('small', { class: 'quickwork' }, 'quick work: 20 min') : null),
+      ]),
       h('div', { class: 'row stats' },
         ...Array.from({ length: this.run.hpMax }, (_, i) => {
           const c = u.icon('hud.heart', heartIcon);
@@ -173,6 +186,16 @@ export class MapScene implements Scene {
         }),
         h('span', { class: 'grow' }), h('span', { class: 'disp' }, String(this.run.buttons)), u.icon('hud.button', buttonIcon)),
       this.legend());
+  }
+
+  /** A night that does not get light has no use for a clock. What there is instead is what she has already folded, and what is still working down there. */
+  private pile(): HTMLElement[] {
+    const run = this.run, u = this.app.ui, n = run.quilts ?? 0, under = new Map<string, number>();
+    for (const q of run.folded ?? []) under.set(q.patch, (under.get(q.patch) ?? 0) + 1);
+    return [
+      h('div', { class: 'row night' }, u.icon('moon', moonIcon), h('div', { class: 'heap' }, ...Array.from({ length: Math.min(n, 5) }, (_, i) => u.icon(`fold.${i}`, folded(i)))), h('span', { class: 'disp' }, `${['The first', 'The second', 'The third', 'The fourth', 'The fifth', 'The sixth', 'The seventh', 'The eighth', 'The ninth'][n] ?? 'Another'} quilt`)),
+      ...(under.size ? [h('div', { class: 'row under', title: [...under.keys()].map((id) => this.o.patches.get(id)?.name ?? '').join(', ') }, h('small', null, 'folded, and still working'), ...[...under].slice(0, 9).map(([id, k]) => h('span', null, patchThumb(this.app, id, this.o.patches.get(id)?.fabric ?? 'cotton'), k > 1 ? h('b', null, `×${k}`) : null)))] : []),
+    ];
   }
 
   /** Tonight's four cloths, what each is good for, and how much of it there is so far. */

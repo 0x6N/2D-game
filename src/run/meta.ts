@@ -213,13 +213,19 @@ export const bank = (m: Meta, run: RunState, by: string): void => {
     const pair = `${run.needle}/${run.thread}`;
     m.chart[pair] = Math.max(m.chart[pair] ?? 0, run.looseThreads + 1);
   }
-  m.gallery.unshift({
-    night: m.nights, name: quiltName(run.seed), seams: run.seams, end: run.over, best: s.best, ...(run.mode === 'daily' ? { post: true as const } : {}), ...(run.looseThreads ? { loose: run.looseThreads } : {}),
+  m.gallery.unshift(recordOf(run, m.nights));
+  hang(m.gallery);
+};
+/** As much of a quilt as is needed to hold it up again. */
+export const recordOf = (run: RunState, night: number): QuiltRecord => {
+  const s = run.stats;
+  return {
+    // (On a night that does not end there is one after another, and every one of them is somebody.)
+    night, name: quiltName((run.seed ^ ((run.quilts ?? 0) * 0x9e37)) >>> 0), seams: run.seams, end: run.over, best: s.best, ...(run.mode === 'daily' ? { post: true as const } : {}), ...(run.looseThreads ? { loose: run.looseThreads } : {}),
     needle: run.needle, thread: run.thread, strips: [...run.bindings], time: Math.round(s.time), hurt: s.hurt,
     ...(s.bestSum ? { hand: { n: s.bestSum.n, by: telling(s.bestSum) } } : {}),
     squares: run.squares.filter((q) => q.state === 'mended').map((q) => ({ c: q.c, r: q.r, f: q.fabric, p: q.patch, m: q.memory, s: q.stitch })),
-  });
-  hang(m.gallery);
+  };
 };
 
 /** There is only so much wall. What comes down first is the oldest that never got to the top; tonight's stays up whatever it is. */
