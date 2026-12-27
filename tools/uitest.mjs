@@ -364,6 +364,33 @@ export default async (page, api) => {
       ok(box.w > 280 && box.h < 130 && box.l >= 0 && box.r <= 390, 'a caption uses the width of an upright phone', box);
       await page.setViewportSize(was); await ff(0.2);
     },
+    // Two thumbs and no pointer, on glass held upright, at the smallest picture there is.
+    async thumbs() {
+      const was = page.viewportSize(), cdp = await page.context().newCDPSession(page);
+      const t = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+      const press = async (x, y, ms, dx = 0) => { await t('touchStart', x, y); for (const e = Date.now() + ms; Date.now() < e; ) { await ff(0.05); await wait(15); } if (dx) await t('touchMove', x + dx, y); await t('touchEnd'); await ff(0.1); };
+      await fresh(); await page.setViewportSize({ width: 360, height: 800 }); await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      await jump('map', 2);
+      await page.evaluate(() => { window.app.settings.quality = 'low'; window.app.apply(); window.app.resize(); const g = window.game.night, q = g.run.squares.find((q) => q.state !== 'mended' && Math.floor(q.r / 3) === 2); q.type = 'patch'; q.rule = ''; q.seed = 3 * 7919; g.enter(q); }); await ff(3);
+      const at = () => page.evaluate(() => { const w = window.app.scene.world, p = w.player; return { n: w.lunges ?? w.thread.strokes.length, x: p.x, y: p.y, s: window.app.toScreen(p.x, p.y), w: w.arena.w, h: w.arena.h }; });
+      const calm = () => page.evaluate(() => { const w = window.app.scene.world, p = w.player; window.app.input.touches.length = 0; for (const e of w.enemies) e.dead = true; w.tears.forEach((q) => { q.spawnT = Infinity; }); w.script = null; w.thread.strokes.length = 0; p.charges = 9; p.x = p.px = 0; p.y = p.py = 0; p.hp = 9; p.state = 'free'; });
+      let a = await at(); ok(a.h > a.w, 'a long square stands on end', a);
+      for (const [dx, dy, what] of [[-90, 0, 'left of her'], [60, -80, 'above her'], [40, 90, 'below her']]) {
+        await calm(); await ff(1.2); a = await at();
+        await press(a.s[0] + dx, a.s[1] + dy, 40); await ff(0.6);
+        const b = await at(), off = Math.abs(Math.atan2(Math.sin(Math.atan2(b.y - a.y, b.x - a.x) - Math.atan2(dy, dx)), Math.cos(Math.atan2(b.y - a.y, b.x - a.x) - Math.atan2(dy, dx))));
+        ok(Math.hypot(b.x - a.x, b.y - a.y) > 60 && off < 0.3, `a tap ${what} is a lunge that way`, [Math.round((off * 180) / Math.PI), Math.round(b.x - a.x), Math.round(b.y - a.y)]);
+      }
+      await calm(); await ff(0.6); a = await at(); await press(40, 600, 700); await ff(0.4);
+      ok(Math.hypot((await at()).x - a.x, (await at()).y - a.y) < 5, 'a thumb resting on the left is only resting');
+      await calm(); await ff(0.6); await press(300, 300, 1500); ok((await page.evaluate(() => window.app.scene.world.thread.strokes.length)) > 1, 'a finger that stays down goes on lunging');
+      const tap = async (text) => { await settled(); const b = await button(text); if (!b) return ok(false, `no button "${text}"`); await t('touchStart', b[0], b[1]); await t('touchEnd'); await wait(400); await ff(0.1); };
+      await page.evaluate(() => window.app.scene.pause?.()); await wait(300); await ff(0.1); await tap('Settings'); await tap('Controls');
+      ok((await page.locator('.glass').count()) === 1 && (await page.locator('.key').count()) === 0, 'Settings talks about thumbs, and not about keys');
+      const side = () => page.evaluate(() => document.querySelector('.tpull').getBoundingClientRect().left < 180), right = await side();
+      await page.evaluate(() => { window.app.settings.lefty = true; window.app.apply(); }); ok(!right && (await side()), 'and the button changes hands');
+      await page.evaluate(() => { const s = window.app.settings; s.lefty = false; s.quality = 'auto'; window.app.apply(); }); await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }); await page.setViewportSize(was); await ff(0.2);
+    },
     async wick() {
       await fresh(); await jump('map', 2); await page.evaluate(() => { window.game.night.save(); window.game.meta.full = 1; window.game.box(false); }); await ff(3);
       await page.evaluate(() => void window.game.nightShift()); await click('Tonight'); await wait(100);
