@@ -17,7 +17,7 @@ import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSou
 import { buildBoss, buildWorld, makeRoom, strainAt } from '../src/run/rooms.ts';
 import { clothsOf, crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource } from '../src/run/run.ts';
 import { activePatches, equip, signed } from '../src/run/build.ts';
-import { bandOf, currentBand, fourPatch, linkOf, makeSquares, reachable, seamOpen } from '../src/run/quilt.ts';
+import { bandOf, currentBand, fourPatch, linkOf, makeSquares, reachable, seamOpen, spreadFray } from '../src/run/quilt.ts';
 import { NEEDLES } from '../src/content/needles.ts';
 import { THREADS } from '../src/content/threads.ts';
 import { NOTIONS } from '../src/content/notions.ts';
@@ -477,6 +477,18 @@ test('what she packed is in the quilt', () => {
   // Nothing packed, nothing changed: the first quilt of all and the one everybody shares are cut as they always were.
   const plain = newRun({ seed: 20260, night: 1 }, src).squares.map((q) => q.fabric[0]).join('');
   check(plain === makeSquares(20260, src, clothsOf(20260)).map((q) => q.fabric[0]).join(''), 'a quilt nobody packed for');
+});
+test('it is only rot', () => {
+  const src = { patch: () => 'x', memory: () => '', rule: () => '' };
+  let low = 0, well = 0;
+  for (let seed = 1; seed <= 400; seed++) for (const hp of [1, 6]) {
+    const r = newRun({ seed: seed * 31, night: 3 }, src);
+    r.hp = hp;
+    for (let k = 0; k < 6; k++) spreadFray(r, new Rng(seed * 7 + k));
+    const gone = r.squares.some((q) => q.type === 'tea' && bandOf(q.r) === 0 && (q.state === 'loose' || q.state === 'hole'));
+    if (gone) hp === 1 ? low++ : well++;
+  }
+  check(low === 0 && well > 60, `the tea is left alone while she is nearly empty (${low}), and not otherwise (${well} of 400)`);
 });
 test('the first quilt of all', () => {
   const src = { patch: () => 'x', memory: () => '', rule: () => '' }, q = newRun({ seed: 20260, night: 1, first: true }, src).squares;

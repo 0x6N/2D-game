@@ -113,7 +113,8 @@ export const spreadFray = (run: RunState, rng: Rng, speed = 1): { lost: Square[]
     } else q.state = 'faded';
   }
   for (let i = 0; i < speed; i++) {
-    const pool = run.squares.filter((q) => q.state === 'faded' && bandOf(q.r) === b && passable(run, b, q));
+    // (It is only rot. It is not spiteful: while she is nearly empty it leaves the tea alone.)
+    const low = run.hp * 3 <= run.hpMax, pool = run.squares.filter((q) => q.state === 'faded' && bandOf(q.r) === b && !(low && q.type === 'tea') && passable(run, b, q));
     // Leave the player something to choose from.
     if (pool.length <= 3) break;
     const q = rng.weighted(pool, (s) => 1 + (s.r % BAND_ROWS === 0 ? 1.2 : 0) + (neighbours(run, s).some((n) => n.state === 'hole') ? 1.5 : 0));
