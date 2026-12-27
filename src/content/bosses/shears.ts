@@ -9,14 +9,24 @@
 //          of them, pulled, is all a screw ever was.
 //   Three  Nobody says anything. They cut out a coat, on the fold: whatever is cut on this side is cut on that side too.
 //          Sewing works the same way. Hitting them makes no difference now, except to the cloth.
+//
+// The words have not changed in twenty years. Some nights the weight is on another one:
+//   *Then*   First one thing, and then the next. They go for the first line she laid, wherever that is, and through whatever comes after it; and they
+//            will always let her cross. So it matters what order she crosses in. Nearest first, each has to be cut by itself, and three in one go
+//            is more than they can chew. The second blade comes up behind, and nobody has told it.
+//            At the end of it they do one seam at a time; and a seam with three stitches across it, in the right order, does not get cut.
+//   *go*     And they come too, a beat behind, along every line she lays. They can go. They cannot stop: so it matters what there is just past the place
+//            where she did. A cut that is still open; the edge of the quilt; the other blade.
+//            At the end of it they wait for her to go first, and come along on both sides of the fold; and just past the middle there is only themselves.
 import type { BossDef } from '../biomes/types.ts';
 import { EYELET_GAP, type Enemy, type EnemyDef, type Guard, type Prop, type PropDef, Tear } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { Brain, Chalk, Hazard } from '../../sim/types.ts';
 import type { Cinch } from '../../sim/cinch.ts';
-import type { Thread } from '../../sim/thread.ts';
+import { Thread } from '../../sim/thread.ts';
 import type { Hooks } from '../../sim/hooks.ts';
 import { clock, go, stop, wait } from '../../sim/brain.ts';
+import type { Stroke } from '../../sim/patterns.ts';
 import { TAU, angleDiff, clamp, dist, lerp, lerpAngle, segDist2, segIntersect, smoothstep } from '../../core/math.ts';
 import { strainAt } from '../../run/rooms.ts';
 import type { FloorPalette } from '../../art/floors.ts';
@@ -27,10 +37,12 @@ import type { Mood } from '../../gfx/renderer.ts';
 const REACH = 96, POINT = 74;
 /** How much of the bar is left when they unscrew, when they start answering in contrary motion, and when they stop talking. */
 const PART = 0.73, CONTRARY = 0.53, HUSH = 0.35;
-/** What sewing up one of its cuts takes off it. */
-const MEND = 0.03;
+/** What sewing up one of its cuts takes off it; and what it does when there is something better to be done, leaning on "then" or on "go". */
+const MEND = [0.03, 0.02, 0.01] as const;
 /** Steel goes blunt on other people's stitches. An act that drags costs them more for every mend: seconds before that starts (whole, unscrewed), and how long until it is double. */
 const KEEN = [30, 35] as const, BLUNT = 30;
+/** How much more that can get to be. Leaning on a word they do not mind so much to begin with, and there is hardly an end to it. */
+const DULL = [1.5, 6, 6] as const;
 /** How many cuts may lie open before the cloth closes over the oldest by itself: with the pair, and with the two of them. */
 const OPEN = 4, OPEN2 = 6;
 /** How wide a cut is: the pair of them, running open; the first blade, which only scores the line, and the second, which opens it; and the last act, when there is all the time in the world. */
@@ -40,15 +52,22 @@ const breath = (rounds: number, from: number): number => clamp((rounds - from) *
 const PUFF = 8;
 /** The band plays this one at 168. So do they. */
 const BEAT = 60 / 168;
+/** Which word it is leaning on: none of them, "then", or "go". */
+const lean = (w: World): number => w.n['lean'] ?? 0;
+const THEN = 1, GO = 2;
 
 interface Tele {
   c: Chalk;
   e: Enemy;
   t0: number;
   dur: number;
+  /** Rubbed out as far as this and no further. */
+  low: number;
   /** The blade is on its way: stay lit until it has gone by. */
   full: boolean;
   gone: boolean;
+  /** Which line of the coat it is on, if it is on one. Once that is sewn there is no more to be said about it; and not before. */
+  on: Fold | null;
 }
 /** One stroke of the first voice, written down for the second to repeat. */
 interface Note {
@@ -68,6 +87,26 @@ interface Fold {
   i: number;
   t: [Tear | null, Tear | null];
   sewn: boolean;
+}
+/** Lines of hers, oldest first, as they were cut, with everything that was on them; and how many times it had to shut. */
+interface Mouth {
+  th: Thread;
+  n: number;
+}
+interface Path {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+/** The same line on this side of the fold (1), or on that one (-1). */
+const twin = (q: Path, m: number): Path => ({ x0: q.x0 * m, y0: q.y0, x1: q.x1 * m, y1: q.y1 });
+/** Where she has been: one lunge of it. */
+interface Way extends Path {
+  /** The line she left there, if it is still there. */
+  s: Stroke;
+  /** When she got to the end of it. */
+  at: number;
 }
 interface Act {
   d: number;
@@ -105,6 +144,16 @@ interface Act {
   /** The chalk drawing of the whole thing; `data` has a bit for each line already cut. */
   pattern: Hazard | null;
   over: boolean;
+  /** Leaning on "then": what whichever of them is going has had in one go. */
+  mouth: Mouth | null;
+  /** Leaning on "go": where she has been that they have not, oldest first; and when the second of the two is to join in, or never, if it has seen what is coming. */
+  trail: Way[];
+  turn: number;
+  /** What it is on its way to, and has not seen. And whether the last of those was the edge of the quilt. */
+  due: Drop | null;
+  shy: boolean;
+  /** Which line of the coat she has just gone along, and how. */
+  led: (Way & { c: Fold }) | null;
 }
 
 const ACTS = new WeakMap<World, Act>();
@@ -114,6 +163,7 @@ const act = (w: World): Act => {
     s = {
       d: 0, ph: 0, began: 0, hp: 1, max: 1, beat: BEAT, teles: [], notes: [], seams: [], darns: [], whole: null, lead: null, second: null, screw: null, phrase: 0, puffed: false, braced: 0, held: null, both: false,
       coat: SEAMS.map((i) => ({ i, t: [null, null], sewn: false })), line: -1, slack: 0, hushed: false, spare: 3, pattern: null, over: false,
+      mouth: null, trail: [], turn: 0, due: null, shy: false, led: null,
     };
     ACTS.set(w, s);
   }
@@ -134,13 +184,22 @@ function* still(): Brain {
 // ------------------------------------------------------------------ their own time
 
 const now = (e: Enemy): number => e.n['now'] ?? 0;
+/** Says whether it has been stopped since the last time of asking. Anybody who has come up beside it meanwhile had every reason to think that that was that. */
+const halted = (w: World, e: Enemy): (() => boolean) => {
+  let was = w.t - now(e);
+  return () => {
+    const v = w.t - now(e), yes = v - was > 0.05;
+    was = v;
+    return yes;
+  };
+};
 function* rest(e: Enemy, sec: number): Brain {
   const end = now(e) + sec;
   while (now(e) < end) yield;
 }
 /** Chalk normally runs on the room's clock. This runs on theirs, so that it is always exact. */
 const mark = (w: World, e: Enemy, c: Chalk): Tele => {
-  const q: Tele = { c, e, t0: now(e), dur: c.dur, full: false, gone: false };
+  const q: Tele = { c, e, t0: now(e), dur: c.dur, low: 0, full: false, gone: false, on: null };
   act(w).teles.push(q);
   return q;
 };
@@ -150,8 +209,8 @@ const rub = (w: World, s: Act, e: Enemy): void => {
 };
 const keepTime = (s: Act): void => {
   if (!s.teles.length) return;
-  for (const q of s.teles) q.c.t = q.gone || q.e.dead ? q.dur : clamp(q.full ? q.dur : now(q.e) - q.t0, 0, q.dur - 0.02);
-  s.teles = s.teles.filter((q) => !q.gone && !q.e.dead);
+  for (const q of s.teles) q.c.t = (q.gone ||= q.e.dead || !!q.on?.sewn) ? q.dur : clamp(q.full ? q.dur : now(q.e) - q.t0, q.low, q.dur - 0.02);
+  s.teles = s.teles.filter((q) => !q.gone);
 };
 
 // ------------------------------------------------------------------ what a cut leaves behind
@@ -167,7 +226,7 @@ const darn = (w: World, s: Act, t: Tear): void => {
 /** The cloth closes over the oldest cuts by itself, unless there is thread through them. */
 const closeOld = (w: World, s: Act, cap: number): void => {
   const live = s.seams.filter((q) => !q.dead && !q.mending);
-  for (let i = 0; i < live.length - cap; i++) if (cap <= 0 || w.thread.lacedOf(live[i]!) === 0) live[i]!.dead = true;
+  for (let i = 0; i < live.length - cap; i++) if (cap <= 0 || (w.thread.lacedOf(live[i]!) === 0 && !sunkIn(s, live[i]!))) live[i]!.dead = true;
 };
 
 const openSeam = (w: World, s: Act, x0: number, y0: number, x1: number, y1: number, most: number, cap: number, k = 1): Tear => {
@@ -229,6 +288,342 @@ const caught = (w: World, s: Act, e: Enemy, px: number, py: number, tx: number, 
   return null;
 };
 
+// ------------------------------------------------------------------ one thing, *then* another
+
+/** Where a run along here will have to shut, if her lines stay as they are: on the first it meets, and then on the next one that was laid after that. (Anything older has gone with it.) On the fold it is two runs, and one pair of them. */
+export const shuts = (w: World, ...ways: Path[]): { x: number; y: number; k: number; way: Path }[] => {
+  const { strokes, drawing } = w.thread, z = strokes[strokes.length - 1], meets = (o: Path, q: Path): number => segIntersect(o.x0, o.y0, o.x1, o.y1, q.x0, q.y0, q.x1, q.y1)?.t ?? Infinity;
+  // What is in her hand is as good as another line. And nothing gets past somebody's mending.
+  const all: Path[] = z && !drawing ? [...strokes, { x0: z.x1, y0: z.y1, x1: w.player.x, y1: w.player.y }] : strokes, whole = act(w).darns.filter((h) => h.data > 0).map((h) => ({ x0: h.x, y0: h.y, x1: h.x2, y1: h.y2 }));
+  let last = -1;
+  return ways.flatMap((way) => {
+    const far = Math.min(1, ...whole.map((h) => meets(way, h)));
+    return all.map((q, k) => ({ u: meets(way, q), k, way })).filter(({ u }) => u <= far);
+  }).sort((a, b) => a.u - b.u).filter(({ k }) => k > last && ((last = k), true)).map(({ u, k, way: q }) => ({ x: lerp(q.x0, q.x1, u), y: lerp(q.y0, q.y1, u), k, way: q }));
+};
+/** More than it can chew. */
+const MANY = 3;
+/** It has had as many as it can take. */
+const holding = (s: Act): boolean => (s.mouth?.n ?? 0) >= MANY;
+/** What goes in does not come out: her line, and all that was on it. Every time it shuts there is another turn of it round the screw. */
+const bite = (w: World, s: Act, e: Enemy, ax: number, ay: number, bx: number, by: number): boolean => {
+  const at = shuts(w, { x0: ax, y0: ay, x1: bx, y1: by }), was = s.mouth?.n ?? 0, half = (i: number): [number, number] => (i < 0 ? [ax, ay] : i > at.length - 2 ? [bx, by] : [(at[i]!.x + at[i + 1]!.x) / 2, (at[i]!.y + at[i + 1]!.y) / 2]);
+  // (However close together they are, it is one at a time.)
+  for (let i = 0; i < at.length; i++) {
+    const th = w.thread, had = th.strokes.slice(), on = th.beads.map((b) => ({ ...b }));
+    if (!w.cutThread(...half(i - 1), ...half(i))) continue;
+    const m = (s.mouth ??= { th: new Thread(), n: 0 }), n = had.length - th.strokes.length, k0 = m.th.strokes.length;
+    m.th.strokes.push(...had.slice(0, n));
+    m.th.born.push(...had.slice(0, n).map(() => w.t));
+    for (const b of on) if (b.k < n) m.th.beads.push({ ...b, k: b.k + k0 });
+    e.n['coils'] = ++m.n;
+    e.n['since'] = w.t;
+    w.emit({ e: 'crossing', x: at[i]!.x, y: at[i]!.y, n: m.n });
+  }
+  return (s.mouth?.n ?? 0) > was;
+};
+/** It always lets her cross, so many times and no more; and then it is this long before it so much as thinks of going. */
+const POLITE = 5, PATIENCE = 0.78;
+/** After you. When it can start counting again, for a line it was going to wait so long for. */
+const afterYou = (w: World, e: Enemy, warn: number, ways: Path[], ...lanes: Tele[]): number => {
+  const t0 = now(e) + Math.max(0, PATIENCE - warn);
+  for (const l of lanes) {
+    l.t0 = t0;
+    l.low = l.dur * 0.13;
+  }
+  e.n['nod'] = w.t;
+  sfx(w, 'pin_back', e, 1.2);
+  if (shuts(w, ...ways).length === MANY) sfx(w, 'loop', w.player);
+  return t0;
+};
+/** From this far on the one side of the middle of it to as far on the other. Getting out of the way is not going across. */
+const RIGHT = 30;
+/** Says when she has gone right across one of these with a line of her own. */
+const crossing = (w: World, ...ways: Path[]): (() => boolean) => {
+  let last = w.thread.strokes[w.thread.strokes.length - 1], left = POLITE;
+  const over = (o: Path, q: Path): boolean => {
+    const a = Math.atan2(o.y1 - o.y0, o.x1 - o.x0), off = (x: number, y: number): number => (y - o.y0) * Math.cos(a) - (x - o.x0) * Math.sin(a), u = off(q.x0, q.y0), v = off(q.x1, q.y1);
+    return u * v < 0 && Math.min(Math.abs(u), Math.abs(v)) > RIGHT && segIntersect(o.x0, o.y0, o.x1, o.y1, q.x0, q.y0, q.x1, q.y1) !== null;
+  };
+  return () => {
+    const q = w.thread.strokes[w.thread.strokes.length - 1];
+    if (!q || q === last || !left || !ways.some((o) => over(o, q))) return false;
+    last = q;
+    left--;
+    return true;
+  };
+};
+/** So much of the bar, at once, and everybody can see it. */
+const smart = (w: World, s: Act, e: Enemy, k: number): void => {
+  const n = Math.round(s.max * k);
+  share(w, n);
+  w.emit({ e: 'hit', ent: e, x: e.x, y: e.y - 60, amount: n, src: 'knot', kill: false, big: true });
+};
+/** Everything it has had is pulled tight, and it is on the end of it. */
+const choke = (w: World, s: Act, e: Enemy): void => {
+  const m = s.mouth!, th = m.th;
+  th.beads = th.beads.filter((b) => !b.ent.dead && !b.ent.strung && !b.ent.yank);
+  th.touch(e, 60, 0, 0);
+  th.sort();
+  th.read(w.levels);
+  w.pullThread(th);
+  e.n['wound'] = m.n;
+  if (s.ph < 2) smart(w, s, e, CHOKE + (m.n - MANY) * MORE);
+  e.flash = 0.12;
+  w.emit({ e: 'deflect', ent: e, x: e.x, y: e.y - 20, dx: 0, dy: 1, hurt: false });
+  sfx(w, 'taut', e, 1.2);
+  w.slowmo(0.35, 0.25);
+};
+/** What that takes off it, and how long it lasts; how much more of each for every one over; and what a pull on it is worth meanwhile. */
+const CHOKE = 0.09, MORE = 0.03, CHOKED = 2.2, OVER = 0.45, BOUND = 2;
+const mouthful = (s: Act): Hooks => ({
+  tally: (_w, t) => {
+    if (s.mouth && t.thread === s.mouth.th) t.final *= 1 + 0.5 * (s.mouth.n - MANY);
+    else {
+      const at = t.thread.anchor()?.ent;
+      if (at?.etype === 'enemy' && (at as Enemy).n['wound']) t.final *= BOUND;
+    }
+  },
+});
+
+// ------------------------------------------------------------------ then *go*, and it comes too
+
+/** How long she may stand at the end of a line before it comes along it after her; and how many lines behind it will let itself get before it cuts the corner. */
+const BEHIND = [0.36, 0.16] as const, LAG = 2;
+/** It can go wherever she has gone, over anything, because her line does. It cannot stop where she stopped. This is how much further on it will be before it has. */
+const SKID = 110;
+/** (With this much quilt left it can just about hang on, or if it only meets the edge sideways. And having been over once it minds it, until it has been down something else.) */
+const BRINK = 40, SQUARE = 0.8;
+/** What is waiting for it there: a cut that is still open, or the other one, or no more quilt; or, on the fold, itself, coming the other way. */
+interface Drop {
+  x: number;
+  y: number;
+  t: Tear | null;
+  e: Enemy | null;
+  fold: boolean;
+}
+/** The whole of a line of hers and what comes after it, as far as it gets. */
+const past = (w: World, s: Act, q: Path): Path & { drop: Drop | null } => {
+  const a = Math.atan2(q.y1 - q.y0, q.x1 - q.x0), dx = Math.cos(a), dy = Math.sin(a), at = (u: number, t: Tear | null = null, e: Enemy | null = null, fold = false): Drop => ({ x: q.x1 + dx * u, y: q.y1 + dy * u, t, e, fold });
+  let l = SKID, drop: Drop | null = null;
+  for (let u = 0; u < l; u += 5) if (!w.arena.inside(q.x1 + dx * u, q.y1 + dy * u)) {
+    l = u;
+    const e = w.arena.resolve(q.x1 + dx * u, q.y1 + dy * u, 24);
+    if (u < BRINK && !s.shy && -(e.nx * dx + e.ny * dy) > SQUARE) drop = at(u);
+  }
+  for (const t of s.seams) {
+    const h = t.len / 2 - 14, m = !t.open || t.dead || t.mending || t.openT < 0.3 ? null : segIntersect(q.x1, q.y1, q.x1 + dx * l, q.y1 + dy * l, t.x - t.dx * h, t.y - t.dy * h, t.x + t.dx * h, t.y + t.dy * h);
+    if (!m || Math.abs(dx * t.dy - dy * t.dx) < 0.42) continue;
+    l *= m.t;
+    drop = at(l, t);
+  }
+  // (Somebody's mending always stops it.)
+  for (const h of s.darns) {
+    const m = h.data > 0 ? segIntersect(q.x1, q.y1, q.x1 + dx * l, q.y1 + dy * l, h.x, h.y, h.x2, h.y2) : null;
+    if (!m) continue;
+    l *= m.t;
+    drop = null;
+  }
+  const mid = s.ph > 1 && q.x1 * dx < 0 ? Math.abs(q.x1 / dx) : Infinity;
+  if (mid < l) {
+    l = mid;
+    drop = at(l, null, null, true);
+  }
+  // (The other one, if it is only standing there.)
+  const o = s.ph === 1 && s.second && !s.second.n['busy'] ? s.second : null, u = o ? (o.x - q.x1) * dx + (o.y - q.y1) * dy : 0;
+  if (o && o.stun <= 0 && !o.yank && u > 20 && u < l + 24 && Math.abs((o.y - q.y1) * dx - (o.x - q.x1) * dy) < 36) {
+    l = Math.min(l, u);
+    drop = at(l, null, o);
+  }
+  return { x0: q.x0, y0: q.y0, x1: q.x1 + dx * l, y1: q.y1 + dy * l, drop };
+};
+/** For whoever draws them: where she has been that they have not, and what is waiting for them there. */
+export const footsteps = (w: World): { ways: Path[]; drops: { x: number; y: number }[] } => {
+  const s = act(w), ways: Path[] = s.led ? [s.led] : s.trail, drops = [...ways.map((o) => past(w, s, o).drop), s.due].filter((d) => d !== null), far = <T>(f: (m: number) => T[]): T[] => (s.ph > 1 ? [1, -1] : [1]).flatMap(f);
+  return { ways: far((m) => ways.map((q) => twin(q, m))), drops: far((m) => drops.map((d) => ({ x: (d.e?.x ?? d.x) * m, y: d.e?.y ?? d.y }))) };
+};
+/** And at the end of it, while they stand and wait for her: which line may be next. With "then" there is only ever the one. */
+export const upNext = (w: World): number[] => {
+  const s = act(w), all = s.coat.filter((q) => !q.sewn && !q.t[0]);
+  return s.whole?.anim !== 'look' || !s.whole.n['last'] ? [] : (lean(w) === THEN ? all.slice(0, 1) : lean(w) === GO ? all : []).map((q) => q.i);
+};
+/** How long it is no use to anybody, and what the surprise takes off it. What a pull on it is worth meanwhile, and otherwise. */
+const DOWN = 2.4, SURPRISE = 0.03, HELPLESS = 2.5, UPRIGHT = 0.5;
+/** What it is to have a cut sewn up round you, and how much longer you are there. */
+const CLAMP = 0.08, HELD = 1.4;
+/** Down a hole to the screw, or over the edge as far as the screw, or into the other one. */
+function* drops(e: Enemy, w: World, d: Drop): Generator<void, boolean, void> {
+  const s = act(w), x0 = e.x, y0 = e.y, a = e.n['a'] ?? 0;
+  // Somebody has seen to it; or it is not there any more.
+  if (d.t ? d.t.dead || d.t.mending : d.e && (d.e.stun > 0 || d.e.yank || dist(d.e.x, d.e.y, d.x, d.y) > 90)) return false;
+  s.shy = !d.t && !d.e;
+  if (d.e) {
+    clash(w, s, DOWN);
+    s.trail.length = 0;
+  } else {
+    // There is a moment in which nothing has happened yet.
+    for (const t0 = now(e); now(e) - t0 < 0.13; ) {
+      const k = (now(e) - t0) / 0.13;
+      pin(e, lerp(x0, d.x, k), lerp(y0, d.y, k));
+      yield;
+    }
+    if (d.t) pin(e, d.x, d.y);
+    else pin(e, d.x - Math.cos(a) * 14, d.y - Math.sin(a) * 14);
+    e.n['in'] = d.t ? d.t.id : -1;
+    w.emit({ e: 'slam', x: e.x, y: e.y, power: 560 });
+    sfx(w, 'snip', e, 1.2);
+    w.freeze(0.07);
+    w.slowmo(0.4, 0.22);
+    for (let i = 0; i < 4; i++) clipping(w, e.x, e.y, a + Math.PI + (i - 1.5) * 0.6, w.rng.range(90, 130), i);
+    daze(w, s, e, DOWN, d.t ? 'sunk' : 'over');
+  }
+  if (s.ph < 2) smart(w, s, e, SURPRISE);
+  return true;
+}
+const sunkIn = (s: Act, t: Tear): Enemy | null => [s.whole, s.lead].find((e) => e && !e.dead && e.n['in'] === t.id) ?? null;
+const tracks = (s: Act): Hooks => ({
+  lungeEnd: (w) => {
+    const q = w.thread.strokes[w.thread.strokes.length - 1];
+    if (!q || dist(q.x0, q.y0, q.x1, q.y1) < 50) return;
+    const c = s.ph > 1 ? s.coat.find((o) => o.i === alongside(q) && !o.sewn) : null, o = { x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1, s: q, at: w.t };
+    if (c === undefined) return;
+    if (past(w, s, q).drop) sfx(w, 'loop', w.player);
+    if (c) {
+      s.led = { ...o, c };
+      return;
+    }
+    s.trail.push(o);
+    // (Not the corner with something round it.)
+    if (s.trail.length > LAG) s.trail.splice(Math.max(0, s.trail.findIndex((o) => !past(w, s, o).drop)), 1);
+  },
+  tally: (_w, t) => {
+    const at = s.ph < 2 ? t.thread.anchor()?.ent : null;
+    if (at && (at === s.whole || at === s.lead || at === s.second)) t.final *= (at as Enemy).n['in'] || (at as Enemy).anim === 'stuck' ? HELPLESS : UPRIGHT;
+  },
+});
+/** Nose down, at her heels, until there is somewhere to go. Whatever it goes over comes up in bits. */
+function* heel(e: Enemy, w: World): Generator<void, Way | null, void> {
+  const s = act(w);
+  let gone = 0, idle = e.n['go'] ? 0 : -1.4;
+  e.setAnim('heel');
+  while (true) {
+    const q = s.trail[0], p = w.toPlayer(e);
+    // Not while she is still standing at the end of it. Not for a moment, anyway.
+    if (q && (s.trail.length > 1 || w.t - q.at > BEHIND[s.ph ? 1 : 0])) return s.trail.shift()!;
+    const a = lerpAngle(e.n['a'] ?? 0, Math.atan2(p.y, p.x), 1 - Math.exp(-7 * w.dt)), v = clamp((p.d - 180) * 2.6, -80, 240) * w.dt, r = w.arena.resolve(e.x + Math.cos(a) * v, e.y + Math.sin(a) * v, 40);
+    pin(e, r.x, r.y);
+    e.face = e.n['a'] = a;
+    gone += Math.abs(v);
+    idle += q ? 0 : w.dt;
+    if (gone > 90) {
+      gone = 0;
+      sfx(w, 'pin_back', e, 0.8);
+      clipping(w, e.x, e.y, w.rng.angle(), w.rng.range(90, 130));
+    }
+    // Nowhere to go but where she is.
+    if (idle > 0.25 && p.d < 340) {
+      if (s.ph) yield* straight(e, w, 0.55);
+      else if (p.d < 200) yield* snips(e, w, 1);
+      else yield* longCut(e, w, 0.62, true);
+      return null;
+    }
+    yield;
+  }
+}
+/** Straight at her, and well past. */
+function* straight(e: Enemy, w: World, warn: number, opens = false): Brain {
+  const s = act(w), p = w.player, x0 = e.x, y0 = e.y, c = ruler(w, x0, y0, p.x + p.vx * 0.3, p.y + p.vy * 0.3, 170, 320, 620);
+  const ok = yield* cutAlong(e, w, { x0, y0, x1: c.x1, y1: c.y1, w: opens ? BROAD : 80, warn, time: s.beat * 0.6, reach: POINT, passing: () => {
+    if (!opens || s.seams.some((t) => already(t, { ...c, x0, y0 }))) return;
+    const o = openSeam(w, s, lerp(x0, c.x1, 0.2), lerp(y0, c.y1, 0.2), c.x1, c.y1, 5, OPEN2);
+    letGo(w, o.x, o.y, 3);
+  } });
+  if (!ok) daze(w, s, e, 0.9, 'jam');
+}
+/** Is that a cut there already, or as good as? Nobody can open cloth that is open. */
+const already = (t: Tear, q: Path): boolean => {
+  const h = t.len / 2 + 30, x = t.dx * h, y = t.dy * h;
+  return !t.dead && !t.mending && (segIntersect(q.x0, q.y0, q.x1, q.y1, t.x - x, t.y - y, t.x + x, t.y + y) !== null || segDist2(t.x, t.y, q.x0, q.y0, q.x1, q.y1) < 60 * 60 || segDist2((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, t.x - x, t.y - y, t.x + x, t.y + y) < 60 * 60);
+};
+/** Wherever she goes, it goes, a beat behind, for as long as she keeps going. Her line goes as it comes along it, and the cloth with it. */
+function* after(e: Enemy, w: World): Brain {
+  const s = act(w), pair = e === s.whole;
+  if (e.n['in']) yield* climb(e, w, s);
+  while (true) {
+    const q = yield* heel(e, w);
+    // (Stopped, by somebody's mending. It will think of something else when it has got over that.)
+    if (e.stun > 0) return;
+    if (!q) continue;
+    const { drop, ...c } = past(w, s, q), L = dist(q.x0, q.y0, q.x1, q.y1);
+    if (dist(e.x, e.y, q.x0, q.y0) > 330) yield* glide(e, lerp(e.x, q.x0, 0.6), lerp(e.y, q.y0, 0.6), 0.25);
+    // The other one does not trouble with where she has been. It comes straight at her, half a beat later; unless it has seen what is coming.
+    if (!pair) s.turn = drop?.e ? Infinity : w.t + s.beat * 0.5;
+    s.due = drop;
+    yield* cutAlong(e, w, { ...c, hers: true, w: pair ? 92 : 84, warn: pair ? 0.6 : 0.5, time: pair ? 0.22 : s.beat * 0.6, reach: pair ? REACH : POINT, passing: () => {
+      const k = w.thread.strokes.indexOf(q.s);
+      if (k >= 0 && !(w.thread.drawing && k === w.thread.strokes.length - 1)) w.snap('cut', k + 1);
+      if (!pair) w.hazard({ kind: 'shears.score', x: q.x0, y: q.y0, x2: q.x1, y2: q.y1, dur: 2.4, dmg: 0, r: 0 });
+      if (L < 165 || !pair || s.seams.some((t) => already(t, q))) return;
+      const o = openSeam(w, s, lerp(q.x0, q.x1, 0.12), lerp(q.y0, q.y1, 0.12), q.x1, q.y1, 4, OPEN);
+      letGo(w, o.x, o.y, 3);
+    } });
+    if (!pair) s.turn = Math.min(s.turn, w.t);
+    s.due = null;
+    if (drop && (yield* drops(e, w, drop))) return;
+    // Not where it meant to be at all. (No time for that, if she is off again.)
+    if (!s.trail.length) {
+      e.setAnim('skid');
+      sfx(w, 'swipe', e, 0.5);
+      yield* rest(e, 0.16);
+    }
+    const n = (e.n['go'] = (e.n['go'] ?? 0) + 1);
+    if (n % 9 === 0) {
+      s.puffed = true;
+      e.setAnim('puff');
+      yield* rest(e, 0.7 + breath(n, 18));
+      s.puffed = false;
+    }
+  }
+}
+/** Round the other side of her from the first; and then at her. */
+function* beside(e: Enemy, w: World): Brain {
+  const s = act(w);
+  let idle = 0;
+  s.turn = 0;
+  for (let n = 0; ; n++) {
+    e.n['busy'] = 0;
+    for (; (w.t < s.turn && idle < 1.6) || s.puffed || (!s.turn && idle < 0.8); idle += w.dt) {
+      const p = w.player, o = s.lead!, b = Math.atan2(p.y - o.y, p.x - o.x), side = angleDiff(b, Math.atan2(e.y - p.y, e.x - p.x)) < 0 ? -1 : 1, g = w.arena.resolve(p.x + Math.cos(b + side * 1.5) * 220, p.y + Math.sin(b + side * 1.5) * 220, 50), d = dist(g.x, g.y, e.x, e.y), a = Math.atan2(g.y - e.y, g.x - e.x);
+      const v = s.puffed || s.turn === Infinity ? 0 : Math.min(d, clamp(d * 2, 0, 230) * w.dt);
+      pin(e, e.x + Math.cos(a) * v, e.y + Math.sin(a) * v);
+      e.face = e.n['a'] = lerpAngle(e.n['a'] ?? 0, Math.atan2(p.y - e.y, p.x - e.x), 1 - Math.exp(-9 * w.dt));
+      e.setAnim(s.turn === Infinity ? 'oh' : s.puffed ? 'puff' : 'heel');
+      yield;
+    }
+    s.turn = idle = 0;
+    e.n['busy'] = 1;
+    yield* straight(e, w, s.beat * 1.4, n % 2 === 0);
+    if (e.stun > 0) return;
+  }
+}
+/** Out again, and the cloth closes after it; unless there is thread through that. */
+function* climb(e: Enemy, w: World, s: Act): Brain {
+  const t = s.seams.find((q) => q.id === e.n['in']), x0 = e.x, y0 = e.y, l = Math.hypot(x0, y0) || 1, q = w.arena.resolve(x0 - (x0 / l) * 90, y0 - (y0 / l) * 90, 50), x1 = q.x, y1 = q.y, t0 = now(e);
+  e.n['in'] = 0;
+  if (t && !t.dead && !w.thread.lacedOf(t)) t.dead = true;
+  e.setAnim('out');
+  sfx(w, 'snip', e);
+  while (now(e) - t0 < 0.36) {
+    const k = (now(e) - t0) / 0.36;
+    pin(e, lerp(x0, x1, k), lerp(y0, y1, k));
+    e.n['air'] = Math.sin(k * Math.PI);
+    yield;
+  }
+  e.n['air'] = 0;
+  // It has lost her by now; except where it would have been better off if it had.
+  s.trail = s.trail.filter((o) => past(w, s, o).drop);
+}
+
 // ------------------------------------------------------------------ cutting
 
 /**
@@ -236,7 +631,7 @@ const caught = (w: World, s: Act, e: Enemy, px: number, py: number, tx: number, 
  * the line runs on through her as well, that is where they will have it. So it matters where you stand, against your own work.
  */
 const quarry = (w: World, e: Enemy, her = false): { x: number; y: number } => {
-  const th = w.thread, p = w.player, n = her ? 0 : th.strokes.length - (th.drawing ? 1 : 0), px = p.x + p.vx * 0.22, py = p.y + p.vy * 0.22;
+  const then = lean(w) === THEN, th = w.thread, p = w.player, all = th.strokes.length - (th.drawing ? 1 : 0), n = !then && (her || lean(w) === GO) ? 0 : all, px = p.x + p.vx * 0.22, py = p.y + p.vy * 0.22;
   let best = 0.6, bx = px, by = py;
   for (let k = 0; k < n; k++) {
     const q = th.strokes[k]!, mx = (q.x0 + q.x1) / 2, my = (q.y0 + q.y1) / 2;
@@ -246,6 +641,8 @@ const quarry = (w: World, e: Enemy, her = false): { x: number; y: number } => {
     for (const l of th.laces) if (l.k === k) v += 0.7;
     // It wants to go across, not along.
     v *= Math.abs(Math.sin(angleDiff(Math.atan2(q.y1 - q.y0, q.x1 - q.x0), Math.atan2(my - e.y, mx - e.x))));
+    // One thing after another: whichever she laid first, whatever is on it. (Unless it is standing on it.)
+    if (then) v = 1;
     if (v <= best) continue;
     best = v;
     const dx = px - e.x, dy = py - e.y, a = (q.x0 - e.x) * dy - (q.y0 - e.y) * dx, b = (q.x1 - q.x0) * dy - (q.y1 - q.y0) * dx, u = Math.abs(b) > 1 ? clamp(-a / b, 0.16, 0.84) : 0.5;
@@ -294,11 +691,21 @@ const tick = (e: Enemy, w: World, dt: number): void => {
 /** What it was doing is forgotten. */
 const daze = (w: World, s: Act, e: Enemy, sec: number, anim: string): void => {
   rub(w, s, e);
+  if (e !== s.second) s.due = null;
   e.setAnim(anim);
   e.guarding = false;
   e.stun = Math.max(e.stun, sec);
   e.vx = e.vy = 0;
-  e.brain = e.def.brain(e, w);
+  // (At the end of it, it goes on from where it was.)
+  if (!e.n['last']) e.brain = e.def.brain(e, w);
+};
+
+/** Stopped, by somebody's mending; or by having had enough. */
+const stuck = (w: World, s: Act, e: Enemy, sec: number): void => {
+  const n = s.mouth?.n ?? 0;
+  if (n < MANY) return daze(w, s, e, sec, 'jam');
+  s.mouth = null;
+  daze(w, s, e, CHOKED + (n - MANY) * OVER, 'choke');
 };
 
 /** Seconds they are any use to nobody: knocked together, which only interrupts them, and shut properly, on the screw. */
@@ -316,6 +723,7 @@ const clash = (w: World, s: Act, sec: number): void => {
   s.puffed = false;
   for (const e of [a, b]) {
     daze(w, s, e, sec, 'stuck');
+    e.n['in'] = 0;
     e.n['mx'] = x;
     e.n['my'] = y;
     e.n['sprung'] = 1;
@@ -351,18 +759,25 @@ interface Cut {
   short?: number;
   /** Called once, when most of the line is behind it. */
   passing?: () => void;
+  /** This is a line of hers. It goes wherever that goes, over anything. */
+  hers?: boolean;
 }
 
 /** Chalk, a breath, and then straight down the line through whatever is on it. False if something stopped it. */
 function* cutAlong(e: Enemy, w: World, c: Cut): Generator<void, boolean, void> {
   const s = act(w), L = dist(c.x0, c.y0, c.x1, c.y1), a = Math.atan2(c.y1 - c.y0, c.x1 - c.x0), dx = Math.cos(a), dy = Math.sin(a);
-  const sx = e.x, sy = e.y, back = 24, pal = e === s.lead ? s.second : e === s.second ? s.lead : null;
+  const sx = e.x, sy = e.y, back = 24, pal = e === s.lead ? s.second : e === s.second ? s.lead : null, way = lean(w), then = way === THEN;
   e.face = e.n['a'] = a;
   e.setAnim('aim');
   const q = mark(w, e, w.chalkLine(e.id, c.x0, c.y0, c.x1, c.y1, c.w, c.warn));
   // Lines itself up and draws back, like an arm.
   let t0 = now(e);
+  const crossed = then ? crossing(w, c) : null;
   while (now(e) - t0 < c.warn) {
+    if (crossed?.()) {
+      t0 = afterYou(w, e, c.warn, [c], q);
+      e.animT = 0;
+    }
     const k = (now(e) - t0) / c.warn, on = smoothstep(0, 0.55, k), off = back * smoothstep(0.3, 0.95, k);
     pin(e, lerp(sx, c.x0, on) - dx * off, lerp(sy, c.y0, on) - dy * off);
     yield;
@@ -370,13 +785,18 @@ function* cutAlong(e: Enemy, w: World, c: Cut): Generator<void, boolean, void> {
   q.full = true;
   e.setAnim('cut');
   sfx(w, 'snip', e);
+  if (then) {
+    s.mouth = null;
+    e.n['coils'] = 0;
+  }
   const bx = c.x0 - dx * back, by = c.y0 - dy * back, run = L - c.reach + back - (c.short ?? 0);
-  let px = bx + dx * 30, py = by + dy * 30, told = false;
+  let px = then ? c.x0 : bx + dx * 30, py = then ? c.y0 : by + dy * 30, told = false, clear = -Infinity;
+  const halt = halted(w, e);
   t0 = now(e);
   for (let k = 0; k < 1; ) {
     k = Math.min(1, (now(e) - t0) / c.time);
     const u = run * (1 - (1 - k) ** 1.4), x = bx + dx * u, y = by + dy * u, tx = x + dx * c.reach, ty = y + dy * c.reach;
-    const m = caught(w, s, e, px, py, tx, ty);
+    const m = c.hers ? null : caught(w, s, e, px, py, tx, ty);
     if (m) {
       pin(e, m.x - dx * (c.reach - 8), m.y - dy * (c.reach - 8));
       q.gone = true;
@@ -384,15 +804,24 @@ function* cutAlong(e: Enemy, w: World, c: Cut): Generator<void, boolean, void> {
     }
     pin(e, x, y);
     // The other one is stuck fast in the middle of the line. It did not think to look.
-    if (pal && pal.anim === 'jam' && pal.stun > 0 && segDist2(pal.x, pal.y, x, y, tx, ty) < 30 * 30) {
+    if (pal && (pal.anim === 'jam' || pal.anim === 'choke') && pal.stun > 0 && segDist2(pal.x, pal.y, x, y, tx, ty) < 30 * 30) {
       q.gone = true;
-      clash(w, s, 1);
+      clash(w, s, pal.anim === 'jam' ? 1 : CHOKED + 0.4);
       yield;
       return true;
     }
-    w.cutThread(px, py, tx, ty);
+    // (Leaning on "go", they are not after the thread. Only after her.)
+    if (!way) w.cutThread(px, py, tx, ty);
+    // (One more, if there is one.)
+    else if (then && bite(w, s, e, px, py, tx, ty) && holding(s) && !shuts(w, { ...c, x0: tx, y0: ty }).length) {
+      q.gone = true;
+      choke(w, s, e);
+      return false;
+    }
     const p = w.player;
-    if (inLane(p.x, p.y, c.x0, c.y0, dx, dy, L, c.w, u - back - 10, u - back + c.reach + 6)) {
+    // (After a stop, only what is still in front of it.)
+    if (way && halt()) clear = u - back + c.reach;
+    if (inLane(p.x, p.y, c.x0, c.y0, dx, dy, L, c.w, Math.max(clear, u - back - 10), u - back + c.reach + 6)) {
       const f = (p.x - x) * dx + (p.y - y) * dy;
       w.hurt(1, x + dx * f, y + dy * f);
     }
@@ -459,7 +888,8 @@ function* stalk(e: Enemy, w: World, want: number, most: number): Brain {
 
 /** Has a walk round, and drops things, until there is some thread to look at. Then it looks at it. */
 function* browse(e: Enemy, w: World): Brain {
-  for (let i = 0; i < 8 && !w.thread.beads.length; i++) {
+  const none = (): boolean => !(lean(w) === THEN ? w.thread.strokes : w.thread.beads).length;
+  for (let i = 0; i < 8 && none(); i++) {
     const p = w.toPlayer(e);
     yield* step(e, w, Math.atan2(p.y, p.x) + (p.d < 210 ? Math.PI : 0) + (i % 2 ? 0.8 : -0.8), 0.32);
     yield* rest(e, 0.14);
@@ -473,7 +903,7 @@ function* browse(e: Enemy, w: World): Brain {
 function* snips(e: Enemy, w: World, n: number): Brain {
   const far = 204, half = 0.6;
   for (let i = 0; i < n; i++) {
-    const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), warn = i ? 0.47 : 0.72, dx = Math.cos(a), dy = Math.sin(a);
+    const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), warn = i ? (lean(w) ? 0.55 : 0.47) : 0.72, dx = Math.cos(a), dy = Math.sin(a);
     e.face = e.n['a'] = a;
     e.setAnim(i % 2 ? 'gape2' : 'gape');
     const x0 = e.x, y0 = e.y, q = mark(w, e, w.chalkCone(e.id, x0, y0, far, a, half, warn));
@@ -488,13 +918,13 @@ function* snips(e: Enemy, w: World, n: number): Brain {
     while (now(e) - t0 < 0.1) {
       const u = 88 * smoothstep(0, 0.1, now(e) - t0), b = w.arena.resolve(x0 + dx * u, y0 + dy * u, 40), pl = w.player;
       pin(e, b.x, b.y);
-      if (!cut) cut = w.cutThread(x0 + dx * 24, y0 + dy * 24, x0 + dx * far, y0 + dy * far);
+      if (!cut && lean(w) !== GO) cut = w.cutThread(x0 + dx * 24, y0 + dy * 24, x0 + dx * far, y0 + dy * far);
       if (dist(pl.x, pl.y, x0, y0) < far && Math.abs(angleDiff(a, Math.atan2(pl.y - y0, pl.x - x0))) < half) w.hurt(1, x0, y0);
       yield;
     }
     yield* rest(e, 0.08);
   }
-  yield* rest(e, 1);
+  if (lean(w) !== GO) yield* rest(e, 1);
 }
 
 /** Plants a point and draws the biggest circle it can. */
@@ -542,9 +972,14 @@ function* compass(e: Enemy, w: World): Brain {
   yield* rest(e, 0.9);
 }
 
-/** The long one: across the room, through whatever is worth most, and the cloth comes open behind it. */
+/** Across the room from here, through whatever it has its eye on. */
+export const sight = (w: World, e: Enemy, her = false): Path & { L: number } => {
+  const t = quarry(w, e, her);
+  return { x0: e.x, y0: e.y, ...ruler(w, e.x, e.y, t.x, t.y, 240, 420, 760) };
+};
+/** The long one: through whatever is worth most, and the cloth comes open behind it. */
 function* longCut(e: Enemy, w: World, warn: number, her = false): Generator<void, boolean, void> {
-  const s = act(w), t = quarry(w, e, her), x0 = e.x, y0 = e.y, c = ruler(w, x0, y0, t.x, t.y, 240, 420, 760);
+  const s = act(w), c = sight(w, e, her), { x0, y0 } = c;
   const ok = yield* cutAlong(e, w, {
     x0, y0, x1: c.x1, y1: c.y1, w: WIDE, warn, time: (c.L - REACH + 24) / 1150, reach: REACH,
     passing: () => {
@@ -552,8 +987,35 @@ function* longCut(e: Enemy, w: World, warn: number, her = false): Generator<void
       letGo(w, o.x, o.y, 4);
     },
   });
-  if (!ok) daze(w, s, e, 1.5, 'jam');
+  if (!ok) stuck(w, s, e, 1.5);
   return ok;
+}
+
+/** The first of her lines, wherever that is. *Then* the one after that. */
+function* inTurn(e: Enemy, w: World): Brain {
+  e.n['wound'] = e.n['coils'] = 0;
+  while (true) {
+    const n = (e.n['go'] = (e.n['go'] ?? -1) + 1), out = breath(n, 5);
+    e.n['coils'] = 0;
+    e.setAnim(out > 0.5 ? 'puff' : 'stand');
+    yield* rest(e, 0.3 + out);
+    // (She is in the way.)
+    if (n % 2 && w.toPlayer(e).d < 280) {
+      yield* snips(e, w, 2);
+      continue;
+    }
+    yield* stalk(e, w, 240, n ? 2 : 0);
+    if (!w.thread.strokes.length) yield* browse(e, w);
+    // That one.
+    e.setAnim('stand');
+    yield* rest(e, 0.3);
+    for (const warn of [1.05, 0.9, 0.9]) {
+      if (!(yield* longCut(e, w, warn))) return;
+      e.setAnim('shut');
+      yield* rest(e, 0.11);
+    }
+    yield* rest(e, 0.4);
+  }
 }
 
 export const shears: EnemyDef = {
@@ -561,7 +1023,7 @@ export const shears: EnemyDef = {
   hp: 100, r: 34, tall: 235, mass: 60, speed: 0, weight: 0, contact: 0, cost: 99, loot: 0, rank: 'boss', kind: 'steel', thread: 'over',
   *brain(e, w) {
     if (e.n['last']) {
-      yield* tailor(e, w);
+      yield* lean(w) ? fitting(e, w) : tailor(e, w);
       return;
     }
     const s = act(w);
@@ -571,8 +1033,10 @@ export const shears: EnemyDef = {
       yield* rest(e, 0.86);
       sfx(w, 'snip', e, 0.8);
       yield* rest(e, 0.64);
-      yield* browse(e, w);
+      if (lean(w) !== GO) yield* browse(e, w);
     }
+    if (lean(w) === THEN) return yield* inTurn(e, w);
+    if (lean(w) === GO) return yield* after(e, w);
     while (true) {
       const n = (e.n['go'] = (e.n['go'] ?? -1) + 1);
       const out = breath(n, 5);
@@ -667,19 +1131,24 @@ function* drawn(e: Enemy, w: World, x: number, y: number): Brain {
     pin(e, lerp(x0, x, k), lerp(y0, y, k));
     yield;
   }
-  pin(e, x, y);
-  // Whoever gets there second does the honours.
-  if ([s.lead, s.second].every((q) => q && dist(q.x, q.y, x, y) < 4)) clash(w, s, knocked(w, s));
-  yield* still();
+  while (true) {
+    pin(e, x, y);
+    // Whoever gets there second does the honours.
+    if ([s.lead, s.second].every((q) => q && dist(q.x, q.y, x, y) < 4)) clash(w, s, knocked(w, s));
+    // (Whoever was first waits for the other one, however long that takes. Copper can hold one of them up on the way.)
+    yield;
+  }
 }
 
 /** The first voice makes it up as it goes along, and scores every line it takes. */
 function* first(e: Enemy, w: World): Brain {
   const s = act(w);
+  e.n['wound'] = e.n['coils'] = 0;
   if (e.n['sprung']) yield* spring(e, w);
   e.setAnim('stand');
   yield* rest(e, e.n['woke'] ? 0.15 : 1);
   e.n['woke'] = 1;
+  if (lean(w) === GO) return yield* after(e, w);
   while (true) {
     // The first time through it is short, and slow enough to follow; the second is the same thing at speed. After that the answer comes in
     // alongside, wherever she has gone to get out of the way; and later on, every other time, in the mirror.
@@ -714,7 +1183,7 @@ function* first(e: Enemy, w: World): Brain {
       const ok = yield* cutAlong(e, w, { x0, y0, x1: c.x1, y1: c.y1, w: SCORE, warn: s.beat * 1.4, time: s.beat * 0.6, reach: POINT });
       if (!ok) {
         // The other one has already been told about this line, and will be along.
-        daze(w, s, e, 0.9, 'jam');
+        stuck(w, s, e, 0.9);
         return;
       }
       w.hazard({ kind: 'shears.score', x: x0, y: y0, x2: c.x1, y2: c.y1, dur: 2.4, dmg: 0, r: 0 });
@@ -738,7 +1207,9 @@ const sidestep = (w: World, q: Note): void => {
 /** The second voice says exactly what the first one said, a beat after it. */
 function* echo(e: Enemy, w: World): Brain {
   const s = act(w);
+  e.n['wound'] = e.n['coils'] = 0;
   if (e.n['sprung']) yield* spring(e, w);
+  if (lean(w) === GO) return yield* beside(e, w);
   e.setAnim('stand');
   while (true) {
     const q = s.notes[0];
@@ -772,7 +1243,7 @@ function* echo(e: Enemy, w: World): Brain {
       },
     });
     if (!ok) {
-      daze(w, s, e, 0.9, 'jam');
+      stuck(w, s, e, 0.9);
       return;
     }
     if (q.last) {
@@ -802,9 +1273,14 @@ export const blade: EnemyDef = {
 /** The pivot. Heavy, loose, and no use to anybody on its own. */
 export const pivot: PropDef = { id: 'pivot', name: 'The Screw', about: 'Thread both blades, finish on this, and pull. That is a screw.', kind: 'steel', r: 17, solid: false, fixed: false, weight: 11, mass: 2.6 };
 
+/** Where the numbers are called out. A long way off, so as to be drawn after everybody else. */
+const counter: PropDef = { id: 'counter', r: 0, solid: false, fixed: true, weight: 0, mass: 1 };
+
 function* unscrew(e: Enemy, w: World): Brain {
   const s = act(w), x0 = e.x, y0 = e.y, x1 = clamp(x0, -380, 380), y1 = clamp(y0, -170, 190), t0 = now(e), T = 1.7;
   rub(w, s, e);
+  s.trail.length = 0;
+  s.due = null;
   e.invuln = 9;
   e.setAnim('unscrew');
   let turns = 0;
@@ -892,7 +1368,7 @@ const tell = (w: World, t: { x: number; y: number }, e: Enemy, n: number): void 
   sfx(w, 'pierce_steel', e, 0.8);
 };
 /** Drawn shut, with a tug of the cloth. The colour does not come back yet: not while this is going on. */
-const drawnShut = (w: World, t: Tear): void => {
+const drawnShut = (w: World, t: Pick<Tear, 'x' | 'y' | 'dx' | 'dy' | 'len'>): void => {
   w.emit({ e: 'mat', x: t.x, y: t.y, r: 40 + t.len * 0.16 });
   for (const k of [-1, 1]) w.emit({ e: 'cross', x: t.x + t.dx * k * t.len * 0.36, y: t.y + t.dy * k * t.len * 0.36, r: 34 });
   sfx(w, 'mend', t);
@@ -908,9 +1384,18 @@ const undone = (w: World, s: Act, t: Tear): void => {
     return;
   }
   darn(w, s, t);
-  const e = s.whole ?? (s.lead && s.second ? (dist(s.lead.x, s.lead.y, t.x, t.y) < dist(s.second.x, s.second.y, t.x, t.y) ? s.lead : s.second) : null);
+  const it = lean(w) === GO ? sunkIn(s, t) : null;
+  if (it) {
+    // With them in it.
+    it.stun = Math.max(it.stun, HELD);
+    it.setAnim('held');
+    share(w, Math.round(s.max * CLAMP));
+    sfx(w, 'taut', it, 1.2);
+    w.freeze(0.08);
+  }
+  const e = it ?? s.whole ?? (s.lead && s.second ? (dist(s.lead.x, s.lead.y, t.x, t.y) < dist(s.second.x, s.second.y, t.x, t.y) ? s.lead : s.second) : null);
   if (!e || e.invuln > 0) return;
-  const n = Math.round(s.max * MEND * (1 + clamp((w.t - s.began - KEEN[s.ph]) / BLUNT, 0, 1.5)));
+  const n = Math.round(s.max * MEND[lean(w)]! * (1 + clamp((w.t - s.began - KEEN[s.ph]) / BLUNT, 0, DULL[lean(w)]!)));
   share(w, n);
   tell(w, t, e, n);
 };
@@ -941,25 +1426,46 @@ export const SEAMS: readonly number[] = HALF.flatMap((q, i) => (q[4] ? [i] : [])
 const PACE = 1.36, AHEAD = 1.7, STROKE = 0.84;
 /** Cut on purpose, these take more closing than the ones they made in a temper. */
 const FIRM = 1.45;
-
+/** Leaning on a word, they do one line at a time. How much warning there is of it; how long they are any use to nobody, if they come to grief on it. */
+const NOTICE = 1.2, GRIEF = 1.4;
+/** Leaning on "then": and *then* it is her turn, for as long as that takes her; or for this long. */
+const HERS = 5;
+/** Leaning on "go": how long they will stand there and look at her before they pick one for themselves, the first time and after that; and how much closing it takes, if it was cut where she went. */
+const AFTER = [3.2, 2] as const, FITS = 0.95;
+/** Which line of the coat a line of hers goes along, near enough, on whichever side of the fold; or -1. */
+const alongside = (q: Path): number => {
+  let best = 64, out = -1;
+  for (const i of SEAMS) for (const m of [1, -1]) {
+    const o = HALF[i]!, a = Math.atan2(q.y1 - q.y0, q.x1 - q.x0), b = Math.atan2(o[3] - o[1], (o[2] - o[0]) * m), d = Math.sqrt(segDist2((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, o[0] * m, o[1], o[2] * m, o[3]));
+    if (d >= best || Math.abs(Math.sin(a - b)) > 0.42) continue;
+    best = d;
+    out = i;
+  }
+  return out;
+};
 /** On the fold: whatever is done on this side is done on that side too. It was always going to work both ways. */
 const folded = (w: World, s: Act, t: Tear): void => {
   const c = s.coat.find((q) => q.t.includes(t)), e = s.whole;
   if (!c || c.sewn) return;
+  settled(w, s, c, t);
+  if (!e) return;
+  e.stun = Math.max(e.stun, s.line === c.i ? 1.1 : 0.3);
+  if (s.line === c.i) e.setAnim('jam');
+};
+/** That is that line done with, however it was done: by her, `t`; or, as it turned out, by them. */
+const settled = (w: World, s: Act, c: Fold, t: Tear | null): void => {
   c.sewn = true;
-  const o = c.t[0] === t ? c.t[1] : c.t[0], q = HALF[c.i]!, left = s.coat.filter((f) => !f.sewn).length, was = s.hp;
+  const q = HALF[c.i]!, e = s.whole, left = s.coat.filter((f) => !f.sewn).length, was = s.hp, l = dist(q[0], q[1], q[2], q[3]), x = (q[0] + q[2]) / 2, y = (q[1] + q[3]) / 2;
   for (const m of [1, -1]) w.hazard({ kind: 'shears.sewn', x: q[0] * m, y: q[1], x2: q[2] * m, y2: q[3], dur: 1e9, dmg: 0, r: 0, data: c.i + (m > 0 ? 0 : 8) });
-  if (o && !o.dead) {
+  for (const o of c.t) if (o && o !== t && !o.dead) {
     o.dead = true;
-    w.emit({ e: 'spill', x: t.x, y: t.y, x2: o.x, y2: o.y });
+    if (t) w.emit({ e: 'spill', x: t.x, y: t.y, x2: o.x, y2: o.y });
     drawnShut(w, o);
   }
+  // It was never cut.
+  if (!t && !c.t[0]) for (const m of [1, -1]) drawnShut(w, { x: x * m, y, dx: ((q[2] - q[0]) / l) * m, dy: (q[3] - q[1]) / l, len: l });
   s.hp = Math.round((s.max * HUSH * left) / s.coat.length);
-  if (e) {
-    tell(w, t, e, was - s.hp);
-    e.stun = Math.max(e.stun, s.line === c.i ? 1.1 : 0.3);
-    if (s.line === c.i) e.setAnim('jam');
-  }
+  if (e) tell(w, t ?? { x: e.x < 0 ? -x : x, y }, e, was - s.hp);
   if (!left) s.over = true;
 };
 
@@ -985,7 +1491,7 @@ const tugged = (w: World, s: Act, e: Enemy, total: number): void => {
   if (w.t < s.braced) return;
   s.braced = w.t + BRACED;
   e.stun = Math.max(e.stun, 1.1);
-  e.setAnim('jam');
+  if (!e.n['wound']) e.setAnim('jam');
 };
 
 /** Round and round it, one line at a time, until there is nothing left to cut. They leave alone whatever has been sewn. */
@@ -1081,6 +1587,132 @@ function* tailor(e: Enemy, w: World): Brain {
   }
 }
 
+/** The same coat, one line of it at a time; and they mind what she does about it. A line they come to grief on has not been cut, and is as good as sewn. */
+function* fitting(e: Enemy, w: World): Brain {
+  const s = act(w), then = lean(w) === THEN;
+  let x = HALF[0]![0], y = HALF[0]![1], a = Math.PI / 2 - 0.4, last: Fold | null = null;
+  // Points there, and pointing that way.
+  const put = (): void => {
+    e.face = e.n['a'] = a;
+    const b = w.arena.resolve(x - Math.cos(a) * REACH, y - Math.sin(a) * REACH, 30);
+    pin(e, b.x, b.y);
+  };
+  w.hazard({ kind: 'shears.ghost', x: 0, y: 0, dur: 1e9, dmg: 0, r: 0, tick: (h) => {
+    h.x = -e.x;
+    h.y = e.y;
+    h.data = Math.PI - (e.n['a'] ?? 0);
+  } });
+  e.setAnim('stand');
+  yield* rest(e, 0.8);
+  for (let n = 0; ; n++) {
+    // Off the work, and out of her light, until she has done something.
+    const at = Math.hypot(x, y) || 1, far = last ? 200 : 0, ox = x + (x / at) * far, oy = y + (y / at) * far;
+    let left = then ? (last && !last.sewn ? HERS : 0) : AFTER[n ? 1 : 0]!, was = now(e);
+    e.n['coils'] = 0;
+    while (left > 0 && !s.led) {
+      const t = now(e), k = 1 - Math.exp(-4 * (t - was));
+      // (Again, every time: she will have given it a tug.)
+      e.setAnim('look');
+      left -= t - was;
+      was = t;
+      if (last?.sewn && then) left = Math.min(left, 0.6);
+      x = lerp(x, ox, k);
+      y = lerp(y, oy, k);
+      put();
+      yield;
+    }
+    // Which one, and which way along it.
+    const led: Act['led'] = s.led, c: Fold | undefined = led?.c.sewn === false ? led.c : next(s, last);
+    s.led = null;
+    if (!c) return yield* still();
+    const h = HALF[c.i]!, { drop, ...q } = led?.c === c ? past(w, s, led) : { x0: h[0], y0: h[1], x1: h[2], y1: h[3], drop: null }, L = dist(q.x0, q.y0, q.x1, q.y1), to = Math.atan2(q.y1 - q.y0, q.x1 - q.x0), dx = Math.cos(to), dy = Math.sin(to), sides = [1, -1].map((m) => twin(q, m));
+    const lanes = sides.map((o) => mark(w, e, w.chalkLine(e.id, o.x0, o.y0, o.x1, o.y1, GRAND, NOTICE))), crossed = then ? crossing(w, ...sides) : null, fx = x, fy = y, fa = a, t1 = now(e);
+    for (const l of lanes) l.on = c;
+    s.due = drop;
+    for (let t0 = t1; now(e) - t0 < NOTICE && !c.sewn; ) {
+      e.setAnim('turn');
+      if (crossed?.()) t0 = afterYou(w, e, NOTICE, sides, ...lanes);
+      const k = smoothstep(0, 0.6, now(e) - t1);
+      x = lerp(fx, q.x0, k);
+      y = lerp(fy, q.y0, k);
+      a = lerpAngle(fa, to, k);
+      put();
+      yield;
+    }
+    last = c;
+    // (She has seen to that one.)
+    if (c.sewn) {
+      s.due = null;
+      continue;
+    }
+    // Both sides at once.
+    sfx(w, 'snip', e, 0.7);
+    for (const l of lanes) l.full = true;
+    s.mouth = null;
+    s.line = c.i;
+    const halt = halted(w, e);
+    let grief = false, clear = -Infinity;
+    for (let t0 = now(e), k = 0, u0 = 0; k < 1 && !c.sewn && !grief; ) {
+      e.setAnim('work');
+      k = Math.min(1, (now(e) - t0) / (STROKE * clamp(L / 300, 0.7, 1.4)));
+      const u = (k * k * (3 - 2 * k) + k) / 2, p = w.player;
+      a = to;
+      x = lerp(q.x0, q.x1, u);
+      y = lerp(q.y0, q.y1, u);
+      if (halt()) clear = u * L;
+      for (const [i, o] of sides.entries()) {
+        const X = (v: number): number => lerp(o.x0, o.x1, v), Y = (v: number): number => lerp(o.y0, o.y1, v), m = i ? -1 : 1, on = (p.x * m - q.x0) * dx + (p.y - q.y0) * dy, l = lanes[i]!.c;
+        if (then) bite(w, s, e, X(u0), Y(u0), X(u), Y(u));
+        if (inLane(p.x * m, p.y, q.x0, q.y0, dx, dy, L, GRAND, Math.max(clear, u * L - 72), u * L + 14)) w.hurt(1, (q.x0 + dx * on) * m, q.y0 + dy * on);
+        if (l.kind === 'line') [l.x, l.y, l.x2, l.y2] = [o.x1, o.y1, X(u), Y(u)];
+      }
+      u0 = u;
+      grief = holding(s) && !shuts(w, ...sides.map((o) => ({ ...o, x0: lerp(o.x0, o.x1, u), y0: lerp(o.y0, o.y1, u) }))).length;
+      put();
+      yield;
+    }
+    const b = led ? w.thread.strokes.indexOf(led.s) : -1;
+    if (b >= 0 && !w.thread.drawing) w.snap('cut', b + 1);
+    for (const l of lanes) l.gone = true;
+    s.line = -1;
+    s.due = null;
+    if (s.pattern) s.pattern.data |= 1 << c.i;
+    if (c.sewn) continue;
+    if (grief) {
+      choke(w, s, e);
+      daze(w, s, e, GRIEF, 'choke');
+    } else if (drop?.fold) {
+      // They meet in the middle.
+      s.shy = false;
+      w.emit({ e: 'deflect', ent: e, x: 0, y, dx, dy, hurt: false });
+      w.emit({ e: 'slam', x: 0, y, power: 480 });
+      sfx(w, 'snip', e, 1.2);
+      w.freeze(0.06);
+      w.slowmo(0.4, 0.3);
+      daze(w, s, e, GRIEF, 'meet');
+    } else if (!drop || !(yield* drops(e, w, drop))) {
+      for (const [i, m] of [1, -1].entries()) {
+        const o = (c.t[i] ??= openSeam(w, s, h[0] * m, h[1], h[2] * m, h[3], h[4], 99, led ? FITS : FIRM));
+        if (s.slack) o.strain = Math.max(1, o.strain - s.slack);
+        for (let j = 0; j < 2; j++) clipping(w, o.x, o.y, o.ang + (m * Math.PI) / 2 + (j - 0.5) * 0.9, 74, j);
+      }
+      s.slack = 0;
+      continue;
+    }
+    settled(w, s, c, null);
+    yield;
+    e.n['wound'] = 0;
+    if (e.n['in']) yield* climb(e, w, s);
+    x = e.x + Math.cos(a) * REACH;
+    y = e.y + Math.sin(a) * REACH;
+  }
+}
+/** The next line of the coat round from this one that wants doing; the ones that have been cut already come last. */
+const next = (s: Act, last: Fold | null): Fold | undefined => {
+  const k = last ? s.coat.indexOf(last) + 1 : 0, all = [...s.coat.slice(k), ...s.coat.slice(0, k)].filter((q) => !q.sewn);
+  return all.find((q) => !q.t[0]) ?? all[0];
+};
+
 /** The blades go and find their pivot, and put themselves back together. */
 function* rejoin(w: World, s: Act): Generator<void, void, void> {
   const a = s.lead!, b = s.second!;
@@ -1091,7 +1723,7 @@ function* rejoin(w: World, s: Act): Generator<void, void, void> {
     e.setAnim('glide');
     e.brain = still();
   }
-  s.notes.length = 0;
+  s.notes.length = s.trail.length = 0;
   s.hushed = true;
   // For whoever is playing the band.
   w.n['hush'] = 1;
@@ -1206,6 +1838,8 @@ function* finish(w: World, s: Act, last: Tear): Generator<void, void, void> {
     e.brain = still();
   }
   s.hushed = true;
+  s.led = null;
+  if (e) e.n['wound'] = e.n['coils'] = 0;
   for (const h of w.hazards) if (h.kind === 'shears.ghost' || h.kind === 'shears.score') h.dead = true;
   w.slowmo(0.25, 0.9);
   // Beside the coat, on the side away from her, so that whoever is looking can see all of it.
@@ -1317,12 +1951,25 @@ export const SHEARS: BossDef | null = {
   start: { x: 0, y: 260 },
   enemies: [shears, blade, offcut], props: [pivot], floor: LENGTH, mood: LAMP,
   lines: ['Then go.', 'Go on, then.', ''],
+  leans: [
+    { id: 'turn', saying: '*Then* go', about: 'It takes your lines in the order you laid them. Three, nearest first, is more than it can chew.' },
+    { id: 'after', saying: 'Then *go*', about: 'It comes wherever you go, a beat behind, and it can\'t stop where you stop. Stop just short of something.' },
+  ],
   setup: (w, d) => {
     const s = act(w), e = w.spawn('shears', 0, -110);
     s.d = d;
     s.max = s.hp = e.maxHp = e.hp = Math.round(strainAt(d) * 59);
     s.whole = e;
     w.hooks.push(hooks(s));
+    if (lean(w) === GO) {
+      w.hooks.push(tracks(s));
+      w.hazard({ kind: 'shears.tracks', x: 0, y: 0, dur: Infinity, dmg: 0, r: 0 });
+    }
+    if (lean(w) === THEN) {
+      w.hooks.push(mouthful(s));
+      w.hazard({ kind: 'shears.turns', x: 0, y: 0, dur: Infinity, dmg: 0, r: 0 });
+      w.addProp(counter, 0, 9999);
+    }
     w.boss = { name: 'Then go', hp: s.hp, max: s.max, phase: 0 };
     // Never opens. While it is here, no mend is the last one.
     w.addTear({ x: 0, y: 0, ang: 0, eyelets: 1, opensAt: Infinity });
@@ -1337,6 +1984,8 @@ export const SHEARS: BossDef | null = {
       keepTime(s);
       if (s.seams.some((t) => t.dead)) s.seams = s.seams.filter((t) => !t.dead);
       if (s.lead && s.second) for (const [e, o] of [[s.lead, -13], [s.second, 13]] as const) if (e.anim === 'stuck' && e.stun > 0 && !e.yank) pin(e, e.n['mx']! + o, e.n['my']!);
+      // (Nor can anything hold them up halfway through coming apart, if they are leaning on a word.)
+      if (lean(w) && s.whole?.anim === 'unscrew') s.whole.stun = 0;
       // Two sides of one seam.
       for (const { t: [p, q] } of s.coat) if (p && q && !p.dead && !q.dead) p.strain = q.strain = Math.min(p.strain, q.strain);
       b.hp = s.hp;

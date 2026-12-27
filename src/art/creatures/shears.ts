@@ -6,10 +6,11 @@ import { mix, ramp, shade, type Rgb } from '../../core/color.ts';
 import { TAU, clamp01, dampAngle, damp, lerp, segIntersect, smoothstep } from '../../core/math.ts';
 import type { ArtPack } from './types.ts';
 import type { Rig } from '../../view/rigs.ts';
+import type { DrawOpts } from '../../gfx/batch.ts';
 import type { Enemy } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import { FRAY } from '../fray.ts';
-import { FRONTING, HALF, SEAMS, SEWING } from '../../content/bosses/shears.ts';
+import { FRONTING, HALF, SEAMS, SEWING, footsteps, shuts, sight, upNext } from '../../content/bosses/shears.ts';
 import { hash1 } from '../../core/rng.ts';
 
 type Draw = (g: Rig, e: Enemy, t: number, w: World) => void;
@@ -171,6 +172,21 @@ const recipes: Record<string, (e: Emb) => void> = {
     e.line(-4.6, -4.6, 4.6, 4.6, 0xe4f4ff, { w: 2.2, gloss: 0, shadow: 0, twist: 0.2 });
     e.line(-4.6, 4.6, 4.6, -4.6, 0xe4f4ff, { w: 2.2, gloss: 0, shadow: 0, twist: 0.2 });
   },
+  // What you are given at a counter, so that everybody knows who was first. The number goes on afterwards.
+  'shears/ticket': (e) => {
+    const t: number[] = [-10, 12];
+    for (let i = 0; i <= 5; i++) t.push(-10 + i * 4, i % 2 ? -10.6 : -13);
+    t.push(10, 12);
+    e.fabric(t, { color: 0xe2d8c2, weave: Weave.Linen, puff: 2.2, lift: 0.8, shadow: 0.9, pitch: 1, worn: 0.12 });
+    e.run(S.pts(-7.4, 8.6, 7.4, 8.6), 0x9a86a8, { w: 0.8, len: 1.8, gap: 1.3, shadow: 0 });
+    e.line(0, -15, 0, -8, 0xc4ced6, { w: 1.2, gloss: 1 });
+    e.bead(0, -15.4, 2.3, 0x9a86a8);
+  },
+  // Size nothing.
+  'shears/foot': (e) => {
+    e.satin(S.ellipse(0.6, 0, 4.4, 2.9), 0xd3e2ee, 1.3, { w: 1.5, gloss: 0, shadow: 0 });
+    e.satin(S.ellipse(-6, 0, 2, 2.1), 0xc3d5e4, 1.3, { w: 1.4, gloss: 0, shadow: 0 });
+  },
   'offcut/0': scrap(0), 'offcut/1': scrap(1), 'offcut/2': scrap(2), 'offcut/3': scrap(3),
   'offcut/foot': (e) => void e.satinPath(S.curve(S.pts(-1, -3, 0, 1, 3.4, 2.4)), 3, 0x57506a, { w: 1.2 }),
   // Everything it owns.
@@ -274,7 +290,23 @@ const memory = (e: Enemy, t: number, q: [Limb, Limb]): { m: Mem; dt: number } =>
   return { m, dt };
 };
 
-const DIZZY = new Set(['jam', 'stuck', 'reeled']);
+/** On one leg, with the other held out: that one. `a` is which way from the screw, and `up` how high it holds itself. */
+const showing = (a: number, up = 0): [Limb, Limb] => {
+  const c = Math.cos(a) < 0 ? -1 : 1, z = -0.13 * c, x = Math.sin(z) * BLADE, y = FOOT - Math.cos(z) * BLADE - up;
+  return [{ x, y, ax: 0, o: a - HALF_PI, sx: c, sy: 1 }, { x, y, ax: 0, o: z, sx: c, sy: 1 }];
+};
+/** Down a hole, up to the screw: as much of a half as there is to be seen. */
+const sunk = (g: Rig, name: string, l: Limb, keep: number): void => {
+  const s = g.b.atlas.get(name), f = clamp01((keep - s.y0) / (s.y1 - s.y0)), c = Math.cos(turnOf(l)), n = Math.sin(turnOf(l));
+  g.b.put({ ...s, y1: lerp(s.y0, s.y1, f), v1: lerp(s.v0, s.v1, f) }, g.x + l.x, g.y + l.y, c * l.sx, n * l.sx, -n * l.sy, c * l.sy, g.base);
+};
+/** The dark it is standing in; and what is holding it there, if anything is. */
+const pit = (g: Rig, wide: number, held: boolean, t: number): void => {
+  g.b.shadow('blob', g.x, g.y + 9, { sx: wide / 13, sy: 0.85 }, 0.95, 1.2);
+  if (held) for (let i = -2; i < 3; i++) g.part('shears/whip', i * wide * 0.24, 7 + Math.sin(t * 31 + i) * 0.5, 0.25, 1.15, 0.95, { glow: 0.12 });
+};
+
+const DIZZY = new Set(['jam', 'stuck', 'reeled', 'choke']);
 const eye = (g: Rig, e: Enemy, m: Mem, h: Limb, b: boolean, lid: number, frown: number, t: number, w: World): void => {
   const q = SOCKET[b ? 'b' : 'a'], [x, y] = on(h, q[0], q[1]), ry = b ? 27 : 15.6;
   let lx = m.lx * 3.6, ly = m.ly * (b ? 7 : 3.8);
@@ -316,7 +348,7 @@ const glint = (g: Rig, e: Enemy, l: Limb, tip: number, t: number): void => {
   g.part('shears/glint', x, y, t * 1.7, k, k, { glow: 1 });
 };
 
-const FLAT = new Set(['aim', 'cut', 'gape', 'gape2', 'jam', 'work', 'turn', 'look']);
+const FLAT = new Set(['aim', 'cut', 'gape', 'gape2', 'jam', 'work', 'turn', 'look', 'meet', 'skid']);
 const pairRig: Draw = (g, e, t, w) => {
   // Having its portrait taken, it stands up straight, and leaves its shadow outside.
   const sitting = !w.boss, k = e.animT, a = sitting ? 'stand' : e.anim, n = e.n, dir = n['a'] ?? 0, phi = n['phi'] ?? 0, quiet = (n['last'] ?? 0) > 0;
@@ -327,7 +359,56 @@ const pairRig: Draw = (g, e, t, w) => {
   // A good pull goes right up the steel.
   if (e.flash > 0) g.x += Math.sin(t * 95) * 34 * e.flash;
   let q: [Limb, Limb], r: Rates = [22, 10, 15, 15], lid = quiet ? 0.5 : 0.26, frown = quiet ? 0 : 0.34, screw = 0, up = 1;
-  if (a === 'wake') {
+  const way = sitting ? 0 : w.n['lean'] ?? 0;
+  if (way === 1 && !quiet && (a === 'wake' || a === 'stand')) {
+    // First things first: and it shows you which that is.
+    const to = Math.atan2((n['qy'] ?? w.player.y) - e.y + 100, (n['qx'] ?? w.player.x) - e.x), u = a === 'wake' ? back((k - 0.86) / 0.3) * Number(k > 0.86) : 1;
+    q = showing(lerp(-HALF_PI + 0.5 * (Math.cos(to) < 0 ? -1 : 1), to, u) + breathe * 0.02);
+    r = [22, 10, 15, 60];
+    lid = a === 'wake' ? (k < 0.42 ? 1 : k < 0.5 ? 0.2 : k < 0.62 ? 1 : 0.3) : 0.3;
+  } else if (way === 2 && !quiet && (a === 'wake' || a === 'heel' || a === 'stand' || a === 'glide')) {
+    // Down on the cloth with its nose out, like something that has been told to stay and has not been told for how long.
+    const to = a === 'wake' ? Math.atan2(w.player.y - e.y, w.player.x - e.x) : dir, up1 = a === 'wake' ? smoothstep(0.5, 0.9, k) : 1;
+    q = flat(to + Math.sin(t * 11) * 0.035 * up1, 0.05 + up1 * (0.15 + 0.07 * Math.sin(t * 5.5)), side, 4 + Math.sin(t * 5.5) * 3, 9);
+    r = [26, 14, 20, 20];
+    lid = a === 'wake' ? (k < 0.42 ? 1 : 0.12) : 0.18;
+    up = 0;
+  } else if (a === 'sunk' || a === 'held') {
+    // One moment there was cloth there.
+    const v = a === 'held' ? 0.35 : 1, z = Math.sin(t * 10) * 0.13 * v + Math.sin(t * 37) * 0.02, o = (a === 'held' ? 0.12 : 0.3) + Math.sin(t * 13) * 0.07 * v;
+    q = [{ x: 0, y: -13 + Math.sin(t * 20) * 1.4 * v, ax: z, o, sx: 1, sy: 1 }, { x: 0, y: -13 + Math.sin(t * 20) * 1.4 * v, ax: z, o: -o, sx: 1, sy: 1 }];
+    r = [60, 40, 40, 40];
+    lid = 0.02;
+    frown = -0.35;
+    up = 0.98;
+  } else if (a === 'skid') {
+    // It would like it to be thought that it meant to.
+    q = flat(dir + side * 0.6 * Math.exp(-k * 8) * Math.cos(k * 13), 0.07 + 0.3 * Math.exp(-k * 9), side, 22 - 12 * Math.exp(-k * 7), 9);
+    r = [40, 60, 40, 30];
+    lid = 0.05;
+    up = 0;
+  } else if (a === 'over') {
+    // As far as the screw. The label is on the right side of it, and that is all that is keeping it here.
+    const z = Math.sin(t * 3.1);
+    q = flat(dir + z * 0.07 + Math.sin(t * 33) * 0.012, 0.16 + 0.05 * z, side, 0, 8 + z * 9);
+    for (const l of q) l.sy = 0.97 - z * 0.07;
+    r = [40, 20, 30, 40];
+    lid = 0.02;
+    frown = -0.35;
+    up = 0;
+  } else if (a === 'out') {
+    q = standing(0.1 + 0.26 * clamp01(k / 0.36), rest, -(n['air'] ?? 0) * 60, 0, 0);
+    r = [60, 20, 40, 40];
+    lid = 0.1;
+  } else if (a === 'choke') {
+    // It cannot shut, and it cannot open. It has a good try at both.
+    const heave = Math.max(0, Math.sin(t * 7));
+    q = standing(0.27 + heave * (0.05 + Math.sin(t * 47) * 0.025), rest, 4 - heave * 7, 0, 0);
+    for (const l of q) l.x += Math.sin(t * 39) * 1.4 * heave;
+    r = [40, 16, 50, 40];
+    lid = 0.02;
+    frown = -0.35;
+  } else if (a === 'wake') {
     // Shut, points down, like something left stuck in the table.
     const o = back((k - 0.86) / 0.34);
     q = standing(0.03 + (k > 0.86 ? 0.36 * o : 0), rest, k > 0.86 ? 0 : 5 + Math.sin(k * 60) * (k > 0.7 ? 1.4 : 0), 0, 0);
@@ -403,6 +484,14 @@ const pairRig: Draw = (g, e, t, w) => {
     r = [12, 10, 9, 15];
     lid = 0.16;
     up = 0;
+  } else if (a === 'meet') {
+    // Nose to nose with the other half of it. Neither of them has anything to say.
+    const u = back(k / 0.3);
+    q = flat(dir, 0.16 * Math.exp(-k * 5) + 0.05 + 0.015 * breathe, side, 22 + 26 * u, 11);
+    r = [40, 20, 30, 20];
+    lid = k < 0.7 ? 0.02 : 0.3;
+    frown = -0.35;
+    up = 0;
   } else if (a === 'done') {
     q = standing(0.3, rest, 0, 0, 0);
     r = [6, 5, 6, 6];
@@ -424,12 +513,15 @@ const pairRig: Draw = (g, e, t, w) => {
   follow(m.b, q[1], r, dt);
   const blink = !FLAT.has(a) && ((t + e.id * 1.7) % 4.4) < 0.11 ? 1 : lid;
   m.lid = damp(m.lid, blink, 26, dt);
-  // It looks at whatever it means to cut. When it is quiet it only looks at its work.
-  if (quiet || a === 'done') gaze(m, g, a === 'stand' || a === 'done' ? 0 : g.x + Math.cos(dir) * 300, a === 'stand' || a === 'done' ? 60 : g.y - 150 + Math.sin(dir) * 300 + 60, dt);
+  // It looks at whatever it means to cut. When it is quiet it only looks at its work; unless it is waiting for her.
+  if (a === 'meet') gaze(m, g, -g.x, g.y, dt);
+  else if (quiet && way && a === 'look') gaze(m, g, w.player.x, w.player.y - 20, dt);
+  else if (quiet || a === 'done') gaze(m, g, a === 'stand' || a === 'done' ? 0 : g.x + Math.cos(dir) * 300, a === 'stand' || a === 'done' ? 60 : g.y - 150 + Math.sin(dir) * 300 + 60, dt);
+  else if (w.t - (n['nod'] ?? -9) < 0.5) gaze(m, g, w.player.x, w.player.y, dt);
   else gaze(m, g, n['qx'] ?? w.player.x, n['qy'] ?? w.player.y, dt);
 
   const A = m.a, B = m.b;
-  if (!sitting) {
+  if (!sitting && a !== 'sunk' && a !== 'held') {
     shade2(g, 'shears/b', B, up);
     shade2(g, 'shears/a', A, up);
   }
@@ -441,17 +533,31 @@ const pairRig: Draw = (g, e, t, w) => {
   swing(m.rib, g.x + rib[0], g.y + rib[1], dt, 70, 0.0016);
   swing(m.tag, g.x + tag[0], g.y + tag[1], dt, 95, 0.0018);
   g.part('shears/ribbon', rib[0], rib[1], -m.rib.a * 1.05 - 0.2 + Math.sin(t * 2.3 + 1) * 0.05, 0.94);
-  g.part('shears/b', B.x, B.y, turnOf(B), B.sx, B.sy);
+  const deep = a === 'sunk' || a === 'held';
+  if (deep) sunk(g, 'shears/b', B, 20);
+  else g.part('shears/b', B.x, B.y, turnOf(B), B.sx, B.sy);
   eye(g, e, m, B, true, m.lid, frown, t, w);
   g.part('shears/ribbon', rib[0], rib[1], -m.rib.a * 0.9 + 0.26 + Math.sin(t * 2) * 0.05, -1, 1);
   g.part('shears/knot', rib[0], rib[1], turnOf(B) * 0.5 + 0.2);
-  g.part('shears/a', A.x, A.y, turnOf(A), A.sx, A.sy);
+  if (deep) sunk(g, 'shears/a', A, 20);
+  else g.part('shears/a', A.x, A.y, turnOf(A), A.sx, A.sy);
   eye(g, e, m, A, false, m.lid, frown, t, w);
   g.part('shears/tag', tag[0], tag[1], -m.tag.a + Math.sin(t * 1.9) * 0.04);
   glint(g, e, A, BLADE - 3, t);
   glint(g, e, B, 111, t);
   const out = smoothstep(0.1, 0.95, screw);
+  if (deep) pit(g, 30, a === 'held', t);
+  if (n['coils'] && !sitting) bound(g, n['coils'], A, B, w.t - (n['since'] ?? 0));
   if (a !== 'fall') g.part('shears/screw', (A.x + B.x) / 2, (A.y + B.y) / 2 - out * 20, (A.o + A.ax) * 0.6 - screw * screw * 22, 1 + out * 0.3);
+};
+
+/** Her thread, round and round the pair of them, or round the one; more of it the more it has had. */
+const bound = (g: Rig, n: number, p: Limb, q: Limb, age: number, b = false): void => {
+  for (let i = 0; i < 1 + n * 2; i++) {
+    const k = clamp01((age - Math.max(0, i - 2 * n + (n > 1 ? 1 : 2)) * 0.035) / 0.09), d = 15 + i * 5.4 + (i % 2) * 1.5, [ax, ay] = on(p, p === q && b ? -9 : -17, d + (i % 2 ? 3 : -2)), [bx, by] = on(q, p === q && !b ? 9 : 17, d + (i % 2 ? -3 : 2)), l = Math.hypot(bx - ax, by - ay);
+    if (k > 0) g.part('shears/whip', lerp(ax, bx, k / 2), lerp(ay, by, k / 2), Math.atan2(by - ay, bx - ax) + HALF_PI + 0.29, 1.5, ((l + 2) / 24) * k, { glow: 0.1 });
+  }
+  if (age > 0.3) g.part('shears/whipOff', ...on(q, 17, 20 + n * 11), 0.5, 1.6);
 };
 
 // ------------------------------------------------------------------ one of them
@@ -522,6 +628,39 @@ const bladeRig: Draw = (g, e, t, w) => {
     r = [44, 24, 40, 18];
     frown = -0.3;
     up = 0;
+  } else if (a === 'heel') {
+    q = level(dir + Math.sin(t * 11 + v * 2) * 0.05, 40 + Math.sin(t * 6 + v * 3) * 4, 11);
+    r = [26, 14, 20, 18];
+    lid = 0.16;
+    up = 0;
+  } else if (a === 'sunk' || a === 'held') {
+    const u = a === 'held' ? 0.35 : 1;
+    q = { x: 0, y: -13 + Math.sin(t * 20 + v) * 1.4 * u, ax: 0, o: s * 0.16 + Math.sin(t * 10 + v * 2) * 0.24 * u + Math.sin(t * 37) * 0.02, sx: 1, sy: 1 };
+    r = [60, 40, 40, 40];
+    lid = 0.02;
+    frown = -0.3;
+  } else if (a === 'skid') {
+    q = level(dir + 0.6 * Math.exp(-k * 8) * Math.cos(k * 13), 32 + 12 * clamp01(k * 5), 9);
+    r = [40, 60, 40, 40];
+    lid = 0.05;
+    up = 0;
+  } else if (a === 'over') {
+    const z = Math.sin(t * 3.1);
+    q = level(dir + z * 0.08 + Math.sin(t * 33) * 0.012, 14, 8 + z * 9, 0.97 - z * 0.07);
+    r = [40, 20, 40, 40];
+    lid = 0.02;
+    frown = -0.35;
+    up = 0;
+  } else if (a === 'oh') {
+    // It has seen what is coming, and there is a good deal it might have done about it.
+    q = poise(-Math.cos(dir) * 0.16 + Math.sin(t * 41) * 0.02, 0);
+    r = [30, 20, 20, 18];
+    lid = 0.02;
+    frown = -0.4;
+  } else if (a === 'out') {
+    q = poise(s * 0.1, (e.n['air'] ?? 0) * 60);
+    r = [60, 20, 40, 40];
+    lid = 0.1;
   } else if (a === 'glide') {
     const c = Math.cos(e.face);
     q = poise(c * 0.24 + Math.sin(t * 5 + v) * 0.03, 3);
@@ -550,8 +689,8 @@ const bladeRig: Draw = (g, e, t, w) => {
   if (quiet) { lid = 0.55; frown = 0; }
   m.lid = damp(m.lid, a !== 'cut' && ((t + e.id * 1.3) % 3.9) < 0.1 ? 1 : lid, 26, dt);
   gaze(m, g, quiet ? 0 : e.n['qx'] ?? w.player.x, quiet ? 0 : e.n['qy'] ?? w.player.y, dt);
-  const L = m.a;
-  if (w.boss) shade2(g, key, L, up);
+  const L = m.a, deep = a === 'sunk' || a === 'held';
+  if (w.boss && !deep) shade2(g, key, L, up);
   if (a === 'cut' && k > 0.02) {
     const [x, y] = on(L, 0, 92);
     g.part('shears/streak', x, y, dir + Math.PI, Math.min(1.9, k * 12), 1.25, { a: 0.6, glow: 0.6 });
@@ -560,17 +699,21 @@ const bladeRig: Draw = (g, e, t, w) => {
     const [x, y] = on(L, -22, -42);
     swing(m.rib, g.x + x, g.y + y, dt, 70, 0.0016);
     g.part('shears/ribbon', x, y, -m.rib.a * 1.05 - 0.2 + Math.sin(t * 2.3 + 1) * 0.05, 0.94);
-    g.part(key, L.x, L.y, turnOf(L), L.sx, L.sy);
+    if (deep) sunk(g, key, L, 20);
+    else g.part(key, L.x, L.y, turnOf(L), L.sx, L.sy);
     eye(g, e, m, L, true, m.lid, frown, t, w);
     g.part('shears/ribbon', x, y, -m.rib.a * 0.9 + 0.26 + Math.sin(t * 2) * 0.05, -1, 1);
     g.part('shears/knot', x, y, turnOf(L) * 0.5 + 0.2);
   } else {
     const [x, y] = loop(L);
     swing(m.tag, g.x + x, g.y + y, dt, 95, 0.0018);
-    g.part(key, L.x, L.y, turnOf(L), L.sx, L.sy);
+    if (deep) sunk(g, key, L, 20);
+    else g.part(key, L.x, L.y, turnOf(L), L.sx, L.sy);
     eye(g, e, m, L, false, m.lid, frown, t, w);
     g.part('shears/tag', x, y, -m.tag.a + Math.sin(t * 1.9) * 0.04);
   }
+  if (deep) pit(g, 20, a === 'held', t);
+  if (e.n['coils'] && w.boss) bound(g, e.n['coils'], L, L, w.t - (e.n['since'] ?? 0), b);
   glint(g, e, L, b ? 111 : BLADE - 3, t);
   // Threaded: the needle has been through the hole. With both of them on it, it only wants pulling.
   if (w.thread.touched.has(e.id)) {
@@ -688,6 +831,27 @@ const along = (h: { x: number; y: number; x2: number; y2: number }, gap: number,
   for (let i = 0; i < n; i++) f((dx * (i + 0.5)) / n, (dy * (i + 0.5)) / n, a, i, (i + 0.5) / n);
 };
 
+// ------------------------------------------------------------------ first one thing, and then the next
+
+/** One number from the roll. Without one, somebody has yet to come and take it. */
+const ticket = (g: Rig, k: number, x: number, y: number, z: number, o: DrawOpts): void => {
+  const a = Math.sin(k * 5 + 1) * 0.14, name = `g/${k + 1}`, u = z * 0.52;
+  g.part('shears/ticket', x, y, a, z, z, o);
+  if (k < 0 || k > 8) return;
+  const sp = g.b.atlas.get(name);
+  g.part(name, x - ((sp.x0 + sp.x1) / 2) * u, y + 1.5 * z - ((sp.y0 + sp.y1) / 2) * u, a * 0.4, u, u, { ...o, r: 0.86, g: 0.2, b: 0.2 });
+};
+/** Whichever of them is going, the first of the two if it is both; the way it means to go; and what it will have to shut on. */
+const queue = (w: World): { e: Enemy | undefined; ways: { x0: number; y0: number; x1: number; y1: number }[]; at: ReturnType<typeof shuts> } => {
+  const all = w.enemies.filter((q) => q.boss && !q.dead), on = (q: Enemy): boolean => !q.n['wound'] && w.chalks.some((c) => c.owner === q.id && c.kind === 'line'), e = all.find((q) => !q.n['v'] && on(q)) ?? all.find(on) ?? all[0], run = e?.anim === 'cut' || e?.anim === 'work';
+  if (e?.anim === 'stand' && !w.boss?.phase && w.thread.strokes.length) {
+    const q = sight(w, e);
+    return { e, ways: [q], at: shuts(w, q) };
+  }
+  const ways = !e || !on(e) ? [] : w.chalks.flatMap((c) => (c.owner !== e.id || c.kind !== 'line' ? [] : [run ? { x0: c.x2, y0: c.y2, x1: c.x, y1: c.y } : { x0: c.x, y0: c.y, x1: c.x2, y1: c.y2 }]));
+  return { e, ways, at: shuts(w, ...ways) };
+};
+
 export const SHEARS_ART: ArtPack = {
   creatures: [
     { id: 'shears', colors: [0xb9c3d1, 0x8e99ac, 0x2e2740, 0x94845c], recipes: pick('shears/'), rig: pairRig, shadow: 0.5 },
@@ -717,6 +881,25 @@ export const SHEARS_ART: ArtPack = {
       }
       g.part('prop/pivot', 0, -6 - hop, (p.x + p.y) * 0.02 + Math.sin(p.wobble * 16) * p.wobble * 0.3 + (p.yank ? t * 11 : both ? t * 5 : 0), 1 + k * 0.1, 1 + k * 0.1, both ? { glow: 0.22 } : undefined);
     },
+  }, {
+    // Three, in a row, down the side of it: the ones it has coming, and the ones that are wanting. (After everybody else, because it is about all of them.)
+    id: 'counter', recipes: {}, shadow: 0,
+    draw: (g, p, t, w) => {
+      const { e, ways, at } = queue(w), many = at.length >= 3;
+      if (!e || e.invuln > 0) return;
+      ways.forEach((q, j) => {
+        const l = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1, dx = (q.x1 - q.x0) / l, dy = (q.y1 - q.y0) / l, s = Math.abs(dx) < 0.2 ? Math.sign(dy) : -Math.sign(dx), run = e.anim === 'cut' || e.anim === 'work';
+        const put = (k: number, u: number, o: DrawOpts, z: number): void => ticket(g, k, q.x0 + dx * u + dy * s * 66 - p.x, q.y0 + dy * u - dx * s * 66 - p.y, z, o);
+        let u = -30;
+        at.forEach((o, i) => {
+          if (o.way !== q) return;
+          const v = (o.x - q.x0) * dx + (o.y - q.y0) * dy;
+          g.part('shears/x', o.x - p.x, o.y - p.y - 5, t * 0.8, 1.25, 1.25, { r: 1, g: 0.8, b: 0.4, glow: 0.8 });
+          put(o.k, (u = Math.max(v, u + 30)), { r: 1.02, g: 0.84, b: 0.46, glow: many ? 0.6 : 0.3 }, 1.35 + (many ? 0.16 * Math.sin(t * 13 - i * 1.4) : 0));
+        });
+        if (!run && !j) for (let i = at.length; i < 3; i++) if ((u = Math.max(u + 58, 90)) < l) put(-1, u, { a: 0.4 + 0.14 * Math.sin(t * 5 - i) }, 1.05);
+      });
+    },
   }],
   hazards: [
     {
@@ -741,6 +924,41 @@ export const SHEARS_ART: ArtPack = {
       },
     },
     {
+      // Which of her lines was first, for anybody who has lost count; and, before there is any chalk, how it means to get there.
+      kind: 'shears.turns', recipes: {},
+      draw: (g, _h, t, w) => {
+        const { e, ways, at } = queue(w);
+        if (!e || e.invuln > 0) return;
+        if (e.anim === 'stand' && !e.stun) for (const q of ways) along({ x: q.x0, y: q.y0, x2: q.x1, y2: q.y1 }, 23, (px, py, a, i, u) => {
+          if (u > 0.1) g.part('shears/dash', q.x0 + px, q.y0 + py, a, 1.15, 0.9, { a: (0.66 + 0.24 * Math.sin(t * 9 - i * 0.9)) * (1 - u * 0.62), glow: 0.3 });
+        });
+        w.thread.strokes.forEach((q, k) => {
+          const l = Math.hypot(q.x1 - q.x0, q.y1 - q.y0), s = q.x1 < q.x0 ? -1 : 1;
+          if (l > 40 && !at.some((o) => o.k === k)) ticket(g, k, lerp(q.x0, q.x1, 0.5) + ((q.y1 - q.y0) / l) * s * 18, lerp(q.y0, q.y1, 0.5) - ((q.x1 - q.x0) / l) * s * 18, k ? 0.8 : 1.1, { glow: 0.05 });
+        });
+      },
+    },
+    {
+      // Where she has been. They know it by the feet.
+      kind: 'shears.tracks', recipes: {},
+      draw: (g, _h, t, w) => {
+        if (w.cleared) return;
+        const { ways, drops } = footsteps(w);
+        ways.forEach((q, j) => {
+          const o = { a: j ? 0.42 : 0.8, glow: j ? 0.1 : 0.3 };
+          along({ x: q.x0, y: q.y0, x2: q.x1, y2: q.y1 }, 21, (x, y, a, i) => g.part('shears/foot', q.x0 + x - Math.sin(a) * (i % 2 ? 6 : -6), q.y0 + y + Math.cos(a) * (i % 2 ? 6 : -6), a, 1, 1, o));
+          // And here she stopped.
+          const a = Math.atan2(q.y1 - q.y0, q.x1 - q.x0);
+          for (const m of [6.5, -6.5]) g.part('shears/foot', q.x1 - Math.sin(a) * m + Math.cos(a) * 7, q.y1 + Math.cos(a) * m + Math.sin(a) * 7, a, 1.12, 1.12, { ...o, glow: o.glow + 0.2 });
+        });
+        // What she has seen, and it has not.
+        for (const q of drops) for (let i = 0; i < 9; i++) {
+          const r = (i / 9) * TAU + t * 1.6, d = 21 + Math.sin(t * 9) * 2.5;
+          g.part('prop/pivotDash', q.x + Math.cos(r) * d, q.y + Math.sin(r) * d * 0.94, r + HALF_PI, 1, 1, { glow: 0.5 });
+        }
+      },
+    },
+    {
       kind: 'shears.score', recipes: {},
       draw: (g, h) => {
         const o = { a: 0.42 * clamp01((h.dur - h.t) * 1.6), glow: 0.1 };
@@ -750,14 +968,17 @@ export const SHEARS_ART: ArtPack = {
     {
       // The whole pattern, chalked out before anything is cut: a coat, front view, with its buttons marked and one pocket.
       kind: 'shears.pattern', recipes: {},
-      draw: (g, h) => {
-        const line = (x: number, y: number, x2: number, y2: number, at: number, gap = 17, k = 1.3, a = 0.8): void => along({ x, y, x2, y2 }, gap, (px, py, r, i, u) => {
+      draw: (g, h, t, w) => {
+        // (While they are waiting for her: whichever may be next.)
+        const wanted = upNext(w);
+        const line = (x: number, y: number, x2: number, y2: number, at: number, gap = 17, k = 1.3, a = 0.8, glow = 0.35): void => along({ x, y, x2, y2 }, gap, (px, py, r, i, u) => {
           const v = clamp01((h.t - at - u * 0.5) * 6);
-          if (v > 0) g.part('shears/dash', x + px, y + py, r + (i % 3 - 1) * 0.05, k * v, 1, { a: a * v, glow: 0.35 });
+          if (v > 0) g.part('shears/dash', x + px, y + py, r + (i % 3 - 1) * 0.05, k * v, 1, { a: a * v, glow });
         });
         HALF.forEach((q, i) => {
           if ((h.data >> i) & 1) return;
-          if (i < HALF.length - 1) for (const m of [1, -1]) line(q[0] * m, q[1], q[2] * m, q[3], 0.2 + i * 0.24);
+          const asks = wanted.includes(i) ? 0.5 + 0.5 * Math.sin(t * 5) : 0;
+          if (i < HALF.length - 1) for (const m of [1, -1]) line(q[0] * m, q[1], q[2] * m, q[3], 0.2 + i * 0.24, 17, 1.3 + asks * 0.3, 0.8 + asks * 0.2, 0.35 + asks * 0.7);
           else line(q[0], q[1], q[2], q[3], 1.7, 26, 1.5);
         });
         const late = clamp01((h.t - 2) * 3);
