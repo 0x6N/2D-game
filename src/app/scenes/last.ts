@@ -291,9 +291,9 @@ export abstract class LastStage extends Directed {
     const r = this.app.r, p = this.w.player, a = this.w.arena;
     this.along = damp(this.along, r.viewH > r.viewW * 1.15 && this.free ? 1 : 0, 2.6, dt);
     // (And with what she has been asked to go through, whichever side of her that is.)
-    const wanted = this.w.props.filter((q) => !q.dead && q.r > 0 && !q.strung), wx = wanted.length ? wanted.reduce((n, q) => n + q.x, 0) / wanted.length : p.x;
-    const z = this.cam.zoom * (1 + 0.55 * this.along), mx = Math.max(0, a.w / 2 + 46 - r.viewW / z / 2), my = Math.max(0, a.h / 2 + 90 - r.viewH / z / 2);
-    this.eye.x = lerp(this.cam.x, clamp((p.x + wx) / 2, -mx, mx), this.along);
+    const wanted = this.w.props.filter((q) => !q.dead && q.r > 0 && !q.strung), lo = Math.min(p.x, ...wanted.map((q) => q.x - q.r)), hi = Math.max(p.x, ...wanted.map((q) => q.x + q.r));
+    const z = this.cam.zoom * (1 + 0.55 * this.along), half = r.viewW / z / 2, mx = Math.max(0, a.w / 2 + 46 - half), my = Math.max(0, a.h / 2 + 90 - r.viewH / z / 2);
+    this.eye.x = lerp(this.cam.x, clamp(hi - lo < half * 2 ? (lo + hi) / 2 : p.x < (lo + hi) / 2 ? lo + half - 40 : hi - half + 40, -mx, mx), this.along);
     this.eye.y = lerp(this.cam.y, clamp(p.y, -my, my) + 34, this.along);
     this.eye.zoom = z;
     this.view.frame(clamp(this.acc / DT, 0, 1), dt, { hud: false });
