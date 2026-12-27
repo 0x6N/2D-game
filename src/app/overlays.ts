@@ -175,10 +175,11 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
       slider(app, 'Effects', () => s.sfx, (v) => (s.sfx = v)),
     ]],
     ['Picture', () => [
-      h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Full screen'), app.ui.button('Toggle', () => {
+      // (Some telephones do not have such a thing, and some pages are not allowed to ask. Then there is no button that does nothing.)
+      ...(document.fullscreenEnabled ? [h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Full screen'), app.ui.button('Toggle', () => {
         if (document.fullscreenElement) void document.exitFullscreen();
         else document.documentElement.requestFullscreen?.().catch(() => undefined);
-      }, { class: 'quiet small' })),
+      }, { class: 'quiet small' }))] : []),
       ownWindow(app),
       choice(app, 'Quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, () => s.quality, (v) => (s.quality = v)),
       slider(app, 'Screen shake', () => s.shake, (v) => (s.shake = v), 1.5),
