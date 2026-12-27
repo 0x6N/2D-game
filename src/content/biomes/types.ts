@@ -28,6 +28,15 @@ export interface BiomeDef {
   blooms?: string[];
 }
 
+/** The same sentence, with the weight on another word: another way of fighting it. The words themselves never change. They have not changed for twenty years. */
+export interface Lean {
+  id: string;
+  /** The sentence, with the word it leans on in *asterisks*. */
+  saying: string;
+  /** What that means for her, once she has met it: one line, for the card on the seam and for Inch's book. */
+  about: string;
+}
+
 export interface BossDef {
   id: string;
   /** What was said. Shown as the title, in quotes. */
@@ -40,6 +49,8 @@ export interface BossDef {
   floor?: FloorPalette;
   mood?: Mood;
   music: string;
+  /** Other ways of saying it, from the second meeting on. Which one it is tonight is in w.n['lean']: 0 is plain, as it was said the first time; 1 is leans[0]. */
+  leans?: Lean[];
   /** Places the boss and scenery. Must set w.boss = { name, hp, max, phase } and keep hp current. */
   setup: (w: World, d: number) => void;
   /** Optional overseer: adds, phase changes. The room is won when w.clear() is called. */

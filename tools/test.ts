@@ -288,8 +288,13 @@ test('patches, needles, threads, notions, bindings, pins', () => {
   for (const n of NOTIONS) uses(`notion ${n.id}`, [{ roomStart: (w) => w.after(2, () => n.use(w)) }]);
 });
 test('bosses stand up', () => {
-  for (const b of BOSSES.values()) {
-    const w = buildBoss(b, 4.6 * b.band + 3, 5, ENEMIES), bot = new Bot(BOTS['skilled']!, 4);
+  for (const l of [...BOSSES.values()].flatMap((b) => b.leans?.map((q) => [b, q] as const) ?? [])) {
+    // The words have not changed for twenty years. Only the weight on them.
+    check(l[1].saying.replaceAll('*', '') === l[0].saying && /\*[^*]+\*/.test(l[1].saying), `${l[0].id}/${l[1].id}: those are not the same words, or it leans on none of them`);
+    check(l[1].about.length > 10 && l[1].about.length <= 110, `${l[0].id}/${l[1].id}: the line for the card is ${l[1].about.length} long`);
+  }
+  for (const [b, lean] of [...BOSSES.values()].flatMap((q) => Array.from({ length: 1 + (q.leans?.length ?? 0) }, (_, i) => [q, i] as const))) {
+    const w = buildBoss(b, 4.6 * b.band + 3, 5, ENEMIES, lean), bot = new Bot(BOTS['skilled']!, 4);
     equip(w, []);
     check(w.boss !== null && w.boss.max > 0, `${b.id}: no bar`);
     for (let i = 0; i < 120 * 14 && !w.cleared && w.player.state !== 'dead'; i++) {

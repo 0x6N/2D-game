@@ -220,8 +220,9 @@ export const buildWorld = (spec: RoomSpec, defs: Map<string, EnemyDef>, props: R
   return w;
 };
 
-export const buildBoss = (b: import('../content/biomes/types.ts').BossDef, d: number, seed: number, defs: Map<string, EnemyDef>): World => {
+export const buildBoss = (b: import('../content/biomes/types.ts').BossDef, d: number, seed: number, defs: Map<string, EnemyDef>, lean = 0): World => {
   const w = new World(new Arena(b.mask, CELL), seed, defs);
+  w.n['lean'] = Math.min(lean, b.leans?.length ?? 0);
   w.hpScale = hpAt(d);
   w.nerve = nerveAt(d);
   w.pace = paceAt(d);

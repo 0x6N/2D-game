@@ -116,7 +116,7 @@ export class RoomScene implements Scene {
       this.view.threadGlow = o.thread.glow;
     }
     if (o.card) {
-      this.card = h('div', { class: 'bosscard' }, h('div', { class: 'quote' }, `“${o.card}”`));
+      this.card = h('div', { class: 'bosscard' }, h('div', { class: 'quote lean' }, '“', rich(o.card), '”'));
       app.ui.root.append(this.card);
     }
     if (o.patches) {

@@ -1,4 +1,4 @@
-// node tools/run.mjs tools/boss.ts <bossId> [d] [n] [patches] - headless boss fights at four skill levels.
+// node tools/run.mjs tools/boss.ts <bossId> [d] [n] [patches] - headless boss fights at every skill level. LEAN=1 or 2 for the other ways of saying it.
 import { Bot, BOTS } from '../src/sim/bot.ts';
 import { makeWorld } from '../src/dev/harness.ts';
 const id = process.argv[2]!, d = Number(process.argv[3] ?? 5), N = Number(process.argv[4] ?? 16), patches = process.argv[5] ?? '';
@@ -6,7 +6,7 @@ for (const sk of Object.values(BOTS)) {
   let win = 0, t = 0, hurt = 0, left = 0, pulls = 0, T = 0, big = 0, n = 0;
   const by: Record<string, number> = {};
   for (let s = 0; s < N; s++) {
-    const w = makeWorld({ kind: 'boss', id, seed: 100 + s, skill: '', d, needle: 'sharp', thread: 'cotton', patches, zoom: 1, mended: 0, hp: 0 }), b = new Bot(sk, s);
+    const w = makeWorld({ kind: 'boss', id, seed: 100 + s, skill: '', d, needle: 'sharp', thread: 'cotton', patches, zoom: 1, mended: 0, hp: 0, lean: Number(process.env['LEAN'] ?? 0) } as Parameters<typeof makeWorld>[0]), b = new Bot(sk, s);
     let i = 0;
     while (!w.cleared && w.player.state !== 'dead' && i++ < 120 * 240) {
       w.step(b.update(w));

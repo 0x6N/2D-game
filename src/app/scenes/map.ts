@@ -32,7 +32,9 @@ export interface MapOpts {
   patches: Map<string, PatchDef>;
   icons: (id: string) => Icon | null;
   bandNames: string[];
+  /** What holds each seam, with the word it leans on in *asterisks*; and what that means, if it leans at all. */
   bossNames: string[];
+  bossLeans?: string[];
   memory: (id: string) => string;
   rule: (id: string) => { name: string; text: string; pay?: number } | null;
   onGo: (p: NonNullable<Pick>) => void;
@@ -194,8 +196,8 @@ export class MapScene implements Scene {
     this.card.classList.add('rise');
     if (p.kind === 'seam') {
       const beaten = this.run.seams > p.band;
-      this.card.replaceChildren(h('h2', null, `“${this.o.bossNames[p.band] ?? '...'}”`), h('div', { class: 'stitch' }),
-        h('p', null, beaten ? 'Sewn shut behind you.' : can ? 'Something that was said once is still holding this seam.' : 'Reach the top of the band to challenge what holds the seam.'), ...(go ? [go] : []));
+      this.card.replaceChildren(h('h2', { class: 'lean' }, '“', rich(this.o.bossNames[p.band] ?? '...'), '”'), h('div', { class: 'stitch' }),
+        h('p', null, beaten ? 'Sewn shut behind you.' : can ? 'Something that was said once is still holding this seam.' : 'Reach the top of the band to challenge what holds the seam.'), ...(!beaten && this.o.bossLeans?.[p.band] ? [h('p', { class: 'small rule' }, this.o.bossLeans[p.band]!)] : []), ...(go ? [go] : []));
       return;
     }
     const q = p.q, look = FABRIC[q.fabric], def = q.patch ? this.o.patches.get(q.patch) : undefined, wild = isHeirloom(this.o.patches);

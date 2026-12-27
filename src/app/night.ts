@@ -42,6 +42,8 @@ import { lessonWorld } from '../content/lesson.ts';
 import { spritesOf } from '../art/creatures/index.ts';
 import { dress } from '../art/coats.ts';
 import { said } from '../content/meant.ts';
+import { leanOf } from '../content/leans.ts';
+import type { BossDef } from '../content/biomes/types.ts';
 import { looseHooks, loosen, raised } from '../run/loose.ts';
 import { bindingIcon } from '../art/bindings.ts';
 import { FIRST_ROW, inBag } from '../run/ragbag.ts';
@@ -119,7 +121,7 @@ export class Night {
     // She is coming, some night or other, and her hand takes some working out: one way of holding it each time the lights are down.
     if (!this.meta.done && run.seams >= 1) this.app.meanwhile = thinkOfNell;
     this.app.go(() => new MapScene(this.app, run, {
-      patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.saying(b)),
+      patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.saying(b)), bossLeans: [0, 1, 2, 3].map((b) => this.leaning(b)),
       memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, learned: this.meta.learned, intro: this.meta.nights === 0 && !run.seams ? STAKES : undefined,
       onPause: () => this.onPause(), onPatches: () => this.onPatches(),
       onGo: (p) => {
@@ -131,7 +133,22 @@ export class Night {
 
   private saying(band: number): string {
     const b = this.bossFor(band);
-    return b ? said(b, this.meta.done).saying : '...';
+    return b ? this.words(b).saying : '...';
+  }
+  /** What it says and how it says it. (Once it has been talked over it says what it meant, however it is standing.) */
+  private words(b: BossDef): { saying: string; lines: string[] } {
+    const w = said(b, this.meta.done), l = b.leans?.[this.lean(b) - 1];
+    return l && !this.meta.done ? { ...w, saying: l.saying } : w;
+  }
+  /** Which word it leans on tonight. Settled the first time anybody asks, and then that is how it is until morning. */
+  private lean(b: BossDef): number {
+    const run = this.run, m = this.meta, post = run.mode === 'daily';
+    return ((run.lean ??= {})[b.id] ??= leanOf(b, post ? 1 : m.foes[b.id] ?? 0, post ? -1 : m.leant[b.id] ?? 0, run.seed));
+  }
+  /** A word of warning for the card on the seam, if it has been met this way before. */
+  private leaning(band: number): string {
+    const b = this.bossFor(band), l = b?.leans?.[this.lean(b) - 1];
+    return !b || !l ? '' : this.meta.met.includes(`lean.${b.id}.${l.id}`) ? l.about : this.meta.done ? 'It has another way of standing tonight.' : 'The same words. It is leaning on a different one tonight.';
   }
   private bossFor(band: number) {
     return [...BOSSES.values()].find((b) => b.band === band);
@@ -657,9 +674,12 @@ export class Night {
       cross();
       return this.map();
     }
-    const biome = BIOMES[BAND_ORDER[Math.min(3, b.band)]!], words = said(b, this.meta.done);
-    const w = buildBoss(b, seamDepth(run, run.seams) + raised(run.looseThreads), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES);
-    if (w.boss) w.boss.name = words.saying;
+    const biome = BIOMES[BAND_ORDER[Math.min(3, b.band)]!], words = this.words(b), lean = this.lean(b), way = b.leans?.[lean - 1];
+    const w = buildBoss(b, seamDepth(run, run.seams) + raised(run.looseThreads), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES, lean);
+    if (w.boss) w.boss.name = words.saying.replaceAll('*', '');
+    // However it goes, that is how it was said this time.
+    this.meta.leant[b.id] = lean;
+    if (way && !this.meta.met.includes(`lean.${b.id}.${way.id}`)) this.meta.met.push(`lean.${b.id}.${way.id}`);
     this.prepare(w);
     // The sting has the room to itself first, down to the snip.
     this.app.audio.play(b.music, 1.1, 2.3);
@@ -672,6 +692,7 @@ export class Night {
         feats(run)['band'] = 0;
         this.bank(r);
         this.meta.foes[b.id] = (this.meta.foes[b.id] ?? 0) + 1;
+        if (way) this.meta.foes[`${b.id}/${way.id}`] = (this.meta.foes[`${b.id}/${way.id}`] ?? 0) + 1;
         cross();
       },
       onClear: (r) => {

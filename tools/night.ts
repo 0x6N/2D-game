@@ -105,7 +105,7 @@ for (const name of skills) {
         const boss = [...BOSSES.values()].find((q) => q.band === run.seams);
         reach[run.seams]!++;
         if (boss) {
-          const w = buildBoss(boss, seamDepth(run, run.seams) + raised(run.looseThreads), s + 1, ENEMIES);
+          const w = buildBoss(boss, seamDepth(run, run.seams) + raised(run.looseThreads), s + 1, ENEMIES, process.env['LEAN'] ? Number(process.env['LEAN']) : new Rng(s * 31 + run.seams).int(0, boss.leans?.length ?? 0));
           equip(w, activePatches(run, PATCHES), kit(run));
           fight(w, run, s * 7 + 1, bosses[run.seams]!, 300);
           if (run.over) break;

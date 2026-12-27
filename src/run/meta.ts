@@ -45,6 +45,8 @@ export interface Meta {
   learned: string[];
   /** Creatures and furniture that have already been introduced. */
   met: string[];
+  /** How each boss said it the last time they met. */
+  leant: Record<string, number>;
   petted: number;
   last: LastNight | null;
   bestPull: number;
@@ -83,7 +85,7 @@ export interface QuiltRecord {
 
 export const newMeta = (): Meta => ({
   v: 1, nights: 0, full: 0, words: [], best: 0, done: false, buttons: 0, heard: {}, talked: {}, said: {}, tin: [], memories: [], patterns: {}, book: {}, patches: [], rag: [], foes: {},
-  needles: ['sharp'], threads: ['cotton'], pins: [], worn: [], coats: [], coat: '', needle: 'sharp', thread: 'cotton', pack: null, looseThreads: 0, maxLoose: 0, trials: {}, medals: [], learned: [], met: [], petted: 0, last: null,
+  needles: ['sharp'], threads: ['cotton'], pins: [], worn: [], coats: [], coat: '', needle: 'sharp', thread: 'cotton', pack: null, looseThreads: 0, maxLoose: 0, trials: {}, medals: [], learned: [], met: [], leant: {}, petted: 0, last: null,
   bestPull: 0, bestHand: '', totals: { kills: 0, pulls: 0, beads: 0, hurt: 0, mended: 0, time: 0, sewn: 0, buttons: 0 }, gallery: [], hanging: null, daily: {}, sleepless: 0, seed: 1 + Math.floor(Math.random() * 2e9),
 });
 

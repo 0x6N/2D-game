@@ -73,6 +73,8 @@ export interface RunState {
   slips: PatternLevels;
   /** Persistent counters for patches that grow, keyed by square index. */
   mem: Record<string, Record<string, number>>;
+  /** Which word each seam leans on tonight, by boss (src/content/leans.ts). */
+  lean?: Record<string, number>;
   /** Patterns already flourished tonight. */
   sewn: string[];
   /** Pins worn from the pincushion. */

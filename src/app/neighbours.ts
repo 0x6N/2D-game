@@ -191,6 +191,11 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
       const n = m.foes[b.id]!, meant = MEANT[b.id], who = b.enemies.filter((d) => d.name && d.about && CREATURE_ART.has(d.id));
       out.push(h('h2', { class: 'fabhead' }, `“${b.saying}”`, h('small', null, ` ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n.toLocaleString('en-GB')} times`}`)));
       if (m.done && meant) out.push(h('p', { class: 'meant' }, `“${meant.saying}”`));
+      // The same words, every time. He has started underlining.
+      for (const l of b.leans ?? []) {
+        const k = m.foes[`${b.id}/${l.id}`] ?? 0;
+        if (k) out.push(h('p', { class: 'meant lean' }, '“', rich(l.saying), '” ', h('small', null, `${l.about} ${k === 1 ? 'Once.' : k === 2 ? 'Twice.' : `${k} times.`}`)));
+      }
       if (who.length) out.push(h('div', { class: 'grid two' }, ...who.map((d) => {
         const pic = h('div', { class: 'pic' });
         todo.push([pic, d.id]);

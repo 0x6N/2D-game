@@ -113,7 +113,7 @@ export const makeWorld = (o: FilmOpts): World => {
   }
   if (o.kind === 'demo') return demo(o);
   if (o.kind === 'box') return boxWorld(['pomfret', 'agnes', 'reel', 'inch', 'tin', 'cat', 'unwin', 'wick']);
-  if (o.kind === 'boss') w = buildBoss(BOSSES.get(o.id)!, o.d, o.seed, ENEMIES);
+  if (o.kind === 'boss') w = buildBoss(BOSSES.get(o.id)!, o.d, o.seed, ENEMIES, Number((o as { lean?: number }).lean ?? 0));
   else if (o.kind === 'zoo') {
     w = new World(new Arena(['#######', '#######', '#######', '#######'], 160), o.seed, ENEMIES);
     w.autoClear = false;
