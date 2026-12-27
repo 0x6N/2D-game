@@ -112,6 +112,7 @@ for (const name of skills) {
         reach[run.seams]!++;
         if (boss) {
           const w = buildBoss(boss, seamDepth(run, run.seams) + raised(run.looseThreads), s + 1, ENEMIES, process.env['LEAN'] ? Number(process.env['LEAN']) : new Rng(s * 31 + run.seams).int(0, boss.leans?.length ?? 0));
+          w.maxHpBase = run.hpMax;
           equip(w, activePatches(run, PATCHES), kit(run));
           fight(w, run, s * 7 + 1, bosses[run.seams]!, 300);
           if (run.over) break;
@@ -144,6 +145,7 @@ for (const name of skills) {
         if (rule.tick) w.hooks.push({ tick: rule.tick });
       }
       letterOf(run)?.room?.(w, spec);
+      w.maxHpBase = run.hpMax;
       equip(w, activePatches(run, PATCHES), kit(run));
       const tot = rooms[bandOf(q.r)]!, was = { ...tot };
       tot.strain += spec.tears.reduce((a, t) => a + t.strain!, 0) / spec.tears.length;
