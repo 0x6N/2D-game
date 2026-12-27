@@ -68,7 +68,8 @@ export class Night {
   }
 
   save(): void {
-    if (this.run.over) store.del('run');
+    // A finished night is kept until the morning has been seen: what happens at the top is worth coming back for.
+    if (this.run.over && this.run.over !== 'finished') store.del('run');
     else saveJson('run', this.run);
     saveJson('meta', this.meta);
   }

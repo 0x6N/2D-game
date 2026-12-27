@@ -35,6 +35,9 @@ import { COUNTS, earn } from '../run/badges.ts';
 import { MEMORY_LIST } from '../content/words.ts';
 import { PUZZLES } from '../content/trials.ts';
 
+/** Written on a night in which the last fight is already over. */
+const FOUGHT = 'nell.fought';
+
 const NAMES: Record<NpcId, string> = { pomfret: 'Mr. Pomfret', agnes: 'Dame Agnes', reel: 'Reel', inch: 'Inch', tin: 'The Button Tin', cat: 'Herringbone', unwin: 'Mr. Unwin', wick: 'Wick' };
 
 export class Game {
@@ -118,7 +121,7 @@ export class Game {
         this.save();
         this.title();
       },
-      onAbandon: inRun && run ? () => {
+      onAbandon: inRun && run && !run.over ? () => {
         run.over = 'fell';
         this.morning(run, 'gave-up');
       } : undefined,
@@ -175,6 +178,11 @@ export class Game {
 
   private async bedtime(): Promise<void> {
     const m = this.meta, u = this.app.ui;
+    if (loadJson<{ v?: number }>('run', () => ({})).v === 1) {
+      const i = await choose(this.app, { title: 'A night half done', text: 'There is a needle still in it, where you put it down.', options: [{ label: 'Go back to it' }, { label: 'Leave it, and start another', note: 'What is not finished by morning comes undone anyway.' }, { label: 'Not yet' }] });
+      if (i === 0) return this.resume();
+      if (i === 2) return;
+    }
     // The first time or two there is nothing to pack. After that, one cloth is yours to choose.
     if (m.nights < 2) {
       const i = await choose(this.app, { title: 'Go to bed?', text: 'The quilt is over the back of the chair. From here it looks like weather.', options: [{ label: 'Climb in' }, { label: 'Not yet' }] });
@@ -239,13 +247,17 @@ export class Game {
       this.app.go(() => new LastSquare(this.app, { words: m.words, kind: 'after', thread, onPause, onDone: () => this.morning(run, '') }), 0.6);
       return;
     }
+    if (run.seen.includes(FOUGHT)) return this.finale(run);
     this.app.go(() => new LastSquare(this.app, { words: m.words, kind: 'final', thread, onPause, onDone: () => this.finale(run) }), 0.6);
   }
 
   /** The last fight, the heart, the bird, the telephone. */
   private finale(run: RunState): void {
     const m = this.meta, th = threadById(run.thread), thread = { color: th.color, glow: th.glow }, onPause = (): void => this.pause();
-    this.night!.finale(m.words, () => {
+    const after = (): void => {
+      // Closed the lid at the wrong moment? You will not have to go through that again.
+      if (!run.seen.includes(FOUGHT)) run.seen.push(FOUGHT);
+      this.night?.save();
       // A cut, not a fade: one snip, and the dark.
       this.app.audio.play(null, 0.05);
       this.app.go(() => new HeartScene(this.app, { thread, onPause, onDone: () => {
@@ -257,7 +269,9 @@ export class Game {
           } }), 0.35);
         } }), 0.5);
       } }), 4);
-    });
+    };
+    if (run.seen.includes(FOUGHT)) after();
+    else this.night!.finale(m.words, after);
   }
 
   /** The long way: with every quilt you made. */
