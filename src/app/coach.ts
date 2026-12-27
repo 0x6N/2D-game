@@ -17,6 +17,8 @@ interface Lesson {
   max?: number;
   /** Something has just happened that makes no sense without it: said at once, over whatever else was being said. */
   now?: true;
+  /** Can be said while something is holding a seam. Nothing else is: there is enough going on. */
+  seam?: true;
   /** Only learnt once it has been said: what shows that it has been understood also happens to people who have not. */
   said?: true;
 }
@@ -33,14 +35,15 @@ export const LESSONS: Lesson[] = [
   { id: 'mend', from: 0, when: (w) => w.thread.laces.length > 0 && w.thread.beads.length > 0, text: (k) => `The number at your needle has to beat the tear\'s. When it turns gold, ${k('pull')}`, done: (e) => e.e === 'mend', max: 16 },
   { id: 'eyelet', from: 1, when: (w, c) => c.knows('mend') && w.thread.laces.length === 1 && w.thread.beads.length > 0, text: () => 'The rings round a tear are **eyelets**. Go through more of them on one thread and it feels the pull more', done: (e, w) => e.e === 'stitch' && w.thread.laces.length >= 2, max: 7 },
   { id: 'spring', from: 0, when: (w, c) => c.knows('mend') && w.tears.some((t) => t.open && !t.dead && t.tugs >= 2 && t.strain > t.maxStrain * 0.3), text: () => 'Small pulls spring back. Bring it something big', said: true, done: (e) => e.e === 'mend', max: 7 },
-  { id: 'hurt', from: 0, when: (w) => w.fallen !== null, text: () => 'You dropped your thread. **Run back** and pick it up', done: (e) => e.e === 'thread' && e.what === 'regrabbed', max: 5 },
-  { id: 'safe', from: 0, when: (w) => w.player.hurtT < 1.5 && w.player.hp > 0 && w.fallen === null, text: () => 'That was **stuffing**, and you have only so much. Nothing can touch you *while you are lunging*', done: () => false, max: 5 },
+  { id: 'hurt', seam: true, from: 0, when: (w) => w.fallen !== null, text: () => 'You dropped your thread. **Run back** and pick it up', done: (e) => e.e === 'thread' && e.what === 'regrabbed', max: 5 },
+  { id: 'safe', seam: true, from: 0, when: (w) => w.player.hurtT < 1.5 && w.player.hp > 0 && w.fallen === null, text: () => 'That was **stuffing**, and you have only so much. Nothing can touch you *while you are lunging*', done: () => false, max: 5 },
   { id: 'anchor', from: 1, when: (w) => w.thread.beads.length >= 2 && w.enemies.some((e) => e.def.weight >= 6), text: () => 'Whatever you go through *last* takes the pull twice', done: (e) => e.e === 'pull' && e.anchor === 'ent' && e.n >= 3, max: 9 },
   { id: 'breath', from: 1, when: (w) => w.tears.some((t) => t.swell > 0), text: () => 'It is drawing breath. Go *through* it, or keep out of the ring', done: () => false, max: 5 },
-  { id: 'chalk', from: 1, when: (w) => w.chalks.length > 0, text: () => 'Tailor\'s chalk marks where something is about to land', done: () => false, max: 5 },
+  { id: 'chalk', seam: true, from: 1, when: (w) => w.chalks.length > 0, text: () => 'Tailor\'s chalk marks where something is about to land', done: () => false, max: 5 },
   { id: 'cross', from: 2, when: (w) => w.thread.strokes.length >= 2 && w.thread.beads.length >= 2 && w.thread.shape === null, text: () => 'The *shape* of your thread counts. Cross two lunges and see', done: (e) => e.e === 'shape' && e.id !== 'running', max: 10 },
   { id: 'order', from: 0, now: true, when: (w) => w.tears.some((t) => t.open && !t.dead && t.stubborn < 1 && t.swatch !== null && t.gape > 0.5 && inSight(w, t)), text: () => 'A tear hemmed in red hardly feels anything but the figure pinned to it. Anything else is worth half, or less', done: (e) => e.e === 'mend' && e.swatch === true, max: 7 },
   { id: 'warden', from: 0, when: (w) => w.tears.some((t) => t.open && !t.dead && t.warden !== null && !t.warden.dead && !t.warden.strung && t.warden.emerge <= 0 && inSight(w, t) && inSight(w, t.warden)), text: () => 'The *knotted* one holds that tear open. String it as well, and finish across the tear: they go in together', done: () => false, max: 7.5 },
+  { id: 'boss', from: 0, seam: true, when: (w, c) => !!w.boss && c.knows('pull') && w.t > 5, text: () => 'That will not go on a thread. Fill yours with whatever else there is, then finish *on it*', done: (e, w) => e.e === 'pull' && e.n >= 3 && e.anchor === 'ent' && !!w.boss, max: 9 },
   { id: 'swatch', from: 2, when: (w) => w.tears.some((t) => t.open && !t.dead && t.swatch !== null), text: () => 'A tear with a pattern pinned to it wants *that* figure: half as much again', done: (e) => e.e === 'mend' && e.swatch === true, max: 9 },
   { id: 'loop', from: 3, when: (w, c) => c.knows('cross') && w.enemies.length >= 5, text: () => 'Close a loop around things and they are caught, all of them', done: (e) => e.e === 'loop' && e.n >= 2, max: 10 },
   { id: 'spool', from: 0, now: true, when: (w) => w.thread.strokes.length >= w.stats.spool && w.thread.beads.length > 0, text: (k) => `Your thread is only **seven lunges** long. After that the far end slips loose, and whatever is on it. ${k('pull')}`, done: (e) => e.e === 'pull' && e.n >= 1, max: 6 },
@@ -91,7 +94,11 @@ export class Coach {
     this.dry = events.some((e) => e.e === 'dry') ? 0.6 : Math.max(0, this.dry - dt);
     this.hop = events.some((e) => e.e === 'hop') ? 0.8 : Math.max(0, this.hop - dt);
     this.near = events.some((e) => e.e === 'nearly') ? 0.6 : Math.max(0, this.near - dt);
-    const now = this.cur?.l.now ? undefined : LESSONS.find((l) => l.now && !this.knows(l.id) && !this.fresh.has(l.id) && l.from <= this.rooms && l.when(w, this));
+    const may = (l: Lesson): boolean => !this.knows(l.id) && !this.fresh.has(l.id) && l.from <= this.rooms && (!w.boss || !!l.seam || !!l.now) && l.when(w, this);
+    const now = this.cur?.l.now ? undefined : LESSONS.find((l) => l.now && may(l));
+    // Not over her head: when she is right at the bottom of the screen, what there is to say goes halfway up it.
+    const low = this.app.toScreen(p.x, p.y)[1] / window.innerHeight;
+    if (low > 0.7 || low < 0.62) this.el.classList.toggle('high', low > 0.7);
     // (Since the last frame, not the last step: there are two or more of those to a frame. A lunge is not walking.)
     if (p.state === 'free' && this.was) this.walked += Math.min(20, dist(p.x, p.y, this.was[0], this.was[1]));
     this.was = [p.x, p.y];
@@ -122,7 +129,7 @@ export class Coach {
     this.rest -= dt;
     if (this.rest > 0 || w.cleared) return;
     for (const l of now ? [now] : LESSONS) {
-      if (this.knows(l.id) || this.fresh.has(l.id) || l.from > this.rooms || !l.when(w, this)) continue;
+      if (!may(l)) continue;
       this.cur = { l, t: 0, hands: this.app.input.hands };
       if (l.max) this.fresh.add(l.id);
       this.el.replaceChildren(...rich(l.text(this.key)));

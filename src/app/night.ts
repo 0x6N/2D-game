@@ -681,7 +681,7 @@ export class Night {
         run.notions.push(n.id);
         return `In your pocket: ${n.name}.`;
       }
-      case 'slip': return `Pattern Slip: ${PATTERNS[this.slip(rng, a && a !== 'random' ? (a as PatternId) : undefined)].name}.`;
+      case 'slip': return `Pattern Slip: ${PATTERNS[this.slip(rng, a && a !== 'random' ? (a as PatternId) : undefined)].name}, worth half as much again tonight.`;
       case 'thread': run.thread = rng.pick(THREADS.filter((t) => t.id !== run.thread)).id; return `You are sewing with ${threadById(run.thread).name} now.`;
       case 'needle': run.needle = rng.pick(NEEDLES.filter((t) => t.id !== run.needle)).id; return `You are holding the ${NEEDLES.find((n) => n.id === run.needle)!.name.replace(/^The /, '')} now.`;
       case 'patch': {

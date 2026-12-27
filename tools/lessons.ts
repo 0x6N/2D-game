@@ -19,7 +19,7 @@ for (let who = 0; who < N; who++) {
       dry = ev.some((e) => e.e === 'dry') ? 0.6 : Math.max(0, dry - 1 / 120); hop = ev.some((e) => e.e === 'hop') ? 0.8 : Math.max(0, hop - 1 / 120); near = ev.some((e) => e.e === 'nearly') ? 0.6 : Math.max(0, near - 1 / 120);
       const c = { knows: (id: string) => learned.includes(id), dry, hop, near, walked: 200 } as never;
       for (const l of LESSONS) if (!learned.includes(l.id) && (!l.said || cur?.id === l.id)) for (const e of ev) if (l.done(e, w, c)) { learned.push(l.id); break; }
-      const now = LESSONS.find((l) => l.now && !learned.includes(l.id) && !fresh.has(l.id) && l.from <= rooms && l.when(w, c));
+      const now = LESSONS.find((l) => l.now && !learned.includes(l.id) && !fresh.has(l.id) && l.from <= rooms && (!w.boss || l.seam || l.now) && l.when(w, c));
       if (cur) { cur.t += 1 / 120; if ((now && now.id !== cur.id) || learned.includes(cur.id) || cur.t > (cur.max ?? 40)) { if (cur.max && cur.t > cur.max) learned.push(cur.id); cur = null; rest = now ? 0 : 0.7; } continue; }
       if ((rest -= 1 / 120) > 0) continue;
       const l = now ?? LESSONS.find((q) => !learned.includes(q.id) && !fresh.has(q.id) && q.from <= rooms && q.when(w, c)); if (!l) continue;
