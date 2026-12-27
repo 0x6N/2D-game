@@ -100,23 +100,23 @@ export class Night {
 
   /** Somebody has stopped, given up, or gone to another window. Whatever this night was still in the middle of comes to nothing. */
   gone = false;
-  /** The night as it was when she went into the fight she is in. One that is left in the middle begins again from the start: nothing gained. But what it has cost her by then it has cost her, or nobody would ever lose one. */
+  /** The night as it was when she went into the fight she is in. One that is left in the middle begins again from the start: nothing gained. But whoever puts it down themselves (and the page they do it on says so) has paid what it had cost her by then, or nobody would ever lose one. A window that shuts by itself, on a telephone that has begun to ring, costs nothing. */
   private door: string | null = null;
   private inside: { w: World; hp: number; run: number } | null = null;
-  private spent(): void {
+  private spent(door: string): string {
     const at = this.inside;
-    if (this.door === null || !at || at.w.player.hp <= 0) return;
-    const d = JSON.parse(this.door) as RunState;
-    d.hp = Math.max(1, at.run - Math.max(0, at.hp - at.w.player.hp));
+    if (!at || at.w.player.hp <= 0) return door;
+    const d = JSON.parse(door) as RunState, cost = Math.max(0, at.hp - at.w.player.hp);
+    d.hp = Math.max(1, at.run - cost);
+    d.stats.hurt += cost;
     d.notions = [...this.run.notions];
     d.seen = [...this.run.seen];
-    this.door = JSON.stringify(d);
+    return JSON.stringify(d);
   }
   save(): void {
     if (this.gone) return;
-    this.spent();
     // However it ended, a night is kept until the morning has been seen (Game.settle puts it away): it is worth coming back for.
-    if (this.door !== null) store.set('run', this.door);
+    if (this.door !== null) store.set('run', this.spent(this.door));
     else saveJson('run', this.run);
     saveJson('meta', this.meta);
   }
@@ -294,7 +294,7 @@ export class Night {
 
   private watch = (events: readonly SimEvent[], w: World): void => {
     const s = this.run.stats, m = this.meta, f = feats(this.run);
-    let look = false, cost = false;
+    let look = false;
     for (const e of events) {
       if (e.e === 'thread') this.fetched = e.what === 'regrabbed' ? e.n : 0;
       else if (e.e === 'mend') {
@@ -348,11 +348,8 @@ export class Night {
         const by = e.by?.def.id ?? this.culprit(e.sx, e.sy, w);
         this.toll.set(by, (this.toll.get(by) ?? 0) + e.amount);
         this.by = [...this.toll].reduce((a, b) => (b[1] >= a[1] ? b : a))[0];
-        cost = true;
       }
     }
-    // (Whatever happens to the window next.)
-    if (cost && this.door !== null && w.player.hp > 0) this.save();
     if (look) this.merit();
   };
 

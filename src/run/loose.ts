@@ -15,12 +15,12 @@ export const LOOSE: readonly LooseThread[] = [
   { name: 'Raised Voices', text: 'What holds the seams is a quarter harder to sew shut.' },
   { name: 'Eyes in Their Heads', text: 'In the squares they see you at once. And whatever has teeth and nothing to hide behind watches the needle, and hops out of its way once.' },
   { name: 'Dry Rot', text: 'Two squares come loose for every one you mend.' },
-  { name: 'Teeth', text: 'In the squares, whatever has teeth bites twice as hard. And it will not hang on your thread for longer than three seconds: what was strung before it goes too.' },
+  { name: 'Teeth', text: 'In the squares, whatever hurts you hurts twice. And nothing with teeth will hang on your thread for longer than three seconds: what was strung before it goes too.' },
   { name: 'Thin Stuffing', text: 'You set out with 1 less.' },
   { name: 'No Manners', text: 'They walk a little faster, and nobody waits their turn: one more of them may have a go at a time, and one more tear is open at a time.' },
   { name: 'Cold Tea', text: 'Seams, tea and darning mushrooms each give back 1 stuffing less.' },
   { name: 'Early Light', text: 'It gets light at half past four.' },
-  { name: 'Threadbare', text: 'Once you are in the theatre, anything that hurts you hurts twice.' },
+  { name: 'Threadbare', text: 'From the theatre up, what holds the seams hurts twice as well.' },
 ];
 /** Buttons are worth this much more for every thread left hanging. */
 export const LOOSE_PAY = 0.08;
@@ -70,7 +70,6 @@ export const looseHooks = (run: RunState): Hooks => {
         break;
       }
     } } : {}),
-    // Twice is as bad as it gets: Threadbare says no more about something that bites twice as hard already.
-    hurt: (w, h) => { if ((n >= 5 && !w.boss && h.by && toothy(h.by)) || (n >= 10 && run.seams >= 2)) h.amount *= 2; },
+    hurt: (w, h) => { if (w.boss ? n >= 10 && run.seams >= 2 : n >= 5) h.amount *= 2; },
   };
 };

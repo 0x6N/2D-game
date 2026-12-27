@@ -466,14 +466,16 @@ test('loose threads', () => {
   check(hung(4) === 1 && hung(5) === 0, `Teeth: ${hung(4)} and ${hung(5)}`);
   const open = (n: number): number => { const s = makeRoom(3, 'patch', 5, roomSource(BIOMES.harbour)); unmannerly(s, n); return s.concurrency; };
   check(room(7).nerve === room(6).nerve + 1 && room(7).pace > room(6).pace && open(7) === open(6) + 1, 'No Manners');
-  // What bites, how hard. A tear has no teeth, and what holds a seam has its own way of putting things.
-  const bite = (n: number, id: string | null, seam = false): number => {
-    const w = room(n), e = id ? w.spawn(id, 60, 0) : null, was = w.player.hp;
+  // What it costs to be hurt, in a square and at a seam.
+  const bite = (n: number, seams = 0, seam = false): number => {
+    const w = buildWorld(makeRoom(3, 'patch', 1, roomSource(BIOMES.garden)), ENEMIES, PROP_DEFS, BIOMES.garden.furnish), was = w.player.hp;
+    equip(w, [], [looseHooks({ ...at(n), seams })]);
     if (seam) w.boss = { name: '', hp: 1, max: 1, phase: 0 } as never;
-    w.hurt(1, 60, 0, e);
+    w.hurt(1, 60, 0);
     return was - w.player.hp;
   };
-  check(bite(4, 'understudy') === 1 && bite(5, 'understudy') === 2 && bite(5, 'crow') === 1 && bite(5, null) === 1 && bite(5, 'understudy', true) === 1, `Teeth: they bite ${bite(5, 'understudy')}`);
+  check([bite(4), bite(5), bite(5, 2, true), bite(9, 3)].join() === '1,2,1,2', `Teeth: ${[bite(4), bite(5), bite(5, 2, true), bite(9, 3)]}`);
+  check([bite(9, 2, true), bite(10, 1, true), bite(10, 2, true), bite(10, 2)].join() === '1,1,2,2', `Threadbare: ${[bite(9, 2, true), bite(10, 1, true), bite(10, 2, true), bite(10, 2)]}`);
   check(room(2).eager === 1 && room(3).eager > 1, 'Eyes in Their Heads: at once');
   check(room(10).stats.buttonGain > room(0).stats.buttonGain * 1.5, 'it should pay');
 });

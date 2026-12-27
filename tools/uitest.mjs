@@ -368,11 +368,14 @@ export default async (page, api) => {
     async halfway() {
       // A fight left in the middle begins again from the start, but what it has cost it has cost. One that has been lost is lost, whatever is done with the window.
       await fresh(); await jump('map', 1);
-      await page.evaluate(() => { const r = window.app.run; r.notions = ['chalk', 'tape']; r.hp = 5; window.square('patch'); }); await ff(2.4);
-      await page.evaluate(() => { const r = window.app.run, w = window.app.scene.world; w.player.hp = 2; w.notion?.(); r.stats.pulls += 9; window.game.night.save(); });
+      await page.evaluate(() => { const r = window.app.run; r.notions = ['chalk', 'tape']; r.hp = 5; window.game.night.save(); window.square('patch'); }); await ff(2.4);
       const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('whipstitch.run') ?? 'null'));
+      // (The telephone rings, and the browser puts the whole thing away.)
+      await page.evaluate(() => { const w = window.app.scene.world; w.player.iframes = w.player.shield = 0; w.hurt(1, w.player.x + 5, w.player.y); }); await ff(0.4);
+      ok((await kept()).hp === 5 && (await page.evaluate(() => window.app.scene.world.player.hp)) < 5, 'a window that shuts by itself costs nothing', (await kept()).hp);
+      await page.evaluate(() => { const r = window.app.run, w = window.app.scene.world; w.player.hp = 2; w.notion?.(); r.stats.pulls += 9; window.game.night.save(); });
       const half = await kept();
-      ok(half.hp === 2 && half.notions.length === 1 && half.stats.pulls === 0, 'stopping in the middle of a fight begins it again, and does not undo it', [half.hp, half.notions, half.stats.pulls]);
+      ok(half.hp === 2 && half.notions.length === 1 && half.stats.pulls === 0 && half.stats.hurt === 3, 'stopping in the middle of a fight begins it again, and does not undo it', [half.hp, half.notions, half.stats.pulls, half.stats.hurt]);
       await page.evaluate(() => { const w = window.app.scene.world; w.player.hp = 1; w.player.iframes = w.player.shield = 0; w.hurt(9, w.player.x + 5, w.player.y); }); await ff(0.4);
       ok((await kept())?.over === 'fell', 'a lost fight cannot be taken back by shutting the window', (await kept())?.over);
       // And something that will not open does not leave anybody in the dark.
