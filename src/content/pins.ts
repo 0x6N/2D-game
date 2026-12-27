@@ -1,0 +1,27 @@
+// Pins: small permanent comforts lent by Mr. Pomfret. Buy them once; wear up to three.
+import type { Hooks } from '../sim/hooks.ts';
+import type { Rgb } from '../core/color.ts';
+
+export interface PinDef {
+  id: string;
+  name: string;
+  text: string;
+  cost: number;
+  head: Rgb;
+  hooks?: () => Hooks;
+  /** Changes how the night starts. */
+  start?: { hp?: number; buttons?: number; notions?: number; slip?: boolean };
+}
+
+export const PIN_DEFS: PinDef[] = [
+  { id: 'pearl', name: 'Pearl-headed', cost: 30, head: 0xf3ead8, text: 'Set out with 25 buttons.', start: { buttons: 25 } },
+  { id: 'glass', name: 'Glass-headed', cost: 45, head: 0x7fb0b8, text: 'Room for 1 more stuffing.', start: { hp: 1 } },
+  { id: 'brass', name: 'Brass', cost: 60, head: 0xc9a04a, text: 'Buttons come to you from twice as far.', hooks: () => ({ stats: (s) => void (s.reach *= 2.2) }) },
+  { id: 'safety', name: 'Safety', cost: 80, head: 0xb9c3cf, text: 'Once a night, coming apart leaves you with 2 stuffing instead.', hooks: () => ({}) },
+  { id: 'hat', name: 'Hat Pin', cost: 80, head: 0x4a4258, text: 'The needle itself hurts: 8 to everything you go through.', hooks: () => ({ stats: (s) => void (s.prick += 6) }) },
+  { id: 'drawing', name: 'Drawing Pin', cost: 100, head: 0xe9b44c, text: 'Set out with a notion in your pocket.', start: { notions: 1 } },
+  { id: 'kilt', name: 'Kilt Pin', cost: 110, head: 0x8a6bb0, text: 'Things you string stay stunned twice as long.', hooks: () => ({ strung: (_w, b) => { if (b.ent.etype === 'enemy') { const e = b.ent as unknown as { stun: number }; e.stun = Math.max(e.stun, 0.8); } } }) },
+  { id: 'tie', name: 'Tie Pin', cost: 130, head: 0x35598c, text: 'Set out with a Pattern Slip.', start: { slip: true } },
+  { id: 'hair', name: 'Hairpin', cost: 150, head: 0x3a2a26, text: 'One more pin to lunge with.', hooks: () => ({ stats: (s) => void (s.pins += 1) }) },
+  { id: 'cloak', name: 'Cloak Pin', cost: 170, head: 0x4a6b53, text: 'After being hurt, nothing can touch you for twice as long.', hooks: () => ({ stats: (s) => void (s.hurtIframes += 1.1) }) },
+];

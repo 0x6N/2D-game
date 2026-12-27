@@ -11,6 +11,13 @@ export class Hud {
   private tears: HTMLElement;
   private last = { hp: -1, max: -1, sh: -1, pins: -1, maxPins: -1, b: -1, shut: -1, tot: -1 };
   private baseButtons: number;
+  private pocket = h('div', { class: 'pocket' });
+  private bossbar = h('div', { class: 'bossbar' });
+  private clock = h('div', { class: 'runclock' });
+  private lastPocket = '';
+  private bossShown = -1;
+  notions: (() => { id: string; name: string; icon: (e: import('../art/emb.ts').Emb) => void }[]) | null = null;
+  timer = false;
 
   constructor(private readonly ui: UI, buttons: number) {
     this.baseButtons = buttons;
@@ -20,13 +27,32 @@ export class Hud {
     this.tears = h('div', { class: 'tears' });
     this.el = h('div', { class: 'hud' },
       h('div', { class: 'tl' }, this.hearts, this.pins),
-      h('div', { class: 'tc' }, this.tears),
+      h('div', { class: 'tc' }, this.tears, this.bossbar),
+      h('div', { class: 'bl' }, this.pocket),
+      h('div', { class: 'br' }, this.clock),
       h('div', { class: 'tr' }, h('div', { class: 'count' }, this.count, ui.icon('hud.button', buttonIcon))));
     ui.root.append(this.el);
   }
 
-  update(w: World): void {
+  update(w: World, time = 0): void {
     const p = w.player, l = this.last, max = w.stats.maxHp;
+    const nn = this.notions?.() ?? [], key = nn.map((n) => n.id).join(',');
+    if (key !== this.lastPocket) {
+      this.lastPocket = key;
+      this.pocket.replaceChildren(...nn.map((n, i) => h('div', { class: `notion ${i === 0 ? 'first' : ''}`, title: n.name }, this.ui.icon(`notion.${n.id}`, n.icon))));
+    }
+    if (this.timer) this.clock.textContent = `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`;
+    if (w.boss) {
+      const k = Math.max(0, w.boss.hp / w.boss.max);
+      if (this.bossShown < 0) {
+        this.bossbar.replaceChildren(h('div', { class: 'bname' }, `“${w.boss.name}”`), h('div', { class: 'btrack' }, h('b', null), h('i', null)));
+        this.bossbar.classList.add('rise');
+      }
+      if (Math.abs(k - this.bossShown) > 0.0005) {
+        this.bossShown = k;
+        for (const e of Array.from(this.bossbar.querySelectorAll<HTMLElement>('.btrack > *'))) e.style.width = `${k * 100}%`;
+      }
+    }
     if (l.hp !== p.hp || l.max !== max || l.sh !== p.shield) {
       const lost = l.hp > p.hp, gained = l.hp >= 0 && p.hp > l.hp;
       this.hearts.replaceChildren(...Array.from({ length: max }, (_, i) => {

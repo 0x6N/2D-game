@@ -9,6 +9,8 @@ import { h, rich } from '../../ui/kit.ts';
 import { clamp } from '../../core/math.ts';
 import type { SimEvent } from '../../sim/events.ts';
 import type { Mood } from '../../gfx/renderer.ts';
+import { Foley } from '../../audio/foley.ts';
+import { Coach } from '../coach.ts';
 
 export interface RoomOpts {
   palette: FloorPalette;
@@ -20,7 +22,15 @@ export interface RoomOpts {
   onClear: (r: RoomResult) => void;
   onDeath: (r: RoomResult) => void;
   onPause: () => void;
-  onEvents?: (e: readonly SimEvent[]) => void;
+  onEvents?: (e: readonly SimEvent[], w: World) => void;
+  /** Lessons learned so far (mutated), and how many squares have ever been entered. */
+  coach?: { learned: string[]; rooms: number };
+  notions?: () => { id: string; name: string; icon: (e: import('../../art/emb.ts').Emb) => void }[];
+  thread?: { color: number; glow: number };
+  /** Title card shown at the start of a boss. */
+  card?: string;
+  lines?: string[];
+  hanging?: number[] | null;
 }
 export interface RoomResult {
   world: World;
@@ -32,6 +42,7 @@ export interface RoomResult {
 export class RoomScene implements Scene {
   readonly view: WorldView;
   readonly hud: Hud;
+  private readonly foley: Foley;
   private acc = 0;
   private readonly inp = noInput();
   private endT = -1;
@@ -40,6 +51,11 @@ export class RoomScene implements Scene {
   private caption: HTMLElement | null = null;
   private pts: number[] | null = null;
   private won: number[] | null = null;
+  private coach: Coach | null = null;
+  private card: HTMLElement | null = null;
+  private cardT = 0;
+  private lineT = 0;
+  private line: HTMLElement | null = null;
   paused = false;
   time = 0;
 
@@ -48,12 +64,27 @@ export class RoomScene implements Scene {
     this.view = new WorldView(app.r, world, o.palette, o.seed);
     this.view.shakeScale = app.settings.shake;
     this.hud = new Hud(app.ui, o.buttons);
+    this.foley = new Foley(app.audio, world, () => app.r.cam.x, () => app.r.viewW / 2);
+    if (o.coach) this.coach = new Coach(app, o.coach.learned, o.coach.rooms);
+    if (o.thread) {
+      this.view.threadColor = o.thread.color;
+      this.view.threadGlow = o.thread.glow;
+    }
+    if (o.card) {
+      this.card = h('div', { class: 'bosscard' }, h('div', { class: 'quote' }, `“${o.card}”`));
+      app.ui.root.append(this.card);
+    }
+    this.hud.notions = o.notions ?? null;
+    this.hud.timer = app.settings.showTimer;
   }
 
   dispose(): void {
     this.view.dispose();
     this.hud.dispose();
     this.caption?.remove();
+    this.coach?.dispose();
+    this.card?.remove();
+    this.line?.remove();
   }
 
   pause(): void {
@@ -79,12 +110,31 @@ export class RoomScene implements Scene {
       }
       if (n >= 12) this.acc = 0;
       if (w.events.length) {
-        for (const e of w.events) this.on(e);
+        for (const e of w.events) {
+          this.on(e);
+          this.foley.on(e);
+        }
         this.view.consume(w.events);
-        this.o.onEvents?.(w.events);
-        w.events.length = 0;
+        this.o.onEvents?.(w.events, w);
       }
-      this.hud.update(w);
+      this.coach?.update(w, w.events, dt);
+      w.events.length = 0;
+      this.hud.update(w, this.time);
+      if (this.card) {
+        this.cardT += dt;
+        if (this.cardT > 2.5) {
+          this.card.remove();
+          this.card = null;
+        }
+      }
+      if (this.line) {
+        this.lineT -= dt;
+        if (this.lineT <= 0) {
+          this.line.remove();
+          this.line = null;
+        }
+      }
+      this.foley.update(dt);
       this.flow(dt);
     }
     this.view.frame(live ? clamp(this.acc / DT, 0, 1) : 1, live ? dt : 0);
@@ -97,6 +147,16 @@ export class RoomScene implements Scene {
       this.won = this.pts.map((v) => Math.round((v * k + 0.5) * 1000) / 1000);
     } else if (e.e === 'clear') this.endT = 0;
     else if (e.e === 'die!') this.deadT = 0;
+    else if (e.e === 'say' && e.id.startsWith('boss.')) {
+      const i = Number(e.id.slice(5)), t = this.o.lines?.[i];
+      if (t && i > 0) {
+        this.line?.remove();
+        this.line = h('div', { class: 'caption bossline rise' }, `“${t}”`);
+        this.lineT = 3.2;
+        this.app.ui.root.append(this.line);
+        this.app.audio.sfx('phase');
+      }
+    }
     if (e.e === 'hurt') app_rumble(this.app, 0.9, 0.5, 170);
     else if (e.e === 'knot') app_rumble(this.app, Math.min(1, 0.2 + e.n * 0.1), 0.3, 110);
     else if (e.e === 'pierce') app_rumble(this.app, 0, 0.25, 30);

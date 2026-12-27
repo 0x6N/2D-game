@@ -1,0 +1,184 @@
+// The outer loop: title, sewing box, night, morning, sewing box.
+import type { App } from './app.ts';
+import { TitleScene } from './scenes/title.ts';
+import { BoxScene } from './scenes/box.ts';
+import { Night } from './night.ts';
+import { pause, settings, talk, notice, choose } from './overlays.ts';
+import { loadJson, saveJson, store } from './settings.ts';
+import { bank, hasNews, newMeta, nextConvo, quiltName, type Meta } from '../run/meta.ts';
+import type { RunState } from '../run/types.ts';
+import type { NpcId } from '../content/text/types.ts';
+import { BUTTON_LIST, CONVOS } from '../content/words.ts';
+import { Rng, hashString } from '../core/rng.ts';
+import { looseThreads, needles, petCat, pinShop, records, tin } from './neighbours.ts';
+import { PIN_DEFS } from '../content/pins.ts';
+import { NOTIONS } from '../content/notions.ts';
+import { PATTERN_IDS } from '../sim/patterns.ts';
+import { ENEMIES, BOSSES } from '../content/index.ts';
+
+const NAMES: Record<NpcId, string> = { pomfret: 'Mr. Pomfret', agnes: 'Dame Agnes', reel: 'Reel', inch: 'Inch', tin: 'The Button Tin', cat: 'Herringbone', unwin: 'Mr. Unwin', wick: 'Wick' };
+
+export class Game {
+  meta: Meta;
+  private night: Night | null = null;
+
+  constructor(private readonly app: App) {
+    this.meta = loadJson('meta', newMeta);
+  }
+
+  save(): void {
+    saveJson('meta', this.meta);
+  }
+
+  // ------------------------------------------------------------------ title
+
+  title(): void {
+    const m = this.meta, resume = loadJson<{ v?: number }>('run', () => ({}));
+    const fresh = m.nights === 0 && !m.learned.includes('pull');
+    this.app.audio.play('title');
+    this.app.go(() => new TitleScene(this.app, {
+      fresh, canContinue: resume.v === 1,
+      onBegin: () => (fresh ? this.setOut(true) : this.box(false)),
+      onContinue: () => this.resume(),
+      onSettings: () => settings(this.app),
+      onCredits: () => this.credits(),
+    }), fresh ? 0.5 : 1);
+  }
+
+  private credits(): void {
+    void notice(this.app, 'Whipstitch', 'Designed, sewn, scored and written by Claude, for one person who asked for the best game it could make.\n\nMusic composed for the game and played by the *MuseScore General* soundfont (MIT), with percussion made of scissors.\n\nLettering in *Caprasimo*, *Alegreya* and *Caveat* (SIL Open Font Licence).', 'Back');
+  }
+
+  private resume(): void {
+    const s = store.get('run');
+    if (!s) return this.box(false);
+    try {
+      const run = JSON.parse(s) as RunState;
+      this.begin(run);
+    } catch {
+      store.del('run');
+      this.box(false);
+    }
+  }
+
+  // ------------------------------------------------------------------ the box
+
+  private present(): NpcId[] {
+    const m = this.meta, out: NpcId[] = ['pomfret', 'agnes', 'cat', 'unwin'];
+    if (m.nights >= 1) out.push('reel', 'tin');
+    if (m.nights >= 2) out.push('inch');
+    if (m.full >= 1) out.push('wick');
+    return out;
+  }
+
+  box(waking: boolean): void {
+    const m = this.meta;
+    this.app.run = null;
+    this.save();
+    this.app.audio.play('box');
+    this.app.go(() => new BoxScene(this.app, {
+      present: this.present(), names: NAMES, waking,
+      news: (id) => hasNews(m, CONVOS, id),
+      onTalk: (id) => void this.visit(id),
+      onQuilt: () => void this.bedtime(),
+      onPause: () => this.pause(),
+    }));
+  }
+
+  private pause(): void {
+    const run = this.night?.run ?? null, inRun = this.app.run !== null;
+    pause(this.app, {
+      run: inRun ? run : null,
+      onQuit: () => {
+        this.night?.save();
+        this.save();
+        this.title();
+      },
+      onAbandon: inRun && run ? () => {
+        run.over = 'fell';
+        this.morning(run, 'gave-up');
+      } : undefined,
+    });
+  }
+
+  private rng(label: string): Rng {
+    return new Rng((this.meta.seed ^ hashString(`${label}:${this.meta.nights}:${Object.keys(this.meta.heard).length}`)) >>> 0);
+  }
+
+  private async visit(id: NpcId): Promise<void> {
+    const m = this.meta, c = nextConvo(m, CONVOS, id, this.rng(id));
+    if (c) {
+      await talk(this.app, id, c.lines);
+      m.heard[c.id] = m.nights;
+      if (!c.again) m.talked[id] = m.nights;
+    } else if (id !== 'cat' && !CONVOS.length) await talk(this.app, id, ['...']);
+    if (id === 'cat') await petCat(this.app, m);
+    // Their trade, once you know them.
+    else if (id === 'pomfret' && m.nights >= 1) await pinShop(this.app, m);
+    else if (id === 'reel') await needles(this.app, m);
+    else if (id === 'inch') await records(this.app, m);
+    else if (id === 'tin') await tin(this.app, m);
+    else if (id === 'unwin' && m.maxLoose > 0) await looseThreads(this.app, m);
+    this.save();
+  }
+
+  private async bedtime(): Promise<void> {
+    const i = await choose(this.app, { title: 'Go to bed?', text: 'The quilt is over the back of the chair. From here it looks like weather.', options: [{ label: 'Climb in' }, { label: 'Not yet' }] });
+    if (i === 0) this.setOut(false);
+  }
+
+  // ------------------------------------------------------------------ the night
+
+  private setOut(first: boolean): void {
+    const m = this.meta, seed = first ? 20260 : Math.floor(this.rng('seed').next() * 2e9);
+    store.del('run');
+    const starts = m.worn.map((p) => PIN_DEFS.find((q) => q.id === p)?.start ?? {});
+    const hp = 6 + starts.reduce((a, s) => a + (s.hp ?? 0), 0);
+    const n = new Night(this.app, m, { seed, night: m.nights + 1, needle: m.needle, thread: m.thread, pins: [...m.worn], looseThreads: m.looseThreads, hp });
+    const r = this.rng('pins');
+    for (const s of starts) {
+      n.run.buttons += s.buttons ?? 0;
+      for (let i = 0; i < (s.notions ?? 0); i++) n.run.notions.push(r.pick(NOTIONS).id);
+      if (s.slip) n.run.slips[r.pick(PATTERN_IDS)] = 1;
+    }
+    this.start(n);
+  }
+  private begin(run: RunState): void {
+    this.start(new Night(this.app, this.meta, null, run));
+  }
+  private start(n: Night): void {
+    this.night = n;
+    n.onPause = () => this.pause();
+    n.onOver = (run, by) => this.morning(run, by);
+    n.onLast = (run) => this.last(run);
+    n.map();
+  }
+
+  /** The last square. Story scenes hang here. */
+  private last(run: RunState): void {
+    this.morning(run, '');
+  }
+
+  private morning(run: RunState, by: string): void {
+    const m = this.meta;
+    store.del('run');
+    bank(m, run, by);
+    for (const q of run.squares) if (q.state === 'mended' && q.patch && !m.patches.includes(q.patch)) m.patches.push(q.patch);
+    // An odd button or two comes home in her pocket.
+    const r = this.rng('tin'), found: string[] = [];
+    const pool = BUTTON_LIST.filter((b) => !m.tin.includes(b.id));
+    const k = Math.min(pool.length, Math.max(1, Math.round(run.stats.mended / 4)));
+    for (const b of r.shuffle([...pool]).slice(0, k)) {
+      m.tin.push(b.id);
+      found.push(b.off);
+    }
+    this.save();
+    this.night = null;
+    const who = by && by !== 'gave-up' ? (BOSSES.get(by)?.saying ?? ENEMIES.get(by)?.name ?? '') : '';
+    const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : who ? `You came apart. (${who}.)` : 'You came apart.';
+    const s = run.stats;
+    void this.app.audio.sting(run.over === 'finished' ? 'sting_win' : 'sting_fall', 0.15, 3);
+    this.app.audio.play('dawn');
+    void notice(this.app, quiltName(run.seed), `${how}\n\n**${s.mended}** squares, **${run.seams}** seam${run.seams === 1 ? '' : 's'}, best pull **${s.best.toLocaleString()}**.\n${found.length ? `\nIn your pocket: a button off ${found.join('; one off ')}.` : ''}\n**${run.buttons}** buttons for the tin.`, 'Morning').then(() => this.box(true));
+  }
+}

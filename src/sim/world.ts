@@ -96,6 +96,8 @@ export class World {
   defs: Map<string, EnemyDef>;
   /** Scales enemy health and spawn pressure with depth. */
   hpScale = 1;
+  /** Stuffing capacity carried in from the run. */
+  maxHpBase = 6;
   /** Buttons carried in from outside this room. */
   purse = 0;
   /** What the notion key does right now; set by the scene. */
@@ -121,6 +123,7 @@ export class World {
 
   applyStats(): void {
     const s = baseStats();
+    s.maxHp = this.maxHpBase;
     for (const h of this.hooks) h.stats?.(s);
     this.stats = s;
     this.player.charges = Math.min(this.player.charges, s.pins);

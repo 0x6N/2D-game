@@ -35,6 +35,48 @@ const play = (p: PatchDef | null, matched: boolean): R => {
   r.spm = strain / (r.t / 60);
   return r;
 };
+// Counterfactual scoring: play once without patches, and at every real pull ask what each patch would have made of the same hand.
+const ratio = new Map<string, { u: number; m: number; n: number }>();
+{
+  const inst = list.map((p) => ({ p, h: [false, true].map((matched) => p.make({ matched, lv: 1, mem: {}, night: { buttons: 40, mended: d, clock: 200, count: () => 2, hp: 5 } })) }));
+  for (const sk of [BOTS['average']!, BOTS['skilled']!, BOTS['expert']!])
+    for (let s = 0; s < 22; s++) {
+      const w = buildWorld(makeRoom(4000 + s * 17, 'patch', d, roomSource(BIOMES.garden)), ENEMIES, PROP_DEFS);
+      w.player.hp = 5;
+      let busy = false;
+      const probe = { pull: (_w: unknown, c: { total: number }, th: import('../src/sim/thread.ts').Thread) => {
+        if (busy) return;
+        busy = true;
+        const keepH = w.hooks, keepS = w.stats, pins = w.player.charges;
+        for (const q of inst) {
+          const r = ratio.get(q.p.id) ?? { u: 0, m: 0, n: 0 };
+          try {
+            const [a, b] = q.h.map((hk) => {
+              w.hooks = [hk];
+              w.applyStats();
+              return w.tally(th).total / Math.max(1, c.total);
+            });
+            r.u += Math.min(20, a!);
+            r.m += Math.min(20, b!);
+            r.n++;
+          } catch { /* reported by the play test below */ }
+          ratio.set(q.p.id, r);
+        }
+        w.hooks = keepH;
+        w.stats = keepS;
+        w.player.charges = pins;
+        busy = false;
+      } };
+      w.hooks = [probe as never];
+      w.applyStats();
+      const b = new Bot(sk, s);
+      let i = 0;
+      while (!w.cleared && w.player.state !== 'dead' && i++ < 120 * 80) {
+        w.step(b.update(w));
+        w.events.length = 0;
+      }
+    }
+}
 const base = play(null, false);
 const avg = (r: R): number => r.T / Math.max(1, r.pulls);
 console.log(`baseline  tally ${avg(base).toFixed(0)}  tears/min ${base.spm.toFixed(1)}  hits ${base.hurt}`);
@@ -42,8 +84,9 @@ const pc = (a: number, b: number): string => `${a >= b ? '+' : ''}${(((a - b) / 
 for (const p of list) {
   try {
     const u = play(p, false), m = play(p, true);
-    const flag = avg(m) > avg(base) * 2.6 ? '  <-- very strong' : avg(m) < avg(base) * 1.02 && m.spm < base.spm * 1.03 && m.hurt >= base.hurt ? '  <-- does nothing the bots can use' : '';
-    console.log(`${p.id.padEnd(18)} ${p.fabric.padEnd(7)} ${p.rarity.padEnd(8)} tally ${pc(avg(u), avg(base))} matched ${pc(avg(m), avg(base))} | tears/min ${pc(u.spm, base.spm)} ${pc(m.spm, base.spm)} | hits ${u.hurt} ${m.hurt}${flag}`);
+    const r = ratio.get(p.id) ?? { u: 1, m: 1, n: 1 }, ru = r.u / Math.max(1, r.n), rm = r.m / Math.max(1, r.n);
+    const flag = rm > 2.4 ? '  <-- very strong' : '';
+    console.log(`${p.id.padEnd(18)} ${p.fabric.padEnd(7)} ${p.rarity.padEnd(8)} same hands: ${pc(ru, 1)} matched ${pc(rm, 1)} | played: tears/min ${pc(u.spm, base.spm)} ${pc(m.spm, base.spm)} hits ${u.hurt} ${m.hurt} (base ${base.hurt})${flag}`);
   } catch (e) {
     console.log(`${p.id.padEnd(18)} CRASH ${(e as Error).message}`);
   }

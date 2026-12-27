@@ -12,6 +12,9 @@ import type { BiomeId } from '../content/biomes/types.ts';
 import { NEEDLES } from '../content/needles.ts';
 import { threadById } from '../content/threads.ts';
 import type { Hooks } from '../sim/hooks.ts';
+import { boxWorld } from '../content/box.ts';
+import { BOX_FLOOR } from '../art/box.ts';
+import { BOX_MOOD } from '../app/scenes/box.ts';
 
 export interface FilmOpts {
   /** room | boss | zoo */
@@ -31,6 +34,7 @@ export interface FilmOpts {
 
 export const makeWorld = (o: FilmOpts): World => {
   let w: World;
+  if (o.kind === 'box') return boxWorld(['pomfret', 'agnes', 'reel', 'inch', 'tin', 'cat', 'unwin', 'wick']);
   if (o.kind === 'boss') w = buildBoss(BOSSES.get(o.id)!, o.d, o.seed, ENEMIES);
   else if (o.kind === 'zoo') {
     w = new World(new Arena(['#######', '#######', '#######', '#######'], 160), o.seed, ENEMIES);
@@ -65,9 +69,10 @@ export const start = (canvas: HTMLCanvasElement, o: FilmOpts): void => {
   const w = makeWorld(o);
   const biome = o.kind === 'room' ? BIOMES[(o.id as BiomeId) || 'garden'] : o.kind === 'boss' ? BIOMES[(['garden', 'harbour', 'theatre', 'kitchen', 'kitchen'] as BiomeId[])[BOSSES.get(o.id)!.band]!] : BIOMES.garden;
   const boss = o.kind === 'boss' ? BOSSES.get(o.id)! : null;
-  r.mood = { ...(boss?.mood ?? biome.mood) };
-  const v = new WorldView(r, w, boss?.floor ?? biome.floor, o.seed & 0xffff);
-  v.faded = 1 - o.mended;
+  r.mood = { ...(o.kind === 'box' ? BOX_MOOD : boss?.mood ?? biome.mood) };
+  const v = new WorldView(r, w, o.kind === 'box' ? BOX_FLOOR : boss?.floor ?? biome.floor, o.seed & 0xffff);
+  v.faded = o.kind === 'box' ? 0 : 1 - o.mended;
+  if (o.kind === 'box') v.fixedCam = { x: 0, y: -30, zoom: 0.92 };
   const th = threadById(o.thread);
   v.threadColor = th.color;
   v.threadGlow = th.glow;

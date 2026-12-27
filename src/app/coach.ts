@@ -1,0 +1,98 @@
+// Teaches by watching. Each lesson waits until it is relevant, shows one line, and never comes back once you have done the thing.
+import type { App } from './app.ts';
+import type { World } from '../sim/world.ts';
+import type { SimEvent } from '../sim/events.ts';
+import { h, rich } from '../ui/kit.ts';
+import { keyName, type Action } from './input.ts';
+import { dist } from '../core/math.ts';
+
+interface Lesson {
+  id: string;
+  /** Earliest square of the player's life in which it may appear. */
+  from: number;
+  when: (w: World, c: Coach) => boolean;
+  text: (k: (a: Action) => string) => string;
+  done: (e: SimEvent, w: World, c: Coach) => boolean;
+  /** Gives up after this many seconds on screen. */
+  max?: number;
+}
+
+const LESSONS: Lesson[] = [
+  { id: 'move', from: 0, when: () => true, text: (k) => (k('up') === 'stick' ? '[[Left stick]] to walk' : k('up') === 'thumb' ? '**Left thumb** to walk' : `[[${k('up')}]] [[${k('left')}]] [[${k('down')}]] [[${k('right')}]] to walk`), done: (_e, _w, c) => c.walked > 150, max: 9 },
+  { id: 'string', from: 0, when: (w) => w.enemies.some((e) => e.emerge <= 0) && w.thread.beads.length < 2, text: (k) => `${k('lunge')} to lunge. Go *through* things to string them`, done: (e) => e.e === 'pierce' && e.n >= 2 },
+  { id: 'pull', from: 0, when: (w) => w.thread.beads.length >= 2, text: (k) => `${k('pull')} to pull. Everything flies to the *end* of your thread`, done: (e) => e.e === 'pull' && e.n >= 2 },
+  { id: 'greed', from: 0, when: (w, c) => c.knows('pull') && w.thread.beads.length === 1, text: () => 'Three on a thread are worth far more than three pulls of one', done: (e) => e.e === 'pull' && e.n >= 3, max: 8 },
+  { id: 'lace', from: 0, when: (w, c) => c.knows('pull') && w.tears.some((t) => t.open && !t.dead) && w.thread.laces.length === 0, text: () => 'That number is the tear\'s **strain**. Lunge across it, at an eyelet, to stitch your thread to it', done: (e) => e.e === 'stitch' },
+  { id: 'mend', from: 0, when: (w) => w.thread.laces.length > 0, text: (k) => `The number at your needle is what a pull is worth. Finish *on the tear* to strike it twice as hard, then ${k('pull')}`, done: (e) => e.e === 'mend', max: 16 },
+  { id: 'hurt', from: 0, when: (w) => w.player.hurtT < 1.5 && w.player.hp > 0, text: () => 'Being hurt breaks your thread. Lunging passes safely through almost anything', done: () => false, max: 5 },
+  { id: 'anchor', from: 1, when: (w) => w.thread.beads.length >= 2 && w.enemies.some((e) => e.def.weight >= 6), text: () => 'Whatever you go through *last* takes the pull twice', done: (e) => e.e === 'pull' && e.anchor === 'ent' && e.n >= 3, max: 9 },
+  { id: 'chalk', from: 1, when: (w) => w.chalks.length > 0, text: () => 'Tailor\'s chalk marks where something is about to land', done: () => false, max: 5 },
+  { id: 'cross', from: 2, when: (w) => w.thread.strokes.length >= 3 && w.thread.beads.length >= 1, text: () => 'Cross your own thread: your pin comes back, nothing can touch you for a moment, and the crossing bursts', done: (e) => e.e === 'crossing', max: 10 },
+  { id: 'loop', from: 3, when: (w, c) => c.knows('cross') && w.enemies.length >= 3, text: () => 'Close a loop around things and they are caught as well', done: (e, w) => e.e === 'pull' && e.patterns.some((p) => p.id === 'eyelet') && w !== null, max: 10 },
+  { id: 'spool', from: 2, when: (w) => w.thread.strokes.length >= w.stats.spool, text: () => 'Your thread is only so long. Past seven strokes the far end slips loose', done: () => false, max: 6 },
+];
+
+export class Coach {
+  walked = 0;
+  private cur: { l: Lesson; t: number } | null = null;
+  private readonly el = h('div', { class: 'prompt coach' });
+  private rest = 0.6;
+  private readonly fresh = new Set<string>();
+
+  constructor(private readonly app: App, private readonly learned: string[], private readonly rooms: number) {
+    app.ui.root.append(this.el);
+  }
+  dispose(): void {
+    this.el.remove();
+  }
+  knows(id: string): boolean {
+    return this.learned.includes(id);
+  }
+
+  private key = (a: Action): string => {
+    const d = this.app.input.device;
+    if (a === 'lunge') return d === 'touch' ? '**Swipe** on the right' : d === 'pad' ? '[[A]] or [[RT]]' : `[[${keyName(this.app.input.binds.lunge[0]!)}]]`;
+    if (a === 'pull') return d === 'touch' ? '**Tap** on the right' : d === 'pad' ? '[[X]] or [[LT]]' : `[[${keyName(this.app.input.binds.pull[0]!)}]]`;
+    if (d === 'pad') return 'stick';
+    if (d === 'touch') return 'thumb';
+    return keyName(this.app.input.binds[a][0]!);
+  };
+
+  private learn(id: string): void {
+    if (!this.learned.includes(id)) this.learned.push(id);
+  }
+
+  update(w: World, events: readonly SimEvent[], dt: number): void {
+    const p = w.player;
+    this.walked += dist(p.x, p.y, p.px, p.py) * (p.state === 'free' ? 1 : 0);
+    for (const l of LESSONS) {
+      if (this.knows(l.id)) continue;
+      for (const e of events) if (l.done(e, w, this)) this.learn(l.id);
+      if (l.id === 'move' && this.walked > 150) this.learn('move');
+    }
+    if (this.cur) {
+      this.cur.t += dt;
+      const over = this.knows(this.cur.l.id) || this.cur.t > (this.cur.l.max ?? 40) || w.cleared || p.state === 'dead';
+      if (over) {
+        // Things you were merely told count as told.
+        if (this.cur.l.max && this.cur.t > this.cur.l.max) this.learn(this.cur.l.id);
+        this.cur = null;
+        this.rest = 0.7;
+        this.el.classList.remove('rise');
+        this.el.replaceChildren();
+      }
+      return;
+    }
+    this.rest -= dt;
+    if (this.rest > 0 || w.cleared) return;
+    for (const l of LESSONS) {
+      if (this.knows(l.id) || this.fresh.has(l.id) || l.from > this.rooms || !l.when(w, this)) continue;
+      this.cur = { l, t: 0 };
+      if (l.max) this.fresh.add(l.id);
+      this.el.replaceChildren(...rich(l.text(this.key)));
+      this.el.classList.add('rise');
+      this.app.audio.sfx('ui.page', { bus: 'ui', gain: 0.7 });
+      return;
+    }
+  }
+}

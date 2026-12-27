@@ -16,7 +16,7 @@ export interface NewRun {
 }
 
 export const newRun = (o: NewRun, src: QuiltSource): RunState => ({
-  v: 1, seed: o.seed, night: o.night, mode: o.mode ?? 'night', clock: 0, hp: o.hp ?? 6, buttons: 0,
+  v: 1, seed: o.seed, night: o.night, mode: o.mode ?? 'night', clock: 0, hp: o.hp ?? 6, hpMax: o.hp ?? 6, buttons: 0, bindings: [],
   squares: makeSquares(o.seed, src), at: -1, seams: 0, bosses: [], biomes: [],
   needle: o.needle ?? 'sharp', thread: o.thread ?? 'cotton', notions: [], slips: {}, mem: {}, sewn: [], pins: o.pins ?? [],
   looseThreads: o.looseThreads ?? 0, gentle: o.gentle ?? 0,

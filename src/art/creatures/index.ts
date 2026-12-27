@@ -3,8 +3,9 @@ import type { ArtPack, CreatureArt, HazardArt, PropArt, ShotArt } from './types.
 import type { Recipe } from '../../gfx/atlas.ts';
 import { GARDEN_ART } from '../fray.ts';
 import { SCARECROW_ART } from './scarecrow.ts';
+import { BOX_ART } from '../box.ts';
 
-const PACKS: ArtPack[] = [GARDEN_ART, SCARECROW_ART];
+const PACKS: ArtPack[] = [GARDEN_ART, SCARECROW_ART, BOX_ART];
 
 export const CREATURE_ART = new Map<string, CreatureArt>();
 export const PROP_ART = new Map<string, PropArt>();

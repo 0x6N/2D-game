@@ -31,6 +31,7 @@ export interface MapOpts {
   bandNames: string[];
   bossNames: string[];
   memory: (id: string) => string;
+  rule: (id: string) => { name: string; text: string } | null;
   onGo: (p: NonNullable<Pick>) => void;
   onPause: () => void;
   /** Square just mended, to celebrate on arrival. */
@@ -99,7 +100,7 @@ export class MapScene implements Scene {
       h('div', { class: 'row night' }, u.icon('moon', moonIcon), h('div', { class: 'thread' }, h('i', { style: { width: `${k * 100}%` } }), h('b', { style: { left: `${k * 100}%` } })), u.icon('sun', sunIcon)),
       h('div', { class: 'row time disp' }, clockText(this.run.clock)),
       h('div', { class: 'row stats' },
-        ...Array.from({ length: 6 }, (_, i) => {
+        ...Array.from({ length: this.run.hpMax }, (_, i) => {
           const c = u.icon('hud.heart', heartIcon);
           if (i >= this.run.hp) c.classList.add('out');
           return c;
@@ -142,6 +143,8 @@ export class MapScene implements Scene {
       kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, link.nine ? 'Nine-Patch, twice over: ' : link.four ? 'Four-Patch: ' : 'Matched: '), rich(def.matched)));
     } else kids.push(h('h2', null, tn));
     if (tt) kids.push(h('p', { class: 'small dim' }, tt));
+    const rule = q.rule ? this.o.rule(q.rule) : null;
+    if (rule && q.state !== 'mended') kids.push(h('p', { class: 'small rule' }, h('b', null, `${rule.name}. `), rule.text));
     if (q.state === 'loose') kids.push(h('p', { class: 'small red' }, 'Coming loose. It will be gone after the next square.'));
     if (q.state === 'mended') kids.push(h('div', { class: 'stitch' }), h('p', { class: 'small' }, h('em', null, this.o.memory(q.memory))));
     this.card.replaceChildren(...kids.filter((k): k is Node => k !== null), ...(go ? [go] : []));

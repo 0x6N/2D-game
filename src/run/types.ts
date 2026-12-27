@@ -51,8 +51,11 @@ export interface RunState {
   /** Minutes since 8pm. The night is 600 long. */
   clock: number;
   hp: number;
+  hpMax: number;
   buttons: number;
   squares: Square[];
+  /** Bindings taken from crossed seams. */
+  bindings: string[];
   /** Index of the square the doll is standing on, or -1 on the hem. */
   at: number;
   /** Bands whose seam boss is beaten. */

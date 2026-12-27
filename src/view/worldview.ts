@@ -67,6 +67,11 @@ export class WorldView {
   private toastY = 0;
   private cam = { x: 0, y: 0, zoom: 1 };
   shakeScale = 1;
+  /** Locks the camera (title, story scenes). */
+  fixedCam: { x: number; y: number; zoom: number } | null = null;
+  asleep = false;
+  /** Extra sprites drawn above everything in the world. */
+  overlay: ((b: Renderer['batch'], t: number) => void) | null = null;
   threadColor: Rgb = RED;
   threadGlow = 0;
   faded = 1;
@@ -444,10 +449,15 @@ export class WorldView {
     const mx = Math.max(0, a.w / 2 + 70 - vw / 2), my = Math.max(0, a.h / 2 + 70 - vh / 2);
     tx = clamp(tx, -mx, mx);
     ty = clamp(ty, -my, my);
+    if (this.fixedCam) {
+      tx = this.fixedCam.x;
+      ty = this.fixedCam.y;
+      this.cam.zoom = this.fixedCam.zoom;
+    }
     if (this.t < 0.1) {
       this.cam.x = tx;
       this.cam.y = ty;
-      this.cam.zoom = zoomT;
+      this.cam.zoom = this.fixedCam?.zoom ?? zoomT;
     }
     this.cam.x = damp(this.cam.x, tx, 5.2, dt);
     this.cam.y = damp(this.cam.y, ty, 5.2, dt);
@@ -555,6 +565,7 @@ export class WorldView {
     this.numbers.draw(b);
     if (opts.hud !== false) this.drawTally(b, px, py, dt);
     this.drawToasts(b, dt);
+    this.overlay?.(b, this.t);
     b.flush(cv);
 
     this.lights(px, py);
@@ -604,7 +615,8 @@ export class WorldView {
   private drawPlayer(x: number, y: number): void {
     const p = this.w.player, q = this.pose;
     this.run = damp(this.run, p.moving && p.state === 'free' ? 1 : 0, 14, 1 / 60);
-    if (p.state === 'dead') this.deadT += 1 / 60;
+    if (p.state === 'dead' || this.asleep) this.deadT = Math.min(3, this.deadT + 1 / 60);
+    else this.deadT = Math.max(0, Math.min(0.6, this.deadT) - 1 / 24);
     q.x = x;
     q.y = y - 4;
     q.aim = p.aim;

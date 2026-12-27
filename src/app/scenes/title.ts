@@ -1,0 +1,177 @@
+// The title is the tutorial: ten embroidered letters, a needle, and nothing else to do with it.
+import type { App, Scene } from '../app.ts';
+import { World } from '../../sim/world.ts';
+import { Arena } from '../../sim/arena.ts';
+import type { PropDef } from '../../sim/ents.ts';
+import { DT, noInput } from '../../sim/types.ts';
+import { WorldView } from '../../view/worldview.ts';
+import { DEFAULT_MOOD } from '../../gfx/renderer.ts';
+import { TITLE_FLOOR } from '../../art/floors.ts';
+import { h, rich } from '../../ui/kit.ts';
+import { keyName } from '../input.ts';
+import { clamp } from '../../core/math.ts';
+import { addPack } from '../../art/creatures/index.ts';
+import { letter } from '../../art/lettering.ts';
+import { FONT } from '../../view/numbers.ts';
+import { Foley } from '../../audio/foley.ts';
+
+const WORD = 'WHIPSTITCH';
+const letterDef = (ch: string): PropDef => ({ id: `letter-${ch}`, r: 34, solid: false, fixed: false, weight: 4, mass: 0.7 });
+addPack({
+  props: [...new Set(WORD)].map((ch) => ({
+    id: `letter-${ch}`, shadow: 0.9,
+    recipes: { [`letter/${ch}`]: (e) => letter(e, FONT, ch, 0, 40, { size: 118, color: 0xd2332e, outline: 0x7d1a1e, under: 0x7d1a1e, align: 'center', angle: -0.35, w: 3.3, outlineW: 3.4 }) },
+    draw: (g, p, t) => {
+      const wb = Math.sin(p.wobble * 15) * p.wobble * 0.22;
+      g.part(`letter/${ch}`, 0, Math.sin(t * 1.2 + p.id) * 1.6, wb + (p.yank ? t * 8 : 0) + Math.sin(t * 0.8 + p.id * 2) * 0.012, 1 + p.wobble * 0.08);
+    },
+  })),
+});
+
+export interface TitleOpts {
+  /** First time ever: no menu, just the needle. */
+  fresh: boolean;
+  canContinue: boolean;
+  onBegin: () => void;
+  onContinue: () => void;
+  onSettings: () => void;
+  onCredits: () => void;
+}
+
+export class TitleScene implements Scene {
+  private readonly w: World;
+  private readonly view: WorldView;
+  private readonly foley: Foley;
+  private readonly inp = noInput();
+  private acc = 0;
+  private t = 0;
+  private lunges = 0;
+  private pulled = -1;
+  private prompt: HTMLElement;
+  private shown = '';
+  private menu: HTMLElement | null = null;
+  private close: (() => void) | null = null;
+  private awake: boolean;
+  private strung = 0;
+
+  constructor(private readonly app: App, private readonly o: TitleOpts) {
+    app.r.mood = { ...DEFAULT_MOOD, ambientK: 0.7, keyK: 0.98, vignette: 0.5, void0: 0x0d0c18, void1: 0x1c1932 };
+    const w = (this.w = new World(new Arena(['##########', '##########', '##########', '##########'], 150), 5, new Map()));
+    w.autoClear = false;
+    w.stats.spool = 12;
+    w.stats.lungeDist = 250;
+    w.applyStats = () => undefined;
+    const gap = 118, x0 = -((WORD.length - 1) * gap) / 2;
+    [...WORD].forEach((ch, i) => w.addProp(letterDef(ch), x0 + i * gap, -70 + Math.sin(i * 1.7) * 9));
+    w.player.x = w.player.px = 0;
+    w.player.y = w.player.py = 150;
+    w.player.aim = 0.8;
+    this.view = new WorldView(app.r, w, TITLE_FLOOR, 77);
+    this.view.faded = 0;
+    this.view.fixedCam = { x: 0, y: 10, zoom: 0.86 };
+    this.foley = new Foley(app.audio, w, () => 0, () => 640);
+    this.awake = !o.fresh;
+    this.view.asleep = o.fresh;
+    this.prompt = h('div', { class: 'prompt ink' });
+    app.ui.root.append(this.prompt);
+    if (!o.fresh) this.openMenu();
+  }
+
+  private openMenu(): void {
+    const u = this.app.ui, o = this.o;
+    this.menu = h('div', { class: 'titlemenu rise' },
+      o.canContinue ? u.button('Pick up where you left off', o.onContinue) : null,
+      u.button(o.canContinue ? 'To the sewing box' : 'To the sewing box', o.onBegin, { class: o.canContinue ? 'quiet' : '' }),
+      u.button('Settings', o.onSettings, { class: 'quiet' }),
+      u.button('Credits', o.onCredits, { class: 'quiet' }));
+    u.root.append(this.menu);
+    queueMicrotask(() => this.menu?.querySelector('button')?.focus({ preventScroll: true }));
+  }
+
+  dispose(): void {
+    this.view.dispose();
+    this.prompt.remove();
+    this.menu?.remove();
+    this.close?.();
+  }
+  pause(): void {
+    this.o.onSettings();
+  }
+
+  private say(s: string): void {
+    if (s === this.shown) return;
+    this.shown = s;
+    this.prompt.replaceChildren(...rich(s));
+    this.prompt.classList.remove('rise');
+    void this.prompt.offsetWidth;
+    if (s) this.prompt.classList.add('rise');
+  }
+
+  private keys(): { lunge: string; pull: string } {
+    const d = this.app.input.device, b = this.app.input.binds;
+    if (d === 'pad') return { lunge: '[[A]]', pull: '[[X]]' };
+    if (d === 'touch') return { lunge: '**Swipe**', pull: '**Tap**' };
+    return { lunge: `[[${keyName(b.lunge[0]!)}]]`, pull: `[[${keyName(b.pull[0]!)}]]` };
+  }
+
+  update(dt: number): void {
+    const w = this.w, app = this.app;
+    this.t += dt;
+    if (!app.ui.modal) {
+      const [sx, sy] = app.toScreen(w.player.x, w.player.y - 8);
+      app.input.sample(this.inp, sx, sy);
+      if (!this.awake) {
+        if (this.inp.lunge || this.inp.pull || this.inp.mx || this.inp.my) {
+          this.awake = true;
+          this.view.asleep = false;
+          this.t = 0;
+        }
+        this.inp.lunge = this.inp.pull = false;
+        this.inp.mx = this.inp.my = 0;
+      }
+      this.acc += dt;
+      let n = 0;
+      while (this.acc >= DT && n++ < 12) {
+        this.acc -= DT;
+        w.step(this.inp);
+        this.inp.lunge = this.inp.pull = this.inp.notion = false;
+      }
+      for (const e of w.events) {
+        if (e.e === 'lunge') this.lunges++;
+        if (e.e === 'pull') {
+          this.strung = e.n;
+          if (e.n >= 3) this.pulled = 0;
+        }
+        this.foley.on(e);
+      }
+      this.view.consume(w.events);
+      w.events.length = 0;
+    }
+    const k = this.keys(), b = w.thread.beads.length;
+    if (!this.awake) this.say(this.t > 1.2 ? (app.input.device === 'touch' ? 'Tap to wake her' : 'Press anything') : '');
+    else if (this.o.fresh && this.pulled < 0) {
+      if (b >= 3) this.say(`${k.pull} to pull it tight`);
+      else if (this.lunges < 1 || this.t > 2) this.say(b > 0 ? 'Go through some more' : `${k.lunge} to lunge. Go *through* the letters`);
+    } else this.say('');
+    if (this.pulled >= 0) {
+      this.pulled += dt;
+      if (this.o.fresh && this.pulled > 1.5 && this.strung >= 3 && !app.busy) {
+        this.strung = 0;
+        this.o.onBegin();
+      }
+      // Returning players may play with the letters for as long as they like.
+      if (!this.o.fresh && this.pulled > 2.2) {
+        this.pulled = -1;
+        const gap = 118, x0 = -((WORD.length - 1) * gap) / 2;
+        w.props.forEach((p, i) => {
+          p.x = x0 + i * gap;
+          p.y = -70 + Math.sin(i * 1.7) * 9;
+          p.wobble = 1;
+        });
+      }
+    }
+    this.foley.update(dt);
+    app.audio.mix({ main: 1 }, 0.3);
+    this.view.frame(clamp(this.acc / DT, 0, 1), dt, { hud: this.o.fresh });
+  }
+}

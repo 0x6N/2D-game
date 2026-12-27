@@ -24,6 +24,8 @@ export interface FloorPalette {
   /** Embroidered scatter. */
   scatter: (e: Emb, x: number, y: number, rng: Rng) => void;
   scatterCount: number;
+  /** One uninterrupted cloth: no pieced blocks. */
+  plain?: boolean;
 }
 
 type Block = 'plain' | 'four' | 'tri' | 'pinwheel' | 'diamond' | 'nine' | 'geese';
@@ -46,7 +48,7 @@ export const quiltFloor = (a: Arena, pal: FloorPalette, seed: number): Emb => {
     used.set(`${f.cx},${f.cy}`, gi);
     const g = pal.ground[gi]!, ac = rng.pick(pal.accent), ac2 = rng.pick(pal.accent);
     const checker = (f.cx + f.cy) % 2 === 0;
-    const type: Block = checker ? rng.weighted<Block>(['plain', 'diamond'], (b) => (b === 'plain' ? 4 : 1)) : rng.weighted<Block>(['plain', 'four', 'tri', 'pinwheel', 'nine', 'geese'], (b) => (b === 'plain' ? 3 : 1.1));
+    const type: Block = pal.plain ? 'plain' : checker ? rng.weighted<Block>(['plain', 'diamond'], (b) => (b === 'plain' ? 4 : 1)) : rng.weighted<Block>(['plain', 'four', 'tri', 'pinwheel', 'nine', 'geese'], (b) => (b === 'plain' ? 3 : 1.1));
     const h = c / 2;
     if (type === 'plain') cloth(S.rect(x0, y0, c, c), g, 30, 0.42);
     else if (type === 'four') {
@@ -137,5 +139,29 @@ export const GARDEN_FLOOR: FloorPalette = {
       const a = r.angle();
       e.sprig(S.curve(S.pts(x, y, x + Math.cos(a) * 16, y + Math.sin(a) * 16, x + Math.cos(a + 0.35) * 34, y + Math.sin(a + 0.35) * 34)), 0x6f8f55, 0x86a866, { leafLen: 9, every: 8, w: 1.6, gloss: 0.4 });
     } else for (let i = 0; i < 5; i++) e.knot(x + r.spread(22), y + r.spread(18), 2, r.pick([0xf3ead0, 0xe8c26a, 0xe9a7a0]));
+  },
+};
+
+/** The title: one big linen sampler, bordered and calm. */
+export const TITLE_FLOOR: FloorPalette = {
+  ground: [{ color: 0xe6d9bd }, { color: 0xe3d5b6 }],
+  accent: [{ color: 0xe6d9bd }],
+  binding: { color: 0x7d3c4a, weave: Weave.Velvet },
+  quilting: 0xf7eeda,
+  scatterCount: 30,
+  plain: true,
+  scatter: (e, x, y, r) => {
+    // Keep the middle clear for the word.
+    if (Math.abs(y + 70) < 92 && Math.abs(x) < 640) return;
+    const k = r.next();
+    if (k < 0.62) {
+      const s = r.range(7, 11);
+      e.stem(S.curve(S.pts(x + r.spread(5), y + s * 2.8, x + r.spread(3), y + s * 1.3, x, y)), 0x5f8a58, { w: 1.9 });
+      e.satin(S.leaf(x, y + s * 2, s * 1.4, s * 0.6, 0.5), 0x7fa66a, 1, { w: 1.6 });
+      e.flower(x, y, s, r.pick([0x5b84b8, 0xe9b44c, 0xc7637a, 0x8a6bb0]), 0xf6e6b8, r.int(5, 7));
+    } else {
+      const a = r.angle();
+      e.sprig(S.curve(S.pts(x, y, x + Math.cos(a) * 20, y + Math.sin(a) * 20, x + Math.cos(a + 0.4) * 42, y + Math.sin(a + 0.4) * 42)), 0x5f8a58, 0x7fa66a, { leafLen: 12, every: 9, w: 1.8 });
+    }
   },
 };

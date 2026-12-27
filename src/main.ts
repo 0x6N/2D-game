@@ -1,20 +1,20 @@
 import { App } from './app/app.ts';
-import { Night } from './app/night.ts';
+import { Game } from './app/game.ts';
+import './content/load.ts';
 
 const boot = async (): Promise<void> => {
   const stage = document.getElementById('stage')!;
   const canvas = document.getElementById('gl') as HTMLCanvasElement;
   const app = new App(canvas, stage);
-  await document.fonts?.ready;
-  const begin = (): void => {
-    const n = new Night(app, (Math.random() * 1e9) | 0);
-    n.onOver = () => begin();
-    n.map();
-  };
-  begin();
+  try {
+    await Promise.all(['400 20px Alegreya', '700 20px Alegreya', 'italic 20px Alegreya', '20px Caprasimo'].map((f) => document.fonts.load(f)));
+  } catch { /* fall back to system serif */ }
+  const game = new Game(app);
+  (globalThis as unknown as { app: App; game: Game }).app = app;
+  (globalThis as unknown as { game: Game }).game = game;
+  game.title();
   app.start();
   document.getElementById('boot')?.remove();
-  (globalThis as unknown as { app: App }).app = app;
 };
 
 boot().catch((e: unknown) => {

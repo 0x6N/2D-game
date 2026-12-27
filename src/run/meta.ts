@@ -1,0 +1,147 @@
+// What the sewing box remembers between nights.
+import type { RunState } from './types.ts';
+import type { Cond, Convo, NpcId, Range } from '../content/text/types.ts';
+import { Rng } from '../core/rng.ts';
+
+export interface Meta {
+  v: 1;
+  nights: number;
+  /** Nights that reached the last square. */
+  full: number;
+  words: string[];
+  /** Furthest seam ever crossed (0-4). */
+  best: number;
+  done: boolean;
+  buttons: number;
+  heard: Record<string, number>;
+  /** Night on which each neighbour last had something new to say. */
+  talked: Record<string, number>;
+  tin: string[];
+  memories: string[];
+  patterns: Record<string, number>;
+  patches: string[];
+  foes: Record<string, number>;
+  needles: string[];
+  threads: string[];
+  pins: string[];
+  worn: string[];
+  needle: string;
+  thread: string;
+  looseThreads: number;
+  maxLoose: number;
+  trials: Record<string, number>;
+  medals: string[];
+  learned: string[];
+  petted: number;
+  last: LastNight | null;
+  bestPull: number;
+  bestHand: string;
+  totals: { kills: number; pulls: number; beads: number; hurt: number; mended: number; time: number; sewn: number; buttons: number };
+  /** Finished quilts, newest first: enough to redraw them. */
+  gallery: QuiltRecord[];
+  /** Where she fell, and the thread still hanging there. */
+  hanging: { band: number; path: number[]; beads: number } | null;
+  daily: Record<string, number>;
+  sleepless: number;
+  seed: number;
+}
+
+export interface LastNight {
+  end: 'fell' | 'dawn' | 'finished';
+  seams: number;
+  mended: number;
+  by: string;
+  pull: number;
+  hurt: number;
+  needle: string;
+  thread: string;
+}
+
+export interface QuiltRecord {
+  night: number;
+  name: string;
+  squares: { c: number; r: number; f: string; p: string | null; m: string; s: number[] | null }[];
+  seams: number;
+  end: string;
+  best: number;
+}
+
+export const newMeta = (): Meta => ({
+  v: 1, nights: 0, full: 0, words: [], best: 0, done: false, buttons: 0, heard: {}, talked: {}, tin: [], memories: [], patterns: {}, patches: [], foes: {},
+  needles: ['sharp'], threads: ['cotton'], pins: [], worn: [], needle: 'sharp', thread: 'cotton', looseThreads: 0, maxLoose: 0, trials: {}, medals: [], learned: [], petted: 0, last: null,
+  bestPull: 0, bestHand: '', totals: { kills: 0, pulls: 0, beads: 0, hurt: 0, mended: 0, time: 0, sewn: 0, buttons: 0 }, gallery: [], hanging: null, daily: {}, sleepless: 0, seed: 1 + Math.floor(Math.random() * 2e9),
+});
+
+const ADJ = ['Patient', 'Lopsided', 'Stubborn', 'Moonlit', 'Unlikely', 'Second-Best', 'Borrowed', 'Rainy', 'Upstairs', 'Quarrelsome', 'Buttoned', 'Mended', 'Sleepless', 'Small Hours', 'Crooked', 'Brave', 'Threadbare', 'Sunday', 'Unfinished', 'Homemade', 'Left-Handed', 'Draughty', 'Slightly Singed', 'Two-Kettle'];
+const NOUN = ['Quilt', 'Blanket', 'Counterpane', 'Coverlet', 'Eiderdown', 'Bedspread', 'Throw', 'Wrap'];
+const OF = ['Plums', 'Gulls', 'Cold Toast', 'the Back Stairs', 'Low Tide', 'Odd Socks', 'the Wrong Bus', 'Birdsong', 'Ironed Sheets', 'the Good Lamp', 'Early Trains', 'Marmalade', 'Loose Change', 'the Coal Hole', 'Warm Milk', 'Pencil Marks', 'Harbour Lights', 'the Last Biscuit'];
+
+export const quiltName = (seed: number): string => {
+  const r = new Rng(seed ^ 0x77e1);
+  return r.chance(0.5) ? `The ${r.pick(ADJ)} ${r.pick(NOUN)}` : `The ${r.pick(NOUN)} of ${r.pick(OF)}`;
+};
+
+const inR = (v: number, r: Range | undefined): boolean => r === undefined || (v >= r[0] && (r[1] === undefined || v <= r[1]));
+const list = (x: string | readonly string[] | undefined): readonly string[] => (x === undefined ? [] : typeof x === 'string' ? [x] : x);
+
+export const holds = (m: Meta, c: Cond | undefined): boolean => {
+  if (!c) return true;
+  const l = m.last;
+  return inR(m.nights, c.nights) && inR(m.full, c.full) && inR(m.words.length, c.words) && inR(m.best, c.best) &&
+    (c.last === undefined || (l !== null && inR(l.seams, c.last))) && (c.end === undefined || l?.end === c.end) &&
+    (c.by === undefined || (l !== null && list(c.by).includes(l.by))) && (c.pull === undefined || (l !== null && inR(l.pull, c.pull))) &&
+    list(c.after).every((i) => m.heard[i] !== undefined) && list(c.before).every((i) => m.heard[i] === undefined) &&
+    (c.needle === undefined || (l?.needle ?? m.needle) === c.needle) && (c.thread === undefined || (l?.thread ?? m.thread) === c.thread) &&
+    (c.hurt === undefined || (l !== null && inR(l.hurt, c.hurt))) && (c.done === undefined || c.done === m.done);
+};
+
+/** The best thing this neighbour could say now. New conversations first; repeatable barks as a fallback. */
+export const nextConvo = (m: Meta, all: readonly Convo[], who: NpcId, rng: Rng): Convo | null => {
+  const ok = all.filter((c) => c.who === who && holds(m, c.when));
+  const fresh = ok.filter((c) => !c.again && m.heard[c.id] === undefined);
+  // One fresh conversation per neighbour per evening, except the really important ones.
+  const already = m.talked[who] === m.nights;
+  const pool = fresh.filter((c) => !already || (c.weight ?? 1) >= 7);
+  if (pool.length) {
+    const top = Math.max(...pool.map((c) => c.weight ?? 1));
+    const best = pool.filter((c) => (c.weight ?? 1) >= top - 0.01);
+    return rng.pick(best);
+  }
+  const barks = ok.filter((c) => c.again);
+  if (!barks.length) return null;
+  const least = Math.min(...barks.map((c) => m.heard[c.id] ?? -1));
+  return rng.pick(barks.filter((c) => (m.heard[c.id] ?? -1) <= least + 2));
+};
+export const hasNews = (m: Meta, all: readonly Convo[], who: NpcId): boolean =>
+  all.some((c) => c.who === who && !c.again && m.heard[c.id] === undefined && holds(m, c.when) && (m.talked[who] !== m.nights || (c.weight ?? 1) >= 7));
+
+/** Folds a finished night into the box's memory. */
+export const bank = (m: Meta, run: RunState, by: string): void => {
+  const s = run.stats, t = m.totals;
+  m.nights++;
+  m.buttons += run.buttons;
+  m.best = Math.max(m.best, run.seams);
+  t.kills += s.kills;
+  t.pulls += s.pulls;
+  t.beads += s.beads;
+  t.hurt += s.hurt;
+  t.mended += s.mended;
+  t.time += s.time;
+  t.sewn += s.sewn;
+  t.buttons += run.buttons;
+  for (const [k, v] of Object.entries(s.patterns)) m.patterns[k] = (m.patterns[k] ?? 0) + v;
+  if (s.best > m.bestPull) {
+    m.bestPull = s.best;
+    m.bestHand = s.bestHand;
+  }
+  m.last = { end: run.over === '' ? 'dawn' : run.over, seams: run.seams, mended: s.mended, by, pull: s.best, hurt: s.hurt, needle: run.needle, thread: run.thread };
+  if (run.over === 'finished') {
+    m.full++;
+    if (run.looseThreads >= m.maxLoose) m.maxLoose = Math.min(10, run.looseThreads + 1);
+  }
+  m.gallery.unshift({
+    night: m.nights, name: quiltName(run.seed), seams: run.seams, end: run.over, best: s.best,
+    squares: run.squares.filter((q) => q.state === 'mended').map((q) => ({ c: q.c, r: q.r, f: q.fabric, p: q.patch, m: q.memory, s: q.stitch })),
+  });
+  m.gallery.length = Math.min(m.gallery.length, 30);
+};

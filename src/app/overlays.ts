@@ -1,0 +1,256 @@
+// Everything that opens on top: pause, settings, talk, shops, choices, endings of nights.
+import type { App } from './app.ts';
+import { h, rich } from '../ui/kit.ts';
+import { DEFAULT_BINDS, keyName, type Action } from './input.ts';
+import { defaultSettings } from './settings.ts';
+import type { Line, Speaker } from '../content/text/types.ts';
+import { PATTERN_IDS, PATTERNS } from '../sim/patterns.ts';
+import type { RunState } from '../run/types.ts';
+import { portrait } from '../art/portraits.ts';
+
+const NAMES: Record<Speaker, string> = { pomfret: 'Mr. Pomfret', agnes: 'Dame Agnes', reel: 'Reel', inch: 'Inch', tin: 'The Button Tin', cat: 'Herringbone', unwin: 'Mr. Unwin', wick: 'Wick', pocket: 'Pocket', narr: '' };
+
+/** Shows lines one at a time. Resolves when the last has been read. */
+export const talk = (app: App, owner: Speaker, lines: readonly Line[]): Promise<void> => new Promise((done) => {
+  let i = -1, full = '', shown = 0, timer = 0, blip = 0;
+  const face = h('div', { class: 'face' }), who = h('div', { class: 'who' }), say = h('div', { class: 'say' }), more = h('div', { class: 'more disp' }, '✂');
+  const box = h('div', { class: 'talk linen on drop' }, face, h('div', { class: 'grow' }, who, say), more);
+  const layer = h('div', { class: 'layer on', onclick: () => next() }, box);
+  const render = (): void => {
+    // Typed text without breaking inline markup: hide the tail with a transparent span.
+    const plain = full.replace(/\*\*|\*|\[\[|\]\]/g, '');
+    if (shown >= plain.length) {
+      say.replaceChildren(...rich(full));
+      more.style.visibility = 'visible';
+    } else {
+      say.replaceChildren(document.createTextNode(plain.slice(0, shown)), h('span', { style: { opacity: '0' } }, plain.slice(shown)));
+      more.style.visibility = 'hidden';
+    }
+  };
+  let speaker: Speaker = owner;
+  const next = (): void => {
+    const len = full.replace(/\*\*|\*|\[\[|\]\]/g, '').length;
+    if (i >= 0 && shown < len) {
+      shown = len;
+      render();
+      return;
+    }
+    i++;
+    if (i >= lines.length) {
+      clearInterval(timer);
+      close();
+      done();
+      return;
+    }
+    const l = lines[i]!;
+    speaker = typeof l === 'string' ? owner : l[0];
+    full = typeof l === 'string' ? l : l[1];
+    shown = app.settings.calm ? full.length : 0;
+    who.textContent = NAMES[speaker];
+    box.classList.toggle('narr', speaker === 'narr');
+    const p = speaker === 'narr' ? null : portrait(speaker);
+    face.replaceChildren(...(p ? [app.ui.icon(`face.${speaker}`, p, 2)] : []));
+    face.style.display = p ? '' : 'none';
+    face.classList.remove('pop');
+    void face.offsetWidth;
+    face.classList.add('pop');
+    app.audio.sfx('ui.page', { bus: 'ui', gain: 0.6 });
+    render();
+  };
+  timer = window.setInterval(() => {
+    const plain = full.replace(/\*\*|\*|\[\[|\]\]/g, '');
+    if (shown >= plain.length) return;
+    shown = Math.min(plain.length, shown + 2);
+    if (speaker !== 'narr' && blip++ % 2 === 0 && /[a-z0-9]/i.test(plain[shown - 1] ?? '')) app.audio.sfx(`talk.${speaker}`, { bus: 'ui', gain: 0.75, jitter: 0.09, min: 0.045 });
+    render();
+  }, 26);
+  layer.addEventListener('ui', (e) => {
+    const a = (e as CustomEvent<string>).detail;
+    if (a === 'ok' || a === 'back' || a === 'right' || a === 'down') {
+      e.preventDefault();
+      next();
+    }
+  });
+  layer.tabIndex = 0;
+  const close = app.ui.push(layer, null, layer);
+  next();
+});
+
+const slider = (app: App, label: string, get: () => number, set: (v: number) => void, max = 1, fmt = (v: number): string => `${Math.round(v * 100)}`): HTMLElement => {
+  const val = h('span', { class: 'val' }, fmt(get())), fill = h('i', { style: { width: `${(get() / max) * 100}%` } });
+  const bar = h('div', { class: 'bar on', onclick: (e: MouseEvent) => {
+    const r = bar.getBoundingClientRect();
+    put(((e.clientX - r.left) / r.width) * max);
+  } }, fill);
+  const put = (v: number): void => {
+    v = Math.round(Math.max(0, Math.min(max, v)) * 20) / 20;
+    set(v);
+    val.textContent = fmt(v);
+    fill.style.width = `${(v / max) * 100}%`;
+    app.apply();
+    app.ui.onSound('ui.move');
+  };
+  const row = h('div', { class: 'opt on', tabindex: '0', 'data-nav': true }, h('span', { class: 'grow' }, label), bar, val);
+  row.addEventListener('ui', (e) => {
+    const a = (e as CustomEvent<string>).detail;
+    if (a === 'left' || a === 'right') {
+      e.preventDefault();
+      put(get() + (a === 'right' ? 0.05 : -0.05) * max);
+    }
+  });
+  return row;
+};
+const choice = <T extends string | number | boolean>(app: App, label: string, opts: readonly (readonly [T, string])[], get: () => T, set: (v: T) => void, note?: string): HTMLElement => {
+  const val = h('span', { class: 'pick' });
+  const paint = (): void => void (val.textContent = opts.find((o) => o[0] === get())?.[1] ?? String(get()));
+  const move = (d: number): void => {
+    const i = opts.findIndex((o) => o[0] === get());
+    set(opts[(i + d + opts.length) % opts.length]![0]);
+    paint();
+    app.apply();
+    app.resize();
+    app.ui.onSound('ui.move');
+  };
+  paint();
+  const row = h('div', { class: 'opt on', tabindex: '0', 'data-nav': true }, h('span', { class: 'grow' }, label, note ? h('small', null, note) : null),
+    h('button', { class: 'arrow on', tabindex: '-1', onclick: () => move(-1), 'aria-label': 'previous' }, '‹'), val, h('button', { class: 'arrow on', tabindex: '-1', onclick: () => move(1), 'aria-label': 'next' }, '›'));
+  row.addEventListener('ui', (e) => {
+    const a = (e as CustomEvent<string>).detail;
+    if (a === 'left' || a === 'right') {
+      e.preventDefault();
+      move(a === 'right' ? 1 : -1);
+    }
+  });
+  return row;
+};
+
+const ONOFF = [[true, 'On'], [false, 'Off']] as const;
+
+export const settings = (app: App, onClose: () => void = () => undefined): void => {
+  const s = app.settings;
+  const tabs: [string, () => HTMLElement[]][] = [
+    ['Sound', () => [
+      slider(app, 'Everything', () => s.master, (v) => (s.master = v)),
+      slider(app, 'Music', () => s.music, (v) => (s.music = v)),
+      slider(app, 'Effects', () => s.sfx, (v) => (s.sfx = v)),
+    ]],
+    ['Picture', () => [
+      choice(app, 'Quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, () => s.quality, (v) => (s.quality = v)),
+      slider(app, 'Screen shake', () => s.shake, (v) => (s.shake = v), 1.5),
+      slider(app, 'Flashes', () => s.flash, (v) => (s.flash = v)),
+      choice(app, 'Text size', [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']] as const, () => s.textScale, (v) => (s.textScale = v)),
+      choice(app, 'Calm motion', ONOFF, () => s.calm, (v) => (s.calm = v), 'Fewer bounces, no typing effect'),
+      choice(app, 'Show a timer', ONOFF, () => s.showTimer, (v) => (s.showTimer = v)),
+      h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Full screen'), app.ui.button('Toggle', () => {
+        if (document.fullscreenElement) void document.exitFullscreen();
+        else document.documentElement.requestFullscreen?.().catch(() => undefined);
+      }, { class: 'quiet small' })),
+    ]],
+    ['Help', () => [
+      choice(app, 'Gentle nights', [[0, 'Off'], [1, 'A little'], [2, 'Some'], [3, 'Plenty'], [4, 'Lots'], [5, 'Can\'t be hurt']] as const, () => s.gentle, (v) => (s.gentle = v), 'Softens the Fray. Change it whenever you like; nothing is locked away for using it.'),
+      choice(app, 'Strong thread', ONOFF, () => s.strongThread, (v) => (s.strongThread = v), 'Being hurt does not break your thread'),
+      slider(app, 'Game speed', () => s.speed, (v) => (s.speed = Math.max(0.5, v)), 1),
+      slider(app, 'Aim help', () => s.assist, (v) => (s.assist = v)),
+    ]],
+    ['Controls', () => [
+      choice(app, 'Lunge toward', [['cursor', 'the pointer'], ['move', 'where you walk']] as const, () => s.aimMode, (v) => (s.aimMode = v)),
+      choice(app, 'Hold to keep lunging', ONOFF, () => s.holdRepeat, (v) => (s.holdRepeat = v)),
+      choice(app, 'Rumble', ONOFF, () => s.rumble, (v) => (s.rumble = v)),
+      ...(['up', 'left', 'down', 'right', 'lunge', 'pull', 'notion', 'interact', 'pause'] as Action[]).map((a) => {
+        const names: Record<string, string> = { up: 'Walk up', down: 'Walk down', left: 'Walk left', right: 'Walk right', lunge: 'Lunge', pull: 'Pull', notion: 'Use notion', interact: 'Talk / confirm', pause: 'Pause' };
+        const keys = h('button', { class: 'keys on', onclick: () => listen() });
+        const paint = (): void => keys.replaceChildren(...s.binds[a].map((k) => h('span', { class: 'key' }, keyName(k))));
+        const listen = (): void => {
+          keys.replaceChildren(h('em', null, 'press a key...'));
+          const take = (code: string): void => {
+            window.removeEventListener('keydown', kd, true);
+            window.removeEventListener('mousedown', md, true);
+            if (code !== 'Escape') {
+              for (const o of Object.keys(s.binds) as Action[]) if (o !== a) s.binds[o] = s.binds[o].filter((k) => k !== code);
+              s.binds[a] = [code, ...s.binds[a].filter((k) => k !== code)].slice(0, 3);
+            }
+            app.apply();
+            paint();
+          };
+          const kd = (e: KeyboardEvent): void => {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            take(e.code);
+          };
+          const md = (e: MouseEvent): void => {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            take(`Mouse${e.button}`);
+          };
+          setTimeout(() => {
+            window.addEventListener('keydown', kd, true);
+            window.addEventListener('mousedown', md, true);
+          }, 60);
+        };
+        paint();
+        return h('div', { class: 'opt' }, h('span', { class: 'grow' }, names[a]!), keys);
+      }),
+      h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Put the keys back'), app.ui.button('Reset', () => {
+        s.binds = structuredClone(DEFAULT_BINDS);
+        app.apply();
+        show(3);
+      }, { class: 'quiet small' })),
+    ]],
+  ];
+  void defaultSettings;
+  const body = h('div', { class: 'scroll on body' }), bar = h('div', { class: 'tabs' });
+  const show = (i: number): void => {
+    bar.replaceChildren(...tabs.map(([n], j) => h('button', { class: `tab on ${i === j ? 'sel' : ''}`, onclick: () => show(j) }, n)));
+    body.replaceChildren(...tabs[i]![1]());
+  };
+  show(0);
+  const panel = h('div', { class: 'panel linen drop' }, h('h1', null, 'Settings'), bar, h('div', { class: 'stitch' }), body, h('div', { class: 'foot' }, app.ui.button('Done', () => back())));
+  const back = (): void => {
+    close();
+    app.apply();
+    onClose();
+  };
+  const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), back);
+};
+
+export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; onAbandon?: () => void }): void => {
+  const u = app.ui;
+  const hands = PATTERN_IDS.map((id) => {
+    const p = PATTERNS[id], lv = o.run?.slips[id] ?? 0;
+    return h('div', { class: 'hand' }, h('b', null, p.name, lv ? h('span', { class: 'red' }, ` +${lv}`) : null), h('span', { class: 'mult' }, `+${(p.base * (1 + lv * 0.5)).toFixed(1).replace(/\.0$/, '')}`), h('p', null, p.how, ' ', h('em', null, p.does)));
+  });
+  const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'twocol' },
+    h('div', { class: 'col side' }, h('h1', null, 'Paused'), u.button('Carry on', () => close()), u.button('Settings', () => settings(app), { class: 'quiet' }), o.onAbandon ? u.button('Give up the night', () => confirm(app, 'Leave it till tomorrow?', 'The night ends here. You keep your buttons.', 'End the night', () => { close(); o.onAbandon!(); }), { class: 'quiet' }) : null, u.button('Save and stop', () => { close(); o.onQuit(); }, { class: 'quiet' })),
+    h('div', { class: 'grow scroll on hands' }, h('h2', null, 'What a thread can say'), ...hands)));
+  const close = u.push(h('div', { class: 'layer veil on center' }, panel), () => close());
+};
+
+export const confirm = (app: App, title: string, text: string, yes: string, go: () => void): void => {
+  const panel = h('div', { class: 'panel narrow felt drop' }, h('h2', null, title), h('p', null, text), h('div', { class: 'row end' }, app.ui.button('No', () => close(), { class: 'quiet' }), app.ui.button(yes, () => { close(); go(); })));
+  const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), () => close());
+};
+
+export interface ChoiceOpt {
+  label: string;
+  note?: string;
+  disabled?: boolean;
+  icon?: HTMLElement | null;
+}
+/** A small story card with options. Resolves to the index picked. */
+export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string }): Promise<number> => new Promise((done) => {
+  const panel = h('div', { class: `panel ${o.cls ?? 'linen'} drop choose` }, h('div', { class: 'row top' }, o.picture ? h('div', { class: 'pic' }, o.picture) : null, h('div', { class: 'grow' }, h('h1', null, o.title), h('p', null, rich(o.text)))),
+    h('div', { class: 'opts' }, ...o.options.map((c, i) => {
+      const b = h('button', { class: 'choice tag on', disabled: c.disabled, onclick: () => {
+        app.ui.onSound('ui.ok');
+        close();
+        done(i);
+      } }, c.icon ?? null, h('span', { class: 'grow' }, h('b', null, rich(c.label)), c.note ? h('small', null, rich(c.note)) : null));
+      return b;
+    })));
+  const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), null);
+});
+
+export const notice = (app: App, title: string, text: string, button = 'Go on', cls = 'linen'): Promise<void> => new Promise((done) => {
+  const panel = h('div', { class: `panel narrow ${cls} drop` }, title ? h('h2', null, title) : null, h('p', null, rich(text)), h('div', { class: 'row end' }, app.ui.button(button, () => { close(); done(); })));
+  const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), () => { close(); done(); });
+});

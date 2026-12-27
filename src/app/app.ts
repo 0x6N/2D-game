@@ -7,6 +7,7 @@ import { Input } from './input.ts';
 import { type Settings, defaultSettings, loadJson, saveJson } from './settings.ts';
 import type { RunState } from '../run/types.ts';
 import { damp } from '../core/math.ts';
+import { Audio } from '../audio/audio.ts';
 
 export interface Scene {
   update(dt: number): void;
@@ -20,6 +21,7 @@ export class App {
   readonly ui: UI;
   readonly snaps: Snapshots;
   readonly input: Input;
+  readonly audio = new Audio();
   settings: Settings;
   scene: Scene | null = null;
   run: RunState | null = null;
@@ -44,6 +46,8 @@ export class App {
       if (this.ui.action(a)) return;
       if (a === 'back' || a === 'pause') this.scene?.pause?.();
     };
+    for (const t of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(t, () => this.audio.unlock());
+    this.ui.onSound = (id) => this.audio.sfx(id, { bus: 'ui' });
     this.apply();
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -57,6 +61,7 @@ export class App {
     this.input.holdToRepeat = s.holdRepeat;
     document.documentElement.style.setProperty('--text', String(s.textScale));
     document.documentElement.classList.toggle('calm', s.calm);
+    this.audio.volumes(s.master, s.music, s.sfx);
     saveJson('settings', s);
   }
 
