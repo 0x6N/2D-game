@@ -95,7 +95,7 @@ tonight are written out in full under Tab (`src/sim/sum.ts`), and each patch say
 * **The Fray spreads.** After each square, one threatened square in the band rots into a hole; the next one
   begins to loosen, visibly, a turn ahead. It never cuts off the way up.
 * Difficulty comes from *where* a square is, not from how many you have mended: detours cost time and stuffing, and make you stronger.
-* Each night's quilt is cut from **four cloths**: the one you packed, and three the night picks.
+* Each night's quilt is cut from **four cloths**: the one you packed, and three the night picks. What you packed is where you begin (never fewer than four squares of it in the garden), and in all but one of the other parts.
 * **Matched**: a patch sharing an edge with a mended patch of the same cloth has its bold bonus on.
   **Four-Patch**: mend a 2x2 and reinforce one of the four. **Nine-Patch**: the middle of a mended 3x3 works twice.
 * **Snarl**: the square where skill is asked for. Something knotted comes out of the first tear and holds it open, and that tear feels a third of anything but the one figure pinned to it. A finer patch, and a notion.

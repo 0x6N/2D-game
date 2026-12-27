@@ -130,12 +130,14 @@ export interface QuiltSource {
   rule: (rng: Rng, band: number, type: SquareType) => string;
 }
 
-export const makeSquares = (seed: number, src: QuiltSource, cloths: readonly Fabric[] = FABRICS): Square[] => {
-  const rng = new Rng(seed).fork('quilt');
+/** `own`: the cloth she packed. It is where she begins, and in every other part of the quilt but one; otherwise there would be no point in asking. */
+export const makeSquares = (seed: number, src: QuiltSource, cloths: readonly Fabric[] = FABRICS, own?: Fabric): Square[] => {
+  const rng = new Rng(seed).fork('quilt'), hers = new Rng(seed).fork('pack'), without = hers.int(1, BANDS - 1);
   const out: Square[] = [];
   for (let b = 0; b < BANDS; b++) {
     // Each band leans toward two or three of tonight's cloths, so clusters form and routes matter.
-    const lean = rng.shuffle([...cloths]).slice(0, rng.chance(0.5) ? 2 : 3);
+    const lean = rng.shuffle([...cloths]).slice(0, rng.chance(0.5) ? 2 : 3), mine = own !== undefined && b !== without;
+    if (mine && !lean.includes(own)) lean[0] = own;
     const cells: Square[] = [];
     for (let j = 0; j < BAND_ROWS; j++)
       for (let c = 0; c < COLS; c++) {
@@ -146,6 +148,11 @@ export const makeSquares = (seed: number, src: QuiltSource, cloths: readonly Fab
     for (const q of cells) if (rng.chance(0.4)) {
       const n = cells.filter((o) => Math.abs(o.c - q.c) + Math.abs(o.r - q.r) === 1);
       q.fabric = rng.pick(n).fabric;
+    }
+    // At least four of it, and those together where they can be.
+    if (mine) for (let i = 0; i < 12 && cells.filter((q) => q.fabric === own).length < 4; i++) {
+      const near = cells.filter((q) => q.fabric !== own && cells.some((o) => o.fabric === own && Math.abs(o.c - q.c) + Math.abs(o.r - q.r) === 1));
+      hers.pick(near.length ? near : cells).fabric = own;
     }
     const free = rng.shuffle(cells.filter((q) => q.r % BAND_ROWS !== 0 || b > 0));
     const take = (t: SquareType, n: number, ok: (q: Square) => boolean = () => true): void => {

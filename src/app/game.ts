@@ -361,7 +361,7 @@ export class Game {
       return;
     }
     const opts: ChoiceOpt[] = FABRICS.map((f) => ({ label: `${FABRIC[f].name}${m.pack === f ? ' - *last night\'s*' : ''}`, note: `For ${FABRIC[f].about}.`, icon: u.icon(`pack.${f}`, (e) => emblem(e, f, 1)) }));
-    const i = await choose(this.app, { title: 'What will you pack?', cls: 'wide linen', text: 'Tonight\'s quilt is cut from four cloths. One of them is whatever you bring.', options: [...opts, { label: 'Whatever comes', note: 'All four up to the night.' }, { label: 'Not yet' }] });
+    const i = await choose(this.app, { title: 'What will you pack?', cls: 'wide linen', text: 'Tonight\'s quilt is cut from four cloths. One of them is whatever you bring, and there will be plenty of it where you begin.', options: [...opts, { label: 'Whatever comes', note: 'All four up to the night.' }, { label: 'Not yet' }] });
     if (i > FABRICS.length) return;
     m.pack = FABRICS[i] ?? null;
     this.setOut(false, FABRICS[i]);

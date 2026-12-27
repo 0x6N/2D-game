@@ -1,5 +1,5 @@
 // Everything about the rules that can be checked without looking at it. node tools/run.mjs tools/test.ts [part of a name]
-import type { RunState } from '../src/run/types.ts';
+import { FABRICS, type RunState } from '../src/run/types.ts';
 import { mercy } from '../src/run/run.ts';
 import { NIGHT, nightOf } from '../src/run/quilt.ts';
 import { LOOSE, looseHooks, loosen, raised } from '../src/run/loose.ts';
@@ -14,9 +14,9 @@ import { DT, noInput } from '../src/sim/types.ts';
 import { PATTERNS, SHAPE_IDS, newStroke, readSet, readShape, restOfStar, type ShapeId, type Stroke } from '../src/sim/patterns.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
 import { buildBoss, buildWorld, makeRoom, strainAt } from '../src/run/rooms.ts';
-import { crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource } from '../src/run/run.ts';
+import { clothsOf, crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource } from '../src/run/run.ts';
 import { activePatches, equip, signed } from '../src/run/build.ts';
-import { bandOf, currentBand, fourPatch, linkOf, reachable, seamOpen } from '../src/run/quilt.ts';
+import { bandOf, currentBand, fourPatch, linkOf, makeSquares, reachable, seamOpen } from '../src/run/quilt.ts';
 import { NEEDLES } from '../src/content/needles.ts';
 import { THREADS } from '../src/content/threads.ts';
 import { NOTIONS } from '../src/content/notions.ts';
@@ -463,6 +463,17 @@ test('loose threads', () => {
   check(room(10).stats.buttonGain > room(0).stats.buttonGain * 1.5, 'it should pay');
 });
 
+test('what she packed is in the quilt', () => {
+  const src = { patch: () => null, memory: () => '', rule: () => '' }, count = (r: RunState, b: number, f: string): number => r.squares.filter((q) => Math.floor(q.r / 3) === b && q.fabric === f).length;
+  for (const pack of FABRICS) for (let seed = 1; seed <= 60; seed++) {
+    const r = newRun({ seed: seed * 7919, night: 9, pack }, src), n = [0, 1, 2, 3].map((b) => count(r, b, pack));
+    check(n[0]! >= 4, `${pack}, seed ${seed}: where she begins (${n.join(' ')})`);
+    check(n.filter((k) => k >= 4).length >= 3, `${pack}, seed ${seed}: and in all but one of the other parts (${n.join(' ')})`);
+  }
+  // Nothing packed, nothing changed: the first quilt of all and the one everybody shares are cut as they always were.
+  const plain = newRun({ seed: 20260, night: 1 }, src).squares.map((q) => q.fabric[0]).join('');
+  check(plain === makeSquares(20260, src, clothsOf(20260)).map((q) => q.fabric[0]).join(''), 'a quilt nobody packed for');
+});
 test('the wall of quilts', () => {
   const wall: { end: string; n: number }[] = [];
   // Two finished ones early on, and then sixty nights of trying.
