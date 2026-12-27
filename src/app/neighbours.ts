@@ -34,6 +34,7 @@ import { COATS, coatById, type Coat } from '../content/coats.ts';
 import { dress } from '../art/coats.ts';
 import { pocketIn } from '../art/portraits.ts';
 
+const num = (n: number): string => n.toLocaleString('en-GB');
 const purse = (m: Meta): string => `You have **${m.buttons.toLocaleString('en-GB')}** button${m.buttons === 1 ? '' : 's'}.`;
 
 export const pinShop = async (app: App, m: Meta): Promise<void> => {
@@ -88,8 +89,12 @@ const wardrobe = async (app: App, m: Meta): Promise<void> => {
 
 /** What it has done so far, for whoever is choosing. */
 const tag = (m: Meta, kind: 'needle' | 'thread', id: string): string => {
-  const n = upWith(m, kind, id);
-  return n < 0 ? '' : ` **All the way up${n ? `, with ${n} left hanging` : ''}.**`;
+  // (With what is in the other hand first: that is one of the crosses on Inch's chart. Then with anything.)
+  const both = kind === 'needle' ? `${id}/${m.thread}` : `${m.needle}/${id}`, n = (m.chart[both] ?? 0) - 1, left = (k: number): string => (k > 0 ? `, with ${k} left hanging` : '');
+  const other = (kind === 'needle' ? THREADS : NEEDLES).find((q) => q.id === (kind === 'needle' ? m.thread : m.needle))?.name ?? '';
+  if (n >= 0) return ` **All the way up with ${other}${left(n)}.**`;
+  const any = upWith(m, kind, id);
+  return any < 0 ? '' : ` **All the way up${left(any)}, but not yet with ${other}.**`;
 };
 export const needles = async (app: App, m: Meta): Promise<void> => {
   const coats = m.heard['reel.over'] !== undefined;
@@ -167,7 +172,7 @@ const openQuilt = (app: App, q: QuiltRecord): void => {
 export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch keeps count', [
   ['Figures', () => {
     const t = m.totals;
-    const rows: [string, string][] = [['Nights', String(m.nights)], ['Full nights', String(m.full)], ['Squares mended', String(t.mended)], ['Best single pull', m.bestPull.toLocaleString()], ['...sewn as', m.bestHand ? m.bestHand.split(',').map((p) => PATTERNS[p as keyof typeof PATTERNS]?.name).join(', ') : '-'], ['Pulls', String(t.pulls)], ['Things strung', String(t.beads)], ['Sewn in for good', String(t.sewn)], ['Stuffing lost', String(t.hurt)], ['Buttons found', String(t.buttons)], ['Time at work', time(t.time)], ['Times the cat was petted', String(m.petted)]];
+    const rows: [string, string][] = [['Nights', num(m.nights)], ['Full nights', num(m.full)], ['Squares mended', num(t.mended)], ['Best single pull', num(m.bestPull)], ['...sewn as', m.bestHand ? m.bestHand.split(',').map((p) => PATTERNS[p as keyof typeof PATTERNS]?.name).join(', ') : '-'], ['Pulls', num(t.pulls)], ['Things strung', num(t.beads)], ['Sewn in for good', num(t.sewn)], ['Stuffing lost', num(t.hurt)], ['Buttons found', num(t.buttons)], ['Time at work', time(t.time)], ['Times the cat was petted', num(m.petted)]];
     return rows.map(([a, b]) => h('div', { class: 'fig' }, h('span', null, a), h('b', null, b)));
   }],
   ['Pattern book', () => {
