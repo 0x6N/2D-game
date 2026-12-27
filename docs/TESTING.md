@@ -44,6 +44,6 @@ A fresh browser context is a first-time player. `tools/playthrough.mjs` is an ex
     node tools/run.mjs tools/gates.ts 3,9 6 average       # rooms, with exploit bots (masher, poker, pinger)
     node tools/run.mjs tools/boss.ts smother 10           # one boss
     node tools/run.mjs tools/patches.ts denim 6 6         # what patches are worth inside real builds
-    node tools/run.mjs tools/solve.ts                     # proves the One Pull puzzles can be done
+    node tools/run.mjs tools/solve.ts check all           # proves the One Pull puzzles can be done, and how hard they are to stumble on
 
 `newcomer`, `player` and `veteran` have a person's attention (they miss things); the others never miss a threat and flatter the game.

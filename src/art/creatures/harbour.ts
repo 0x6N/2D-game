@@ -1074,7 +1074,7 @@ const mooringArt: NonNullable<ArtPack['creatures']>[number] = {
     if (up > 0.05) {
       g.part('mooring/fist', -20, y - 9, lerp(1.2, -1.15, up));
       g.part('mooring/fist', 20, y - 9, lerp(1.9, 4.29, up));
-      g.part('mooring/anchor', 0, y - 30 * up - 8, Math.PI + wag(t, 34, 0.02), 1);
+      if (a !== 'hurl') g.part('mooring/anchor', 0, y - 30 * up - 8, Math.PI + wag(t, 34, 0.02), 1);
     } else {
       const grip = post && !whirl && a !== 'dizzy';
       const pa = post ? Math.atan2(post.y - e.y, post.x - e.x) : 0;
@@ -1087,6 +1087,12 @@ const mooringArt: NonNullable<ArtPack['creatures']>[number] = {
       }
     }
     if (front) rope();
+    // Over it goes, with the rope running out behind; and it is down when it hurts, not before and not after.
+    if (a === 'hurl' && !e.strung) inWorld(g, (X, Y) => {
+      const u = clamp01(k / 0.21), x = lerp(X(g.x), X(n['tx']!), u), ay = lerp(Y(g.y) - 58, Y(n['ty']!) - 5, u) - Math.sin(u * Math.PI) * 40;
+      lay(g, 'mooring/rope', X(g.x), Y(g.y) - 12, x, ay - 14, -14 * (1 - u), 1, t);
+      g.part('mooring/anchor', x, ay, Math.PI * (1 - u) * (c < 0 ? -1 : 1) + 0.16 * u);
+    });
   },
 };
 
@@ -1296,10 +1302,10 @@ const props: NonNullable<ArtPack['props']> = [
       },
     },
     draw: (g, p) => {
-      // Flukes well in.
-      const drop = Math.max(0, 1 - p.age * 12);
-      g.part('prop/gash', 0, 4, 0);
-      g.part('mooring/anchor', 0, -5 - drop * 90, 0.16 + wobble(p, 0.12), 1, 0.96);
+      // Flukes well in, and still humming.
+      const thud = Math.max(0, 1 - p.age * 9);
+      g.part('prop/gash', 0, 4, 0, 1 + thud * 0.3, 1 + thud * 0.3);
+      g.part('mooring/anchor', 0, -5 + thud * 5, 0.16 + wobble(p, 0.12), 1 + thud * 0.12, 0.96 - thud * 0.16);
     },
   },
 ];

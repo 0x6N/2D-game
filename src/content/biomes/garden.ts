@@ -11,7 +11,7 @@ import type { World } from '../../sim/world.ts';
 import type { RoomSpec, Roster } from '../../run/rooms.ts';
 import type { Layout } from '../layouts.ts';
 import type { Rng } from '../../core/rng.ts';
-import { clamp, damp, dampAngle, dist } from '../../core/math.ts';
+import { clamp, damp, dampAngle, dist, pointInPolygon } from '../../core/math.ts';
 import { GARDEN } from '../enemies/garden.ts';
 import { GARDEN_MORE, molehill } from '../enemies/garden_more.ts';
 import { PROPS } from '../props.ts';
@@ -185,6 +185,17 @@ export const washingLine = (w: World, x1: number, x2: number, y: number, seed: n
       if (a * b <= 0 || Math.abs(b) < e.r * 0.4 + 3) peg(e, p);
     }
   });
+  // Hanging up is not the same as being out of reach: a loop round the washing takes the washing too.
+  w.hooks.push({ loop: (_w, l) => {
+    const was = l.n;
+    for (const { e } of on) {
+      if (e.dead || e.yank || w.thread.has(e) || !pointInPolygon(e.x, e.y, l.poly)) continue;
+      w.catch({ ent: e, how: 'ringed', k: l.b, u: w.thread.drawn, hx: e.x, hy: e.y, t: w.t });
+      l.n++;
+      w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: w.thread.beads.length });
+    }
+    if (!was && l.n) w.emit({ e: 'sfx', id: 'loop', x: l.x, y: l.y });
+  } });
   near.n['x2'] = x2;
   near.n['slots'] = slots;
   near.n['gap'] = PEG_GAP;
@@ -225,6 +236,8 @@ const ROSTER: Roster[] = [
   { id: 'thimble', weight: 1.2, from: 2, max: 1 },
 ];
 const PLAIN = ['lint', 'moth'];
+/** Rooms that have been through here before. */
+const SEEN_TO = new WeakSet<RoomSpec>();
 
 /** A square is one small idea, not a parade. Lint and moths, and then one or two others, while everybody is still new. */
 const cast = (w: World, spec: RoomSpec, rng: Rng, d: number): void => {
@@ -279,7 +292,6 @@ const knees = (w: World, spec: RoomSpec, rng: Rng, d: number): void => {
   if (at) {
     const like = rng.pick(l);
     l.splice(rng.int(1, l.length), 0, { ...like, ...at, opensAt: 0.25, swatch: null, burst: rng.shuffle(like.burst.filter((id) => !id.startsWith('*'))), brood: rng.shuffle([...(like.brood ?? [])]) });
-    w.tearTotal = l.length;
     spec.par += 8;
   }
   // The first is hardly a snag, and the last is the one that got caught on the gate.
@@ -296,8 +308,13 @@ const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {
   w.n['windY'] = Math.sin(wind) * 0.6;
 
   const d = Math.log(Math.max(1, spec.hpScale)) / Math.log(1.1);
-  knees(w, spec, rng, d);
-  cast(w, spec, rng, d);
+  // These two rewrite the plan of the room, so once is enough.
+  if (!SEEN_TO.has(spec)) {
+    SEEN_TO.add(spec);
+    knees(w, spec, rng, d);
+    cast(w, spec, rng, d);
+  }
+  w.tearTotal = spec.tears.length;
   let spots = [...spec.furniture], line: { x1: number; x2: number; y: number } | null = null;
   // Two spots facing each other across the bed are a washing line, more often than not.
   for (const a of spots) {

@@ -210,11 +210,11 @@ export const VELVET_ICONS: Record<string, Icon> = {
   }),
   // Again? Oh, go on then.
   'party-piece': icon((h) => {
-    const ear = S.leaf(-4, 1, 25, 9.6, -1.86, 0.6), other = S.blob(S.pts(3, 1, 3.6, -11, 8.6, -20, 15.6, -17.6, 20, -9.6, 15.4, -9, 11.6, -12.4, 9.6, -2));
+    const ear = S.leaf(-4, 0, 24.6, 9.6, -1.86, 0.6), other = S.blob(S.pts(3, 1, 3.6, -11, 8.6, -20, 15.6, -17.6, 20, -9.6, 15.4, -9, 11.6, -12.4, 9.6, -2));
     h.piece(ear, IVORY, 4).satin(S.leaf(-5, -3, 17, 4.4, -1.86, 0.6), ROSE, -1.86, 1.5);
     h.piece(other, IVORY, 4).satin(S.blob(S.pts(6, -6, 7, -12, 10, -16.4, 13, -15, 10, -12, 8.6, -6)), ROSE, 1.2, 1.5);
-    h.piece(S.blob(S.pts(-10, 4, -8.6, -4.4, 0, -7, 8.6, -4.4, 10, 4)), IVORY, 5);
-    for (const d of [-1, 1]) h.satin(S.ellipse(d * 4, -1.4, 1.7, 2), INK, 0, 1.3);
+    h.piece(S.blob(S.pts(-10, 5, -9, -4, -4.6, -8.4, 4.6, -8.4, 9, -4, 10, 5)), IVORY, 5);
+    for (const d of [-1, 1]) h.satin(S.ellipse(d * 4, -3.6, 1.7, 2.1), INK, 0, 1.3);
     const hat = S.pts(-13, 4, 13, 4, 11, 21, -11, 21), brim = S.ellipse(0, 4.4, 20.6, 4.8);
     h.edge(hat).edge(brim).cloth(hat, MAUVE, 5, Weave.Velvet);
     h.satin(S.pts(-12.4, 9, 12.4, 9, 11.8, 14, -11.8, 14), GOLD, 1.57, 1.8);

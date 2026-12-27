@@ -9,7 +9,7 @@
 import type { PatchDef } from '../../run/types.ts';
 import type { World } from '../../sim/world.ts';
 import type { Ent } from '../../sim/types.ts';
-import type { Enemy, Prop, Tear } from '../../sim/ents.ts';
+import type { Enemy, Prop, Shot, Tear } from '../../sim/ents.ts';
 import type { Cinch } from '../../sim/cinch.ts';
 import { Thread } from '../../sim/thread.ts';
 import { materialOf } from '../../sim/world.ts';
@@ -41,6 +41,23 @@ const knock = (w: World, t: Tear, n: number): void => {
   t.strain -= n;
   t.flash = 1;
   w.emit({ e: 'tearHit', ent: t, amount: n, left: t.strain });
+};
+/** Stops a shot in mid-air for a while. It goes on as if nothing had happened, unless somebody has had it down by then. */
+const hang = (w: World, s: Shot, sec: number): void => {
+  const n = s.n;
+  if (s.dead || s.strung || s.yank) return;
+  if ((n['hung'] ?? 0) <= w.t) {
+    n['hungX'] = s.vx;
+    n['hungY'] = s.vy;
+    s.vx = s.vy = 0;
+  }
+  n['hung'] = Math.max(n['hung'] ?? 0, w.t + sec);
+  s.life += sec;
+  w.after(sec, () => {
+    if (s.dead || s.strung || s.yank || n['hung']! > w.t + 1e-6) return;
+    s.vx = n['hungX']!;
+    s.vy = n['hungY']!;
+  });
 };
 const nearestTear = (w: World, x: number, y: number): Tear | null => {
   let best: Tear | null = null, bd = Infinity;
@@ -81,7 +98,7 @@ export const DENIM: PatchDef[] = [
   {
     // Go by way of the furniture. (SETS, BIG)
     id: 'rivets', name: 'Copper Rivets', fabric: 'denim', rarity: 'plain',
-    text: 'Reels, pots, crates and other furniture on your thread are worth 5 more each.', matched: 'And +0.2 multiplier each.',
+    text: 'Reels, pots, crates and other furniture on your thread are worth 4 more each.', matched: 'And +0.2 multiplier each.',
     make: (c) => ({
       strung: (w, b) => {
         if (!furniture(b.ent)) return;
@@ -90,7 +107,7 @@ export const DENIM: PatchDef[] = [
       },
       tally: (_w, t) => {
         for (const b of t.thread.beads) if (furniture(b.ent)) {
-          t.chips += 5 * c.lv;
+          t.chips += 4 * c.lv;
           if (c.matched) t.mult += 0.2 * c.lv;
         }
       },
@@ -205,7 +222,7 @@ export const DENIM: PatchDef[] = [
   {
     // Spend a pull to have the room to yourself. (COMFORT, FIGURES, ANCHORS)
     id: 'gong', name: 'Dinner Gong', fabric: 'denim', rarity: 'plain',
-    text: 'End a pull on a reel or other furniture and the room stands still, 0.5 seconds for each thing on it.', matched: 'And comes in close first.',
+    text: 'End a pull on a reel or other furniture and the room stands still, 0.5 seconds for each thing on your thread.', matched: 'And comes in close first.',
     make: (c) => ({
       knot: (w, k) => {
         if (!furniture(k.anchor.ent) || k.n < 2) return;
@@ -224,6 +241,7 @@ export const DENIM: PatchDef[] = [
           e.kx += (dx / d) * v;
           e.ky += (dy / d) * v;
         }
+        for (const q of w.shots) hang(w, q, s);
       },
     }),
   },
@@ -306,6 +324,7 @@ export const DENIM: PatchDef[] = [
     id: 'bootstraps', name: 'Bootstraps', fabric: 'denim', rarity: 'fine',
     text: 'Pull with only a reel on your thread and you fly to it, stringing everything you pass.', matched: 'And everything near where you land.',
     make: (c) => {
+      const REACH = 36;
       let on: { th: Thread; x: number; y: number; to: Prop | null } | null = null;
       const sweep = (w: World, x0: number, y0: number, x1: number, y1: number, pad: number, how: 'pierced' | 'snagged'): void => {
         const th = w.thread, s = th.strokes[th.strokes.length - 1], p = w.player, face = Math.atan2(p.zy - p.y, p.zx - p.x), dx = Math.cos(face), dy = Math.sin(face);
@@ -332,29 +351,30 @@ export const DENIM: PatchDef[] = [
             const th = w.thread;
             if (!on) {
               th.begin(p.x, p.y, w.t);
-              on = { th, x: p.x, y: p.y, to: w.props.find((q) => q.fixed && furniture(q) && !q.dead && dist(q.x, q.y, p.zx, p.zy) < q.r + 44) ?? null };
+              on = { th, x: p.x, y: p.y, to: w.props.find((q) => q.fixed && free(q) && dist(q.x, q.y, p.zx, p.zy) < q.r + 44) ?? null };
               flash(w, 'bootstraps', p.x, p.y);
             }
             if (on.th !== th) return;
             th.extend(on.x, on.y, p.x, p.y);
-            sweep(w, on.x, on.y, p.x, p.y, 20 * c.lv, 'pierced');
+            sweep(w, on.x, on.y, p.x, p.y, REACH * c.lv, 'pierced');
             on.x = p.x;
             on.y = p.y;
           } else if (on) {
             const { th, to, x, y } = on;
             on = null;
+            if (p.state !== 'lunge') w.thread.drawing = false;
             if (th !== w.thread || p.state !== 'free') return;
             th.extend(x, y, p.x, p.y);
-            sweep(w, x, y, p.x, p.y, 20 * c.lv, 'pierced');
-            if (to && free(to)) {
-              w.catch({ ent: to, how: 'pierced', k: th.strokes.length - 1, u: th.drawn + 1, hx: to.x, hy: to.y, t: w.t });
+            sweep(w, x, y, p.x, p.y, REACH * c.lv, 'pierced');
+            // And the thread ends where she does, whoever caught what on the way.
+            if (to && !to.dead && !to.yank) {
+              if (free(to)) w.catch({ ent: to, how: 'pierced', k: th.strokes.length - 1, u: th.drawn + 1, hx: to.x, hy: to.y, t: w.t });
               th.touch(to, th.drawn + 1, 0, 0);
             }
             if (c.matched) {
-              w.emit({ e: 'darn', x: p.x, y: p.y, r: 120 * c.lv });
-              sweep(w, p.x, p.y, p.x, p.y, 120 * c.lv, 'snagged');
+              w.emit({ e: 'darn', x: p.x, y: p.y, r: 140 * c.lv });
+              sweep(w, p.x, p.y, p.x, p.y, 140 * c.lv, 'snagged');
             }
-            th.drawing = false;
             th.sort();
             th.read(w.levels);
             const s = th.shape;

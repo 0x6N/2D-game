@@ -91,7 +91,7 @@ export const HEIRLOOM: PatchDef[] = [
   // A rosette is for wearing. Draw one good figure early and every pull after it is that much better, however plain.
   {
     id: 'second-prize', name: 'Second Prize', fabric: 'cotton', rarity: 'heirloom',
-    text: 'Once sewn, your best figure counts on every pull you make for the rest of the square.', matched: 'And you wear it into the next one.',
+    text: 'The best figure you sew in a square goes on counting, on every pull you make there after it.', matched: 'And you wear it into the next one.',
     make: (c) => {
       let worn: { id: ShapeId; mult: number } | null = null, shown = 0;
       return {
@@ -150,7 +150,7 @@ export const HEIRLOOM: PatchDef[] = [
   // He had it fitted five times. What is left after the fourth is one stitch, and the number on the tear says so.
   {
     id: 'fifth-fitting', name: 'The Fifth Fitting', fabric: 'velvet', rarity: 'heirloom',
-    text: 'The 5th pull to end on a tear shuts it, however small it is.', matched: 'The 4th.',
+    text: 'The 5th pull to end on a tear shuts it, however feeble.', matched: 'The 4th.',
     make: (c) => {
       const seen = new Map<number, number>();
       return { knot: (w, k) => {
@@ -198,10 +198,10 @@ export const HEIRLOOM: PatchDef[] = [
   },
   {
     id: 'nells-pinny', name: 'Nell\'s Pinny', fabric: 'cotton', rarity: 'heirloom',
-    text: 'Lunge as often as you like: you never run out of pins.', matched: 'And each pin you have adds +0.3 multiplier.',
+    text: 'Lunge as often as you like: you never run out of pins.', matched: 'And each pin you have adds +0.4 multiplier.',
     make: (c) => ({
       stats: (s) => void (s.whiff = Math.min(s.whiff, s.landing)),
-      tally: (w, t) => void (c.matched && t.beads > 0 && (t.mult += w.stats.pins * 0.3 * c.lv)),
+      tally: (w, t) => void (c.matched && t.beads > 0 && (t.mult += w.stats.pins * 0.4 * c.lv)),
       tick: (w) => {
         const p = w.player;
         if (p.charges >= w.stats.pins) return;
@@ -213,7 +213,7 @@ export const HEIRLOOM: PatchDef[] = [
   },
   {
     id: 'exit-pursued', name: 'Exit, Pursued', fabric: 'velvet', rarity: 'heirloom',
-    text: 'Small creatures run away from you instead of at you.', matched: 'Snagged or looped, they count double.',
+    text: 'Small creatures run away from you instead of at you.', matched: 'Chased into your thread, they count double.',
     make: (c) => ({
       stats: (s) => void (c.matched && (s.snagWeight += 1.5 * c.lv)),
       tick: (w) => {
@@ -228,7 +228,7 @@ export const HEIRLOOM: PatchDef[] = [
   // Nothing is over the first time. The whole crowd is left lying round the knot with its arms out, waiting to be gone through again.
   {
     id: 'left-on-the-line', name: 'Left Out on the Line', fabric: 'denim', rarity: 'heirloom',
-    text: 'The first time a pull would finish something off it freezes stiff instead, and can be strung again.', matched: 'Frozen things are worth half as much again.',
+    text: 'The first time a pull would finish something off, it freezes stiff instead, and can be strung again.', matched: 'Frozen things are worth half as much again.',
     make: (c) => ({
       damage: (w, d) => {
         const e = d.ent as unknown as Enemy, stiff = e.n['stiff'] ?? 0;
@@ -270,7 +270,7 @@ export const HEIRLOOM: PatchDef[] = [
   },
   {
     id: 'home-sweet-ho', name: 'Home Sweet Ho', fabric: 'lace', rarity: 'heirloom',
-    text: 'Any 3 of the 4 materials make a Sampler.', matched: 'And sets of either kind count double.',
+    text: 'Any 3 of fluff, steel, wing and button make a Sampler.', matched: 'And sets of either kind count double.',
     make: (c) => ({
       tally: (w, t) => {
         // Count it as if the last thing it needs were there, in the space where Linnet ran out of room.

@@ -294,6 +294,9 @@ def build():
     ev += [(bar(b, 3.25 + 0.25 * k), 'pat', 0.22 + 0.10 * k, 0.18 - 0.1 * k) for b in (8, 16, 34) for k in range(5)]      # turning the page
     ev += [(bar(25, 0.25 * k), 'btn', 0.06 + 0.022 * k, -0.5 + 0.05 * k) for k in range(20)] + [(bar(17) - 0.85, 'zipu', 0.45, 0.2)]
     c.perc('drive', ev, gain=1, send=0.08)
+    for tr in c.stems['base']:      # when nobody is fighting, this is the whole kitchen: it may speak up
+        tr.gain += 1
+    c.percs = [(stem, e, g + (stem == 'base'), *rest) for stem, e, g, *rest in c.percs]
     return c
 
 

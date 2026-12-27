@@ -25,6 +25,13 @@ const warm = (w: World, n: number): void => {
   w.emit({ e: 'darn', x: w.player.x, y: w.player.y, r: 46 });
 };
 
+/** Padding taking a hit looks and sounds like padding taking a hit, whichever patch it came from; and once, however many of them she has. */
+const soak = (w: World, h: { cancel: boolean }): void => {
+  if (h.cancel || w.player.shield < 1 || w.n['soak'] === w.ticks) return;
+  w.n['soak'] = w.ticks;
+  w.emit({ e: 'guard', x: w.player.x, y: w.player.y });
+};
+
 /** In the middle of a Nine-Patch the same hooks go on twice. Whatever cannot simply happen twice asks how many layers there are. */
 const layers = (c: PatchCtx): { on: () => void; n: () => number } => {
   let k = 0;
@@ -130,9 +137,8 @@ export const WOOL: PatchDef[] = [
         p.shield += c.mem['left'] ?? 0;
       },
       hurt: (w, h) => {
-        if (h.cancel || w.player.shield < 1) return;
-        w.emit({ e: 'guard', x: w.player.x, y: w.player.y });
-        fire(w, 'lining');
+        soak(w, h);
+        if (!h.cancel && w.player.shield > 0) fire(w, 'lining');
       },
       clear: (w) => {
         c.mem['left'] = w.player.shield;
@@ -145,23 +151,30 @@ export const WOOL: PatchDef[] = [
   {
     // Being hit is not the mistake. Leaving it there is. (DROPPED THREAD, COMFORT)
     id: 'darned-elbow', name: 'Darned Elbow', fabric: 'wool', rarity: 'plain',
-    text: 'Pick up a thread you have dropped and the stuffing you lost with it comes back.', matched: 'And 1 layer of padding on top.',
+    text: 'Pick up the first thread you drop in a square and the stuffing you lost comes back with it.', matched: 'And 1 layer of padding on top.',
     make: (c) => {
-      let was = 0, fell: World['fallen'] = null, owed = 0;
+      const on = layers(c);
+      let was = 0, fell: World['fallen'] = null, owed = 0, done = false;
       return {
+        roomStart: on.on,
         tick: (w) => {
           const p = w.player, f = w.fallen;
-          if (f && f !== fell) owed = Math.max(0, was - p.hp);
+          if (f && f !== fell) {
+            // One was left lying there with stuffing on it. That was the one.
+            if (owed > 0) done = true;
+            owed = Math.max(0, was - p.hp);
+          }
           fell = f;
           was = p.hp;
         },
+        hurt: soak,
         regrab: (w) => {
-          // Reinforced, the darn is stronger than the elbow was.
-          const p = w.player, extra = c.lv - (c.matched ? 0 : 1);
-          if (owed <= 0 && extra <= 0) return;
+          // If padding took the hit there is nothing to bring back, and it does not count.
+          const p = w.player, extra = on.n() - (c.matched ? 0 : 1);
+          if (done || (owed <= 0 && extra <= 0)) return;
+          done = true;
           w.heal(owed);
           was = p.hp;
-          owed = 0;
           if (extra > 0) warm(w, extra);
           else w.emit({ e: 'darn', x: p.x, y: p.y, r: 46 });
           fire(w, 'darned-elbow');
@@ -172,7 +185,7 @@ export const WOOL: PatchDef[] = [
   {
     // It is going round. Follow it through the crowd, and mind you do not leave a gap. (QUICK, FIGURES, COMFORT)
     id: 'cold-hands', name: 'Cold Hands', fabric: 'wool', rarity: 'plain',
-    text: 'Whatever is next to something you lunge through freezes for 1.5 seconds.', matched: 'Things caught cold are worth 2 more.',
+    text: 'Lunge through something and whatever is near it freezes for 1.5 seconds.', matched: 'Things caught cold are worth 2 more.',
     make: (c) => {
       const R = 100, cold = new Map<Ent, number>(), time = keepTime(), on = layers(c);
       let rang = -1;
@@ -231,7 +244,7 @@ export const WOOL: PatchDef[] = [
   {
     // Straight out of the dryer, and through a crowd of lint, on foot. (SETS, BIG, COMFORT)
     id: 'static-cling', name: 'Static Cling', fabric: 'wool', rarity: 'plain',
-    text: 'Small things you walk into cling to you, and your next lunge strings them.', matched: 'A hit knocks one of them off, and nothing else.',
+    text: 'Small things you walk into cling to you, and your next lunge strings them.', matched: 'And a hit knocks one of them off instead of 1 stuffing.',
     make: (c) => {
       const on = new Map<Enemy, number>(), more = layers(c), mine = new WeakSet<Bead>();
       let at = -1;
@@ -257,17 +270,19 @@ export const WOOL: PatchDef[] = [
             w.emit({ e: 'arc', x: p.x, y: p.y, x2: e.x, y2: e.y });
             fire(w, 'static-cling', e.x, e.y);
           }
-          // They shuffle round until everybody has hold of a bit of jumper. The ones who come late hold on to the ones who came early.
+          // They shuffle round until everybody has hold of a bit of jumper. Seven to a row; whoever comes late holds on to whoever came early.
           const all = [...on];
           all.forEach(([e, a], i) => {
-            for (let j = 0; j < i; j++) if (i % 7 !== j % 7 || Math.floor(i / 7) === Math.floor(j / 7)) {
+            const row = Math.floor(i / 7);
+            for (let j = row * 7; j < i; j++) {
               const d = angleDiff(all[j]![1], a);
-              if (Math.abs(d) < 0.85 && Math.floor(i / 7) === Math.floor(j / 7)) a += (d >= 0 ? 1 : -1) * 0.03;
+              if (Math.abs(d) < 0.85) a += d < 0 ? -0.03 : 0.03;
             }
             on.set(e, a);
-            const r = 17 + e.r * 0.45 + Math.floor(i / 7) * 20;
+            // Round the skirt, where they can hold on and she can still see out.
+            const r = 18 + e.r * 0.4 + row * 18;
             e.x = p.x + Math.cos(a) * r;
-            e.y = p.y - 3 + Math.sin(a) * r * 0.86;
+            e.y = p.y + 5 + Math.sin(a) * r * 0.62;
             e.kx = e.ky = e.vx = e.vy = 0;
             e.stun = Math.max(e.stun, 0.12);
           });
@@ -292,8 +307,9 @@ export const WOOL: PatchDef[] = [
           fire(w, 'static-cling');
         },
         tally: (w, t) => {
-          // Reinforced, they come with everything they were holding on to.
-          if (more.n() > 1) for (const b of t.thread.beads) if (mine.has(b)) t.chips += b.ent.weight * w.stats.snagWeight * (c.lv - 1 || 0.5);
+          // Reinforced, they count twice; and between them however many layers there are add up to no more than that.
+          const k = ((more.n() - 1) * c.lv) / more.n();
+          if (k > 0) for (const b of t.thread.beads) if (mine.has(b)) t.chips += b.ent.weight * w.stats.snagWeight * k;
         },
         hurt: (w, h) => {
           if (!c.matched || h.cancel || !on.size) return;
@@ -332,6 +348,7 @@ export const WOOL: PatchDef[] = [
           warm(w, Math.min(c.lv, most - p.shield));
           fire(w, 'knit-one');
         },
+        hurt: soak,
         tally: (w, q) => void (c.matched && (q.mult += w.player.shield * 0.4 * c.lv)),
       };
     },
@@ -375,11 +392,12 @@ export const WOOL: PatchDef[] = [
   {
     // A good deal of what goes into a tear is perfectly good stuffing. (BIG, COMFORT)
     id: 'bolster', name: 'Bolster', fabric: 'wool', rarity: 'plain',
-    text: 'Sew 7 or more things into a tear in one pull and 1 stuffing comes back.', matched: 'If you are full, it becomes padding.',
+    text: 'Sew 12 or more things into a tear in one pull and 1 stuffing comes back.', matched: 'If you are full, it becomes padding.',
     make: (c) => ({
+      hurt: soak,
       mend: (w, m) => {
         const p = w.player;
-        if (m.sewn < 7) return;
+        if (m.sewn < 12) return;
         if (p.hp < w.stats.maxHp) w.dropStuffing(m.tear.x, m.tear.y, c.lv);
         else if (c.matched) warm(w, c.lv);
         else return;
@@ -475,7 +493,7 @@ export const WOOL: PatchDef[] = [
   {
     // Nobody ever threw out a jumper for having been mended. (GROWTH, DROPPED THREAD)
     id: 'visible-mending', name: 'Visible Mending', fabric: 'wool', rarity: 'fine',
-    text: 'Every dropped thread you pick back up adds +0.1 multiplier to your pulls until morning.', matched: '+0.2 each.',
+    text: 'Every dropped thread you pick back up adds +0.1 multiplier to your pulls until morning.', matched: '+0.15 each.',
     make: (c) => {
       let at = -1;
       return {
@@ -488,7 +506,7 @@ export const WOOL: PatchDef[] = [
           w.emit({ e: 'sfx', id: 'matched', x: p.x, y: p.y, power: 0.8 });
           fire(w, 'visible-mending');
         },
-        tally: (_w, t) => void (t.mult += (c.mem['n'] ?? 0) * (c.matched ? 0.2 : 0.1) * c.lv),
+        tally: (_w, t) => void (t.mult += (c.mem['n'] ?? 0) * (c.matched ? 0.15 : 0.1) * c.lv),
       };
     },
   },
@@ -514,9 +532,9 @@ export const WOOL: PatchDef[] = [
   {
     // Big pockets, badly sewn. (BUTTONS, COMFORT)
     id: 'duffel-coat', name: 'Duffel Coat', fabric: 'wool', rarity: 'fine',
-    text: 'If you have 30 buttons, a hit sends them flying instead of 1 stuffing. Grab what you can.', matched: 'It only takes 15.',
+    text: 'With 50 buttons in your pockets, a hit sends them flying instead of 1 stuffing: catch what you can.', matched: 'It only takes 30.',
     make: (c) => {
-      const hit = struck(), on = layers(c), price = (): number => Math.ceil((c.matched ? 15 : 30) / on.n());
+      const hit = struck(), on = layers(c), price = (): number => Math.ceil((c.matched ? 30 : 50) / on.n());
       let owed = 0, flung: { k: Pickup; end: number }[] = [];
       return {
         roomStart: on.on,
@@ -540,11 +558,11 @@ export const WOOL: PatchDef[] = [
           if (!hit(w) || !n) return;
           w.n['buttons'] = (w.n['buttons'] ?? 0) - n;
           for (let i = 0; n > 0; i++) {
-            const v = n > 20 && i % 4 === 3 ? 5 : 1, a = i * 2.4 + w.rng.spread(0.3), s = w.rng.range(480, 1150);
+            const v = n > 12 && i % 3 === 2 ? 5 : 1, a = i * 2.4 + w.rng.spread(0.3), s = w.rng.range(620, 1500);
             n -= v;
             const k: Pickup = { id: w.id(), kind: 'button', x: p.x, y: p.y, px: p.x, py: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, value: v, seed: w.rng.next(), dead: false };
             w.pickups.push(k);
-            flung.push({ k, end: w.t + 3.5 + w.rng.next() });
+            flung.push({ k, end: w.t + 2.4 + w.rng.next() });
           }
           w.emit({ e: 'sfx', id: 'button5', x: p.x, y: p.y, power: 1.3 });
           w.emit({ e: 'notion', x: p.x, y: p.y });

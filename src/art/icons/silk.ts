@@ -208,7 +208,7 @@ export const SILK_ICONS: Record<string, Icon> = {
     for (const k of [-1, 1]) {
       const m = (q: S.Shape): S.Shape => (k < 0 ? q : S.mirrorX(q)), sh = m(leg);
       const lay = (q: S.Shape, c: Rgb, w: number): void => {
-        const f = m(q), l = within(sh, f[0]!, f[1]!, f[2]!, f[3]!);
+        const f = m(q), l = within(S.offset(sh, -0.9), f[0]!, f[1]!, f[2]!, f[3]!);
         if (l.length) p.cord(l, w, c, 0);
       };
       for (const y of [-9, 1, 11]) lay(S.pts(-24, y + 2.4, 4, y - 0.6), HONEY, 2.6);
@@ -231,9 +231,9 @@ export const SILK_ICONS: Record<string, Icon> = {
     p.paint(D(low), (x, y, r) => mix(ROSE, 0xffe3d6, r * 0.15 + Math.max(0, 1 - Math.hypot(x + 5.6, (y - 13) * 1.3) / 7) * 0.9), out, 1.8, 9);
     p.satin(D(S.blob(S.pts(-8, 3, 0, 1, 8, 3, 0, 7), 5)), 0x5a2338, 0, 1.6);
     // One cross-stitch, meant kindly.
-    const bar = (k: number, w: number, l: number): S.Shape => S.xf(S.rect(-l, -w / 2, l * 2, w, w / 2), { rot: k * 0.785, x: 15.8, y: -15.4 });
-    for (const k of [-1, 1]) p.under(bar(k, 3.6, 7.2), 1.7);
-    for (const k of [-1, 1]) p.satin(bar(k, 3.6, 7.2), IVORY, k * 0.785, 1.6);
+    const bar = (k: number): S.Shape => tube(S.pts(11.4, -15.4 - 4.6 * k, 20.6, -15.4 + 4.6 * k), 3.8);
+    for (const k of [-1, 1]) p.under(bar(k), 1.7);
+    for (const k of [-1, 1]) p.satin(bar(k), IVORY, k * 0.785, 1.6);
   }),
   // Light, and it only takes one slip.
   featherstitch: icon((p) => {
@@ -254,7 +254,7 @@ export const SILK_ICONS: Record<string, Icon> = {
   // She can do it with her eyes shut.
   'blind-stitch': icon((p) => {
     const mask = S.blob(S.pts(-22, -2.6, -14, -8.4, 0, -6.6, 14, -8.4, 22, -2.6, 21.6, 7, 14, 14, 6, 12, 0, 6.6, -6, 12, -14, 14, -21.6, 7), 5);
-    p.cord(S.curve(S.pts(-19, -2, -17, -13, 0, -20, 17, -13, 19, -2)), 3.6, HONEY, 3.2);
+    p.pipe(S.curve(S.pts(-19, -2, -17, -13, 0, -19.6, 17, -13, 19, -2)), 4, HONEY, { weave: Weave.Corduroy });
     p.under(mask).cloth(mask, PLUM, 8);
     p.line(S.offset(mask, -1.6).concat(S.offset(mask, -1.6).slice(0, 2)), IVORY, 1.7, 0.1);
     for (const k of [-1, 1]) {
@@ -294,7 +294,7 @@ export const SILK_ICONS: Record<string, Icon> = {
     const bag = S.blob(S.pts(-15, -3, -20.4, 6, -19.6, 15, -11, 21.4, 11, 21.4, 19.6, 15, 20.4, 6, 15, -3), 6);
     p.under(bag).cloth(bag, ROSE, 9, { weave: Weave.Velvet, gloss: 0.4 });
     for (const x of [-9.6, -4, 4, 9.6]) p.line(S.curve(S.pts(x, 0, x * 1.24, 6, x * 1.3, 12)), shade(ROSE, -0.14), 1.7, 0);
-    p.cord(S.curve(S.pts(-16.6, -2.4, 0, -5.4, 16.6, -2.4)), 4.6, HONEY, 3.2);
+    p.pipe(S.curve(S.pts(-16.4, -2, 0, -5, 16.4, -2)), 5, HONEY, { weave: Weave.Silk, gloss: 1 });
     p.under(S.ellipse(-2.8, -7, 3.4, 3.4, 0, 16), 1.4).under(S.ellipse(2.8, -7, 3.4, 3.4, 0, 16), 1.4).bead(-2.8, -7, 3.4, HONEY).bead(2.8, -7, 3.4, HONEY);
   }),
   // Seven leagues: twenty-one miles, or as far as the kitchen.

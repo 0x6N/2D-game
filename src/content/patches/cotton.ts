@@ -7,7 +7,7 @@
 //   One Size Up       start small, and go up every time         Pocket Fluff       lunge where you like: nothing is a miss
 //   Hand-Me-Down      keep a pet                                Knot in the End    never stop stringing
 //   Playpen           draw the pen first and let them walk in   Dust Bunnies       leave some for later
-//   Lint Trap         hunt fluff and nothing else               Cobwebs            keep still, and let the thread do the catching
+//   Lint Trap         hunt fluff and nothing else               Cobwebs            put the needle down, and let the thread do the catching
 import type { PatchDef } from '../../run/types.ts';
 import { materialOf, type World } from '../../sim/world.ts';
 import type { Enemy, Prop, Tear } from '../../sim/ents.ts';
@@ -219,7 +219,7 @@ export const COTTON: PatchDef[] = [
   },
   {
     id: 'pocket-fluff', name: 'Pocket Fluff', fabric: 'cotton', rarity: 'plain',
-    text: 'A lunge that goes through nothing leaves a bit of fluff from your pocket on the thread.', matched: 'And each is worth 1 more than the last, until morning.',
+    text: 'A lunge that goes through nothing leaves a bit of fluff from your pocket on the thread.', matched: 'And each is worth 1 more than the last, up to 15.',
     make: (c) => ({
       lungeEnd: (w, hits) => {
         const th = w.thread, k = th.strokes.length - 1, s = th.strokes[k];
@@ -229,7 +229,7 @@ export const COTTON: PatchDef[] = [
           e.poor = true;
           // It has been in there for years, and there is plenty more behind it.
           if (c.matched) {
-            const n = (c.mem['fluff'] = (c.mem['fluff'] ?? 0) + 1), big = Math.min(2.2, 1 + n * 0.03);
+            const n = (c.mem['fluff'] = Math.min((15 - e.weight) * c.lv, (c.mem['fluff'] ?? 0) + 1)), big = 1 + n * 0.07;
             fatten(e, n, big);
             e.r *= Math.sqrt(big);
           }
@@ -290,6 +290,49 @@ export const COTTON: PatchDef[] = [
             w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
           });
           kept = [];
+        },
+      };
+    },
+  },
+  {
+    id: 'dust-bunnies', name: 'Dust Bunnies', fabric: 'cotton', rarity: 'fine',
+    text: 'Leave a small bit of fluff alone for 5 seconds and it becomes 2.', matched: '3 seconds.',
+    make: (c) => {
+      const left = new WeakMap<Enemy, number>(), due = c.matched ? 3 : 5, SWELL = 0.7;
+      const settle = (e: Enemy): void => {
+        if ((left.get(e) ?? 0) > due - SWELL) e.scale = 1;
+        left.delete(e);
+      };
+      return {
+        // Caught in time: it was only thinking about it.
+        strung: (_w, b) => void (b.ent.etype === 'enemy' && settle(b.ent as Enemy)),
+        tick: (w, dt) => {
+          if (w.cleared) return;
+          const full = w.enemies.length >= 20;
+          for (const e of w.enemies.slice()) {
+            // Only the smallest: a Bobble has plans of its own, and two Pantomime Horses would be a stampede.
+            if (!loose(e) || e.emerge > 0 || e.fixed || e.tough || e.def.cost !== 1 || materialOf(e) !== 'fluff') continue;
+            let t = (left.get(e) ?? 0) + dt;
+            // Nobody has any more room for them than this. They wait.
+            if (full) t = Math.min(t, due - SWELL);
+            left.set(e, t);
+            if (t <= due - SWELL) continue;
+            const k = (t - due) / SWELL + 1;
+            e.scale = 1 + 0.34 * k + Math.sin(k * 26) * 0.05 * k;
+            if (t < due) continue;
+            settle(e);
+            const p = w.player, away = Math.atan2(e.y - p.y, e.x - p.x);
+            for (let i = 0; i < c.lv; i++) {
+              const a = away + w.rng.spread(1.3), q = w.arena.resolve(e.x + Math.cos(a) * 54, e.y + Math.sin(a) * 54, e.r), n = w.spawn(e.def.id, e.x, e.y, { emerge: 0.36 });
+              n.toss = { x0: e.x, y0: e.y, x1: q.x, y1: q.y, dur: 0.36 };
+              n.poor = true;
+              e.kx -= Math.cos(a) * 130;
+              e.ky -= Math.sin(a) * 130;
+            }
+            w.emit({ e: 'darn', x: e.x, y: e.y, r: 34 });
+            w.emit({ e: 'sfx', id: 'puff', x: e.x, y: e.y, power: 0.5 });
+            fire(w, 'dust-bunnies', e.x, e.y);
+          }
         },
       };
     },
@@ -392,74 +435,23 @@ export const COTTON: PatchDef[] = [
     },
   },
   {
-    id: 'dust-bunnies', name: 'Dust Bunnies', fabric: 'cotton', rarity: 'fine',
-    text: 'Leave a small bit of fluff alone for 5 seconds and it becomes 2.', matched: '3 seconds.',
-    make: (c) => {
-      const left = new WeakMap<Enemy, number>(), due = c.matched ? 3 : 5, SWELL = 0.7;
-      const settle = (e: Enemy): void => {
-        if ((left.get(e) ?? 0) > due - SWELL) e.scale = 1;
-        left.delete(e);
-      };
-      return {
-        // Caught in time: it was only thinking about it.
-        strung: (_w, b) => void (b.ent.etype === 'enemy' && settle(b.ent as Enemy)),
-        tick: (w, dt) => {
-          if (w.cleared) return;
-          const full = w.enemies.length >= 20;
-          for (const e of w.enemies.slice()) {
-            // Only the smallest: a Bobble has plans of its own, and two Pantomime Horses would be a stampede.
-            if (!loose(e) || e.emerge > 0 || e.fixed || e.tough || e.def.cost !== 1 || materialOf(e) !== 'fluff') continue;
-            let t = (left.get(e) ?? 0) + dt;
-            // Nobody has any more room for them than this. They wait.
-            if (full) t = Math.min(t, due - SWELL);
-            left.set(e, t);
-            if (t <= due - SWELL) continue;
-            const k = (t - due) / SWELL + 1;
-            e.scale = 1 + 0.34 * k + Math.sin(k * 26) * 0.05 * k;
-            if (t < due) continue;
-            settle(e);
-            const p = w.player, away = Math.atan2(e.y - p.y, e.x - p.x);
-            for (let i = 0; i < c.lv; i++) {
-              const a = away + w.rng.spread(1.3), q = w.arena.resolve(e.x + Math.cos(a) * 54, e.y + Math.sin(a) * 54, e.r), n = w.spawn(e.def.id, e.x, e.y, { emerge: 0.36 });
-              n.toss = { x0: e.x, y0: e.y, x1: q.x, y1: q.y, dur: 0.36 };
-              n.poor = true;
-              e.kx -= Math.cos(a) * 130;
-              e.ky -= Math.sin(a) * 130;
-            }
-            w.emit({ e: 'darn', x: e.x, y: e.y, r: 34 });
-            w.emit({ e: 'sfx', id: 'puff', x: e.x, y: e.y, power: 0.5 });
-            fire(w, 'dust-bunnies', e.x, e.y);
-          }
-        },
-      };
-    },
-  },
-  {
     id: 'cobwebs', name: 'Cobwebs', fabric: 'cotton', rarity: 'fine',
-    text: 'If your thread caught more than your needle did, the pull is worth half as much again.', matched: 'Twice as much.',
+    text: 'Everything your thread catches without the needle adds +0.5 multiplier.', matched: '+0.8 each.',
     make: (c) => {
       // What went on by hand went on by hand, wherever it has slid to since.
-      const byHand = new WeakMap<Bead, boolean>(), self = (b: Bead): boolean => !(byHand.get(b) ?? b.how === 'pierced');
-      const web = (th: Thread): boolean => th.beads.reduce((n, b) => n + (self(b) ? 1 : -1), 0) > 0;
-      let was = false;
+      const byHand = new WeakMap<Bead, boolean>(), itself = (b: Bead): boolean => !(byHand.get(b) ?? b.how === 'pierced');
       return {
-        tally: (_w, t) => void (web(t.thread) && (t.final *= 1 + (c.matched ? 1 : 0.5) * c.lv)),
+        tally: (_w, t) => {
+          for (const b of t.thread.beads) if (itself(b)) t.mult += (c.matched ? 0.8 : 0.5) * c.lv;
+        },
         strung: (w, b) => {
           byHand.set(b, b.how === 'pierced');
-          const now = web(w.thread);
-          if (now && !was) {
-            w.emit({ e: 'darn', x: b.hx, y: b.hy, r: 50 });
-            fire(w, 'cobwebs', b.hx, b.hy);
-          }
-          was = now;
-        },
-        // Strands from each to the next, all at once, for as long as it takes to see them.
-        pull: (w, k, th) => {
-          if (th === w.thread) was = false;
-          if (!web(th)) return;
-          const on = th.beads.filter(self);
-          for (let i = 1; i < on.length && i < 12; i++) w.emit({ e: 'arc', x: on[i - 1]!.ent.x, y: on[i - 1]!.ent.y, x2: on[i]!.ent.x, y2: on[i]!.ent.y });
-          fire(w, 'cobwebs', k.ax, k.ay);
+          if (!itself(b)) return;
+          // A strand across to each of the nearest two: that is how it is done.
+          const x = b.ent.x, y = b.ent.y, near = w.thread.beads.filter((q) => q !== b).sort((p, q) => dist(p.ent.x, p.ent.y, x, y) - dist(q.ent.x, q.ent.y, x, y));
+          for (const q of near.slice(0, 2)) w.emit({ e: 'arc', x, y, x2: q.ent.x, y2: q.ent.y });
+          w.emit({ e: 'darn', x, y, r: b.ent.r + 14 });
+          fire(w, 'cobwebs', x, y);
         },
       };
     },

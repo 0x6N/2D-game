@@ -156,38 +156,37 @@ export const WOOL_ICONS: Record<string, Icon> = {
     e.fabric(X(S.blob(S.pts(13, 5, 19, 7.5, 21, 13, 17, 18.5, 12, 19, 14, 12))), { color: IVORY, weave: Weave.Knit, puff: 5 * s, lift: 1, shadow: 0.3, pitch: 2 * s });
     e.fabric(X(S.rect(-11, -22, 18, 8, 3)), { color: IVORY, weave: Weave.Knit, puff: 4 * s, lift: 1, shadow: 0.6, pitch: 2 * s });
     // it has made friends
-    const lint = (lx: number, ly: number, r: number, look: number): void => {
-      for (let i = 0; i < 34; i++) {
-        const a = i * 2.4, k = Math.sqrt((i + 0.5) / 34), c = Math.cos(a), n = Math.sin(a);
-        e.line(px(lx + c * r * k * 0.55), py(ly + n * r * k * 0.55), px(lx + c * r * (0.45 + k * 0.62)), py(ly + n * r * (0.45 + k * 0.62)), [0x8d879b, 0x6f6783, 0xa9a3b5][i % 3]!, { w: w(2), shadow: 0.45 });
+    const lint = (lx: number, ly: number, r: number, tilt: number): void => {
+      for (let ring = 0; ring < 3; ring++) {
+        const n = 17 - ring * 4, k = 1 - ring * 0.28;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + ring * 0.5 + Math.sin(i * 7.3) * 0.2, b = a + Math.sin(i * 4.7 + ring) * 0.85, r0 = r * k * 0.42, r1 = r * k * (0.92 + Math.sin(i * 3.9) * 0.16);
+          e.line(px(lx + Math.cos(a) * r0), py(ly + Math.sin(a) * r0), px(lx + Math.cos(b) * r1), py(ly + Math.sin(b) * r1), [0xb9b6bd, 0x8f8b95, 0x6b6673][(i + ring) % 3]!, { w: w(1.9), gloss: 0.1, shadow: 0.45 });
+        }
       }
-      for (const d of [-1, 1]) e.bead(px(lx + look + d * r * 0.34), py(ly - 0.4), r * 0.24 * s, 0xe8fbff);
+      for (const d of [-1, 1]) {
+        const ex = lx + d * r * 0.36, ey = ly + d * tilt;
+        e.satin(X(S.ellipse(ex, ey, r * 0.27, r * 0.31)), 0x17111f, 0.3, { w: w(1.2), shadow: 0.2 });
+        e.bead(px(ex), py(ey), r * 0.2 * s, 0xe2f8ff);
+      }
     };
-    lint(-11, -5, 6.4, 0.9);
-    lint(8.6, -5.5, 5.2, -0.7);
-    lint(-1.5, 11, 6.6, 0.6);
+    lint(-11, -4.5, 8.6, 0.8);
+    lint(9.5, 10.5, 8, -0.7);
   },
 
-  // It went in a size fourteen.
-  'boil-wash': (e, x, y, s) => {
-    const { X, w, px, py } = pen(x, y, s), knit = { color: ROSE, weave: Weave.Knit, lift: 1, shadow: 0.85, pitch: 1.9 * s }, rib = { color: IVORY, weave: Weave.Knit, lift: 1, shadow: 0.5, pitch: 1.6 * s };
-    e.stem(X(S.curve(S.pts(-25, -13.5, -10, -11, 0, -10.2, 10, -11, 25, -13.5))), RED, { w: w(2), shadow: 0.7 });
-    for (const d of [-1, 1]) {
-      e.fabric(X(S.xf(S.rect(-3.2, -1.6, 6.4, 10.6, 2.6), { x: d * 8.2, y: -5.4, rot: d * -0.5 })), { ...knit, puff: 3 * s });
-      e.fabric(X(S.xf(S.rect(-2.8, -1.8, 5.6, 3.6, 1.4), { x: d * 12.6, y: 3.2, rot: d * -0.5 })), { ...rib, puff: 1.6 * s });
+  // Full of whatever there was. Best not to ask, and best not to unpick it.
+  bolster: (e, x, y, s) => {
+    const { X, w } = pen(x, y, s), R = (p: S.Shape): S.Shape => X(S.xf(p, { x: -0.6, y: 1.5, rot: -0.12 }));
+    e.fabric(R(S.blob(S.pts(-22.5, -14, -9, -13.4, 8, -13.4, 22, -14.6, 19.6, -1, 22.5, 14.5, 8, 14, -9, 14, -22.5, 15, -19.6, 0))), { color: IVORY, print: Print.Stripes, color2: SKY, color3: IVORY, scale: 8.6 * s, angle: -0.12, weave: Weave.Linen, puff: 14 * s, lift: 1.1, shadow: 0.95 });
+    // a seam has gone, and it is trying to get out
+    e.satinPath(R(S.curve(S.pts(-11, -3.6, -1, -0.4, 10, -2.2))), (t) => 6.4 * Math.sin(Math.PI * (0.12 + t * 0.76)) * s, INK, { w: w(1.4), shadow: 0 });
+    for (let i = 0; i < 26; i++) {
+      const t = (i + 0.5) / 26, u = -9.4 + t * 18, v = -3 + Math.sin(t * Math.PI) * 2.4, q = R(S.pts(u + Math.sin(i * 5) * 1.2, v + Math.cos(i * 3.1) * 3.2 * Math.sin(Math.PI * t)));
+      e.knot(q[0]!, q[1]!, (2 + (i % 3) * 0.45) * s, i % 4 ? 0xffffff : OAT);
     }
-    e.fabric(X(S.blob(S.pts(-7, -9.4, 0, -8.2, 7, -9.4, 7.2, 0, 7.2, 8.6, 0, 9.4, -7.2, 8.6, -7.2, 0))), { ...knit, puff: 5 * s });
-    e.fabric(X(S.rect(-7.4, 6.4, 14.8, 4.4, 1.6)), { ...rib, puff: 1.8 * s });
-    e.fabric(X(S.ellipse(0, -8.8, 4.4, 2.2)), { ...rib, puff: 1.4 * s });
-    // two ordinary pegs, for scale
-    for (const d of [-1, 1]) {
-      const P = (p: S.Shape): S.Shape => X(S.xf(p, { x: d * 7.6, y: -13.6, rot: d * 0.1 }));
-      for (const k of [-1, 1]) e.fabric(P(S.pts(k * 0.5, -9.5, k * 3.8, -8.5, k * 4.2, 1.5, k * 3, 10.5, k * 0.8, 10.5, k * 0.7, 1)), { color: shade(OCHRE, k * 0.05 - 0.04), weave: Weave.Corduroy, puff: 2 * s, lift: 1, shadow: 0.85, pitch: 1.6 * s });
-      e.satinPath(P(S.pts(-4.4, -1.2, 4.4, -1.2)), 2 * s, 0xd5dbe2, { w: w(1.3), shadow: 0.5 });
-    }
-    for (const [a, b, r] of [[-17.5, 17.5, 3.2], [16.5, 15.5, 3.8], [20.5, 8, 2.3], [-20.5, 10, 2.2]] as const) {
-      e.stem(X(S.ellipse(a, b, r, r)), SKY, { w: w(1.5), closed: true, shadow: 0.4 });
-      e.knot(px(a - r * 0.3), py(b - r * 0.35), 0.9 * s, 0xffffff);
+    for (let i = 0; i < 4; i++) {
+      const u = -8 + i * 5.6, v = -2.2 + Math.sin(((i + 0.6) / 4) * Math.PI) * 1.8;
+      e.line(...(R(S.pts(u - 1.4, v - 5.4, u + 1.4, v + 5.4)) as [number, number, number, number]), RED, { w: w(2.2), shadow: 0.8 });
     }
   },
 
@@ -221,8 +220,8 @@ export const WOOL_ICONS: Record<string, Icon> = {
     e.bead(px(2.2), py(12), 1.5 * s, 0xffe9b0);
   },
 
-  // Has been loved, sat on, dropped, boiled and left on a bus.
-  'hard-wearing': (e, x, y, s) => {
+  // Has been loved, and it shows. It is meant to.
+  'visible-mending': (e, x, y, s) => {
     const { X, w, px, py } = pen(x, y, s), fur = { color: CARAMEL, weave: Weave.Felt, lift: 1, shadow: 0.85 };
     for (const d of [-1, 1]) {
       e.fabric(X(S.ellipse(d * 14, -12, 8, 8)), { ...fur, puff: 5 * s });
@@ -254,17 +253,21 @@ export const WOOL_ICONS: Record<string, Icon> = {
     }
   },
 
-  // One got away.
-  'dropped-stitch': (e, x, y, s) => {
-    const { X, w, px, py } = pen(x, y, s);
-    e.fabric(X(S.blob(S.pts(-15, -12, 0, -12.5, 15, -13, 15.6, 0, 14.6, 12.5, 0, 13.5, -14.6, 13, -15.6, 0))), { color: IVORY, weave: Weave.Knit, puff: 5 * s, lift: 1, shadow: 0.9, pitch: 3.2 * s });
-    // the ladder it left on the way down
-    e.fabric(X(S.pts(-3.4, -11, 3.8, -11, 3, 13, -3, 13)), { color: 0x33422c, weave: Weave.Felt, puff: 2 * s, lift: -0.7, shadow: 0 });
-    for (let i = 0; i < 5; i++) e.stem(X(S.curve(S.pts(-4.4, -7.6 + i * 4.2, 0, -6.2 + i * 4.2, 4.4, -7.8 + i * 4.2))), OAT, { w: w(1.5), shadow: 0.4 });
-    e.satinPath(X(S.pts(-20, -12.5, 23, -14.5)), (u) => (u > 0.9 ? 4 * (1 - u) * 10 : 4) * s, OCHRE, { w: w(1.5), slant: 1.5, shadow: 0.9 });
-    e.bead(px(-20.5), py(-12.5), 4.2 * s, ROSE);
-    for (const k of [-12, -7.6, 8, 12.4]) e.satinPath(X(S.curve(S.pts(k - 0.8, -9, k - 1, -15, k + 1, -16.6, k + 1.6, -10.4))), 2.4 * s, IVORY, { w: w(1.4), shadow: 0.6 });
-    e.satinPath(X(S.curve(S.pts(-7, 13, -3.4, 13.6, -4.6, 18.6, 0, 22.4, 4.6, 18.6, 3.4, 13.6, 7, 13))), 3 * s, RED, { w: w(1.5), shadow: 0.8, slant: 0.6 });
+  // Has been walked on by everybody, and look at it.
+  'hard-wearing': (e, x, y, s) => {
+    const { X, w } = pen(x, y, s), R = (p: S.Shape): S.Shape => X(S.xf(p, { rot: -0.2 }));
+    // a fringe at either end
+    for (const d of [-1, 1]) for (let i = 0; i < 12; i++) {
+      const u = -13.2 + i * 2.4;
+      e.line(...(R(S.pts(d * 19.5, u, d * (24.6 + (i % 3) * 0.6), u + Math.sin(i * 2) * 0.8)) as [number, number, number, number]), i % 2 ? OAT : shade(OAT, -0.1), { w: w(2), shadow: 0.5 });
+    }
+    const m = R(S.rect(-20.5, -15, 41, 30, 2.5));
+    e.fabric(m, { color: shade(OAT, -0.06), weave: Weave.Burlap, puff: 4 * s, lift: 1, shadow: 0.95, pitch: 2.2 * s });
+    e.stem(S.offset(m, -3 * s), PLUM, { w: w(2.2), closed: true, shadow: 0.4 });
+    // somebody's boot, going in
+    const B = (p: S.Shape): S.Shape => X(S.xf(p, { x: -0.5, y: 0, rot: 0.5 }));
+    for (const h of [S.pts(0, -13.6, 5.4, -11, 6.6, -5, 5, 1.6, -3.4, 1.8, -5.8, -4.4, -4.6, -11), S.pts(-3.4, 4.8, 4.4, 4.6, 4.8, 9.8, 0.6, 13, -3.4, 10.4)]) e.satin(B(S.blob(h)), 0x3b2d27, 0.5, { w: w(1.7), shadow: 0.25 });
+    for (const [k, l] of [[-8.2, 4.2], [-3, 4.6]] as const) e.line(...(B(S.pts(-l, k + 0.8, l + 0.6, k - 0.8)) as [number, number, number, number]), shade(OAT, -0.02), { w: w(2), shadow: 0.1 });
   },
 
   // Nell would ask whether you had got it on.

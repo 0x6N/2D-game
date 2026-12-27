@@ -31,6 +31,8 @@ const tone = (g: Rig, x: number, y: number, rx: number, ry: number, rot: number,
     g.b.put(sp, g.x + x * g.s, g.y + y * g.s, c * sx, s * sx, -s * sy, c * sy, up ? { r: 1, g: 0.95, b: 0.88, a: al } : { r: 0.06, g: 0.045, b: 0.1, a: al }, 1, blur);
   }
 };
+/** A crumb of earth, large or small. */
+const crumb = (g: Rig, big: boolean, x: number, y: number, rot: number, a: number): void => g.part('garden-crumbs/a', x, y, rot, big ? 1 : 0.65, undefined, big ? { a } : { a, r: 0.7, g: 0.68, b: 0.7 });
 /** One stitch of a given colour. */
 const bit = (g: Rig, x: number, y: number, rot: number, len: number, w: number, c: readonly [number, number, number], a: number): void => g.part('fx/bit', x, y, rot, len, w, { r: c[0], g: c[1], b: c[2], a });
 const PALE = [0.98, 0.95, 0.88] as const, CHALK = [0.89, 0.96, 1] as const, GOLD = [1, 0.76, 0.34] as const, POND = [0.36, 0.61, 0.57] as const, WEED = [0.62, 0.8, 0.68] as const, DEEP = [0.2, 0.17, 0.25] as const;
@@ -887,13 +889,12 @@ export const GARDEN_MORE_ART: ArtPack = {
       kind: 'garden-crumbs',
       recipes: {
         'garden-crumbs/a': (e) => void e.knot(0, 0, 3.4, 0x7b6554, { gloss: 0.05 }),
-        'garden-crumbs/b': (e) => void e.knot(0, 0, 2.2, 0x54443a, { gloss: 0.05 }),
       },
       draw: (g, h) => {
         const u = h.t / h.dur;
         for (let i = 0; i < 13; i++) {
           const a = i * 2.4 + h.id, r = (16 + (i * 7) % 34) * (1 - (1 - u) ** 3), z = Math.max(0, Math.sin(Math.min(1, u * 1.7) * Math.PI)) * (14 + (i % 4) * 7);
-          g.part(i % 3 ? 'garden-crumbs/b' : 'garden-crumbs/a', Math.cos(a) * r, Math.sin(a) * r * 0.8 - z, a + u * 5, 1, 1, { a: clamp01((1 - u) * 3) });
+          crumb(g, i % 3 === 0, Math.cos(a) * r, Math.sin(a) * r * 0.8 - z, a + u * 5, clamp01((1 - u) * 3));
         }
       },
     },
@@ -938,8 +939,7 @@ export const GARDEN_MORE_ART: ArtPack = {
     {
       kind: 'garden-splash',
       recipes: {
-        'garden-splash/drop': (e) => void e.bead(0, 0, 3.1, 0x6fa99c, { shadow: 0.3 }),
-        'garden-splash/drip': (e) => void e.bead(0, 0, 2, 0x9ccab4, { shadow: 0.3 }),
+        'garden-splash/drop': (e) => void e.bead(0, 0, 3.1, 0x84b9a8, { shadow: 0.3 }),
       },
       draw: (g, h) => {
         const u = h.t / h.dur, k = 1 - (1 - u) ** 2.6;
@@ -952,7 +952,7 @@ export const GARDEN_MORE_ART: ArtPack = {
           const a = (i / 26) * TAU + (i % 3) * 0.13, r = h.r * (0.4 + ((i * 37) % 60) / 100) * k, hi = Math.sin(Math.min(1, u * 1.12) * Math.PI) * (26 + ((i * 23) % 38));
           const x = Math.cos(a) * r, y = Math.sin(a) * r * 0.84;
           tone(g, x + 3, y + 5, 4, 2.6, 0, -0.3 * (1 - u));
-          g.part(i % 3 ? 'garden-splash/drip' : 'garden-splash/drop', x, y - hi, 0, 0.9, 1.2, { a: clamp01((1 - u) * 5) });
+          g.part('garden-splash/drop', x, y - hi, 0, i % 3 ? 0.6 : 0.9, i % 3 ? 0.8 : 1.2, { a: clamp01((1 - u) * 5) });
         }
       },
     },
@@ -994,7 +994,7 @@ export const GARDEN_MORE_ART: ArtPack = {
         for (let i = 0; i < 9; i++) {
           const a = i * 0.71 + h.data * 1.7, r = (24 + ((i * 19) % 30)) * k, z = Math.sin(u * Math.PI) * (18 + (i % 4) * 9);
           g.part(`flowerpot/shard${i % 3}`, Math.cos(a) * r, Math.sin(a) * r * 0.8 - z, a * 2 + k * 7, 0.8 + (i % 3) * 0.12, undefined, { a: a0 });
-          g.part(i % 2 ? 'garden-crumbs/a' : 'garden-crumbs/b', Math.cos(a + 0.4) * r * 0.8, Math.sin(a + 0.4) * r * 0.66 - z * 0.6, a, 1, 1, { a: a0 });
+          crumb(g, i % 2 === 1, Math.cos(a + 0.4) * r * 0.8, Math.sin(a + 0.4) * r * 0.66 - z * 0.6, a, a0);
         }
         // The plant itself is fine. Surprised.
         const hop = Math.sin(clamp01(h.t * 2.2) * Math.PI) * 26, lie = smoothstep(0.7, 1.05, h.t) * 1.35 * (h.data % 2 ? 1 : -1);

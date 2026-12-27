@@ -305,11 +305,12 @@ const shade2 = (g: Rig, name: string, h: Limb, up: number): void => {
 
 const FLAT = new Set(['aim', 'cut', 'gape', 'gape2', 'jam', 'work', 'turn', 'look']);
 const pairRig: Draw = (g, e, t, w) => {
-  // Having its portrait taken, it stands up straight.
-  const k = e.animT, a = w.boss ? e.anim : 'stand', n = e.n, dir = n['a'] ?? 0, phi = n['phi'] ?? 0, quiet = (n['last'] ?? 0) > 0;
+  // Having its portrait taken, it stands up straight, and leaves its shadow outside.
+  const sitting = !w.boss, k = e.animT, a = sitting ? 'stand' : e.anim, n = e.n, dir = n['a'] ?? 0, phi = n['phi'] ?? 0, quiet = (n['last'] ?? 0) > 0;
   const rest = Math.round(phi / Math.PI) * Math.PI, side = Math.cos(phi) < 0 ? -1 : 1, breathe = Math.sin(t * (quiet ? 0.9 : 1.7) + e.id);
   g.flip = 1;
   g.rot = 0;
+  if (sitting) g.y += 80;
   // A good pull goes right up the steel.
   if (e.flash > 0) g.x += Math.sin(t * 95) * 34 * e.flash;
   let q: [Limb, Limb], r: Rates = [22, 10, 15, 15], lid = quiet ? 0.5 : 0.26, frown = quiet ? 0 : 0.34, screw = 0, up = 1;
@@ -408,8 +409,10 @@ const pairRig: Draw = (g, e, t, w) => {
   else gaze(m, g, n['qx'] ?? w.player.x, n['qy'] ?? w.player.y, dt);
 
   const A = m.a, B = m.b;
-  shade2(g, 'shears/b', B, up);
-  shade2(g, 'shears/a', A, up);
+  if (!sitting) {
+    shade2(g, 'shears/b', B, up);
+    shade2(g, 'shears/a', A, up);
+  }
   if (a === 'cut' && k > 0.03) for (const l of [A, B]) {
     const [x, y] = on(l, 2, 86);
     g.part('shears/streak', x, y, dir + Math.PI, Math.min(1.5, k * 8), 1, { a: 0.5, glow: 0.5 });
@@ -436,6 +439,7 @@ const bladeRig: Draw = (g, e, t, w) => {
   const bar = (e.n['bar'] ?? 0) + v, tock = Math.cos(bar * Math.PI);
   g.flip = 1;
   g.rot = 0;
+  if (!w.boss) g.y += 78;
   if (e.flash > 0) g.x += Math.sin(t * 95) * 34 * e.flash;
   const both = w.thread.touched.size > 1 && w.enemies.every((o) => o.def.id !== 'blade' || w.thread.touched.has(o.id));
   if (both) g.x += Math.sin(t * 57 + v * 2) * 1.5;
@@ -505,7 +509,7 @@ const bladeRig: Draw = (g, e, t, w) => {
   m.lid = damp(m.lid, a !== 'cut' && ((t + e.id * 1.3) % 3.9) < 0.1 ? 1 : lid, 26, dt);
   gaze(m, g, quiet ? 0 : e.n['qx'] ?? w.player.x, quiet ? 0 : e.n['qy'] ?? w.player.y, dt);
   const L = m.a;
-  shade2(g, key, L, up);
+  if (w.boss) shade2(g, key, L, up);
   if (a === 'cut' && k > 0.02) {
     const [x, y] = on(L, 0, 92);
     g.part('shears/streak', x, y, dir + Math.PI, Math.min(1.9, k * 12), 1.25, { a: 0.6, glow: 0.6 });

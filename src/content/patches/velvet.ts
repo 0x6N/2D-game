@@ -139,10 +139,11 @@ export const VELVET: PatchDef[] = [
     id: 'best-foot', name: 'Best Foot', fabric: 'velvet', rarity: 'plain',
     text: 'The first pull in every square is worth twice as much.', matched: 'On the last tear, half as much again.',
     make: (c) => {
-      let first = true;
+      let first = false;
       const entrance = (w: World, th: Thread): boolean => first && th === w.thread;
       const exit = (w: World, end: Anchor | null): boolean => c.matched && w.tearTotal > 0 && w.tearsShut === w.tearTotal - 1 && end?.kind === 'tear';
       return {
+        roomStart: () => void (first = true),
         tally: (w, t) => {
           if (entrance(w, t.thread)) t.final *= 1 + c.lv;
           else if (exit(w, t.thread.anchor())) t.final *= 1 + 0.5 * c.lv;
@@ -191,13 +192,14 @@ export const VELVET: PatchDef[] = [
     id: 'quick-change', name: 'Quick Change', fabric: 'velvet', rarity: 'plain',
     text: 'The first time you pull each figure in a square, it counts double.', matched: 'It counts three times.',
     make: (c) => {
-      const worn = new Set<ShapeId>();
+      // Everything clean and on its hanger. What has been worn goes in the basket.
+      const rail = new Set<ShapeId>();
       return {
-        tally: (_w, t) => void (t.shape && !worn.has(t.shape.id) && swell(t, t.shape.id, t.shape.mult * (c.matched ? 2 : 1) * c.lv)),
+        roomStart: () => SHAPE_IDS.forEach((id) => rail.add(id)),
+        tally: (_w, t) => void (t.shape && rail.has(t.shape.id) && swell(t, t.shape.id, t.shape.mult * (c.matched ? 2 : 1) * c.lv)),
         pull: (w, q) => {
           const s = q.tally.shape;
-          if (!s || worn.has(s.id)) return;
-          worn.add(s.id);
+          if (!s || !rail.delete(s.id)) return;
           flash(w, 'quick-change', q.ax, q.ay);
           sound(w, 'ui.page', q.ax, q.ay, 1.4);
         },
@@ -337,7 +339,7 @@ export const VELVET: PatchDef[] = [
     text: 'Go 7 seconds without pulling, and the next pull is worth twice as much.', matched: 'And it drags in the whole room.',
     make: (c) => {
       const LONG = 7;
-      let last = 0, beat = 0;
+      let last = Infinity, beat = 0;
       const ripe = (w: World): boolean => w.t - last >= LONG;
       return {
         roomStart: (w) => void (last = w.t),

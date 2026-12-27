@@ -337,7 +337,7 @@ def build():
     c.perc('base', ev, gain=-3)
 
     # ================================================================ tune: the acts
-    tp = c.track('tune', 'mute', gain=0.5, pan=-0.12, send=0.26, human=0.008, lo=170)
+    tp = c.track('tune', 'mute', gain=0.8, pan=-0.12, send=0.26, human=0.008, lo=170, hi=6000)
     vn = c.track('tune', 'violin', gain=-1.0, pan=-0.3, send=0.36, human=0.012, lo=170)
     cl = c.track('tune', 'clarinet', gain=-3.5, pan=0.24, send=0.3, human=0.010, lo=140)
     fl = c.track('tune', 'flute', gain=-6, pan=0.5, send=0.8, lo=500)

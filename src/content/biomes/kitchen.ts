@@ -340,6 +340,9 @@ const cast = (spec: RoomSpec, rng: Rng): void => {
   const quiet = second === 'silence', other = quiet ? 'supper' : second, voice = VOICES[quiet ? second : lead]!;
   const plain = (): string => rng.weighted(PLAIN, (id) => voice[PLAIN.indexOf(id)]!);
   spec.tears.forEach((t, k) => {
+    // Everybody comes through to the kitchen in the end.
+    t.gust = (t.gust ?? 4) + 1;
+    t.cap = (t.cap ?? 8) + 2;
     for (const list of [t.burst, t.brood ?? []]) {
       const had: Record<string, number> = {};
       for (let i = 0, m = list.length; i < m; i++) {

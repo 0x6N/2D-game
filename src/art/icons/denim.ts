@@ -160,7 +160,9 @@ export const DENIM_ICONS: Record<string, Icon> = {
   'back-pocket': icon((p) => {
     const C = (q: S.Shape): S.Shape => S.xf(q, { rot: 0.14, x: 1, y: -10 }), drum = C(S.rect(-7, -8, 14, 18, 1)), lid = C(S.rect(-10.4, -13, 20.8, 6, 2.4));
     p.line(S.curve(S.pts(7, -9, 13, -12, 17, -16, 21, -13, 19, -8)), INK, 4.2).line(S.curve(S.pts(7, -9, 13, -12, 17, -16, 21, -13, 19, -8)), RED, 2);
-    p.under(drum).satin(drum, (_x, _y, r) => mix(RED, 0x9c1f22, r * 0.7), 0.2, 2.3).piece(lid, WOOD, 3, Weave.Corduroy);
+    p.under(drum).body(drum, IVORY, 3, Weave.Linen);
+    for (const y of [-3.4, -0.4]) p.line(C(S.pts(-7, y, 7, y + 0.8)), RED, 2, 0.2);
+    p.piece(lid, WOOD, 3, Weave.Corduroy);
     const q = S.pts(-17, -8, 17, -8, 16.4, 13, 0, 22.6, -16.4, 13);
     p.piece(q, BLUE, 6, Weave.Denim);
     p.top(S.pts(-15.6, -4.6, 15.6, -4.6)).top(S.pts(-14.2, -1, -13.8, 11.6, 0, 19.6, 13.8, 11.6, 14.2, -1));

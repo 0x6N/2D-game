@@ -26,7 +26,7 @@ import type { Mood } from '../../gfx/renderer.ts';
 /** From the middle of the body to the points: the pair, and one blade. */
 const REACH = 96, POINT = 74;
 /** How much of the bar is left when they unscrew, when they start answering in contrary motion, and when they stop talking. */
-const PART = 0.74, CONTRARY = 0.52, HUSH = 0.28;
+const PART = 0.73, CONTRARY = 0.53, HUSH = 0.32;
 /** What sewing up one of its cuts takes off it. */
 const MEND = 0.024;
 /** How many cuts may lie open before the cloth closes over the oldest by itself: with the pair, and with the two of them. */
@@ -272,7 +272,8 @@ const ruler = (w: World, x: number, y: number, tx: number, ty: number, over: num
 /** Never run at the points. Anywhere else is fine. It takes them a moment to be any danger: until they have visibly swung round, they are not. */
 const POINTED: Readonly<Record<string, number>> = { aim: 0.3, gape: 0.3, gape2: 0.3, cut: 0, work: 0.12 };
 const pointing = (e: Enemy): boolean => e.animT >= (POINTED[e.anim] ?? Infinity);
-const points = (e: Enemy, dx: number, dy: number): Guard => (pointing(e) && Math.abs(angleDiff(e.n['a'] ?? 0, Math.atan2(-dy, -dx))) < 0.42 ? 'hurt' : 'ok');
+/** Nor are they any danger to somebody who has only just been hurt: one thing at a time. */
+const points = (e: Enemy, w: World, dx: number, dy: number): Guard => (pointing(e) && w.player.hurtT >= w.stats.hurtIframes && Math.abs(angleDiff(e.n['a'] ?? 0, Math.atan2(-dy, -dx))) < 0.42 ? 'hurt' : 'ok');
 const tick = (e: Enemy, w: World, dt: number): void => {
   e.n['now'] = now(e) + dt;
   e.guarding = pointing(e);
@@ -568,7 +569,7 @@ export const shears: EnemyDef = {
       else yield* snips(e, w, 3);
     }
   },
-  guard: (e, _w, dx, dy) => points(e, dx, dy),
+  guard: points,
   onStrung: (e, w) => sfx(w, 'pierce_steel', e, 0.6),
   onHurt: (_e, w, n) => share(w, n),
   onTick: tick,
@@ -758,7 +759,7 @@ export const blade: EnemyDef = {
   id: 'blade', name: 'Go On, Then', about: 'Repeats the other one, a beat later. Thread both, and pull.',
   hp: 100, r: 25, mass: 40, speed: 0, weight: 0, contact: 0, cost: 99, loot: 0, rank: 'boss', kind: 'steel', thread: 'over',
   brain: (e, w) => (e.n['v'] ? echo(e, w) : first(e, w)),
-  guard: (e, _w, dx, dy) => points(e, dx, dy),
+  guard: points,
   onStrung: (e, w) => sfx(w, 'pierce_steel', e, 0.6),
   onHurt: (_e, w, n) => share(w, n),
   onTick: tick,
@@ -1277,7 +1278,7 @@ export const SHEARS: BossDef | null = {
   setup: (w, d) => {
     const s = act(w), e = w.spawn('shears', 0, -110);
     s.d = d;
-    s.max = s.hp = e.maxHp = e.hp = Math.round(strainAt(d) * 64);
+    s.max = s.hp = e.maxHp = e.hp = Math.round(strainAt(d) * 59);
     s.whole = e;
     w.hooks.push(hooks(s));
     w.boss = { name: 'Then go', hp: s.hp, max: s.max, phase: 0 };

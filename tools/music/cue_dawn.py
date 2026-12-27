@@ -46,7 +46,10 @@ def _clock(beat):
 
 pc = lambda s: n(s + '4') % 12
 CHORDS_WRITTEN = [[t, sorted({pc(q) for q in c.split()} | {pc(b)}), pc(b)] for t, c, b in CH]
-CHORD_MAP = [[round(_clock(t), 3), c, b] for t, c, b in CHORDS_WRITTEN]
+TURN = 1.75  # the file starts this long before bar 1, so that whatever it follows, it comes in on its upbeat (see cue_box.wind)
+_turn = lambda b: (_clock(b) + TURN) % (BARS * METER)
+CHORD_MAP = sorted([round(_turn(t), 3), c, b] for t, c, b in CHORDS_WRITTEN)
+CHORD_MAP = [[0, *CHORD_MAP[-1][1:]]] + CHORD_MAP
 
 
 def sing(tr, marks, lean=1.8, vib=0):
@@ -150,8 +153,8 @@ def build():
     tempo to a millisecond, and by the second time round the band is a thirtieth of a second ahead of the spoons.)"""
     c = written()
     for tr in sum(c.stems.values(), []):
-        tr.notes = [(_clock(t), _clock(t + d) - _clock(t), p, v) for t, d, p, v in tr.notes]
-        tr.cc = [(_clock(t), k, v) for t, k, v in tr.cc]
+        tr.notes = [(_turn(t), _clock(t + d) - _clock(t), p, v) for t, d, p, v in tr.notes]
+        tr.cc = sorted(((_turn(t), k, v) for t, k, v in tr.cc), key=lambda e: e[0])
     return c
 
 

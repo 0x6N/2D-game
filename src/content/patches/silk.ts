@@ -562,8 +562,13 @@ export const SILK: PatchDef[] = [
             last = m.tear;
             was = c.mem['far'] ?? 0;
             c.mem['far'] = was + (c.matched ? 15 : 10) * c.lv;
-            w.emit({ e: 'patch', id: 'seven-league', x: w.player.x, y: w.player.y });
-            w.emit({ e: 'twang', x: w.player.x, y: w.player.y, r: 60 });
+            // Once the tear has had its moment: a ring, as far out as she can go now.
+            w.after(0.5, () => {
+              const p = w.player;
+              w.emit({ e: 'patch', id: 'seven-league', x: p.x, y: p.y });
+              w.emit({ e: 'darn', x: p.x, y: p.y, r: w.stats.lungeDist });
+              w.emit({ e: 'sfx', id: 'matched', x: p.x, y: p.y, power: 0.7 });
+            });
           }
           // The sheet in use was made before this one: let it out too.
           const now = c.mem['far'] ?? 0;
