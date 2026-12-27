@@ -23,6 +23,7 @@ flies to the last thing you went through. End on a rip in the cloth, and the rip
 <img src="docs/pictures/theatre.webp" width="49%" alt="The Theatre, under a spotlight, with a cross stitch being drawn through a sandbag, and a stagehand lowering the moon">
 <img src="docs/pictures/kitchen.webp" width="49%" alt="The Kitchen in winter: a thread with drips, a wishbone and the word FINE on it, on its way through a tear">
 <img src="docs/pictures/scarecrow.webp" width="49%" alt="A boss, a scarecrow with its arms folded, being hauled over by its one boot with everything on the thread">
+<img src="docs/pictures/puppeteer.webp" width="49%" alt="Another boss, a pair of white-gloved hands from above, who have just waltzed her round three sides of a star; she has sewn the other two, and is standing between them with a string to each">
 <img src="docs/pictures/box.webp" width="49%" alt="The sewing box by day: a pincushion, a reel, a thimble, a tape measure, a burnt match, and a cat">
 <img src="docs/pictures/tea.webp" width="49%" alt="Tea: Pocket in a cup the size of a bath, with her boots off">
 <img src="docs/pictures/coat.webp" width="49%" alt="A keepsake: a child's coat hanging on the harbour railings under the moon. Get in the pocket for a while, says the card">

@@ -236,3 +236,5 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 /* Upright there is height to spare: longer sheets, and less turning of the wheel. */
 @media (max-aspect-ratio:1/1){.panel .body{max-height:62vh} .panel .body.tall{max-height:66vh} .twocol .hands{max-height:56vh} .panel.aside .body{max-height:none}}
 @media (max-aspect-ratio:1/1){.panel.morning .row{align-items:stretch} .panel.morning .row .btn{flex:1 1 0;padding-left:.4em;padding-right:.4em}}
+/* Upright, the foot of the glass is where the thumbs are. What is said goes to the top, under the stitches. */
+@media (max-aspect-ratio:1/1){.prompt.coach:not(.high){bottom:auto;top:calc(158*var(--u) + env(safe-area-inset-top))}}
