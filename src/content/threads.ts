@@ -8,6 +8,8 @@ import type { Rgb } from '../core/color.ts';
 export interface ThreadDef {
   id: string;
   name: string;
+  /** Buttons. */
+  cost: number;
   text: string;
   how: string;
   color: Rgb;
@@ -30,9 +32,9 @@ const GOLD: Record<string, number> = { running: 1, cross: 1, zigzag: 2, snowflak
 // One law for all of them: nothing on the thread is spoiled before you pull it. Whatever a thread
 // does, it does along the line, at the pull.
 export const THREADS: ThreadDef[] = [
-  { id: 'cotton', name: 'Red Cotton', color: 0xd2332e, glow: 0, text: 'Workroom red. On the reel since anyone can remember.', how: 'Holds. Knocked out of your hand, it waits twice as long to be picked up.', hooks: () => ({ stats: (s) => void (s.dropTime *= 2) }) },
+  { id: 'cotton', name: 'Red Cotton', cost: 0, color: 0xd2332e, glow: 0, text: 'Workroom red. On the reel since anyone can remember.', how: 'Holds. Knocked out of your hand, it waits twice as long to be picked up.', hooks: () => ({ stats: (s) => void (s.dropTime *= 2) }) },
   {
-    id: 'fuse', name: 'Fuse Cord', color: 0xf08a3c, glow: 0.2, text: 'Off a firework that was never let off.', how: 'The longer the thread, the bigger the bang: +7% for every hundred paces of it. Tears and tough things along the line are scorched.',
+    id: 'fuse', name: 'Fuse Cord', cost: 50, color: 0xf08a3c, glow: 0.2, text: 'Off a firework that was never let off.', how: 'The longer the thread, the bigger the bang: +7% for every hundred paces of it. Tears and tough things along the line are scorched.',
     hooks: () => ({
       tally: (_w, t) => void (t.final *= 1 + (lengthOf(t.thread) / 100) * 0.07),
       pull: (w, c, th) => {
@@ -44,7 +46,7 @@ export const THREADS: ThreadDef[] = [
     }),
   },
   {
-    id: 'copper', name: 'Copper Wire', color: 0xe08a4a, glow: 0.12, text: 'From the inside of the wireless.', how: 'Things strung close together spark: +0.12 multiplier for each close pair, up to ten. When you pull, the sparks jump to whatever is near.',
+    id: 'copper', name: 'Copper Wire', cost: 110, color: 0xe08a4a, glow: 0.12, text: 'From the inside of the wireless.', how: 'Things strung close together spark: +0.12 multiplier for each close pair, up to ten. When you pull, the sparks jump to whatever is near.',
     hooks: () => {
       const pairs = (th: Thread): number => {
         const b = th.beads;
@@ -68,11 +70,11 @@ export const THREADS: ThreadDef[] = [
     },
   },
   {
-    id: 'spider', name: 'Spider Silk', color: 0xdfe6ea, glow: 0.06, text: 'Borrowed from the corner of the ceiling. The owner is out.', how: 'Everything sticks: fliers and heavies are snagged too, from further off, and what is snagged counts for more.',
+    id: 'spider', name: 'Spider Silk', cost: 180, color: 0xdfe6ea, glow: 0.06, text: 'Borrowed from the corner of the ceiling. The owner is out.', how: 'Everything sticks: fliers and heavies are snagged too, from further off, and what is snagged counts for more.',
     hooks: () => ({ stats: (s) => { s.sticky = true; s.snagRadius = 12; s.snagWeight += 0.3; } }),
   },
   {
-    id: 'elastic', name: 'Elastic', color: 0xe7b9c4, glow: 0.02, text: 'Out of a pair of plimsolls.', how: 'Pulls twang back. Half a second later everything that landed is struck again, for half; a tear you ended on is tugged again, for a quarter.',
+    id: 'elastic', name: 'Elastic', cost: 260, color: 0xe7b9c4, glow: 0.02, text: 'Out of a pair of plimsolls.', how: 'Pulls twang back. Half a second later everything that landed is struck again, for half; a tear you ended on is tugged again, for a quarter.',
     hooks: () => ({
       stats: (s) => void (s.reelSpeed *= 1.2),
       knot: (w, c) => {
@@ -89,7 +91,7 @@ export const THREADS: ThreadDef[] = [
     }),
   },
   {
-    id: 'ice', name: 'Ice Yarn', color: 0xa8d3ea, glow: 0.12, text: 'Unravelled from a mitten left out all night.', how: 'Cold comes off it: loose things near your thread are slowed to a crawl. Chilled things shatter over their neighbours when they go.',
+    id: 'ice', name: 'Ice Yarn', cost: 350, color: 0xa8d3ea, glow: 0.12, text: 'Unravelled from a mitten left out all night.', how: 'Cold comes off it: loose things near your thread are slowed to a crawl. Chilled things shatter over their neighbours when they go.',
     hooks: () => ({
       tick: (w) => {
         const th = w.thread;
@@ -104,14 +106,14 @@ export const THREADS: ThreadDef[] = [
     }),
   },
   {
-    id: 'gold', name: 'Gold Thread', color: 0xf2c451, glow: 0.16, text: 'Theatre gold. Which is to say, not gold.', how: 'Figures pay: one button for the plain ones, eight for a Star. Every 12 buttons in your pocket make each pull worth 1 more.',
+    id: 'gold', name: 'Gold Thread', cost: 450, color: 0xf2c451, glow: 0.16, text: 'Theatre gold. Which is to say, not gold.', how: 'Figures pay: one button for the plain ones, eight for a Star. Every 12 buttons in your pocket make each pull worth 1 more.',
     hooks: () => ({
       tally: (w, t) => void (t.chips += Math.floor((w.purse + (w.n['buttons'] ?? 0)) / 12)),
       pull: (w, c) => void (c.tally.shape && c.n >= 2 && w.dropButtons(c.ax, c.ay, GOLD[c.tally.shape.id] ?? 1)),
     }),
   },
   {
-    id: 'shadow', name: 'Shadow Thread', color: 0x6a4f8c, glow: 0.05, text: 'It was behind the sewing box. It has always been behind the sewing box.', how: 'After a pull your line stays behind as a shadow, goes on catching things for three seconds, and then pulls itself.',
+    id: 'shadow', name: 'Shadow Thread', cost: 560, color: 0x6a4f8c, glow: 0.05, text: 'It was behind the sewing box. It has always been behind the sewing box.', how: 'After a pull your line stays behind as a shadow, goes on catching things for three seconds, and then pulls itself.',
     hooks: () => ({
       pull: (w, _c, th) => {
         if (w.ghosts.some((g) => g.th === th)) return;

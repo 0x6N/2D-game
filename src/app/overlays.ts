@@ -311,7 +311,8 @@ export interface ChoiceOpt {
   icon?: HTMLElement | null;
 }
 /** A small story card with options. Resolves to the index picked. */
-export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string }): Promise<number> => new Promise((done) => {
+export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string; /** The one to start on. */ at?: number }): Promise<number> => new Promise((done) => {
+  let first: HTMLElement | undefined;
   const panel = h('div', { class: `panel ${o.cls ?? 'linen'} drop choose` }, h('div', { class: 'row top' }, o.picture ? h('div', { class: 'pic' }, o.picture) : null, h('div', { class: 'grow' }, h('h1', null, o.title), h('p', null, rich(o.text)))),
     h('div', { class: 'opts scroll on' }, ...o.options.map((c, i) => {
       const b = h('button', { class: 'choice tag on', disabled: c.disabled, onclick: () => {
@@ -319,9 +320,12 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
         close();
         done(i);
       } }, c.icon ?? null, h('span', { class: 'grow' }, h('b', null, rich(c.label)), c.note ? h('small', null, rich(c.note)) : null));
+      if (i === o.at && !c.disabled) first = b;
       return b;
     })));
-  const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), null);
+  const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), null, first);
+  // Back from trying something on: the list is where it was left.
+  if (first) requestAnimationFrame(() => first?.scrollIntoView({ block: 'center' }));
 });
 
 export const notice = (app: App, title: string, text: string, button = 'Go on', cls = 'linen'): Promise<void> => new Promise((done) => {

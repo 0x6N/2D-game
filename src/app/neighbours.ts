@@ -32,9 +32,10 @@ import { pocketIn } from '../art/portraits.ts';
 const purse = (m: Meta): string => `You have **${m.buttons}** buttons.`;
 
 export const pinShop = async (app: App, m: Meta): Promise<void> => {
+  let i = 0;
   while (true) {
-    const i = await choose(app, {
-      title: 'Pins, on loan', cls: 'wide linen', text: `Wear up to three. ${purse(m)}`,
+    i = await choose(app, {
+      at: i, title: 'Pins, on loan', cls: 'wide linen', text: `Wear up to three. ${purse(m)}`,
       options: [...PIN_DEFS.map((p) => {
         const own = m.pins.includes(p.id), on = m.worn.includes(p.id);
         return {
@@ -60,11 +61,12 @@ export const pinShop = async (app: App, m: Meta): Promise<void> => {
 
 /** Reel's bag of off-cuts. Looks and nothing else. */
 const wardrobe = async (app: App, m: Meta): Promise<void> => {
+  let i = Math.max(0, COATS.findIndex((c) => c.id === m.coat));
   while (true) {
     const list = COATS.filter((c) => (!c.gift || m.heard['reel.everybody'] !== undefined) && m.full >= (c.full ?? 0)), own = (c: Coat): boolean => !c.cost || m.coats.includes(c.id);
-    const i = await choose(app, {
-      title: 'Over the coat', cls: 'wide linen', text: `It changes nothing but how you feel about it. ${purse(m)}`,
-      options: [...list.map((c) => ({ label: `${c.name}${m.coat === c.id ? ' - *wearing*' : ''}`, note: `${own(c) ? '' : `**${c.cost}** buttons. `}${c.text}`, disabled: !own(c) && m.buttons < c.cost, icon: app.ui.icon(`coat.${c.id}`, pocketIn(c.id), 1.5, 'ic tall') })), { label: 'Done' }],
+    i = await choose(app, {
+      at: i, title: 'Over the coat', cls: 'wide linen', text: `It changes nothing but how you feel about it. ${purse(m)}`,
+      options: [...list.map((c) => ({ label: `${c.name}${m.coat === c.id ? ' - *wearing*' : ''}`, note: `${own(c) ? '' : `**${c.cost}** buttons. `}${c.text}`, disabled: !own(c) && m.buttons < c.cost, icon: app.ui.icon(`coat.${c.id}`, pocketIn(c.id), 3, 'ic tall') })), { label: 'Done' }],
     });
     const c = list[i];
     if (!c) return;
@@ -91,10 +93,10 @@ export const needles = async (app: App, m: Meta): Promise<void> => {
       continue;
     }
     if (t > 1) return;
-    const list = t === 0 ? NEEDLES.map((n) => ({ id: n.id, name: n.name, text: n.text, how: n.how, cost: n.cost })) : THREADS.map((n, i) => ({ id: n.id, name: n.name, text: n.text, how: n.how, cost: i === 0 ? 0 : 40 + i * 25 }));
+    const list = t === 0 ? NEEDLES.map((n) => ({ id: n.id, name: n.name, text: n.text, how: n.how, cost: n.cost })) : THREADS.map((n, i) => ({ id: n.id, name: n.name, text: n.text, how: n.how, cost: n.cost }));
     const own = t === 0 ? m.needles : m.threads;
     const i = await choose(app, {
-      title: t === 0 ? 'Needles' : 'Threads', cls: 'wide linen', text: purse(m),
+      at: list.findIndex((n) => n.id === (t === 0 ? m.needle : m.thread)), title: t === 0 ? 'Needles' : 'Threads', cls: 'wide linen', text: purse(m),
       options: [...list.map((n) => ({ label: `${n.name}${(t === 0 ? m.needle : m.thread) === n.id ? ' - *in hand*' : ''}`, note: `${own.includes(n.id) ? '' : `**${n.cost}** buttons. `}${n.how} *${n.text}*`, disabled: !own.includes(n.id) && m.buttons < n.cost })), { label: 'Back' }],
     });
     const n = list[i];
