@@ -246,3 +246,5 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .tbtn::before{content:'';position:absolute;inset:-9px;border-radius:50%} .tpull::before{inset:-20px} .tnotion::before{content:none}
 /* For a thumb it is a button and not a line of small print. */
 @media (pointer:coarse){.lgall{justify-self:start;min-height:40px;padding:0 calc(16*var(--u));border:2px dashed rgba(246,234,210,.5);border-radius:calc(12*var(--u));background:rgba(50,40,63,.7);text-decoration:none;opacity:1}}
+/* Out from under the fade at the foot of a long list. */
+.choose .opts{scroll-padding-block:calc(44*var(--u))}

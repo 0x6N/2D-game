@@ -493,7 +493,8 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
       if (i === was || i === asked) return rows[i]!.click();
       was = i;
       ask(i);
-      rows[i]!.scrollIntoView({ block: 'center' });
+      // (Only as far as it has to: the next tap is on its way, and is meant for whatever was there a moment ago.)
+      rows[i]!.scrollIntoView({ block: 'nearest' });
     });
   }
   // Back from trying something on: the list is where it was left.

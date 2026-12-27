@@ -28,7 +28,8 @@ export const defineWords = (a: Atlas): void => {
   for (const ch of CHARS) {
     a.define(`lt/sewn/${ch}`, (e) => letter(e, FONT, ch, 0, BIG * 0.355, { size: BIG, color: RED, outline: RED_DARK, under: RED_DARK, align: 'center', angle: -0.35, w: 2.9, outlineW: 2.9 }));
     a.define(`lt/pencil/${ch}`, (e) => {
-      for (const s of outline(ch, BIG)) e.back(s, (_x, _y, r) => mix(0x8d9ab4, 0xb3bccd, r), { w: 1.7, len: 5, closed: true, shadow: 0.12, lift: 0.3, gloss: 0 });
+      const far = smallGlass();
+      for (const s of outline(ch, BIG)) e.back(s, (_x, _y, r) => (far ? mix(0x55637f, 0x74819d, r) : mix(0x8391ac, 0xaab4c7, r)), { w: far ? 2.5 : 1.8, len: 5, closed: true, shadow: 0.12, lift: 0.3, gloss: 0 });
     });
     a.define(`lt/holes/${ch}`, (e) => pricked(e, outline(ch, BIG)));
     a.define(`lt/hers/${ch}`, (e) => {
