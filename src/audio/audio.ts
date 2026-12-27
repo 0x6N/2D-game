@@ -292,6 +292,12 @@ export class Audio {
   }
 
   /** Pitch classes sounding now, bass first. */
+  /** How many seconds of such a cue have been heard, for whoever is staging something to it; or -1. */
+  into(name: string): number {
+    const p = this.playing;
+    return p && this.ctx && p.name === name ? this.ctx.currentTime - p.t0 : -1;
+  }
+
   chord(): number[] {
     const p = this.playing;
     if (!p || !this.ctx || !p.info.chords?.length) return [2, 5, 9];

@@ -39,7 +39,7 @@ harbour's sailors have a tin whistle). The *music box* is whatever is left of th
 * Verse and bridge of the lullaby have the same harmony. In `cue_garden` they have been sounding together since the first fight (the child skips the verse, the window hums the bridge). `cue_ending` is where somebody notices.
 * `cue_harbour`: the low note stays and the leaps open. `cue_smother`: the low note stays and the leaps close. `cue_kitchen` cannot get its two words out; `cue_shears` says them. `cue_strings` helps itself to the star's number from `cue_theatre`.
 * `cue_last` stops on the note before the C sharp; `sting_word` has the C sharp; `cue_dawn` comes in on the upbeat of the same phrase, three octaves up.
-* `LULLABY_END` is in `cue_ending` and nowhere else.
+* `LULLABY_END` is in `cue_ending`, where it is found, and in `cue_epilogue`, where it is simply how the song goes; and nowhere else.
 
 **Loudness.** Fights are rendered to -17.5 (all stems, `lib.lufs`), the last boss to -17. Quiet rooms (box, map, tea, trial, keepsake, dawn) about -22, the last square -24, the title -19, the ending and the credits about -18. `LUFS` in the cue file sets it.
 The three stems of a fight lie within about a decibel and a half of each other, base lowest.
@@ -53,7 +53,7 @@ are close enough. Two notes a semitone or a tone apart below E3 must never ring 
 **The calm.** Between fights only `base` is heard, for longer than anybody composing a fight remembers. Somebody in it must always be singing something: the window in the garden, the cello in the harbour (the chase, four times as slow), the bandoneon in the theatre, the mutter in the kitchen.
 And it has to come out of a laptop: listen to it with everything below 250 Hz taken away.
 
-**The last note.** Nobody but the ending gets to finish the lullaby on its own last note. The star in the theatre does a higher one instead.
+**The last note.** Nobody but the ending (and the epilogue, which is the same people a week later) gets to finish the lullaby on its own last note. The star in the theatre does a higher one instead.
 
 **Where a file starts.** The game drops the needle a quarter of a second in. Cues that are met in silence or in the dark (title, box, map, dawn) therefore start a little before bar 1, on the upbeat; their chord maps are turned with them (`TURN`).
 `CHORD_MAP` counts from the start of the file; the game counts from where the needle comes down. `render_all.py` moves the maps up by that quarter of a second when it writes `music.json` (so `audio.ts` must not). `render_all.py --maps` rewrites the maps and renders nothing.

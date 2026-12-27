@@ -78,6 +78,8 @@ export class Labels {
     let cost = (far ? 1.3 + Math.hypot(x - ex, y - ey) / 1500 : side * 0.04) + (y + H > window.innerHeight * 0.8 ? 0.9 : 0) + under(w.player.x, w.player.y - 12, 34 * z, 42 * z) * 8 + under(ent.x, ent.y - 6, r + 4, r + 8) * 5;
     for (const e of w.enemies) if (e !== ent && !e.dead && !e.hidden) cost += under(e.x, e.y, e.r * z, e.r * z) * 0.7;
     for (const t of w.tears) if (t.open && !t.dead) cost += under(t.x, t.y, t.len * 0.4 * z, 22 * z) * 1.4;
+    // The sum of a pull is only there for a second, and is what it was all for.
+    for (const q of this.words) cost += under(q.x, q.y, q.w * z, q.h * z) * 3;
     // Nor on top of what the coach is saying, which is usually about the very same thing.
     const q0 = this.said;
     if (q0 && Math.abs(q0.x - x) < W + q0.w && Math.abs(q0.y - y) < H + q0.h) cost += 3;
@@ -103,9 +105,12 @@ export class Labels {
   get up(): boolean {
     return this.on !== null;
   }
+  /** What is written in the world itself just now: what a pull was, and what it came to. */
+  private words: readonly { x: number; y: number; w: number; h: number }[] = [];
   /** `hush`: somebody else is speaking, and there is not the room for two. */
-  update(w: World, dt: number, hush = false): void {
+  update(w: World, dt: number, hush = false, words: Labels['words'] = []): void {
     const c = this.on;
+    this.words = words;
     if (c) {
       const e = document.querySelector('.coach'), b = e?.childNodes.length ? e.getBoundingClientRect() : null;
       this.said = b && b.width ? { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width / 2 + 6, h: b.height / 2 + 4 } : null;

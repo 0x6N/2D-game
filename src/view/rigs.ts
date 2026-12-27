@@ -2,7 +2,7 @@
 import type { Batch, DrawOpts } from '../gfx/batch.ts';
 import type { Enemy } from '../sim/ents.ts';
 import type { World } from '../sim/world.ts';
-import { TAU, clamp01, lerp, smoothstep } from '../core/math.ts';
+import { TAU, angleDiff, clamp01, lerp, smoothstep } from '../core/math.ts';
 
 export class Rig {
   b!: Batch;
@@ -77,7 +77,8 @@ export const drawDoll = (g: Rig, b: Batch, p: DollPose, o: DrawOpts): { eyeX: nu
     // Stretched out flat along the needle.
     const a = p.lungeAng;
     const up = Math.sin(a);
-    const ang = flip > 0 ? a : Math.PI - a;
+    // (Kept within half a turn: her head goes only some of the way round with it, and some of nearly a whole turn is upside down.)
+    const ang = angleDiff(0, flip > 0 ? a : Math.PI - a);
     const st = 1 + 0.22 * p.lunge, sq = 1 - 0.14 * p.lunge;
     g.at(b, p.x, p.y - 8, p.scale, flip, 0, o);
     const c = Math.cos(ang), s = Math.sin(ang);

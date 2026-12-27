@@ -232,7 +232,7 @@ export class RoomScene implements Scene {
       // (Nor on top of a hole in the floor, if there is anywhere else to stand.)
       const taken = [...this.view.words, ...w.tears.filter((t) => t.open && !t.dead).map((t) => ({ x: t.x, y: t.y, w: (Math.abs(t.dx) * t.len) / 2 + 12, h: (Math.abs(t.dy) * t.len) / 2 + 14 }))];
       this.coach?.update(w, w.events, dt, taken, small && !!this.labels?.up);
-      this.labels?.update(w, dt, small && !!this.coach?.talking);
+      this.labels?.update(w, dt, small && !!this.coach?.talking, this.view.words);
       w.events.length = 0;
       this.hud.update(w, this.time, (this.o.since ?? 0) + this.time);
       // A swatch closed as it asked to be counts whatever the time.

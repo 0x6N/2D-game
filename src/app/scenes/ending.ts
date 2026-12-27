@@ -18,6 +18,8 @@ import { EPILOGUE, NOTE } from '../../content/story.ts';
 import { h, rich } from '../../ui/kit.ts';
 import { mix, shade } from '../../core/color.ts';
 import { clamp, clamp01, lerp } from '../../core/math.ts';
+import { FABRIC } from '../../art/fabrics.ts';
+import type { Fabric } from '../../run/types.ts';
 
 export const LAMPLIGHT: Mood = {
   ...DEFAULT_MOOD, ambient: 0x7a7aa8, ambientK: 0.34, key: 0xffd29a, keyK: 0.78, keyDir: [-0.55, -0.55, 0.62], void0: 0x07060d, void1: 0x0f0c19, sat: 1.02, vignette: 0.62, bloom: 0.34,
@@ -561,10 +563,52 @@ export class PhoneScene extends Tableau {
 
 // ------------------------------------------------------------------ after the credits
 
+/** The same table, on another evening, with a moon on it. */
+const MOONLIT: Mood = { ...HALL, ambient: 0x6f7fc4, ambientK: 0.36, key: 0xa9bcff, keyK: 0.36, keyDir: [-0.5, -0.6, 0.6], sat: 0.94, vignette: 0.62, bloom: 0.42 };
+const RED = 0xd2332e, SIDE = 88;
+/** What was left over, in the order it is laid down: which cloth, where, and how straight. */
+const SCRAPS: readonly (readonly [Fabric, number, number, number])[] = [
+  ['cotton', -132, -42, -0.022], ['silk', -44, -44, 0.016], ['velvet', 44, -42, -0.012], ['wool', -132, 46, 0.02], ['lace', -44, 46, -0.016], ['denim', 44, 45, 0.024],
+];
+const scrap = (f: Fabric): Recipe => (e) => {
+  const H = SIDE / 2, look = FABRIC[f];
+  // Cut by somebody who has stopped measuring.
+  e.fabric(S.blob(S.pts(-H + 1, -H + 2, 0, -H + 1, H - 1, -H + 1, H - 2, 0, H - 1, H - 1, 2, H - 2, -H + 2, H - 1, -H + 1, 1), 2), { ...look.cloth, puff: 5, lift: 0.5, shadow: 0.7 });
+  // Turned under at the edge, and tacked.
+  e.run(S.rect(-H + 7, -H + 7, SIDE - 14, SIDE - 14, 3), look.thread, { w: 1.5, len: 4.6, gap: 3.8, closed: true });
+};
+const redReel: Recipe = (e) => {
+  e.fabric(S.ellipse(0, 15, 24, 12), { color: 0x9a6b3c, weave: Weave.Corduroy, angle: 0.3, puff: 6, lift: 0.8, shadow: 0.8, pitch: 0.9 });
+  e.satin(S.blob(S.pts(-20, 12, -19, -12, 19, -12, 20, 12, 0, 19), 5), (x, _y, r) => shade(mix(0xe0463c, 0x8f1f22, Math.abs(x) / 21), (r - 0.5) * 0.05), 0.05, { w: 2.2, len: 60 });
+  e.fabric(S.ellipse(0, -15, 24, 12.5), { color: 0xc08a52, weave: Weave.Corduroy, angle: 0.3, puff: 6, lift: 0.8, shadow: 0.8, pitch: 0.9 });
+  e.satin(S.ellipse(0, -15, 7, 3.8), 0x2f1f16, 0, { w: 1.4 });
+  e.back(S.ellipse(0, -15, 16, 8), 0x8a5a2f, { w: 1.1, closed: true });
+};
+/** Where the reel stands, where the needle is left, and how she goes through what there is of it: from here to there. */
+const REEL = { x: 158, y: -88 }, STUCK = { x: 104, y: 34, rot: 2.25 }, FROM = { x: 134, y: 62 }, TO = { x: -216, y: -78 };
+
+/** Staged to tools/music/cue_epilogue.py, which says at what second everything in it happens. */
 export class EpilogueScene extends Tableau {
-  private readonly pose: DollPose = { x: 0, y: 0, aim: 0.8, face: 0, run: 0, walk: 0, lunge: 0, lungeAng: 0, land: 0, hurt: 0, pull: 0, dead: 0, t: 0, lean: 0, scale: 1.5, bare: true, set: 'dollL', sit: 1 };
+  private readonly pose: DollPose = { x: 210, y: 96, aim: 0.8, face: 0, run: 0, walk: 0, lunge: 0, lungeAng: 0, land: 0, hurt: 0, pull: 0, dead: 0, t: 0, lean: 0, scale: 1.5, bare: true, set: 'dollL', sit: 1 };
+  private readonly hand = new Hand();
   private gone = 0;
   private lamp = 0;
+  private night = 0;
+  /** The squares: how far down each of them is, and how much of its colour it has back. */
+  private readonly laid = SCRAPS.map(() => 0);
+  private readonly awake = SCRAPS.map(() => 0);
+  /** What she has in her hand. */
+  private has = -1;
+  /** How far along the seams she has got. */
+  private sewn = 0;
+  private stuck = false;
+  private pat = 0;
+  /** Her own line: how far it has got, and how tight it is. */
+  private line2 = 0;
+  private snug = 0;
+  private warm = 0;
+  private near = 0;
+  private readonly flowers: { n: string; x: number; y: number; rot: number; s: number; t: number }[] = [];
 
   constructor(app: App, private readonly o: { onDone: () => void; onPause: () => void }) {
     super(app, { ...HALL, key: 0xffe2b8, keyK: 0.98, ambientK: 0.58, vignette: 0.36 }, (e) => {
@@ -577,35 +621,265 @@ export class EpilogueScene extends Tableau {
       }
     }, [-900, -560, 1800, 1160], 8, 1.2);
     this.onPause = o.onPause;
-    this.sees = [760, 480];
+    const a = app.r.atlas;
+    SCRAPS.forEach(([f], i) => a.define(`epi/${i}`, scrap(f), 2));
+    a.define('epi/reel', redReel, 2);
+    a.warm((n) => /^(epi\/|dollL\/|deco\/(flower|leafs)|nell\/(arm|pinch|needle|flat))/.test(n));
     this.begin(this.perform());
   }
 
-  protected paint(b: Batch): void {
-    const g = ease(this.gone);
-    b.draw('story/window', 60, -20, { sx: 2.4, a: 0.35 * this.lamp, glow: 0.25 * this.lamp });
+  protected override step(dt: number): void {
+    this.hand.update(dt);
+    for (const f of this.flowers) f.t += dt;
+  }
+
+  protected paint(b: Batch, rb: Ribbons, cv: CamVec): void {
+    const g = ease(this.gone), nt = this.night, q = this.pose, hd = this.hand, k = ease(this.near);
+    this.cam.x = lerp(0, -38, k);
+    this.cam.y = lerp(0, -4, k);
+    this.cam.zoom = this.fit(lerp(760, 610, k), lerp(480, 385, k));
+    // The window: the sun goes round, and later on it is the moon. In between there is nothing in it.
+    const sun = clamp01(1 - nt * 2.4), moon = clamp01(nt * 2.2 - 1.2);
+    if (sun > 0) b.draw('story/window', 60 + nt * 90, -20, { sx: 2.4, a: 0.35 * this.lamp * sun, glow: 0.25 * this.lamp * sun });
+    if (moon > 0) b.draw('story/window', -34, -14, { sx: -2.4, sy: 2.4, r: 0.62, g: 0.8, b: 1.3, a: 0.3 * this.lamp * moon, glow: 0.3 * this.lamp * moon });
+    b.shadow('epi/reel', REEL.x + 7, REEL.y + 9, { sx: 1.25 }, 0.4, 2.4);
+    b.draw('epi/reel', REEL.x, REEL.y, { sx: 1.25 });
+    for (const [i, [, x, y, rot]] of SCRAPS.entries()) {
+      const u = this.laid[i]!;
+      if (u <= 0) continue;
+      const up = 1 - easeOut(u);
+      b.shadow(`epi/${i}`, x + 4 + up * 18, y + 6 + up * 24, { rot, sx: 1 + up * 0.06 }, 0.34, 2 + up * 3);
+      b.draw(`epi/${i}`, x, y - up * 10, { rot: rot + up * 0.1, sx: 1 + up * 0.08, fade: 0.62 * nt * (1 - this.awake[i]!), glow: 0.05 * this.awake[i]! });
+    }
     b.shadow('story/parcel', -40 - g * 700, 70, { sx: 1.5 }, 0.5, 3.6);
     b.draw('story/parcel', -50 - g * 700, 40 - Math.sin(g * Math.PI) * 60, { sx: 1.5, rot: -g * 0.12 });
-    const q = this.pose;
+    b.flush(cv);
+    this.seams(rb);
+    if (this.line2 > 0) {
+      const x = lerp(FROM.x, TO.x, this.line2), y = lerp(FROM.y, TO.y, this.line2), n = 24, pts: number[] = [];
+      for (let i = 0; i <= n; i++) {
+        const v = i / n, w = Math.sin(v * 9 + 1) * 7 * (1 - this.snug) * Math.sin(v * Math.PI);
+        pts.push(lerp(FROM.x, x, v) - 0.37 * w, lerp(FROM.y, y, v) + 0.93 * w);
+      }
+      rb.strandShadow(pts, n + 1, 2, 3, 4, 0.4);
+      rb.strand(pts, n + 1, 3.2, RED, 1, 0.14);
+    }
+    rb.flush(cv);
+    for (const f of this.flowers) {
+      const u = clamp01(f.t / 0.42);
+      if (u > 0) b.draw(f.n, f.x, f.y, { rot: f.rot + (1 - u) * 1.2 + Math.sin(this.t * 1.7 + f.x) * 0.05, sx: Math.max(0.01, f.s * (u < 1 ? 1 + 0.35 * Math.sin(u * Math.PI) - (1 - u) ** 2 : 1)) });
+    }
+    if (this.stuck) {
+      b.shadow('dollL/needle', STUCK.x + 7, STUCK.y + 6, { rot: STUCK.rot, sx: 1.5 }, 0.45, 1.4);
+      b.draw('dollL/needle', STUCK.x, STUCK.y, { rot: STUCK.rot, sx: 1.5, glow: 0.12 * nt });
+    }
     q.t = this.t;
-    q.x = 210;
-    q.y = 96;
     b.shadow('blob', q.x + 4, q.y + 30, { sx: 2 }, 0.45, 1.6);
-    drawDoll(this.rig, b, q, {});
+    const eye = drawDoll(this.rig, b, { ...q, y: q.y + this.pat * 5, scale: q.scale * (1 - this.pat * 0.05) }, {});
+    b.flush(cv);
+    // The rest of it, back to the reel.
+    const end = this.stuck ? { x: STUCK.x - Math.cos(STUCK.rot) * 15, y: STUCK.y - Math.sin(STUCK.rot) * 15 } : this.line2 > 0 ? FROM : !q.bare ? { x: eye.eyeX, y: eye.eyeY } : this.sewn > 0 && this.sewn < 1 ? this.point() : null;
+    if (end) {
+      const n = 20, pts: number[] = [], sag = 34 * (1 - this.snug * 0.4);
+      for (let i = 0; i <= n; i++) {
+        const v = i / n;
+        pts.push(lerp(end.x, REEL.x - 6, v) + Math.sin(v * 5 + this.t * 0.9) * 3 * Math.sin(v * Math.PI), lerp(end.y, REEL.y + 8, v) + Math.sin(v * Math.PI) * sag);
+      }
+      rb.strandShadow(pts, n + 1, 4, 7, 6, 0.3);
+      rb.strand(pts, n + 1, 2.1, RED, 1, 0.05 + 0.1 * nt);
+      rb.flush(cv);
+    }
+    if (this.has >= 0) {
+      b.shadow(`epi/${this.has}`, hd.x - 6, hd.y + 44, { rot: -0.05, sx: 1.08 }, 0.3, 5);
+      b.draw(`epi/${this.has}`, hd.x - 24, hd.y + 16, { rot: -0.05, sx: 1.08 });
+    }
+    hd.draw(b, this.t);
   }
+
+  /** Along the middle first; and down each of the others as she comes to it. */
+  private seams(rb: Ribbons): void {
+    const at = this.sewn, dash = (x0: number, y0: number, dx: number, dy: number, n: number, from: number, to: number): void => {
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.2) / n, v = (i + 0.78) / n;
+        if (lerp(from, to, (i + 1) / n) > at) break;
+        const pts = [x0 + dx * u, y0 + dy * u, x0 + dx * v, y0 + dy * v];
+        rb.strandShadow(pts, 2, 1, 1.6, 2, 0.4);
+        rb.strand(pts, 2, 1.7, RED, 1, 0.03);
+      }
+    };
+    if (at <= 0) return;
+    dash(-174, 2, 262, 0, 20, 0, 1);
+    dash(-88, -84, 0, 170, 13, 0.33, 0.62);
+    dash(0, -84, 0, 170, 13, 0.67, 0.95);
+  }
+  private point(): { x: number; y: number } {
+    return { x: -174 + 262 * this.sewn, y: 2 };
+  }
+
   protected lamps(): void {
-    this.app.r.light(420, -330, 260, 1500, 0xffc488, 0.8 * this.lamp);
+    const r = this.app.r, k = this.lamp, nt = this.night;
+    if (nt < 1) r.light(420, -330, 260, 1500, 0xffc488, 0.8 * k * (1 - nt));
+    if (nt > 0) r.light(-380, -320, 300, 1500, 0x93a8ff, 0.62 * k * nt);
+    // It is only a needle. But there is a moon on it.
+    if (this.stuck && nt > 0) r.light(STUCK.x + 10, STUCK.y - 14, 60, 150, 0xdfe6ff, 0.5 * k * nt);
+    if (this.warm > 0) r.light(-40, -8, 90, 460, 0xffcf96, 1.05 * k * this.warm);
+  }
+
+  private *reach(x: number, y: number, sec: number): Beat {
+    const hd = this.hand, x0 = hd.x, y0 = hd.y;
+    yield* this.tween(sec, (k) => {
+      hd.x = lerp(x0, x, k);
+      hd.y = lerp(y0, y, k);
+    });
+  }
+  private *walk(x: number, y: number, sec: number): Beat {
+    const q = this.pose, x0 = q.x, y0 = q.y;
+    q.aim = Math.atan2((y - y0) * 0.3, x - x0);
+    let was = 0;
+    yield* this.tween(sec, (k) => {
+      q.x = lerp(x0, x, k);
+      q.y = lerp(y0, y, k);
+      q.walk += (Math.hypot(x - x0, y - y0) * (k - was)) / q.scale;
+      was = k;
+      q.run = 0.8 * Math.min(1, 4 * k * (1 - k) + 0.1);
+    });
+    q.run = 0;
   }
 
   private *perform(): Beat {
+    const a = this.app.audio, hd = this.hand, q = this.pose, l = EPILOGUE;
+    a.play('epilogue', 0.05);
+    // (It may have to be sent for. Nobody waits long for it.)
+    yield* this.until(() => a.into('epilogue') >= 0, 1.6);
+    const t0 = this.t - Math.max(0, a.into('epilogue')), at = (sec: number): Beat => this.until(() => this.t - t0 >= sec);
     this.also(this.tween(2.4, (k) => (this.lamp = k)));
-    yield* this.wait(1.8);
-    for (const [i, l] of EPILOGUE.entries()) {
-      if (i === 3) this.also(this.tween(3.4, (k) => (this.gone = k)));
-      yield* this.line(l, i === 1 ? 5.4 : 4);
-      yield* this.wait(0.5);
+    yield* at(1.5);
+    yield* this.line(l[0]!, 4);
+    yield* at(6.3);
+    yield* this.line(l[1]!, 5.2);
+    yield* at(12.4);
+    yield* this.line(l[2]!, 3.9);
+    yield* at(17.6);
+    this.also(this.line(l[3]!, 4));
+    yield* at(18.5);
+    a.sfx('swipe', { gain: 0.5, rate: 0.6 });
+    this.also(this.tween(3.4, (k) => (this.gone = k)));
+    // One to a beat, as they come to hand.
+    yield* at(22.7);
+    this.also(this.line(l[4]!, 4.6));
+    hd.pose = 'pinch';
+    hd.on = true;
+    this.has = 0;
+    hd.away(SCRAPS[0]![1] + 24, SCRAPS[0]![2] - 16);
+    for (const [i, [, x, y]] of SCRAPS.entries()) {
+      yield* this.reach(x + 24, y - 16, i ? 0.4 : 1.6);
+      yield* at(24.45 + i * 0.655);
+      hd.leaning = 1;
+      this.has = -1;
+      this.also(this.tween(0.24, (k) => (this.laid[i] = k), (k) => k));
+      a.sfx('puff', { gain: 0.32, rate: 0.9 + i * 0.04 });
+      a.sfx('stitch', { gain: 0.3, rate: 0.7 + i * 0.05 });
+      yield* this.wait(0.12);
+      hd.leaning = 0;
+      if (i + 1 < SCRAPS.length) this.has = i + 1;
     }
-    yield* this.wait(1.6);
+    // A thread along them.
+    hd.pose = 'needle';
+    yield* this.reach(-174, 2, 0.5);
+    for (let i = 1; i <= 20; i++) {
+      const s0 = this.sewn;
+      yield* this.tween(0.115, (k) => {
+        this.sewn = lerp(s0, i / 20, k);
+        hd.x = this.point().x;
+        hd.y = 2 - Math.sin(k * Math.PI) * 9;
+      }, (k) => k);
+      if (i % 2) a.sfx('stitch', { gain: 0.26, rate: 0.85 + (i % 4) * 0.05 });
+    }
+    this.sewn = 1;
+    this.light(MOONLIT, 4.6);
+    this.also(this.tween(4.6, (k) => (this.night = k), (k) => k));
+    this.also(this.line(l[5]!, 4.6));
+    yield* this.reach(STUCK.x - 30, STUCK.y + 30, 0.6);
+    hd.leaning = 1;
+    yield* this.wait(0.16);
+    this.stuck = true;
+    a.sfx('pin_back', { gain: 0.5, rate: 0.8 });
+    hd.pose = 'flat';
+    hd.leaning = 0;
+    // She knows perfectly well.
+    yield* this.reach(q.x - 6, q.y - 54, 1);
+    for (let i = 0; i < 2; i++) {
+      hd.leaning = 1;
+      yield* this.tween(0.2, (k) => (this.pat = k));
+      if (!i) a.sfx('puff', { gain: 0.25, rate: 0.8 });
+      hd.leaning = 0;
+      yield* this.tween(0.24, (k) => (this.pat = 1 - k));
+    }
+    yield* this.reach(q.x + 700, q.y - 900, 1.7);
+    hd.on = false;
+    // Nothing at all. And then, outside:
+    yield* at(37);
+    q.aim = Math.PI + 0.25;
+    yield* at(38.1);
+    this.also(this.line(l[6]!, 5));
+    this.also(this.tween(8, (k) => (this.near = k)));
+    yield* at(39.1);
+    a.sfx('puff', { gain: 0.2, rate: 1.1 });
+    yield* this.tween(0.45, (k) => {
+      q.sit = 1 - k;
+      q.y = 96 - 7 * k;
+    });
+    yield* this.wait(0.5);
+    yield* this.walk(FROM.x, FROM.y, 1.35);
+    q.aim = Math.PI - 0.5;
+    yield* at(42.4);
+    // It is as long as she is.
+    this.stuck = false;
+    q.bare = false;
+    a.sfx('slip', { gain: 0.5, rate: 1.1 });
+    this.also(this.tween(0.4, (k) => (q.pull = 1 - k)));
+    yield* this.wait(0.6);
+    const ang = Math.atan2(TO.y - FROM.y, TO.x - FROM.x);
+    q.aim = ang;
+    yield* at(45.05);
+    // All the way to the end.
+    a.sfx('lunge', { gain: 0.8 });
+    q.lunge = 1;
+    q.lungeAng = ang;
+    let through = 0;
+    yield* this.tween(0.4, (k) => {
+      this.line2 = k;
+      q.x = lerp(FROM.x, TO.x, k);
+      q.y = lerp(FROM.y, TO.y, k);
+      for (const i of [5, 4, 1, 0]) if (this.awake[i] === 0 && q.x < SCRAPS[i]![1] + 20) {
+        this.awake[i] = 0.01;
+        this.also(this.tween(0.7, (u) => (this.awake[i] = Math.max(0.01, u))));
+        a.sfx('pierce', { gain: 0.5, rate: 0.9 + through++ * 0.08 });
+      }
+    }, easeOut);
+    q.lunge = 0;
+    a.sfx('lunge_end', { gain: 0.6 });
+    this.also(this.tween(0.3, (k) => (q.land = 1 - k)));
+    this.also(this.tween(0.5, (k) => (this.snug = k), easeOut));
+    this.also(this.tween(1.6, (k) => (this.warm = k)));
+    a.sfx('sewn', { gain: 0.45 });
+    for (let i = 0; i < 26; i++) {
+      const u = 0.06 + 0.9 * (i / 26), v = (i % 2 ? 1 : -1) * (12 + ((i * 37) % 40)), n = ['deco/flowerA', 'deco/flowerB', 'deco/flowerC', 'deco/leafs'][(i * 7) % 4]!;
+      this.flowers.push({ n, x: lerp(FROM.x, TO.x, u) + 0.37 * v, y: lerp(FROM.y, TO.y, u) - 0.93 * v, rot: ((i * 53) % 10) / 10 - 0.5, s: 0.7 + ((i * 29) % 10) / 22, t: -0.1 - Math.abs(u - 0.5) * 0.9 - ((i * 13) % 7) * 0.03 });
+    }
+    for (const i of [2, 3]) this.also(this.tween(1.1, (k) => (this.awake[i] = Math.max(0.01, k))));
+    yield* at(47.6);
+    // And then she sits down by it, for a while, and looks at what there is.
+    q.aim = 0.8;
+    a.sfx('puff', { gain: 0.2 });
+    yield* this.tween(0.4, (k) => {
+      q.sit = k;
+      q.y = TO.y + 5 * k;
+    });
+    yield* at(51.4);
+    this.light({ ...MOONLIT, ambientK: 0, keyK: 0, bloom: 0 }, 1.8);
+    this.also(this.tween(1.8, (k) => (this.lamp = 1 - k)));
+    yield* this.wait(2);
     this.o.onDone();
   }
 }

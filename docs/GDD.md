@@ -183,6 +183,9 @@ You were not forgotten. You were posted there. The hand stops. The lullaby, whic
 every single time it has played, finishes. She threads a needle. The last square you sew together. Then a telephone rings,
 or rather: someone, at last, picks one up and dials.
 
+**The last picture** comes after the credits. The parcel goes, addressed. Nell lays out six scraps, one to a beat, runs a thread along them, leaves the needle standing in the edge of it and pats a doll on the head: she knows perfectly well.
+The sun goes round. By the moon Pocket gets up, takes a needle as long as she is, and goes through the lot of it on the last note of the song. So the end of the story is the first thing anybody ever does in the game, and there is a quilt for the nights that follow.
+
 ### Bosses are things that were said
 
 | Seam | Boss | What it is |
