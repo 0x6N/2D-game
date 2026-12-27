@@ -14,7 +14,7 @@ import * as S from '../../art/shape.ts';
 import { clamp, damp, lerp } from '../../core/math.ts';
 
 export const MAP_DAWN: Mood = {
-  ...DEFAULT_MOOD, ambient: 0xcdb0b8, ambientK: 0.6, key: 0xffc78f, keyK: 1.02, keyDir: [0.72, -0.44, 0.52], void0: 0x2a1b2b, void1: 0x64393a, lift: [0.01, 0.003, 0], gain: [1.06, 1, 0.92], sat: 1.1, vignette: 0.34, bloom: 0.4,
+  ...DEFAULT_MOOD, ambient: 0xcdb0b8, ambientK: 0.6, key: 0xffc78f, keyK: 1.02, keyDir: [0.72, -0.44, 0.52], void0: 0x2c2733, void1: 0x564a4c, lift: [0.01, 0.003, 0], gain: [1.06, 1, 0.92], sat: 1.1, vignette: 0.34, bloom: 0.4,
 };
 
 /** What the hurts of a night look like by morning: a rip at the side, stuffing, and the corner of something that is not stuffing. */

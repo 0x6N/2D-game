@@ -1,5 +1,1124 @@
-// "THEN GO." (Stub.)
+// "THEN GO." Dressmaking shears. Two blades, one pivot.
+//
+// They are not after her. They are after the thread, because that is what they are for: show them some and they
+// will come for it.
+//   One    The pair, whole. Every long cut opens the cloth and lets three scraps go.
+//   Two    Unscrewed. The second blade does everything the first one does, one beat later. The first only scores the
+//          line; the second opens it. Go down it after them and you are the third voice in the round.
+//   Three  Nobody says anything. They cut out a coat, on the fold: whatever is cut on this side is cut on that side too.
+// What hurts a pair of shears is having its work undone, what stops it is a place that has been mended, and what shuts it is both
+// halves on one thread, now that there is no screw to do it.
 import type { BossDef } from '../biomes/types.ts';
+import { EYELET_GAP, type Enemy, type EnemyDef, type Guard, type Prop, type PropDef, Tear } from '../../sim/ents.ts';
+import type { World } from '../../sim/world.ts';
+import type { Brain, Chalk, Hazard } from '../../sim/types.ts';
+import type { Cinch } from '../../sim/cinch.ts';
+import type { Thread } from '../../sim/thread.ts';
+import type { Hooks } from '../../sim/hooks.ts';
+import { clock, go, stop, wait } from '../../sim/brain.ts';
+import { TAU, angleDiff, clamp, dist, lerp, lerpAngle, segDist2, segIntersect, smoothstep } from '../../core/math.ts';
+import { strainAt } from '../../run/rooms.ts';
+import type { FloorPalette } from '../../art/floors.ts';
+import type { Emb, Print, Weave } from '../../art/emb.ts';
+import type { Mood } from '../../gfx/renderer.ts';
 
-/** Null until it is sewn; the seam opens by itself. */
-export const SHEARS: BossDef | null = null;
+/** From the middle of the body to the points: the pair, and one blade. */
+const REACH = 96, POINT = 74;
+/** Fractions of health at which they unscrew, start answering in contrary motion, and stop talking. */
+const PART = 0.7, CONTRARY = 0.48, HUSH = 0.18;
+
+interface Tele {
+  c: Chalk;
+  e: Enemy;
+  t0: number;
+  dur: number;
+  /** The blade is on its way: stay lit until it has gone by. */
+  full: boolean;
+  gone: boolean;
+}
+/** One stroke of the first voice, written down for the second to repeat. */
+interface Note {
+  kind: 'cut' | 'spin' | 'bow';
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  at: number;
+  last: boolean;
+  opens: boolean;
+}
+interface Act {
+  d: number;
+  ph: 0 | 1 | 2;
+  hp: number;
+  max: number;
+  /** Everything the two of them do is counted in these. */
+  beat: number;
+  teles: Tele[];
+  notes: Note[];
+  seams: Tear[];
+  shut: Set<Tear>;
+  darns: Hazard[];
+  whole: Enemy | null;
+  lead: Enemy | null;
+  second: Enemy | null;
+  screw: Prop | null;
+  phrase: number;
+  /** Not to be caught the same way again before this. */
+  wary: number;
+  hushed: boolean;
+  /** The chalk drawing of the whole thing; `data` has a bit for each line already cut. */
+  pattern: Hazard | null;
+  over: boolean;
+}
+
+const ACTS = new WeakMap<World, Act>();
+const act = (w: World): Act => {
+  let s = ACTS.get(w);
+  if (!s) {
+    s = {
+      d: 0, ph: 0, hp: 1, max: 1, beat: 0.46, teles: [], notes: [], seams: [], shut: new Set(), darns: [], whole: null, lead: null, second: null, screw: null,
+      phrase: 0, wary: 0, hushed: false, pattern: null, over: false,
+    };
+    ACTS.set(w, s);
+  }
+  return s;
+};
+
+const say = (w: World, i: number): void => w.emit({ e: 'say', id: `boss.${i}`, x: 0, y: 0 });
+const sfx = (w: World, id: string, e: { x: number; y: number }, power = 1): void => w.emit({ e: 'sfx', id, x: e.x, y: e.y, power });
+const pin = (e: Enemy, x: number, y: number): void => {
+  e.x = x;
+  e.y = y;
+  e.vx = e.vy = 0;
+};
+function* still(): Brain {
+  while (true) yield;
+}
+
+// ------------------------------------------------------------------ their own time
+
+const now = (e: Enemy): number => e.n['now'] ?? 0;
+function* rest(e: Enemy, sec: number): Brain {
+  const end = now(e) + sec;
+  while (now(e) < end) yield;
+}
+/** Chalk normally runs on the room's clock. This runs on theirs, so that it is always exact. */
+const mark = (w: World, e: Enemy, c: Chalk): Tele => {
+  const q: Tele = { c, e, t0: now(e), dur: c.dur, full: false, gone: false };
+  act(w).teles.push(q);
+  return q;
+};
+const rub = (w: World, s: Act, e: Enemy): void => {
+  for (const q of s.teles) if (q.e === e) q.gone = true;
+  w.dropChalk(e.id);
+};
+const keepTime = (s: Act): void => {
+  if (!s.teles.length) return;
+  for (const q of s.teles) q.c.t = q.gone || q.e.dead ? q.dur : clamp(q.full ? q.dur : now(q.e) - q.t0, 0, q.dur - 0.02);
+  s.teles = s.teles.filter((q) => !q.gone && !q.e.dead);
+};
+
+// ------------------------------------------------------------------ what a cut leaves behind
+
+/** Stitches where a seam was mended. The next blade to meet them stops dead. */
+const darn = (w: World, s: Act, t: Tear): void => {
+  const h = t.len / 2 - 4;
+  s.darns.push(w.hazard({ kind: 'shears.darn', x: t.x - t.dx * h, y: t.y - t.dy * h, x2: t.x + t.dx * h, y2: t.y + t.dy * h, dur: 1e9, dmg: 0, r: 0, data: 1 }));
+};
+
+/** The cloth closes over the oldest cuts by itself, unless there is thread through them. */
+const closeOld = (w: World, s: Act, cap: number): void => {
+  const live = s.seams.filter((q) => !q.dead && !q.mending);
+  for (let i = 0; i < live.length - cap; i++) {
+    const q = live[i]!;
+    if (cap > 0 && w.thread.lacedOf(q) > 0) continue;
+    s.shut.add(q);
+    q.dead = true;
+  }
+};
+
+const openSeam = (w: World, s: Act, x0: number, y0: number, x1: number, y1: number, most: number, cap: number): Tear => {
+  const n = clamp(Math.floor((dist(x0, y0, x1, y1) - 30) / EYELET_GAP), 2, most);
+  const t = w.addTear({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, ang: Math.atan2(y1 - y0, x1 - x0), eyelets: n, strain: Math.round(strainAt(s.d) * (0.05 + 0.018 * n)), opensAt: 0.01, cap: 0 });
+  s.seams.push(t);
+  closeOld(w, s, cap);
+  return t;
+};
+
+/** Scraps leave in single file, by whichever edge of the cloth is nearest without being next door. */
+const letGo = (w: World, x: number, y: number, n: number): void => {
+  const A = w.arena, ways = [[-1, 0, x - A.x0], [1, 0, A.x0 + A.w - x], [0, -1, y - A.y0], [0, 1, A.y0 + A.h - y]] as const;
+  const far = ways.filter((q) => q[2] >= 250), [hx, hy, room] = far.length ? far.reduce((m, q) => (q[2] < m[2] ? q : m)) : ways.reduce((m, q) => (q[2] > m[2] ? q : m));
+  const gap = clamp((room - 130) / Math.max(1, n - 1), 28, 44);
+  let ahead = 0;
+  for (let i = 0; i < n && w.enemies.length < 20; i++) {
+    const d = 56 + (n - 1 - i) * gap, e = w.spawn('offcut', x, y, { emerge: 0.44 + i * 0.03 });
+    e.toss = { x0: x, y0: y, x1: x + hx * d + hy * w.rng.spread(5), y1: y + hy * d + hx * w.rng.spread(5), dur: 0.44 + i * 0.03 };
+    pack(w, e, hx, hy, i, ahead);
+    ahead = e.id;
+  }
+};
+/** Nipped off, and flung. */
+const clipping = (w: World, x: number, y: number, a: number, d: number, i = 0): void => {
+  if (w.enemies.length >= 20) return;
+  const q = w.arena.resolve(x + Math.cos(a) * d, y + Math.sin(a) * d, 16), e = w.spawn('offcut', x, y, { emerge: 0.46 }), A = w.arena;
+  e.toss = { x0: x, y0: y, x1: q.x, y1: q.y, dur: 0.46 };
+  const dl = q.x - A.x0, dr = A.x0 + A.w - q.x, du = q.y - A.y0, dd = A.y0 + A.h - q.y, m = Math.min(dl, dr, du, dd);
+  pack(w, e, m === dl ? -1 : m === dr ? 1 : 0, m === dl || m === dr ? 0 : m === du ? -1 : 1, i, 0);
+};
+const pack = (w: World, e: Enemy, hx: number, hy: number, i: number, ahead: number): void => {
+  e.n['hx'] = hx;
+  e.n['hy'] = hy;
+  e.n['i'] = i;
+  e.n['ahead'] = ahead;
+  e.n['cloth'] = w.rng.int(0, 3);
+};
+
+/** Has this blade, going from here to there, met somebody's mending? */
+const caught = (w: World, s: Act, e: Enemy, px: number, py: number, tx: number, ty: number): { x: number; y: number } | null => {
+  for (const h of s.darns) {
+    if (h.data <= 0) continue;
+    const m = segIntersect(px, py, tx, ty, h.x, h.y, h.x2, h.y2);
+    if (!m) continue;
+    h.data = 0;
+    h.t = 0;
+    const x = lerp(px, tx, m.t), y = lerp(py, ty, m.t);
+    w.emit({ e: 'deflect', ent: e, x, y, dx: tx - px, dy: ty - py, hurt: false });
+    w.emit({ e: 'twang', x, y, r: 74 });
+    w.freeze(0.07);
+    return { x, y };
+  }
+  return null;
+};
+
+// ------------------------------------------------------------------ cutting
+
+/** Scissors go for thread. Failing that, for whoever is holding it. */
+const quarry = (w: World, e: Enemy): { x: number; y: number } => {
+  const th = w.thread, p = w.player, n = th.strokes.length - (th.drawing ? 1 : 0);
+  let best = 0.6, bx = p.x + p.vx * 0.22, by = p.y + p.vy * 0.22;
+  for (let k = 0; k < n; k++) {
+    const q = th.strokes[k]!, mx = (q.x0 + q.x1) / 2, my = (q.y0 + q.y1) / 2;
+    if (dist(mx, my, e.x, e.y) < 70) continue;
+    let v = 0;
+    for (const b of th.beads) if (b.k === k) v += 1;
+    for (const l of th.laces) if (l.k === k) v += 0.7;
+    // It wants to go across, not along.
+    v *= Math.abs(Math.sin(angleDiff(Math.atan2(q.y1 - q.y0, q.x1 - q.x0), Math.atan2(my - e.y, mx - e.x))));
+    if (v > best) {
+      best = v;
+      bx = mx;
+      by = my;
+    }
+  }
+  return { x: bx, y: by };
+};
+
+/** A straight line from here through there and out the other side, stopping short of the edge of the cloth. */
+const ruler = (w: World, x: number, y: number, tx: number, ty: number, over: number, min: number, max: number): { x1: number; y1: number; L: number } => {
+  let a = Math.atan2(ty - y, tx - x), L = 0;
+  for (let k = 0; k < 2; k++) {
+    const want = clamp(dist(x, y, tx, ty) + over, min, max);
+    L = 30;
+    while (L < want && w.arena.inside(x + Math.cos(a) * (L + 10), y + Math.sin(a) * (L + 10), 26)) L += 10;
+    if (L >= min * 0.72) break;
+    // Nothing worth cutting that way. Back across the middle.
+    a = Math.atan2(-y * 0.6 - y, -x * 0.6 - x);
+    tx = x + Math.cos(a) * 400;
+    ty = y + Math.sin(a) * 400;
+  }
+  return { x1: x + Math.cos(a) * L, y1: y + Math.sin(a) * L, L };
+};
+
+/** Never run at the points. Between two of them you are cut; one on its own only turns the needle. Anywhere else is fine. */
+const POINTED = new Set(['aim', 'cut', 'gape', 'gape2', 'work']);
+const points = (e: Enemy, dx: number, dy: number, g: Guard): Guard => (POINTED.has(e.anim) && Math.abs(angleDiff(e.n['a'] ?? 0, Math.atan2(-dy, -dx))) < 0.44 ? g : 'ok');
+const tick = (e: Enemy, w: World, dt: number): void => {
+  e.n['now'] = now(e) + dt;
+  e.guarding = POINTED.has(e.anim);
+  // For whoever draws them: where in the bar they are, and what they have got their eye on.
+  e.n['bar'] = (e.n['bar'] ?? 0) + dt / act(w).beat;
+  const q = quarry(w, e);
+  e.n['qx'] = q.x;
+  e.n['qy'] = q.y;
+};
+
+/** What it was doing is forgotten. */
+const daze = (w: World, s: Act, e: Enemy, sec: number, anim: string): void => {
+  rub(w, s, e);
+  e.setAnim(anim);
+  e.guarding = false;
+  e.stun = Math.max(e.stun, sec);
+  e.vx = e.vy = 0;
+  e.brain = e.def.brain(e, w);
+};
+
+/** Shut on each other, and stay shut. */
+const clash = (w: World, s: Act, sec: number): void => {
+  const a = s.lead!, b = s.second!, x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+  for (const e of [a, b]) {
+    daze(w, s, e, sec, 'stuck');
+    e.n['mx'] = x;
+    e.n['my'] = y;
+    e.n['sprung'] = 1;
+  }
+  s.notes.length = 0;
+  s.wary = w.t + sec + 4;
+  w.emit({ e: 'deflect', ent: a, x, y: y - 54, dx: 0, dy: 1, hurt: false });
+  w.emit({ e: 'slam', x, y, power: 620 });
+  sfx(w, 'snip', { x, y }, 1.2);
+  w.freeze(0.09);
+  w.slowmo(0.3, 0.3);
+};
+
+interface Cut {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** Width of the chalk, which is the width of the danger. */
+  w: number;
+  warn: number;
+  /** Seconds from one end to the other. */
+  time: number;
+  reach: number;
+  /** Stops this much early, to leave room for somebody. */
+  short?: number;
+  /** Called once, when most of the line is behind it. */
+  passing?: () => void;
+}
+
+/** Chalk, a breath, and then straight down the line through whatever is on it. False if something stopped it. */
+function* cutAlong(e: Enemy, w: World, c: Cut): Generator<void, boolean, void> {
+  const s = act(w), L = dist(c.x0, c.y0, c.x1, c.y1), a = Math.atan2(c.y1 - c.y0, c.x1 - c.x0), dx = Math.cos(a), dy = Math.sin(a);
+  const sx = e.x, sy = e.y, back = 24, pal = e === s.lead ? s.second : e === s.second ? s.lead : null;
+  e.face = e.n['a'] = a;
+  e.setAnim('aim');
+  const q = mark(w, e, w.chalkLine(e.id, c.x0, c.y0, c.x1, c.y1, c.w, c.warn));
+  // Lines itself up and draws back, like an arm.
+  let t0 = now(e);
+  while (now(e) - t0 < c.warn) {
+    const k = (now(e) - t0) / c.warn, on = smoothstep(0, 0.55, k), off = back * smoothstep(0.3, 0.95, k);
+    pin(e, lerp(sx, c.x0, on) - dx * off, lerp(sy, c.y0, on) - dy * off);
+    yield;
+  }
+  q.full = true;
+  e.setAnim('cut');
+  sfx(w, 'snip', e);
+  const bx = c.x0 - dx * back, by = c.y0 - dy * back, run = L - c.reach + back - (c.short ?? 0);
+  let px = bx + dx * 30, py = by + dy * 30, told = false;
+  t0 = now(e);
+  for (let k = 0; k < 1; ) {
+    k = Math.min(1, (now(e) - t0) / c.time);
+    const u = run * (1 - (1 - k) ** 1.4), x = bx + dx * u, y = by + dy * u, tx = x + dx * c.reach, ty = y + dy * c.reach;
+    const m = caught(w, s, e, px, py, tx, ty);
+    if (m) {
+      pin(e, m.x - dx * (c.reach - 8), m.y - dy * (c.reach - 8));
+      q.gone = true;
+      return false;
+    }
+    pin(e, x, y);
+    // The other one is stuck fast in the middle of the line. It did not think to look.
+    if (pal && pal.anim === 'jam' && pal.stun > 0 && segDist2(pal.x, pal.y, x, y, tx, ty) < 30 * 30) {
+      q.gone = true;
+      clash(w, s, 2.4);
+      yield;
+      return true;
+    }
+    w.cutThread(px, py, tx, ty);
+    const p = w.player;
+    if (segDist2(p.x, p.y, x - dx * 10, y - dy * 10, tx, ty) < (c.w / 2 + 3) ** 2) {
+      const f = (p.x - x) * dx + (p.y - y) * dy;
+      w.hurt(1, x + dx * f, y + dy * f);
+    }
+    if (!told && k > 0.7) {
+      told = true;
+      c.passing?.();
+    }
+    px = tx;
+    py = ty;
+    // The chalk is eaten as they go.
+    if (q.c.kind === 'line') {
+      q.c.x = c.x1;
+      q.c.y = c.y1;
+      q.c.x2 = tx;
+      q.c.y2 = ty;
+    }
+    if (k < 1) yield;
+  }
+  q.gone = true;
+  return true;
+}
+
+// ------------------------------------------------------------------ one: the pair
+
+const R = 44;
+/**
+ * Which point is planted, and where the rest is from there. `phi` is the way from the first point to the second and never jumps,
+ * so that whoever draws them can tell which leg is which.
+ */
+const plant = (e: Enemy, x: number, y: number): { x: number; y: number; from: number; flip: number } => {
+  const phi = e.n['phi'] ?? 0, b = Math.cos(phi) * x + Math.sin(phi) * y >= 0, lead = b ? phi : phi + Math.PI;
+  e.n['free'] = b ? 0 : 1;
+  return { x: e.x + Math.cos(lead) * R, y: e.y + Math.sin(lead) * R, from: lead + Math.PI, flip: b ? Math.PI : 0 };
+};
+/** One step of a pair of dividers: plant the leading point and swing the rest round it. */
+function* step(e: Enemy, w: World, h: number, dur: number): Brain {
+  const side = (e.n['side'] = -(e.n['side'] ?? 1)), f = plant(e, Math.cos(h), Math.sin(h));
+  let sweep = angleDiff(f.from, h);
+  if (sweep * side < 0) sweep += TAU * side;
+  e.setAnim('step');
+  const t0 = now(e);
+  for (let k = 0; k < 1; ) {
+    k = Math.min(1, (now(e) - t0) / dur);
+    const a = f.from + sweep * smoothstep(0, 1, k), q = w.arena.resolve(f.x + Math.cos(a) * R, f.y + Math.sin(a) * R, 40);
+    pin(e, q.x, q.y);
+    e.n['phi'] = a - f.flip;
+    e.n['lift'] = Math.sin(k * Math.PI);
+    if (k < 1) yield;
+  }
+  e.n['lift'] = 0;
+  sfx(w, 'pin_back', e, 0.8);
+}
+
+function* stalk(e: Enemy, w: World, want: number, most: number): Brain {
+  for (let i = 0; i < most; i++) {
+    const p = w.toPlayer(e);
+    if (Math.abs(p.d - want) < 60) return;
+    yield* step(e, w, Math.atan2(p.y, p.x) + (p.d < want ? Math.PI : 0) + (i % 2 ? 0.35 : -0.35), 0.3);
+    yield* rest(e, 0.07);
+  }
+}
+
+/** Opens as wide as the chalk, and shuts. And again, a step nearer. And again. */
+function* snips(e: Enemy, w: World, n: number): Brain {
+  const far = 192, half = 0.5;
+  for (let i = 0; i < n; i++) {
+    const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), warn = i ? 0.48 : 0.74, dx = Math.cos(a), dy = Math.sin(a);
+    e.face = e.n['a'] = a;
+    e.setAnim(i % 2 ? 'gape2' : 'gape');
+    const x0 = e.x, y0 = e.y, q = mark(w, e, w.chalkCone(e.id, x0, y0, far, a, half, warn));
+    yield* rest(e, warn);
+    q.gone = true;
+    e.setAnim('shut');
+    sfx(w, 'snip', e, 1.2);
+    w.emit({ e: 'strike', x: x0 + dx * 120, y: y0 + dy * 120, kind: 'sweep', r: 62 });
+    clipping(w, x0 + dx * 120, y0 + dy * 120, a + (i % 2 ? 1 : -1) * w.rng.range(0.9, 1.5), 90, i);
+    const t0 = now(e);
+    let cut = false;
+    while (now(e) - t0 < 0.1) {
+      const u = 88 * smoothstep(0, 0.1, now(e) - t0), b = w.arena.resolve(x0 + dx * u, y0 + dy * u, 40), pl = w.player;
+      pin(e, b.x, b.y);
+      if (!cut) cut = w.cutThread(x0 + dx * 24, y0 + dy * 24, x0 + dx * far, y0 + dy * far);
+      if (dist(pl.x, pl.y, x0, y0) < far && Math.abs(angleDiff(a, Math.atan2(pl.y - y0, pl.x - x0))) < half) w.hurt(1, x0, y0);
+      yield;
+    }
+    yield* rest(e, 0.08);
+  }
+  yield* rest(e, 1);
+}
+
+/** Plants a point and draws the biggest circle it can. */
+function* compass(e: Enemy, w: World): Brain {
+  const W = 84, p = w.toPlayer(e), f = plant(e, p.x, p.y), rad = W * 2 + 4, side = w.rng.chance(0.5) ? 1 : -1;
+  const at = (a: number, r: number): void => {
+    pin(e, f.x + Math.cos(a) * r, f.y + Math.sin(a) * r);
+    e.n['phi'] = a - f.flip;
+  };
+  e.setAnim('plant');
+  const q = mark(w, e, w.chalkCircle(e.id, f.x, f.y, rad, 0.8));
+  let t0 = now(e);
+  while (now(e) - t0 < 0.8) {
+    const k = (e.n['wide'] = smoothstep(0, 0.4, now(e) - t0));
+    // Winds itself up the other way first.
+    at(f.from - side * 0.5 * smoothstep(0.3, 0.8, now(e) - t0), lerp(R, W, k));
+    yield;
+  }
+  q.full = true;
+  e.setAnim('round');
+  sfx(w, 'swipe', f);
+  t0 = now(e);
+  let was = f.from - side * 0.5;
+  for (let k = 0; k < 1; ) {
+    k = Math.min(1, (now(e) - t0) / 0.44);
+    const a = f.from + side * ((TAU + 0.5) * (k * k * (3 - 2 * k)) - 0.5);
+    at(a, W);
+    w.cutThread(f.x, f.y, f.x + Math.cos(a) * rad, f.y + Math.sin(a) * rad);
+    const pl = w.player, da = angleDiff(was, Math.atan2(pl.y - f.y, pl.x - f.x)) * side, sw = (a - was) * side;
+    if (dist(pl.x, pl.y, f.x, f.y) < rad && da >= -0.12 && da <= sw + 0.12) w.hurt(1, f.x, f.y);
+    was = a;
+    if (k < 1) yield;
+  }
+  q.gone = true;
+  for (let i = 0; i < 5; i++) clipping(w, f.x, f.y, f.from + (i + 0.5) * (TAU / 5), 122, i);
+  t0 = now(e);
+  while (now(e) - t0 < 0.25) {
+    const k = (now(e) - t0) / 0.25;
+    e.n['wide'] = 1 - k;
+    at(f.from, lerp(W, R, k));
+    yield;
+  }
+  e.n['wide'] = 0;
+  e.setAnim('stand');
+  yield* rest(e, 0.9);
+}
+
+/** The long one: across the room, through whatever is worth most, and the cloth comes open behind it. */
+function* longCut(e: Enemy, w: World, warn: number): Generator<void, boolean, void> {
+  const s = act(w), t = quarry(w, e), x0 = e.x, y0 = e.y, c = ruler(w, x0, y0, t.x, t.y, 240, 420, 760);
+  const ok = yield* cutAlong(e, w, {
+    x0, y0, x1: c.x1, y1: c.y1, w: 48, warn, time: (c.L - REACH + 24) / 1150, reach: REACH,
+    passing: () => {
+      const o = openSeam(w, s, lerp(x0, c.x1, 0.2), lerp(y0, c.y1, 0.2), c.x1, c.y1, 6, 2);
+      letGo(w, o.x, o.y, 4);
+    },
+  });
+  if (!ok) daze(w, s, e, 2.2, 'jam');
+  return ok;
+}
+
+export const shears: EnemyDef = {
+  id: 'shears', name: 'Then Go', hp: 100, r: 34, mass: 60, speed: 0, weight: 0, contact: 0, cost: 99, loot: 0, rank: 'boss', kind: 'steel', thread: 'over',
+  *brain(e, w) {
+    if (e.n['last']) {
+      yield* tailor(e, w);
+      return;
+    }
+    if (!e.n['met']) {
+      e.n['met'] = 1;
+      e.setAnim('wake');
+      yield* rest(e, 1.5);
+    }
+    for (let n = 0; ; n++) {
+      e.setAnim('stand');
+      yield* rest(e, 0.5);
+      yield* stalk(e, w, 225, 3);
+      if (n % 2 === 0) {
+        // There, and back.
+        if (!(yield* longCut(e, w, 0.84))) return;
+        e.setAnim('shut');
+        yield* rest(e, 0.12);
+        if (!(yield* longCut(e, w, 0.56))) return;
+        if (act(w).hp < act(w).max * 0.87) {
+          // Losing its temper: and there again.
+          e.setAnim('shut');
+          yield* rest(e, 0.1);
+          if (!(yield* longCut(e, w, 0.52))) return;
+        }
+        e.setAnim('shut');
+        yield* rest(e, 0.95);
+      } else if (w.toPlayer(e).d < 175 && n % 4 === 1) yield* compass(e, w);
+      else yield* snips(e, w, 3);
+    }
+  },
+  guard: (e, _w, dx, dy) => points(e, dx, dy, 'hurt'),
+  onStrung: (e, w) => sfx(w, 'pierce_steel', e, 0.6),
+  onHurt: (_e, w, n) => share(w, n),
+  onTick: tick,
+};
+
+// ------------------------------------------------------------------ two: the two of them
+
+/** One bar, two owners: a pull on one of them only spends that one's share. It cannot be spent past the end of the scene they are in. */
+const share = (w: World, n: number): void => {
+  const s = act(w), low = s.ph === 0 ? s.max * (PART - 0.05) : s.ph === 1 ? s.max * (HUSH - 0.03) : 0;
+  if (s.max <= 1) return;
+  s.hp = Math.max(low, s.hp - n * (s.ph === 1 ? 0.7 : 1));
+  if (s.hp <= 0) {
+    s.over = true;
+    s.hp = 1;
+  }
+  for (const q of [s.whole, s.lead, s.second]) if (q && !q.dead) q.hp = s.hp;
+};
+
+/** Up on its point, and round. */
+function* pirouette(e: Enemy, w: World, x: number, y: number): Brain {
+  const s = act(w), rad = 112, warn = s.beat * 1.4, sx = e.x, sy = e.y;
+  const q = mark(w, e, w.chalkCircle(e.id, x, y, rad, warn));
+  e.setAnim('rise');
+  let t0 = now(e);
+  while (now(e) - t0 < warn) {
+    const k = smoothstep(0, 0.6, (now(e) - t0) / warn);
+    pin(e, lerp(sx, x, k), lerp(sy, y, k));
+    yield;
+  }
+  q.full = true;
+  e.setAnim('spin');
+  sfx(w, 'swipe', e);
+  t0 = now(e);
+  while (now(e) - t0 < s.beat * 0.6) {
+    const a = now(e) * 40;
+    w.cutThread(x, y, x + Math.cos(a) * rad, y + Math.sin(a) * rad);
+    if (dist(w.player.x, w.player.y, x, y) < rad + 2) w.hurt(1, x, y);
+    yield;
+  }
+  q.gone = true;
+}
+
+function* glide(e: Enemy, x: number, y: number, dur: number): Brain {
+  const x0 = e.x, y0 = e.y, t0 = now(e);
+  e.face = Math.atan2(y - y0, x - x0);
+  e.setAnim('glide');
+  while (now(e) - t0 < dur) {
+    const k = smoothstep(0, 1, (now(e) - t0) / dur);
+    pin(e, lerp(x0, x, k), lerp(y0, y, k));
+    yield;
+  }
+}
+
+/** Gets well clear of the other one. */
+function* spring(e: Enemy, w: World): Brain {
+  const v = e.n['v'] ?? 0, q = w.arena.resolve(e.x + (v ? 250 : -250), e.y + (v ? 30 : -30), 50);
+  const x0 = e.x, y0 = e.y, x1 = q.x, y1 = q.y, t0 = now(e);
+  e.n['sprung'] = 0;
+  e.setAnim('spring');
+  sfx(w, 'snip', e);
+  while (now(e) - t0 < 0.42) {
+    const k = (now(e) - t0) / 0.42, u = 1 - (1 - k) ** 2;
+    pin(e, lerp(x0, x1, u), lerp(y0, y1, u));
+    e.n['air'] = Math.sin(k * Math.PI);
+    yield;
+  }
+  e.n['air'] = 0;
+}
+
+/** The first voice makes it up as it goes along, and scores every line it takes. */
+function* first(e: Enemy, w: World): Brain {
+  const s = act(w);
+  if (e.n['sprung']) yield* spring(e, w);
+  e.setAnim('stand');
+  yield* rest(e, e.n['woke'] ? 0.5 : 1);
+  e.n['woke'] = 1;
+  while (true) {
+    // The first time through it is short, and slow enough to follow.
+    const once = s.phrase === 0, fierce = !once && s.hp < s.max * CONTRARY, flip = fierce && s.phrase % 2 === 1, n = once ? 2 : fierce ? 5 : 4;
+    s.phrase++;
+    s.beat = once ? 0.54 : fierce ? 0.37 : 0.43;
+    if (flip) {
+      // They take their places either side of the middle.
+      const x = (e.x < 0 ? -1 : 1) * clamp(Math.abs(e.x), 210, 430), y = clamp(e.y, -190, 210);
+      s.notes.push({ kind: 'bow', x0: -x, y0: y, x1: 0, y1: 0, at: -9, last: false, opens: false });
+      yield* glide(e, x, y, 0.62);
+      e.face = x < 0 ? 0 : Math.PI;
+      e.setAnim('bow');
+      yield* rest(e, 0.4);
+    }
+    for (let i = 0; i < n; i++) {
+      const last = i === n - 1, spin = i > 0 && !last && w.toPlayer(e).d < 112;
+      let t = quarry(w, e), c = ruler(w, e.x, e.y, t.x, t.y, 150, 300, 560);
+      if (last && flip) {
+        // ...and meet in the middle of it.
+        t = { x: e.x < 0 ? -36 : 36, y: clamp(w.player.y, -210, 230) };
+        if (dist(t.x, t.y, e.x, e.y) < 130) t.y = e.y > 0 ? -190 : 190;
+        const a = Math.atan2(t.y - e.y, t.x - e.x), L = dist(t.x, t.y, e.x, e.y) + POINT;
+        c = { x1: e.x + Math.cos(a) * L, y1: e.y + Math.sin(a) * L, L };
+      }
+      const m = flip ? -1 : 1, x0 = e.x, y0 = e.y;
+      s.notes.push({ kind: spin ? 'spin' : 'cut', x0: x0 * m, y0, x1: c.x1 * m, y1: c.y1, at: w.t, last, opens: i === 0 || last });
+      if (spin) {
+        yield* pirouette(e, w, x0, y0);
+        continue;
+      }
+      const ok = yield* cutAlong(e, w, { x0, y0, x1: c.x1, y1: c.y1, w: 42, warn: s.beat * 1.4, time: s.beat * 0.6, reach: POINT });
+      if (!ok) {
+        // The other one has already been told about this line, and will be along.
+        daze(w, s, e, 1.7, 'jam');
+        return;
+      }
+      w.hazard({ kind: 'shears.score', x: x0, y: y0, x2: c.x1, y2: c.y1, dur: 2.4, dmg: 0, r: 0 });
+    }
+    e.setAnim('stand');
+    yield* rest(e, s.beat * 2.9);
+  }
+}
+
+/** The second voice says exactly what the first one said, a beat after it. */
+function* echo(e: Enemy, w: World): Brain {
+  const s = act(w);
+  if (e.n['sprung']) yield* spring(e, w);
+  e.setAnim('stand');
+  while (true) {
+    const q = s.notes[0];
+    if (!q || w.t < q.at + s.beat) {
+      yield;
+      continue;
+    }
+    s.notes.shift();
+    if (q.kind === 'bow') {
+      yield* glide(e, q.x0, q.y0, 0.62);
+      e.face = q.x0 < 0 ? 0 : Math.PI;
+      e.setAnim('bow');
+      continue;
+    }
+    if (w.t > q.at + s.beat + 1.2) {
+      e.setAnim('stand');
+      continue;
+    }
+    if (q.kind === 'spin') {
+      yield* pirouette(e, w, q.x0, q.y0);
+      continue;
+    }
+    const ok = yield* cutAlong(e, w, {
+      x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1, w: 42, warn: s.beat * 1.4, time: s.beat * 0.6, reach: POINT, short: q.last ? 50 : 0,
+      passing: () => {
+        if (!q.opens) return;
+        const o = openSeam(w, s, lerp(q.x0, q.x1, 0.1), lerp(q.y0, q.y1, 0.1), q.x1, q.y1, 5, 3);
+        letGo(w, o.x, o.y, 4);
+      },
+    });
+    if (!ok) {
+      daze(w, s, e, 1.7, 'jam');
+      return;
+    }
+    if (q.last) {
+      e.setAnim('stand');
+      yield* rest(e, s.beat * 1.9);
+    }
+  }
+}
+
+export const blade: EnemyDef = {
+  id: 'blade', name: 'Then Go', hp: 100, r: 25, mass: 40, speed: 0, weight: 0, contact: 0, cost: 99, loot: 0, rank: 'boss', kind: 'steel', thread: 'over',
+  brain: (e, w) => (e.n['v'] ? echo(e, w) : first(e, w)),
+  guard: (e, _w, dx, dy) => points(e, dx, dy, 'block'),
+  onStrung: (e, w) => sfx(w, 'pierce_steel', e, 0.6),
+  onHurt: (_e, w, n) => share(w, n),
+  onTick: tick,
+  onLand: (e, w, into) => {
+    const s = act(w);
+    if (!s.lead || !s.second || s.ph !== 1) return;
+    const o = e === s.lead ? s.second : s.lead;
+    if (into === o) clash(w, s, 3);
+    else if (into === s.screw && !o.yank && o.anim !== 'stuck') clash(w, s, 3.8);
+  },
+};
+
+/** The pivot. Heavy, loose, and no use to anybody on its own. */
+export const pivot: PropDef = { id: 'pivot', kind: 'steel', r: 17, solid: false, fixed: false, weight: 11, mass: 2.6 };
+
+function* unscrew(e: Enemy, w: World): Brain {
+  const s = act(w), x0 = e.x, y0 = e.y, x1 = clamp(x0, -380, 380), y1 = clamp(y0, -170, 190), t0 = now(e), T = 1.7;
+  rub(w, s, e);
+  e.invuln = 9;
+  e.setAnim('unscrew');
+  let turns = 0;
+  while (now(e) - t0 < T) {
+    const k = (now(e) - t0) / T, u = smoothstep(0, 0.7, k);
+    pin(e, lerp(x0, x1, u), lerp(y0, y1, u));
+    e.n['turn'] = k;
+    if (k > 0.2 + turns * 0.13) {
+      turns++;
+      sfx(w, 'pin_back', e, 1.4);
+    }
+    yield;
+  }
+  say(w, 1);
+  s.screw = w.addProp(pivot, e.x, e.y + 6);
+  s.screw.vx = w.rng.spread(160);
+  s.screw.vy = 210;
+  w.emit({ e: 'slam', x: e.x, y: e.y, power: 520 });
+  for (const v of [0, 1]) {
+    const b = w.spawn('blade', e.x + (v ? 22 : -22), e.y);
+    b.maxHp = s.max;
+    b.hp = s.hp;
+    b.n['v'] = v;
+    b.n['sprung'] = 1;
+    b.brain = b.def.brain(b, w);
+    if (v) s.second = b;
+    else s.lead = b;
+  }
+  s.wary = w.t + 3;
+  e.dead = true;
+  s.whole = null;
+}
+
+/** Has this thread been through the hole in each of them? */
+const threaded = (th: Thread, s: Act): boolean => s.lead !== null && s.second !== null && th.touched.has(s.lead.id) && th.touched.has(s.second.id);
+
+/** One thread through both holes, and pulled: that is all a screw ever did. */
+const hookPull = (w: World, s: Act, c: Cinch, th: Thread): void => {
+  const a = s.lead, b = s.second, at = c.anchor.ent;
+  if (!a || !b || a.dead || b.dead || !at || w.t < s.wary || s.ph !== 1 || !threaded(th, s) || !(at === a || at === b || at === s.screw)) return;
+  let last = c.flights.reduce((m, f) => Math.max(m, f.at), 0);
+  for (const e of [a, b]) {
+    if (e === at) continue;
+    const L = dist(e.x, e.y, c.ax, c.ay);
+    last = Math.max(last + 0.05, clamp(L / 2600, 0.16, 0.4));
+    rub(w, s, e);
+    e.guarding = false;
+    e.yank = c.id;
+    e.setAnim('reeled');
+    c.flights.push({ ent: e, path: [e.x, e.y, c.ax, c.ay], len: Math.max(L, 1), s: 0, at: last, landed: false, struck: new Set(), dx: 0, dy: 0 });
+    c.dur = Math.max(c.dur, last);
+  }
+};
+
+/** Its work, undone: the thread runs from the place that was mended to whoever cut it. */
+const undone = (w: World, s: Act, t: Tear): void => {
+  if (!s.seams.includes(t) || s.shut.has(t) || s.over) return;
+  darn(w, s, t);
+  const e = s.whole ?? (s.lead && s.second ? (dist(s.lead.x, s.lead.y, t.x, t.y) < dist(s.second.x, s.second.y, t.x, t.y) ? s.lead : s.second) : null);
+  if (!e || e.invuln > 0) return;
+  const n = Math.round(s.max * (s.ph === 2 ? HUSH / 4 : 0.05));
+  share(w, n / (s.ph === 1 ? 0.7 : 1));
+  e.flash = 0.12;
+  w.emit({ e: 'spill', x: t.x, y: t.y, x2: e.x, y2: e.y - 60 });
+  w.emit({ e: 'hit', ent: e, x: e.x, y: e.y - 60, amount: n, src: 'knot', kill: false, big: false });
+  sfx(w, 'pierce_steel', e, 0.8);
+};
+const hooks = (s: Act): Hooks => ({
+  pull: (w, c, th) => hookPull(w, s, c, th),
+  mend: (w, m) => undone(w, s, m.tear),
+});
+
+// ------------------------------------------------------------------ three: the coat
+
+/** Half of the front, laid flat with its sleeve out, as a pattern is. The other half is the fold's business. Last figure: eyelets. */
+export const HALF: readonly (readonly [x0: number, y0: number, x1: number, y1: number, eyelets: number])[] = [
+  [0, -250, 156, -222, 0],
+  [156, -222, 336, 8, 6],
+  [336, 8, 268, 62, 0],
+  [268, 62, 140, -86, 4],
+  [140, -86, 226, 252, 7],
+  [226, 252, 0, 252, 4],
+  [0, 252, 0, -250, 0],
+];
+/** One cut every this many seconds, and the chalk for it is down this long before. */
+const PACE = 1.36, AHEAD = 1.7, STROKE = 0.84;
+
+function* tailor(e: Enemy, w: World): Brain {
+  const s = act(w), n = HALF.length, W = 64;
+  e.setAnim('stand');
+  yield* rest(e, 0.8);
+  while (true) {
+    const t0 = now(e) + AHEAD, lines: Tele[][] = [];
+    const lit = (i: number): void => {
+      const q = HALF[i]!, dur = Math.max(0.3, t0 + i * PACE - now(e)), front = i === n - 1;
+      lines[i] = (front ? [1] : [1, -1]).map((m) => mark(w, e, w.chalkLine(e.id, q[0] * m, q[1], q[2] * m, q[3], front ? W * 1.4 : W, dur)));
+    };
+    const ghost = w.hazard({ kind: 'shears.ghost', x: 0, y: 0, dur: 1e9, dmg: 0, r: 0 });
+    let i = 0, told = false, wx = HALF[0]![0], wy = HALF[0]![1];
+    while (i < n) {
+      const t = now(e);
+      while (lines.length < n && t > t0 + lines.length * PACE - AHEAD) lit(lines.length);
+      const q = HALF[i]!, a = Math.atan2(q[3] - q[1], q[2] - q[0]), u = (t - t0 - i * PACE) / STROKE;
+      let tx = q[0], ty = q[1], ang = a;
+      if (u < 0) {
+        // Turning on its points.
+        const p = HALF[i - 1], k = smoothstep(-(PACE - STROKE) / STROKE, -0.06, u);
+        ang = lerpAngle(p ? Math.atan2(p[3] - p[1], p[2] - p[0]) : Math.PI / 2 - 0.4, a, k);
+        e.setAnim('turn');
+      } else {
+        if (e.anim !== 'work') {
+          e.setAnim('work');
+          sfx(w, 'snip', e, 0.7);
+          for (const l of lines[i]!) l.full = true;
+          wx = q[0];
+          wy = q[1];
+        }
+        const k = Math.min(1, u), v = (k * k * (3 - 2 * k) + k) / 2, front = i === n - 1, half = front ? W * 0.7 : W / 2;
+        tx = lerp(q[0], q[2], v);
+        ty = lerp(q[1], q[3], v);
+        const dx = Math.cos(a), dy = Math.sin(a), p = w.player;
+        if (caught(w, s, e, wx, wy, tx, ty)) {
+          e.guarding = false;
+          e.setAnim('jam');
+          e.stun = Math.max(e.stun, 1.6);
+        }
+        for (const m of front ? [1] : [1, -1]) {
+          w.cutThread(wx * m, wy, tx * m, ty);
+          const along = (p.x * m - q[0]) * dx + (p.y - q[1]) * dy;
+          if (along > -8 && segDist2(p.x * m, p.y, tx - dx * 44, ty - dy * 44, tx + dx * 12, ty + dy * 14) < (half + 2) ** 2) w.hurt(2, (q[0] + dx * along) * m, q[1] + dy * along);
+          const c = lines[i]![m > 0 ? 0 : 1]!.c;
+          if (c.kind === 'line') {
+            c.x = q[2] * m;
+            c.y = q[3];
+            c.x2 = tx * m;
+            c.y2 = ty;
+          }
+        }
+        wx = tx;
+        wy = ty;
+        if (!told && k > 0.8) {
+          told = true;
+          if (q[4]) for (const m of [1, -1]) {
+            const o = openSeam(w, s, q[0] * m, q[1], q[2] * m, q[3], q[4], 99);
+            for (let j = 0; j < 2; j++) clipping(w, o.x, o.y, o.ang + (m * Math.PI) / 2 + (j - 0.5) * 0.9, 74, j);
+          }
+        }
+        if (k >= 1) {
+          for (const l of lines[i]!) l.gone = true;
+          if (s.pattern) s.pattern.data |= 1 << i;
+          i++;
+          told = false;
+        }
+      }
+      e.face = e.n['a'] = ang;
+      const b = w.arena.resolve(tx - Math.cos(ang) * REACH, ty - Math.sin(ang) * REACH, 30);
+      pin(e, b.x, b.y);
+      ghost.x = -b.x;
+      ghost.y = b.y;
+      ghost.data = Math.PI - ang;
+      yield;
+    }
+    ghost.dead = true;
+    // Looks at what it has done.
+    e.setAnim('stand');
+    yield* rest(e, 1.7);
+    closeOld(w, s, 0);
+    if (s.pattern) {
+      s.pattern.data = 0;
+      s.pattern.t = 0;
+    }
+    yield* rest(e, 0.5);
+  }
+}
+
+/** The blades go and find their pivot, and put themselves back together. */
+function* rejoin(w: World, s: Act): Generator<void, void, void> {
+  const a = s.lead!, b = s.second!;
+  for (const e of [a, b]) {
+    rub(w, s, e);
+    e.invuln = 9;
+    e.stun = 0;
+    e.setAnim('glide');
+    e.brain = still();
+  }
+  s.notes.length = 0;
+  s.hushed = true;
+  closeOld(w, s, 0);
+  s.pattern = w.hazard({ kind: 'shears.pattern', x: 0, y: 0, dur: 1e9, dmg: 0, r: 0, data: 0 });
+  const x0 = a.x, y0 = a.y, x1 = b.x, y1 = b.y, q = s.screw, qx = q?.x ?? 0, qy = q?.y ?? -60, x = 0, y = -262, T = 2.2, t0 = w.t;
+  while (w.t - t0 < T) {
+    const k = smoothstep(0, 1, (w.t - t0) / T);
+    if (!a.yank) pin(a, lerp(x0, x - 22, k), lerp(y0, y, k));
+    if (!b.yank) pin(b, lerp(x1, x + 22, k), lerp(y1, y, k));
+    if (q && !q.dead && !q.yank) {
+      q.x = lerp(qx, x, k);
+      q.y = lerp(qy, y, k);
+      q.vx = q.vy = 0;
+    }
+    yield;
+  }
+  a.dead = b.dead = true;
+  if (q) q.dead = true;
+  s.lead = s.second = s.screw = null;
+  const e = w.spawn('shears', x, y);
+  e.maxHp = s.max;
+  e.hp = s.hp;
+  e.n['last'] = 1;
+  s.whole = e;
+  sfx(w, 'snip', e, 0.6);
+}
+
+// ------------------------------------------------------------------ what falls off
+
+/** A scrap, with everything it owns in a spotted handkerchief. It has been told to go, and it is going. */
+export const offcut: EnemyDef = {
+  id: 'offcut', name: 'Offcut', kind: 'fluff', hp: 8, r: 13, mass: 0.5, speed: 52, weight: 5, contact: 0, cost: 1, loot: 0.3,
+  *brain(e, w) {
+    const s = act(w), hx = e.n['hx'] ?? 1, hy = e.n['hy'] ?? 0, i = e.n['i'] ?? 0;
+    e.face = Math.atan2(hy, hx);
+    e.setAnim('lie');
+    yield* wait(e, 0.4 + i * 0.12);
+    e.setAnim('up');
+    yield* wait(e, 0.3);
+    let look = clock(e) + 1.1 + w.rng.range(0, 0.5);
+    while (true) {
+      if (s.hushed) {
+        // Nobody is shouting any more. It puts its bundle down.
+        stop(e);
+        e.setAnim('look');
+        yield* wait(e, 0.5 + i * 0.2);
+        e.setAnim('sit');
+        while (true) yield;
+      }
+      const q = w.enemies.find((o) => o.id === e.n['ahead'] && !o.dead && !o.strung && !o.yank);
+      // Every so often the one in front stops and looks back. The rest bump into it.
+      if (!q && clock(e) > look) {
+        stop(e);
+        e.setAnim('look');
+        yield* wait(e, 0.6);
+        look = clock(e) + w.rng.range(1.6, 2.6);
+      }
+      e.setAnim('walk');
+      if (q) {
+        const dx = q.x - hx * 30 - e.x, dy = q.y - hy * 30 - e.y, d = Math.hypot(dx, dy);
+        if (d < 5) {
+          stop(e);
+          e.setAnim('wait');
+        } else go(e, w, dx, dy, Math.min(104, 26 + d * 2.4), 9);
+      } else go(e, w, hx, hy, e.def.speed, 6);
+      if (e.n['wall'] && !q) break;
+      yield;
+    }
+    stop(e);
+    e.setAnim('off');
+    yield* wait(e, 0.62);
+    e.dead = true;
+  },
+};
+
+// ------------------------------------------------------------------ the end of it
+
+/** How long the coat takes to sew itself, down both sides at once, and then up the front. */
+export const SEWING = 2.3, FRONT = 0.55;
+
+/** The shears are put down, side by side. The coat is sewn along every line they cut, and gets its buttons. */
+function* finish(w: World, s: Act, last: Tear): Generator<void, void, void> {
+  const pause = function* (sec: number): Generator<void, void, void> {
+    const t = w.t + sec;
+    while (w.t < t) {
+      keepTime(s);
+      yield;
+    }
+  };
+  const e = s.whole;
+  if (e) {
+    rub(w, s, e);
+    e.invuln = 1e9;
+    e.stun = 0;
+    e.setAnim('done');
+    e.brain = still();
+  }
+  s.hushed = true;
+  for (const h of w.hazards) if (h.kind === 'shears.ghost' || h.kind === 'shears.score') h.dead = true;
+  w.slowmo(0.25, 1);
+  yield* pause(1.2);
+  if (e) {
+    e.setAnim('fall');
+    sfx(w, 'boss_die', e, 0.7);
+    s.screw = w.addProp(pivot, e.x + 10, e.y + 8);
+    s.screw.vx = 150;
+    s.screw.vy = 60;
+  }
+  yield* pause(0.5);
+  if (e) w.emit({ e: 'slam', x: e.x - 50, y: e.y, power: 200 });
+  yield* pause(0.46);
+  if (e) w.emit({ e: 'slam', x: e.x - 50, y: e.y + 20, power: 160 });
+  yield* pause(0.9);
+  // Down both sides from the neck, and everything that was told to go comes in under the thread.
+  if (s.pattern) s.pattern.dead = true;
+  const coat = w.hazard({ kind: 'shears.coat', x: 0, y: 0, dur: 1e9, dmg: 0, r: 0 });
+  const sides = HALF.slice(0, -1), whole = sides.reduce((m, q) => m + dist(q[0], q[1], q[2], q[3]), 0);
+  let done = 0;
+  for (const q of sides) {
+    done += dist(q[0], q[1], q[2], q[3]);
+    while (coat.t < (SEWING * done) / whole) yield;
+    sfx(w, 'stitch', { x: q[2], y: q[3] }, 0.8);
+    for (const m of [1, -1]) {
+      const near = (x: number, y: number, r: number): boolean => segDist2(x, y, q[0] * m, q[1], q[2] * m, q[3]) < r * r;
+      for (const t of s.seams) if (!t.dead && near(t.x, t.y, 30)) {
+        s.shut.add(t);
+        t.dead = true;
+      }
+      for (const o of w.enemies) if (o.def.id === 'offcut' && !o.dead && near(o.x, o.y, 120)) w.kill(o, 'mend', 0, 0, true);
+    }
+  }
+  closeOld(w, s, 0);
+  for (const o of w.enemies) if (o.def.id === 'offcut' && !o.dead) w.kill(o, 'mend', 0, 0, true);
+  while (coat.t < SEWING + FRONT) yield;
+  // Five blue buttons, and a place where there was another one.
+  for (let i = 0; i < 5; i++) {
+    sfx(w, 'button5', { x: 0, y: 0 }, 0.8);
+    yield* pause(0.12);
+  }
+  yield* pause(0.35);
+  // Morning comes down the cloth from the top.
+  last.dead = true;
+  w.emit({ e: 'mend', ent: new Tear(w.id(), { x: 0, y: -760, ang: 0, eyelets: 1 }), x: 0, y: -760, clean: false, sewn: 0, last: true });
+  yield* pause(2);
+  w.clear();
+  // Clearing sweeps the cloth. Not this.
+  w.hazards.push({ ...coat, id: w.id(), dead: false });
+  w.dropButtons(0, -40, 32);
+}
+
+// ------------------------------------------------------------------ the room
+
+/** The only cloth in the whole quilt that has never been cut: a length of green melton, laid out on the table for something. */
+const seen = new WeakSet<Emb>();
+const LENGTH: FloorPalette = {
+  ground: [{ color: 0x4d8073, weave: 3 as Weave, print: 3 as Print, color2: 0x497a6e, color3: 0x588b7e, scale: 40 }],
+  accent: [{ color: 0x4d8073, weave: 3 as Weave }],
+  binding: { color: 0x2f4a4a, weave: 6 as Weave },
+  quilting: 0xb9cfc0, scatterCount: 30, plain: true,
+  scatter: (e, x, y, r) => {
+    if (!seen.has(e)) {
+      seen.add(e);
+      // Brass tacks along the edge of the table, for measuring by.
+      for (let i = 0; i <= 72; i++) {
+        const u = -720 + i * 20, big = i % 8 === 0, half = i % 4 === 0;
+        for (const s of [-1, 1]) {
+          const v = 382 * s;
+          if (big) e.knot(u, v - 4 * s, 3.4, 0xc9b27a, { gloss: 1 });
+          e.line(u, v, u, v - (big ? 20 : half ? 13 : 7) * s, 0xb9cfc0, { w: 1.5, shadow: 0.3 });
+        }
+      }
+    }
+    if (Math.abs(x) < 380 && Math.abs(y) < 300 && r.chance(0.6)) return;
+    const k = r.next(), a = r.angle(), c = Math.cos(a), n = Math.sin(a);
+    if (k < 0.4) {
+      // A pin somebody will find later, with a foot.
+      e.line(x, y, x + c * 24, y + n * 24, 0xc4ced6, { w: 1.3, gloss: 1 });
+      e.bead(x, y, 2.9, r.pick([0xe9e2d2, 0x7fa3c0, 0xd9c27a, 0x9a86a8]));
+    } else if (k < 0.7) {
+      for (let i = 0; i < 3; i++) e.line(x + c * i * 9 - n * 5, y + n * i * 9 + c * 5, x + c * i * 9 + n * 5, y + n * i * 9 - c * 5, 0xc3d8cc, { w: 1.6, shadow: 0.2, gloss: 0 });
+    } else if (k < 0.88) {
+      e.line(x - 5, y - 5, x + 5, y + 5, 0xc3d8cc, { w: 1.7, shadow: 0.2, gloss: 0 });
+      e.line(x - 5, y + 5, x + 5, y - 5, 0xc3d8cc, { w: 1.7, shadow: 0.2, gloss: 0 });
+    } else for (let i = 0; i < 4; i++) e.line(x + r.spread(9), y + r.spread(7), x + r.spread(9), y + r.spread(7), r.pick([0xe9dfc6, 0x8fb0a4, 0xc9b27a]), { w: 1.3 });
+  },
+};
+/** One lamp over the table, and nobody else up. */
+const LAMP: Mood = {
+  ambient: 0x7f8fc4, ambientK: 0.54, key: 0xfff0d6, keyK: 0.98, keyDir: [-0.56, -0.6, 0.58],
+  void0: 0x0a0914, void1: 0x171528, lift: [0, 0, 0.012], gain: [1.03, 1, 0.98], sat: 1.04, contrast: 1.07, vignette: 0.5, bloom: 0.32,
+};
+
+export const SHEARS: BossDef | null = {
+  id: 'shears', saying: 'Then go', band: 3, music: 'shears',
+  mask: ['#########', '#########', '#########', '#########', '#########'],
+  start: { x: 0, y: 260 },
+  enemies: [shears, blade, offcut], props: [pivot], floor: LENGTH, mood: LAMP,
+  lines: ['Then go.', 'Go on, then.', ''],
+  setup: (w, d) => {
+    const s = act(w), e = w.spawn('shears', 0, -110);
+    s.d = d;
+    s.max = s.hp = e.maxHp = e.hp = Math.round(strainAt(d) * 2.8);
+    s.whole = e;
+    w.hooks.push(hooks(s));
+    w.boss = { name: 'Then go', hp: s.hp, max: s.max, phase: 0 };
+    // Never opens. While it is here, no mend is the last one.
+    w.addTear({ x: 0, y: 0, ang: 0, eyelets: 1, opensAt: Infinity });
+    // Shears do not rip. They leave a slit, and the slit stays the width they left it.
+    w.hazard({ kind: 'shears.slits', x: 0, y: 0, dur: Infinity, dmg: 0, r: 0, tick: () => { for (const t of s.seams) t.gape = Math.min(t.gape, s.hushed ? 0.56 : 0.72); } });
+  },
+  *script(w) {
+    const s = act(w), b = w.boss!, last = w.tears[0]!;
+    let scene: Generator<void, void, void> | null = null;
+    say(w, 0);
+    while (!s.over) {
+      keepTime(s);
+      if (s.seams.some((t) => t.dead)) s.seams = s.seams.filter((t) => !t.dead);
+      if (s.lead && s.second) for (const [e, o] of [[s.lead, -13], [s.second, 13]] as const) if (e.anim === 'stuck' && e.stun > 0 && !e.yank) pin(e, e.n['mx']! + o, e.n['my']!);
+      b.hp = s.hp;
+      if (s.ph === 0 && s.hp <= s.max * PART && !s.whole!.yank) {
+        s.ph = b.phase = 1;
+        w.slowmo(0.35, 0.5);
+        s.whole!.stun = 0;
+        s.whole!.brain = unscrew(s.whole!, w);
+      } else if (s.ph === 1 && s.lead && s.second && s.hp <= s.max * HUSH && !s.lead.yank && !s.second.yank) {
+        s.ph = b.phase = 2;
+        say(w, 2);
+        w.slowmo(0.3, 0.7);
+        scene = rejoin(w, s);
+      }
+      if (scene?.next().done) scene = null;
+      yield;
+    }
+    b.hp = 0;
+    yield* finish(w, s, last);
+  },
+};

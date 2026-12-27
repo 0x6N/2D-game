@@ -78,6 +78,10 @@ export class WorldView {
   ground: ((b: Renderer['batch'], t: number, at: (x: number, y: number) => readonly [number, number]) => void) | null = null;
   /** Extra strands drawn just above the actors. */
   strings: ((rb: Ribbons, t: number) => void) | null = null;
+  /** A picture sewn into the floor once the square is mended: name of its stages, how far along, and where. */
+  motif: { id: string; k: number; stages: number; x: number; y: number } | null = null;
+  /** Where the camera would rather look, and how much it wants to. */
+  gaze: { x: number; y: number; k: number } | null = null;
   /** Extra lights. */
   lamps: ((r: Renderer, t: number) => void) | null = null;
   threadColor: Rgb = RED;
@@ -548,6 +552,10 @@ export class WorldView {
     const mx = Math.max(0, a.w / 2 + 70 - vw / 2), my = Math.max(0, a.h / 2 + 70 - vh / 2);
     tx = clamp(tx, -mx, mx);
     ty = clamp(ty, -my, my);
+    if (this.gaze) {
+      tx = lerp(tx, clamp(this.gaze.x, -mx, mx), this.gaze.k);
+      ty = lerp(ty, clamp(this.gaze.y, -my, my), this.gaze.k);
+    }
     if (this.fixedCam) {
       tx = this.fixedCam.x;
       ty = this.fixedCam.y;
@@ -602,6 +610,11 @@ export class WorldView {
       const s = f.size * (k < 1 ? 1 + 0.35 * Math.sin(k * Math.PI) - (1 - k) ** 2 : 1);
       const d = this.cloth.sample(f.x, f.y);
       b.draw(f.sprite, f.x + d[0], f.y + d[1], { rot: f.rot + (1 - k) * 1.2 + Math.sin(this.t * 1.7 + f.x) * 0.05, sx: Math.max(0.01, s) });
+    }
+    const mo = this.motif;
+    if (mo && mo.k > 0) {
+      const u = mo.k * mo.stages, i = Math.min(mo.stages, Math.floor(u) + 1), f = u - (i - 1), [x, y] = this.onCloth(mo.x, mo.y), pop = 1 + 0.05 * Math.sin(Math.min(1, f * 2.5) * Math.PI);
+      b.draw(`motif/${mo.id}/${i}`, x, y, { sx: 1.12 * pop, glow: 0.06 });
     }
     this.ground?.(b, this.t, this.onCloth);
     b.flush(cv);

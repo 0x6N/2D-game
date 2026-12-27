@@ -51,7 +51,7 @@ const POMFRET: Convo[] = [
 
   // ------------------------------------------------------------------ how things work
   {
-    id: 'pomfret.stall', who: 'pomfret', when: { nights: [2, 12] }, weight: 5.6,
+    id: 'pomfret.stall', who: 'pomfret', when: { nights: [2, 12] }, weight: 5.5,
     lines: [
       "You'll find my other premises in the quilt, madam. One in every district. Look for the awning.",
       pocket("How do you get there before me?"),
@@ -191,7 +191,7 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.eviction', who: 'pomfret', when: { end: 'fell', by: 'pincushion' }, weight: 5.3,
+    id: 'pomfret.eviction', who: 'pomfret', when: { end: 'fell', by: 'pincushion' }, weight: 5.5,
     lines: [
       pocket("It was a pincushion got me."),
       "No relation.",
@@ -202,7 +202,7 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.wasp', who: 'pomfret', when: { end: 'fell', by: 'hatpin' }, weight: 5.35,
+    id: 'pomfret.wasp', who: 'pomfret', when: { end: 'fell', by: 'hatpin' }, weight: 5.5,
     lines: [
       pocket("A hatpin went straight through me."),
       "Nine inches? Jet head? Didn't stop?",
@@ -211,7 +211,7 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.stork', who: 'pomfret', when: { end: 'fell', by: 'snippet' }, weight: 5.3,
+    id: 'pomfret.stork', who: 'pomfret', when: { end: 'fell', by: 'snippet' }, weight: 5.5,
     lines: [
       "Scissors, was it? We had a pair to stay once. Gold, in the shape of a stork.",
       pocket("What were they like?"),
@@ -221,7 +221,7 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.gasbill', who: 'pomfret', when: { full: [0, 0], end: 'fell', by: 'moth' }, weight: 5.3,
+    id: 'pomfret.gasbill', who: 'pomfret', when: { full: [0, 0], end: 'fell', by: 'moth' }, weight: 5.5,
     lines: [
       "Moths. What have I always said?",
       pocket("You say moths about everything. You said moths about the gas bill."),
@@ -229,7 +229,7 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.limpet', who: 'pomfret', when: { end: 'fell', by: 'limpet' }, weight: 5.35,
+    id: 'pomfret.limpet', who: 'pomfret', when: { end: 'fell', by: 'limpet' }, weight: 5.5,
     lines: [
       "Limpets, was it? We had one to stay.",
       pocket("They don't let go."),
@@ -237,14 +237,14 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.weekday', who: 'pomfret', when: { end: 'fell', by: 'doily' }, weight: 5.35,
+    id: 'pomfret.weekday', who: 'pomfret', when: { end: 'fell', by: 'doily' }, weight: 5.5,
     lines: [
       pocket("I was beaten by a doily."),
       "Good heavens, madam. On a *weekday*?",
     ],
   },
   {
-    id: 'pomfret.straw', who: 'pomfret', when: { end: 'fell', by: ['scarecrow', 'crow'] }, weight: 5.4,
+    id: 'pomfret.straw', who: 'pomfret', when: { end: 'fell', by: ['scarecrow', 'crow'] }, weight: 5.5,
     lines: [
       "This scarecrow. What's he stuffed with, if one may ask?",
       pocket("Straw."),
@@ -254,7 +254,7 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.teacosy', who: 'pomfret', when: { end: 'fell', by: SMOTHER }, weight: 5.4,
+    id: 'pomfret.teacosy', who: 'pomfret', when: { end: 'fell', by: SMOTHER }, weight: 5.5,
     lines: [
       "Coats?",
       pocket("Every coat in the house. It kept tucking me in. It did my top button up while I was hitting it."),
@@ -264,7 +264,7 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.ledger', who: 'pomfret', when: { end: 'fell', by: PUPPETEER }, weight: 5.4,
+    id: 'pomfret.ledger', who: 'pomfret', when: { end: 'fell', by: PUPPETEER }, weight: 5.5,
     lines: [
       "What was it, holding the Theatre seam?",
       pocket("Something with strings. It read me a list of everything it had done for me."),
@@ -294,7 +294,7 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.chairs', who: 'pomfret', when: { pull: [BIG] }, weight: 5.4,
+    id: 'pomfret.chairs', who: 'pomfret', when: { pull: [BIG] }, weight: 5.5,
     lines: [
       "Three of my guests fell out last night. All at once. What was that?",
       pocket("I pulled."),
@@ -448,12 +448,12 @@ const POMFRET: Convo[] = [
       agnes("When were you ever in a pudding?"),
       "When was I ever in a stew?",
       pocket("What are you actually made of?"),
-      "...Sawdust.",
+      "Sawdust.",
       agnes("Furniture, then."),
     ],
   },
   {
-    id: 'pomfret.book', who: 'pomfret', when: { nights: [3], full: [0, 0], best: [1] }, weight: 5.25,
+    id: 'pomfret.book', who: 'pomfret', when: { nights: [3], full: [0, 0], best: [1] }, weight: 5.5,
     lines: [
       pocket("What's this list?"),
       "That's nothing. We thought we'd run a small book. On how far you'd get.",
@@ -496,7 +496,7 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.strawberry', who: 'pomfret', when: { nights: [4] }, weight: 4.25,
+    id: 'pomfret.strawberry', who: 'pomfret', when: { nights: [8] }, weight: 7,
     lines: [
       pocket("What does the strawberry do?"),
       "He's my sleeping partner. He came with the business.",
@@ -556,7 +556,7 @@ const POMFRET: Convo[] = [
     id: 'pomfret.instead', who: 'pomfret', when: { nights: [5] }, weight: 3,
     lines: [
       "It was the custom, once. When you moved house you put a tomato on the mantelpiece. For luck.",
-      pocket("You're not a tomato. You're felt."),
+      pocket("You're not a tomato. You're velvet."),
       "Nell moved in in February. There weren't any.",
       pocket("So you're instead."),
       "Forty years I've been instead, madam. And the house is still up.",
@@ -572,7 +572,7 @@ const POMFRET: Convo[] = [
     ],
   },
   {
-    id: 'pomfret.label', who: 'pomfret', when: { nights: [5], full: [0, 0] }, weight: 4.2,
+    id: 'pomfret.label', who: 'pomfret', when: { nights: [4], full: [0, 0] }, weight: 5.5,
     lines: [
       "So when it's finished it gets posted. And you'll be asleep in it.",
       pocket("That's the plan."),
@@ -609,7 +609,7 @@ const POMFRET: Convo[] = [
       pocket("It's the damp."),
       "One swells, in the damp.",
       pocket("It's the other damp."),
-      "...Ah. Yes. I did wonder.",
+      "Ah. Yes. I did wonder.",
     ],
   },
   {
@@ -669,7 +669,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.minds', who: 'agnes', when: { nights: [2, 10] }, weight: 5.66,
+    id: 'agnes.minds', who: 'agnes', when: { nights: [2, 10] }, weight: 5.5,
     lines: [
       pocket("The tears have got numbers on."),
       "That's how much it minds.",
@@ -809,7 +809,7 @@ const AGNES: Convo[] = [
       pocket("It's always had that."),
       "She'd pricked herself. You can see where she stopped, and where she went on.",
       pocket("Where were you?"),
-      "Down the sofa. ...I ought to have been on for that.",
+      "Down the sofa. I ought to have been on for that.",
       pocket("It's a good sleeve."),
       "It's a good sleeve with a wobble in it.",
     ],
@@ -911,7 +911,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.wolf', who: 'agnes', when: { end: 'fell', by: 'lint' }, weight: 5.4,
+    id: 'agnes.wolf', who: 'agnes', when: { end: 'fell', by: 'lint' }, weight: 5.5,
     lines: [
       "What got you?",
       pocket("Lint."),
@@ -922,7 +922,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.chalk', who: 'agnes', when: { end: 'fell', by: 'snippet' }, weight: 5.4,
+    id: 'agnes.chalk', who: 'agnes', when: { end: 'fell', by: 'snippet' }, weight: 5.5,
     lines: [
       "Those scissors draw a line in chalk before they run. Shows you exactly where they're going to be. Where were you?",
       pocket("On the line."),
@@ -932,7 +932,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.upholstery', who: 'agnes', when: { end: 'fell', by: 'pincushion' }, weight: 5.4,
+    id: 'agnes.upholstery', who: 'agnes', when: { end: 'fell', by: 'pincushion' }, weight: 5.5,
     lines: [
       "Beaten by *upholstery*.",
       pomfret("I can hear you, Agnes."),
@@ -941,7 +941,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.tap', who: 'agnes', when: { end: 'fell', by: 'thimble' }, weight: 5.4,
+    id: 'agnes.tap', who: 'agnes', when: { end: 'fell', by: 'thimble' }, weight: 5.5,
     lines: [
       "One of mine. Tin hat, no conversation.",
       pocket("I shouted at him. He didn't hear."),
@@ -953,7 +953,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.antique', who: 'agnes', when: { end: 'fell', by: 'moth' }, weight: 5.4,
+    id: 'agnes.antique', who: 'agnes', when: { end: 'fell', by: 'moth' }, weight: 5.5,
     lines: [
       "Did you lay a line and wait for them to fly into it?",
       pocket("Yes."),
@@ -993,7 +993,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.backhalf', who: 'agnes', when: { end: 'fell', by: ['horse', 'horsefront', 'horseback'] }, weight: 5.45,
+    id: 'agnes.backhalf', who: 'agnes', when: { end: 'fell', by: ['horse', 'horsefront', 'horseback'] }, weight: 5.5,
     lines: [
       "Trampled. By a pantomime horse.",
       pocket("It was the back half."),
@@ -1001,17 +1001,17 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.critic', who: 'agnes', when: { end: 'fell', by: 'critic' }, weight: 5.45,
+    id: 'agnes.critic', who: 'agnes', when: { end: 'fell', by: 'critic' }, weight: 5.5,
     lines: [
       "A critic got you.",
       pocket("He said he'd seen it before."),
       "Had he?",
-      pocket("...It was the same as the last one."),
+      pocket("It was the same as the last one."),
       "I can't *stand* it when they're right.",
     ],
   },
   {
-    id: 'agnes.footsteps', who: 'agnes', when: { end: 'fell', by: 'shoulder' }, weight: 5.45,
+    id: 'agnes.footsteps', who: 'agnes', when: { end: 'fell', by: 'shoulder' }, weight: 5.5,
     lines: [
       "It's only Grandmother's Footsteps. You keep looking at it, and it can't move.",
       pocket("I did keep looking at it."),
@@ -1161,7 +1161,7 @@ const AGNES: Convo[] = [
       pocket("What did they say?"),
       "That's private.",
       pocket("Agnes."),
-      "...There was a good deal about soup.",
+      "Soup, mostly.",
     ],
   },
   {
@@ -1178,7 +1178,7 @@ const AGNES: Convo[] = [
 
   // ------------------------------------------------------------------ and Mr. Pomfret
   {
-    id: 'agnes.rent', who: 'agnes', when: { nights: [4], after: 'agnes.posted' }, weight: 5.39,
+    id: 'agnes.rent', who: 'agnes', when: { nights: [4], after: 'agnes.posted' }, weight: 5.5,
     lines: [
       "Ask him what he did when I got back from the sofa.",
       pomfret("I said 'welcome home'."),
@@ -1212,7 +1212,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.humming', who: 'agnes', when: { nights: [4], done: false }, weight: 4.65,
+    id: 'agnes.humming', who: 'agnes', when: { nights: [6], done: false }, weight: 5.5,
     lines: [
       "She hums when she sews. I keep time.",
       pocket("She never gets to the end."),
@@ -1247,7 +1247,7 @@ const AGNES: Convo[] = [
       pocket("Who mends me. In the mornings, when she's finished unpicking."),
       "When she's taken me off.",
       pocket("Yes."),
-      "Bare-fingered. ...That hurts, doll. That's what I'm for.",
+      "Bare-fingered. That hurts, doll. That's what I'm *for*.",
     ],
   },
   {

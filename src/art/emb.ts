@@ -480,3 +480,16 @@ export const crop = (r: (e: Emb) => void, x0: number, y0: number, x1: number, y1
     if (e.n > start) e.ops.push({ t: 's', start, count: e.n - start });
   }
 };
+
+/** A recipe, stopped part-way: the first `k` of its stitches, sewn exactly where they will always be. */
+export const unfinished = (r: (e: Emb) => void, k: number): ((e: Emb) => void) => (e) => {
+  r(e);
+  let left = Math.floor(e.n * k);
+  e.ops = e.ops.filter((o) => {
+    if (o.t === 'f') return left > 0;
+    if (left <= 0) return false;
+    o.count = Math.min(o.count, left);
+    left -= o.count;
+    return true;
+  });
+};

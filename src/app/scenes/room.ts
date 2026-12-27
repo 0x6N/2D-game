@@ -6,6 +6,7 @@ import { WorldView } from '../../view/worldview.ts';
 import type { FloorPalette } from '../../art/floors.ts';
 import { Hud } from '../../ui/hud.ts';
 import { TouchPad } from '../../ui/touch.ts';
+import { STAGES, defineMotif } from '../../art/motifs/index.ts';
 import { h, rich } from '../../ui/kit.ts';
 import { clamp } from '../../core/math.ts';
 import { keyName } from '../input.ts';
@@ -21,6 +22,8 @@ export interface RoomOpts {
   buttons: number;
   /** Shown once the square is mended. */
   caption?: string;
+  /** Memory whose picture is sewn into the floor at the same time. */
+  memory?: string;
   onClear: (r: RoomResult) => void;
   onDeath: (r: RoomResult) => void;
   onPause: () => void;
@@ -209,6 +212,43 @@ export class RoomScene implements Scene {
     this.o.onLeave();
   }
 
+  /** The memory comes back as a picture, stitch by stitch, wherever there is a clear bit of floor. */
+  private sewMotif(dt: number): void {
+    const v = this.view, id = this.o.memory;
+    if (!id || this.endT < 0.55) return;
+    if (!v.motif) {
+      if (!defineMotif(this.app.r.atlas, id)) {
+        this.o.memory = undefined;
+        return;
+      }
+      // Near the middle of the room, but on the cloth, and not under anybody's feet.
+      const a = this.world.arena, p = this.world.player;
+      let bx = 0, by = 0, bs = -Infinity;
+      for (const f of a.floorCells()) {
+        let s = -Math.hypot(f.x, f.y) / 200 - Math.max(0, 150 - Math.hypot(f.x - p.x, f.y - p.y)) / 60 - Math.hypot(f.x - p.x, f.y - p.y) / 420;
+        for (const q of this.world.props) if (Math.hypot(q.x - f.x, q.y - f.y) < 105 + q.r) s -= 1.2;
+        for (const t of this.world.tears) if (Math.hypot(t.x - f.x, t.y - f.y) < 120) s -= 0.5;
+        if (s > bs) {
+          bs = s;
+          bx = f.x;
+          by = f.y;
+        }
+      }
+      v.motif = { id, k: 0, stages: STAGES, x: bx, y: by };
+      v.gaze = { x: bx, y: by, k: 0 };
+      v.cloth.pinch(bx, by, 170, 500);
+    }
+    const was = Math.floor(v.motif.k * STAGES);
+    v.motif.k = Math.min(1, v.motif.k + dt / 1.5);
+    v.gaze!.k = Math.min(0.8, v.gaze!.k + dt * 0.9);
+    const now = Math.floor(v.motif.k * STAGES);
+    if (now > was) {
+      this.app.audio.sfx('stitch', { gain: 0.7, rate: 0.85 + now * 0.05 });
+      this.app.audio.note(now + 1, 0.55);
+      v.fx.burst(v.motif.x, v.motif.y, 4, [0xe9b44c, 0xf3e6cf, 0xe9a7a0], 150, { up: 90, life: 0.8 });
+    }
+  }
+
   private flow(dt: number): void {
     if (this.endT >= 0 && this.o.cut) {
       this.endT += dt;
@@ -220,12 +260,13 @@ export class RoomScene implements Scene {
     }
     if (this.endT >= 0) {
       this.endT += dt;
+      this.sewMotif(dt);
       if (this.endT > 0.7 && !this.caption && this.o.caption) {
         this.caption = h('div', { class: 'caption rise' }, rich(this.o.caption));
         this.app.ui.root.append(this.caption);
       }
       const skip = this.endT > 1.5 && (this.inp.lunge || this.app.input.take('interact'));
-      if (!this.done && (this.endT > (this.o.caption ? 3.5 : 1.8) || skip) && !this.world.pickups.length) {
+      if (!this.done && (this.endT > (this.o.caption ? 4.2 : 1.8) || skip) && !this.world.pickups.length) {
         this.done = true;
         this.o.onClear(this.result());
       }

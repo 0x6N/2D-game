@@ -3,10 +3,10 @@ import type { App } from './app.ts';
 import { MapScene } from './scenes/map.ts';
 import { RoomScene, type RoomResult } from './scenes/room.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../content/index.ts';
-import { crossSeam, depthAt, mendSquare, newRun, patchSource, progress, seamDepth, type NewRun } from '../run/run.ts';
+import { crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource, progress, seamDepth, type NewRun } from '../run/run.ts';
 import { activePatches, equip } from '../run/build.ts';
 import { buildBoss, buildWorld, makeRoom } from '../run/rooms.ts';
-import { bandOf, idx } from '../run/quilt.ts';
+import { bandOf, idx, type QuiltSource } from '../run/quilt.ts';
 import type { RunState, Square } from '../run/types.ts';
 import { saveJson, store } from './settings.ts';
 import type { Hooks } from '../sim/hooks.ts';
@@ -44,10 +44,11 @@ export class Night {
   onLast: (run: RunState) => void = () => undefined;
   onPause: () => void = () => undefined;
   private by = '';
+  private readonly src: QuiltSource;
 
   constructor(private readonly app: App, private readonly meta: Meta, o: NewRun | null, resume?: RunState) {
-    const src = { patch: patchSource(PATCHES), memory: memorySource(), rule: this.ruleSource() };
-    this.run = resume ?? newRun(o!, src);
+    this.src = { patch: patchSource(PATCHES), memory: memorySource(), rule: this.ruleSource() };
+    this.run = resume ?? newRun(o!, this.src);
     app.run = this.run;
   }
 
@@ -309,7 +310,7 @@ export class Night {
     this.app.go(() => {
       this.app.warm(cast);
       return new RoomScene(this.app, w, {
-        ...this.common(w), palette: biome.floor, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory),
+        ...this.common(w), palette: biome.floor, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory), memory: q.memory,
         onClear: (r) => {
           this.bank(r);
           q.stitch = r.stitch;
@@ -517,6 +518,10 @@ export class Night {
       run.hp = Math.min(run.hpMax, run.hp + 2);
       await this.binding();
       crossSeam(run);
+      if (run.mode === 'sleepless' && run.over === 'finished') {
+        nextQuilt(run, this.src);
+        await notice(this.app, 'And another one', `That quilt is folded. Everything on it still works from the bottom of the pile. It is not going to get light. (**${run.stats.mended}** squares so far.)`);
+      }
       this.map();
     };
     if (!b) {

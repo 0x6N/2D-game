@@ -218,7 +218,7 @@ export const KEEPSAKES: Keepsake[] = [
     choices: [
       { label: `Play a card`, cost: 8, result: `You only want one more for the line. "One and nine," says the caller. "Goodbye, teens." It's a moment before you remember to shout.`, effects: ['buttons+28'] },
       { label: `Play six at once`, cost: 30, result: `You win on two and lose on three. The sixth turns out to be a menu.`, effects: ['patch:random', 'slip:random', 'slip:random', 'notion:random'] },
-      { label: `Look under the seats`, result: `Fourteen buttons, some toffee, and a programme from when there were plays. *Costumes, E. Marsh.* It's on the back page, under the ices.`, effects: ['buttons+14'] },
+      { label: `Look under the seats`, result: `Fourteen buttons, somebody's teeth, and a programme from when there were plays. *Costumes, E. Marsh.* It's on the back page, under the ices.`, effects: ['buttons+14'] },
     ],
   },
   {
@@ -270,7 +270,7 @@ export const KEEPSAKES: Keepsake[] = [
     choices: [
       { label: `Stand against it`, result: `No change. You stand up very straight all the same.`, effects: ['hp+1'] },
       { label: `Stretch as far as you'll go`, result: `Something in your back goes, but it's an eighth of an inch, and it's in pencil, so it's official. You aren't the first. That 7 looks high to you.`, effects: ['hp-1', 'maxhp+1'] },
-      { label: `Climb all the way up to the last one`, result: `It takes you half an hour. The last one says 19. There's a good deal of door left over.`, effects: ['clock+30', 'patch:reinforce', 'notion:random'] },
+      { label: `Climb all the way up to the last one`, result: `It takes you half an hour. The last one says 19. There's a lot of door left over.`, effects: ['clock+30', 'patch:reinforce', 'notion:random'] },
     ],
   },
   {
@@ -318,11 +318,11 @@ export const KEEPSAKES: Keepsake[] = [
   {
     id: 'scissors', title: `The Good Scissors`,
     motif: `a handsome pair of scissors and one curl of paper`,
-    text: `The good scissors are for cloth. There used to be two pairs, but the others did some paper, once, and were out in the kitchen by teatime. The good scissors look both ways. "Did they say what it was *like*?" they ask.`,
+    text: `The good scissors are for cloth. There used to be another pair, but they did some paper, once, and now they do bacon. The good scissors look both ways. "Did they say what it was *like*?" they ask.`,
     choices: [
       { label: `Tell them what it was`, result: `You tell them it was a crown. Nobody says anything for a while. "With *points*?" say the scissors.`, effects: ['notion:random'] },
       { label: `Tell them about the row`, result: `You say that it could be heard next door, and that she's still got the crown. It's in with her good hat.`, effects: ['hp+1'] },
-      { label: `Stand guard while they do some paper`, result: `They do fourteen snowflakes without stopping, and ask if you'd mind looking the other way.`, effects: ['clock+30', 'slip:star', 'patch:reinforce'] },
+      { label: `Stand guard while they do some paper`, result: `They do eleven stars and a row of ladies holding hands, and ask if you'd mind looking the other way.`, effects: ['clock+30', 'slip:star', 'patch:reinforce'] },
     ],
   },
   {

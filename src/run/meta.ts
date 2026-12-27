@@ -119,6 +119,9 @@ export const nextConvo = (m: Meta, all: readonly Convo[], who: NpcId, rng: Rng):
 export const hasNews = (m: Meta, all: readonly Convo[], who: NpcId): boolean =>
   all.some((c) => c.who === who && !c.again && m.heard[c.id] === undefined && holds(m, c.when) && (m.talked[who] !== m.nights || (c.weight ?? 1) >= 7));
 
+/** What a night of Tonight's Post is worth: how far, how well, how fast, how whole. */
+export const score = (run: RunState): number => run.stats.mended * 100 + run.seams * 400 + (run.over === 'finished' ? 2000 + Math.max(0, 600 - run.clock) * 4 : 0) + Math.min(3000, Math.round(Math.sqrt(run.stats.best) * 25)) + run.hp * 60;
+
 /** Folds a finished night into the box's memory. */
 export const bank = (m: Meta, run: RunState, by: string): void => {
   const s = run.stats, t = m.totals;
@@ -139,7 +142,12 @@ export const bank = (m: Meta, run: RunState, by: string): void => {
     m.bestHand = s.bestHand;
   }
   m.last = { end: run.over === '' ? 'dawn' : run.over, seams: run.seams, mended: s.mended, by, pull: s.best, hurt: s.hurt, needle: run.needle, thread: run.thread };
-  if (run.over === 'finished') {
+  if (run.mode === 'daily') {
+    const day = new Date().toISOString().slice(0, 10);
+    m.daily[day] = Math.max(m.daily[day] ?? 0, score(run));
+  }
+  if (run.mode === 'sleepless') m.sleepless = Math.max(m.sleepless, s.mended);
+  if (run.over === 'finished' && run.mode === 'night') {
     m.full++;
     if (run.looseThreads >= m.maxLoose) m.maxLoose = Math.min(10, run.looseThreads + 1);
   }

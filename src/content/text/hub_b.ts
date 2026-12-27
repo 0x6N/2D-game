@@ -42,12 +42,13 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.plan', who: 'reel', weight: 5.7, when: { nights: [2], full: [0, 0] },
+    id: 'reel.plan', who: 'reel', weight: 5.75, when: { nights: [2], full: [0, 0] },
     lines: [
-      "When you get to Linnet. What will you say to her?",
+      "So it's finished, and it's folded, and it's posted, with you asleep in the middle. And there's Linnet.",
+      ['pocket', "Yes."],
+      "What will you say to her?",
       ['pocket', "Nothing. I'm a doll."],
-      "No. Of course.",
-      "And what will you do?",
+      "No. Of course. And what will you do?",
       ['pocket', "Sit there."],
       "That's what I'd do.",
     ],
@@ -65,7 +66,7 @@ const REEL: Convo[] = [
 
   // ---- which was the best
   {
-    id: 'reel.favourite', who: 'reel', weight: 5.2, when: { nights: [1], done: false },
+    id: 'reel.favourite', who: 'reel', weight: 5.7, when: { nights: [3], done: false },
     lines: [
       ['pocket', "You've had every colour there is."],
       "All but orange. I try not to read anything into it.",
@@ -75,7 +76,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.duckegg', who: 'reel', weight: 4.8, when: { nights: [4], after: 'reel.favourite', done: false },
+    id: 'reel.duckegg', who: 'reel', weight: 5.7, when: { nights: [6], after: 'reel.favourite', done: false },
     lines: [
       "Duck-egg blue.",
       ['pocket', "What is?"],
@@ -84,7 +85,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.plum', who: 'reel', weight: 4.8, when: { nights: [10], after: 'reel.duckegg', done: false },
+    id: 'reel.plum', who: 'reel', weight: 5.7, when: { nights: [10], after: 'reel.duckegg', done: false },
     lines: [
       "I've misled you. It wasn't the duck-egg. It was the plum.",
       ['pocket', "I'd stopped wondering."],
@@ -291,7 +292,7 @@ const REEL: Convo[] = [
 
   // ---- what happens in the mornings
   {
-    id: 'reel.ends', who: 'reel', weight: 5.7, when: { nights: [3], full: [0, 0] },
+    id: 'reel.ends', who: 'reel', weight: 5.75, when: { nights: [3], full: [0, 0] },
     lines: [
       "I've been looking at the ends. Where the quilt's come undone.",
       ['pocket', "It's moths."],
@@ -328,9 +329,7 @@ const REEL: Convo[] = [
   {
     id: 'reel.card', who: 'reel', weight: 8, when: { words: [1, 1] },
     lines: [
-      "She took it out whole, every stitch. And then she wound it.",
-      ['pocket', "I saw."],
-      "On a card.",
+      "She took it out whole, every stitch. And then she wound it. On a card.",
       ['pocket', "Reel."],
       "On a *card*, Pocket. I was *right here*.",
     ],
@@ -377,7 +376,7 @@ const REEL: Convo[] = [
 
   // ---- last night
   {
-    id: 'reel.scissors', who: 'reel', weight: 5.6, when: { end: 'fell', by: 'snippet' },
+    id: 'reel.scissors', who: 'reel', weight: 5.7, when: { end: 'fell', by: 'snippet' },
     lines: [
       "I do try to think well of people.",
       ['pocket', "It was scissors."],
@@ -385,7 +384,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.hermit', who: 'reel', weight: 5.75, when: { end: 'fell', by: ['hermit', 'hermit-bare'] },
+    id: 'reel.hermit', who: 'reel', weight: 5.7, when: { end: 'fell', by: ['hermit', 'hermit-bare'] },
     lines: [
       ['pocket', "There's a crab out there living in a cotton reel."],
       "Is he comfortable?",
@@ -394,7 +393,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.understudy', who: 'reel', weight: 5.75, when: { end: 'fell', by: 'understudy' },
+    id: 'reel.understudy', who: 'reel', weight: 5.7, when: { end: 'fell', by: 'understudy' },
     lines: [
       ['pocket', "There was another one of me. She did everything I did, a second late."],
       "Did she win?",
@@ -403,7 +402,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.kettle', who: 'reel', weight: 5.75, when: { end: 'fell', by: 'kettle' },
+    id: 'reel.kettle', who: 'reel', weight: 5.7, when: { end: 'fell', by: 'kettle' },
     lines: [
       ['pocket', "The kettle was singing. I stopped to listen."],
       "Was it B flat?",
@@ -412,7 +411,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.scarf', who: 'reel', weight: 5.8, when: { end: 'fell', by: SMOTHER },
+    id: 'reel.scarf', who: 'reel', weight: 5.7, when: { end: 'fell', by: SMOTHER },
     lines: [
       "That was the school scarf, in amongst all that. I'd know it anywhere.",
       ['pocket', "It wouldn't let go of me."],
@@ -421,7 +420,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.string', who: 'reel', weight: 5.8, when: { end: 'fell', by: PUPPETEER },
+    id: 'reel.string', who: 'reel', weight: 5.7, when: { end: 'fell', by: PUPPETEER },
     lines: [
       "It's string, you know, what that one uses. I've nothing against string. I'd a cousin who went into parcels.",
       ['pocket', "It had me by both arms."],
@@ -429,7 +428,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.shears', who: 'reel', weight: 5.8, when: { end: 'fell', by: SHEARS },
+    id: 'reel.shears', who: 'reel', weight: 5.7, when: { end: 'fell', by: SHEARS },
     lines: [
       "I never did get on with those shears.",
       ['pocket', "They cut me in half."],
@@ -589,10 +588,11 @@ const INCH: Convo[] = [
     ],
   },
   {
-    id: 'inch.slope', who: 'inch', weight: 7.4, when: { words: [3], after: ['inch.suspects', 'inch.no'], done: false },
+    id: 'inch.slope', who: 'inch', weight: 6.95, when: { words: [3], after: ['inch.suspects', 'inch.no'], done: false },
     lines: [
-      "It was the *NO* that put me on to it. The slope.",
-      "That mark on the door frame. You only get a slope like that with the pencil in your own hand. You have to reach up over your head and hope.",
+      "I've found another two.",
+      ['pocket', "Another two what?"],
+      "Degrees. It's that mark on the door frame. You only get a slope like that with the pencil in your own hand. You have to reach up over your head and hope.",
       ['pocket', "Why would anyone do it like that?"],
       "There was nobody to hold the pencil.",
       "It's a two-person job, that. It says so on the packet.",
@@ -643,7 +643,7 @@ const INCH: Convo[] = [
 
   // ---- how long he is
   {
-    id: 'inch.far', who: 'inch', weight: 5, when: { nights: [5], after: 'inch.first', done: false },
+    id: 'inch.far', who: 'inch', weight: 5.8, when: { nights: [4], after: 'inch.first', done: false },
     lines: [
       ['pocket', "How far is it? To where Linnet is."],
       "It's more than sixty inches.",
@@ -652,7 +652,7 @@ const INCH: Convo[] = [
     ],
   },
   {
-    id: 'inch.shrunk', who: 'inch', weight: 5, when: { nights: [8], after: 'inch.far' },
+    id: 'inch.shrunk', who: 'inch', weight: 5.8, when: { nights: [8], after: 'inch.far' },
     lines: [
       "The quilt's shrunk.",
       ['pocket', "Nobody's washed it."],
@@ -698,7 +698,7 @@ const INCH: Convo[] = [
     ],
   },
   {
-    id: 'inch.forks', who: 'inch', weight: 5.2, when: { nights: [8], done: false },
+    id: 'inch.forks', who: 'inch', weight: 7, when: { nights: [8], done: false },
     lines: [
       "Forks. She gets out two, and puts one back. That's four nights in every seven.",
       ['pocket', "What about the other three?"],
@@ -737,11 +737,11 @@ const INCH: Convo[] = [
       ['pocket', "It's bingo."],
       "Forty-two, he says. Forty-two *what*? And nobody asks. They just sit there and take it down.",
       ['pocket', "Sometimes he says. Legs eleven."],
-      "...Eleven legs. All right. It's a start.",
+      "Eleven legs. All right. It's a start.",
     ],
   },
   {
-    id: 'inch.morning', who: 'inch', weight: 5.9, when: { nights: [4], full: [0, 0] },
+    id: 'inch.morning', who: 'inch', weight: 5.8, when: { nights: [4], full: [0, 0] },
     lines: [
       "Mr. Unwin has never once said good morning.",
       ['pocket', "He's polite."],

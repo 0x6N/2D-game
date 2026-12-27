@@ -5,7 +5,7 @@ import { BoxScene } from './scenes/box.ts';
 import { Night } from './night.ts';
 import { pause, settings, talk, choose, morningCard, type ChoiceOpt } from './overlays.ts';
 import { loadJson, saveJson, store } from './settings.ts';
-import { bank, hasNews, newMeta, nextConvo, quiltName, type Meta } from '../run/meta.ts';
+import { bank, hasNews, newMeta, nextConvo, score, type Meta } from '../run/meta.ts';
 import type { RunState } from '../run/types.ts';
 import type { NpcId } from '../content/text/types.ts';
 import { BUTTON_LIST, CONVOS } from '../content/words.ts';
@@ -144,7 +144,20 @@ export class Game {
     else if (id === 'inch') await records(this.app, m);
     else if (id === 'tin') await tin(this.app, m);
     else if (id === 'unwin' && m.maxLoose > 0) await looseThreads(this.app, m);
+    else if (id === 'wick') await this.nightShift();
     this.save();
+  }
+
+  /** Wick knows about other kinds of night. */
+  private async nightShift(): Promise<void> {
+    const m = this.meta, day = new Date().toISOString().slice(0, 10), best = m.daily[day];
+    const i = await choose(this.app, { title: 'Other nights', text: 'Wick has been round the lamp a few times and has picked things up.', options: [
+      { label: 'Tonight\'s Post', note: `The same quilt for everybody, today only. The Sharp, red cotton, no pins, and whatever you find.${best ? ` Your best today: **${best.toLocaleString('en-GB')}**.` : ''}` },
+      { label: 'Sleepless', note: `It does not get light. When you finish a quilt there is another one underneath.${m.sleepless ? ` You have managed **${m.sleepless}** squares.` : ''}` },
+      { label: 'Just an ordinary night, thank you' },
+    ] });
+    if (i === 0) this.start(new Night(this.app, m, { seed: hashString(`post:${day}`), night: m.nights + 1, mode: 'daily', looseThreads: 2 }));
+    else if (i === 1) this.start(new Night(this.app, m, { seed: Math.floor(this.rng('sleepless').next() * 2e9), night: m.nights + 1, mode: 'sleepless', needle: m.needle, thread: m.thread, pins: [...m.worn], hanging: null }));
   }
 
   private async bedtime(): Promise<void> {
@@ -192,6 +205,8 @@ export class Game {
   /** The top of the quilt. What happens there depends on how often you have been. */
   private last(run: RunState): void {
     const m = this.meta, th = threadById(run.thread), thread = { color: th.color, glow: th.glow }, onPause = (): void => this.pause();
+    // The post does not stop for the story.
+    if (run.mode === 'daily') return this.morning(run, '');
     if (!m.done && m.full === 0) {
       this.app.go(() => new LastSquare(this.app, { words: [], kind: 'first', thread, onPause, onDone: () => this.dawn(run) }), 0.6);
       return;
@@ -283,12 +298,13 @@ export class Game {
     const found = this.settle(run, by);
     const who = by && by !== 'gave-up' ? (BOSSES.get(by)?.saying ?? ENEMIES.get(by)?.name ?? '') : '';
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : who ? `You came apart. (${who}.)` : 'You came apart.';
-    const s = run.stats, rec = this.meta.gallery[0]!;
+    const s = run.stats, rec = this.meta.gallery[0]!, rows: [string, string][] = [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]];
+    if (run.mode === 'daily') rows.unshift([`Tonight's Post, ${new Date().toISOString().slice(0, 10)}`, score(run).toLocaleString('en-GB')]);
     void this.app.audio.sting(run.over === 'finished' ? 'sting_win' : 'sting_fall', 0.15, 3);
     this.app.audio.play('dawn');
     void morningCard(this.app, {
       name: rec.name, how, picture: quiltPicture(rec, 22), found, best: s.best > 0 && s.best >= this.meta.bestPull,
-      rows: [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]],
+      rows,
     }).then(() => this.box(true));
   }
 }

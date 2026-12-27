@@ -29,6 +29,11 @@ export const activePatches = (run: RunState, patches: Map<string, PatchDef>): Ac
     const mem = (run.mem[k] ??= {});
     out.push({ square: k, def, matched: l.matched, nine: l.nine, lv: q.level, hooks: def.make({ matched: l.matched, lv: q.level, mem, night }) });
   }
+  // Sleepless nights: the quilts underneath still do their part, though nothing up here touches them.
+  (run.folded ?? []).forEach((f, i) => {
+    const def = patches.get(f.patch);
+    if (def) out.push({ square: -1 - i, def, matched: false, nine: false, lv: f.level, hooks: def.make({ matched: false, lv: f.level, mem: (run.mem[-1 - i] ??= {}), night }) });
+  });
   return out;
 };
 

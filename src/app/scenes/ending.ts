@@ -8,7 +8,7 @@ import type { Batch } from '../../gfx/batch.ts';
 import type { Ribbons } from '../../gfx/ribbon.ts';
 import { drawDoll, type DollPose } from '../../view/rigs.ts';
 import { dollArm, dollBody, dollHead, dollKnot, dollLeg } from '../../art/doll.ts';
-import { Weave, type Emb } from '../../art/emb.ts';
+import { Weave, unfinished, type Emb } from '../../art/emb.ts';
 import * as S from '../../art/shape.ts';
 import type { Recipe } from '../../gfx/atlas.ts';
 import { ART_RECIPES } from '../../art/creatures/index.ts';
@@ -20,19 +20,6 @@ import { clamp, clamp01, lerp } from '../../core/math.ts';
 
 export const LAMPLIGHT: Mood = {
   ...DEFAULT_MOOD, ambient: 0x7a7aa8, ambientK: 0.34, key: 0xffd29a, keyK: 0.78, keyDir: [-0.55, -0.55, 0.62], void0: 0x07060d, void1: 0x0f0c19, sat: 1.02, vignette: 0.62, bloom: 0.34,
-};
-
-/** A recipe, stopped part-way: the first `k` of its stitches, sewn exactly where they will always be. */
-export const unfinished = (r: Recipe, k: number): Recipe => (e) => {
-  r(e);
-  let left = Math.floor(e.n * k);
-  e.ops = e.ops.filter((o) => {
-    if (o.t === 'f') return left > 0;
-    if (left <= 0) return false;
-    o.count = Math.min(o.count, left);
-    left -= o.count;
-    return true;
-  });
 };
 
 // ------------------------------------------------------------------ the heart

@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 const [, , script, W = '1280', H = '720', dsf = '1'] = process.argv;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mp3': 'audio/mpeg', '.json': 'application/json', '.png': 'image/png' };
 const srv = createServer((q, s) => {
-  const f = join('dist', decodeURIComponent(q.url.split('?')[0] === '/' ? '/index.html' : q.url.split('?')[0]));
+  const f = join(process.env.DIST ?? 'dist', decodeURIComponent(q.url.split('?')[0] === '/' ? '/index.html' : q.url.split('?')[0]));
   if (!existsSync(f)) { s.writeHead(404); s.end(); return; }
   s.writeHead(200, { 'content-type': types[extname(f)] ?? 'application/octet-stream' }); s.end(readFileSync(f));
 }).listen(0);

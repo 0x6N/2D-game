@@ -40,7 +40,8 @@ def _pace():
 def _clock(beat):
     """Where a written beat really falls, in beats of the steady tempo (what the game counts in)."""
     ts, r = _pace()
-    return float(np.interp(beat, np.append(ts, BARS * METER), np.append(0, np.cumsum(0.5 / r))))
+    turn, beat = divmod(beat, BARS * METER)
+    return float(np.interp(beat, np.append(ts, BARS * METER), np.append(0, np.cumsum(0.5 / r)))) + turn * BARS * METER
 
 
 pc = lambda s: n(s + '4') % 12
@@ -48,26 +49,44 @@ CHORDS_WRITTEN = [[t, sorted({pc(q) for q in c.split()} | {pc(b)}), pc(b)] for t
 CHORD_MAP = [[round(_clock(t), 3), c, b] for t, c, b in CHORDS_WRITTEN]
 
 
-def sing(tr, marks, lean=1.8, res=8):
-    """Bow pressure. marks: (beat, dB) for the phrase; each long note also leans in and lets go."""
-    ns = sorted(tr.notes)
-    for i in range(int((max(a + d for a, d, *_ in ns) - ns[0][0] + 0.3) * res)):
-        t = ns[0][0] - 0.2 + i / res
-        g = np.interp(t, *zip(*marks))
-        on = [(a, d) for a, d, *_ in ns if a - 0.1 <= t <= a + d and d >= 0.9]
+def sing(tr, marks, lean=1.8, vib=0):
+    """Bow pressure. marks: (beat, dB) for the phrase. Long notes lean in and let go, higher notes cost a little more, and the quaver after
+    a dotted note is light. vib: how much vibrato a held note is allowed, once it has settled."""
+    ns = sorted((t + tr.delay, d, p) for t, d, p, _ in tr.notes)
+    mid = np.mean([p for *_, p in ns])
+    say = [0.12 * (p - mid) - (1.8 if d < 0.6 and i and t - ns[i - 1][0] > 1.2 else 0) for i, (t, d, p) in enumerate(ns)]
+    end = max(t + d for t, d, _ in ns) + 0.3
+    for t in sorted({*np.arange(ns[0][0] - 0.2, end, 0.125), *(a - 0.02 for a, *_ in ns)}):  # every note is set up just before it speaks
+        g, w = np.interp(t, *zip(*marks)), 0
+        on = [k for k, (a, d, _) in enumerate(ns) if a - 0.025 <= t <= a + d]
         if on:
-            a, d = on[-1]
-            g += lean * (np.sin(np.pi * min(1, max(0, (t - a) / d) * 0.95 + 0.05)) - 0.7)
+            a, d, p = ns[on[-1]]
+            g += say[on[-1]]
+            if d >= 0.9:
+                w = vib * min(1, max(0, (t - a - 0.35) / 0.6))
+                g += lean * (np.sin(np.pi * min(1, max(0, (t - a) / d) * 0.95 + 0.05)) - 0.7)
+        if vib:
+            tr.cc.append((max(0, t), 1, int(w)))
         tr.cc.append((max(0, t), 11, int(np.clip(96 * 10 ** (g / 33.3), 4, 124))))
 
 
-def build():
+def fine(tr, t, **gens):
+    """Adjust the instrument itself from beat t (SoundFont generators by NRPN)."""
+    for g, val in gens.items():
+        d = 8192 + val
+        tr.cc += [(t, 99, 120), (t, 98, dict(skip=0, attack=34, cents=52)[g]), (t, 38, d & 127), (t, 6, d >> 7)]
+
+
+def bow(tr, t, skip, attack):
+    """From beat t the bow starts a little way into the sound (samples) and catches quicker (timecents): singing, not swelling. 0, 0 to undo."""
+    fine(tr, max(0, t), skip=skip, attack=attack)
+
+
+def written():
     c = Cue('dawn', BPM, BARS * METER, space='hall', seed=4)
-    ts, r = _pace()
-    c.tempo = [(t + k * c.beats, BPM * v) for k in range(3) for t, v in zip(ts, r) if k < 2 or t < 16]
 
     box = c.track('main', 'musicbox', gain=2.5, pan=0.22, send=0.62, human=0.004, vel_human=3)
-    vc = c.track('main', 'cello', gain=-1.0, pan=0.16, send=0.42, human=0.010, delay=-0.07)
+    vc = c.track('main', 'cello', gain=-1.0, pan=0.16, send=0.42, human=0.010, delay=-0.06)
     lo = c.track('main', 'piano', gain=6.5, pan=-0.10, send=0.34, human=0.008, vel_human=3)
     hi = c.track('main', 'piano', gain=3.5, pan=-0.20, send=0.46, human=0.010, vel_human=3)
     bird = c.track('main', 'flute', gain=-16, pan=0.62, send=1.3, human=0.006)
@@ -81,10 +100,15 @@ def build():
                 box.note((at + b) % c.beats, 2.5, q, v + (6 if p in ('F6',) else 0) - (6 if b in (1.5, 4.5, 7.5) else 0))
 
     # ------------------------------------------------------------ the cello: exactly those notes, in order, and no others
+    bow(vc, 0, 0, 0)  # at first the notes come up out of nothing; by the last phrase she is singing
+    bow(vc, 25, 1500, -1200)
+    bow(vc, 38.5, 2500, -2400)
     vc.line(13.5, "E3:3 D3:3 C3:0.5 E3:3.3", legato=1.02)
-    vc.line(25.5, "E3:0.5 G3:2.5 D3:0.5 F3:2.5 C3:0.5 E3:4", legato=1.02)
-    vc.line(36, "A3:3 F4:1.5 E4:0.5 G3:1 E4:1.5 D4:0.5 F3:1 D4:1.5 C4:0.5 E3:1 C#4:2.6", legato=1.02)
-    sing(vc, [(13, -16), (15, -9), (18, -8), (20, -7.5), (22, -9), (23.4, -17), (25.4, -10), (26.5, -7), (29, -6), (32.5, -5), (35, -8), (36.5, -8), (38.6, -4), (39.5, -2), (42, -1.5), (43, -2), (45, -0.5), (47, -2), (48.3, -2.5), (50, -9), (50.8, -20)])
+    vc.line(25.5, "E3:0.5 G3:2.5 D3:0.5 F3:2.5 C3:0.5 E3:4", legato=1.05)
+    vc.line(36, "A3:3 F4:1.5 E4:0.5 G3:1 E4:1.5 D4:0.5 F3:1 D4:1.5 C4:0.5 E3:1 C#4:2.6", legato=1.05)
+    for t, d, p, v in sorted(vc.notes):  # this cello is a hair sharp in two places, and here there is nowhere to hide it
+        fine(vc, t + vc.delay - 0.02, cents=-9 if n('F3') <= p <= n('Ab3') else -13 if n('C#4') <= p <= n('E4') else 0)
+    sing(vc, [(13, -16), (15, -9), (18, -8), (20, -7.5), (22, -9), (23.4, -17), (25.4, -10), (26.5, -7), (29, -6), (32.5, -5), (35, -8), (36.5, -8), (38.8, -3), (39.1, -4.5), (40.5, -2), (42, -3), (43, -3), (45, -1), (47, -2), (48.3, -2.5), (50, -9), (50.8, -20)], vib=12)
 
     # ------------------------------------------------------------ the hand
     # 1: two dyads, in and out like breathing, over the lament
@@ -108,6 +132,8 @@ def build():
     # 3: whole chords lifted slowly, one voice moving at a time
     for t, b, v in [(24, 'G2', ['Bb3', 'D4', 'A4']), (27, 'C2', ['Bb3', 'D4', 'G4']), (30, 'F2', ['A3', 'C4', 'G4']), (33, 'E2', ['A3', 'C#4', 'G4'])]:
         lo.note(t, 3.05, b, 58)
+        if b == 'C2':  # a short-winded string; give it some company
+            lo.note(t, 3.05, 'C3', 40)
         hi.chord(t + 0.14, 2.9, v, 50, strum=0.14)
     # outside, where it has no business being
     bird.line(34, LINNET, 74)
@@ -118,6 +144,16 @@ def build():
     for t, seq, d in [(39, 'G2 D3 Bb3 D5 A5 Bb5', 0), (42, 'A2 F3 C4 C5 G5 A5', 1), (45, 'Bb2 F3 A3 D5 A5 C6', 0), (48, 'A2 E3 G3 E5 G5', -4)]:
         for k, p in enumerate(seq.split()):
             (lo if k < 2 else hi).note(t + k * 0.5, 3.05 - k * 0.5, p, (58 if k == 0 else 44 if k < 3 else 47) + d)
+    return c
+
+
+def build():
+    """Bend the written beats to the played ones, note by note. (A tempo map would do it too, but the synthesizer rounds every change of
+    tempo to a millisecond, and by the second time round the band is a thirtieth of a second ahead of the spoons.)"""
+    c = written()
+    for tr in sum(c.stems.values(), []):
+        tr.notes = [(_clock(t), _clock(t + d) - _clock(t), p, v) for t, d, p, v in tr.notes]
+        tr.cc = [(_clock(t), k, v) for t, k, v in tr.cc]
     return c
 
 

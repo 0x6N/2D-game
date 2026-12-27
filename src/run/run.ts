@@ -43,7 +43,7 @@ export const progress = (run: RunState): number => run.squares.filter((q) => q.s
 export const depthAt = (run: RunState, r: number): number => {
   const band = bandOf(r), row = r % BAND_ROWS;
   const extra = run.squares.filter((q) => q.state === 'mended' && bandOf(q.r) === band).length - row;
-  return 4.6 * band + 1.2 * row + 0.35 * Math.max(0, extra);
+  return 4.6 * band + 1.2 * row + 0.35 * Math.max(0, extra) + (run.quilts ?? 0) * 14;
 };
 /** Depth of the seam above a band. */
 export const seamDepth = (run: RunState, band: number): number => depthAt(run, band * BAND_ROWS + BAND_ROWS - 1) + 0.8;
@@ -58,7 +58,7 @@ export const mendSquare = (run: RunState, q: Square, quick: boolean): { lost: Sq
   if (saved) run.buttons += 4;
   run.clock += quick ? QUICK_COST : SQUARE_COST;
   const fray = spreadFray(run, turnRng(run, 'fray'), run.looseThreads >= 6 ? 2 : 1);
-  if (run.clock >= NIGHT && run.seams < BANDS) run.over = 'dawn';
+  if (run.clock >= NIGHT && run.seams < BANDS && run.mode !== 'sleepless') run.over = 'dawn';
   return { ...fray, four: fourPatch(run, q) };
 };
 
@@ -67,7 +67,20 @@ export const crossSeam = (run: RunState): void => {
   run.clock += SEAM_COST;
   for (const q of run.squares) if (q.state === 'loose') q.state = 'faded';
   if (run.seams >= BANDS) run.over = 'finished';
-  else if (run.clock >= NIGHT) run.over = 'dawn';
+  else if (run.clock >= NIGHT && run.mode !== 'sleepless') run.over = 'dawn';
+};
+
+/** Sleepless: fold this quilt away, patches and all, and shake out the next. */
+export const nextQuilt = (run: RunState, src: QuiltSource): void => {
+  run.quilts = (run.quilts ?? 0) + 1;
+  (run.folded ??= []).push(...run.squares.filter((q) => q.state === 'mended' && q.patch !== null).map((q) => ({ patch: q.patch!, level: q.level })));
+  const seed = (run.seed ^ (run.quilts * 0x9e37)) >>> 0;
+  run.cloths = clothsOf(seed, run.cloths[0]);
+  run.squares = makeSquares(seed, src, run.cloths);
+  run.seams = 0;
+  run.at = -1;
+  run.mem = {};
+  run.over = '';
 };
 
 /** Simple weighted patch source: plain squares mostly offer plain patches, snarls fine ones. */

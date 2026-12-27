@@ -120,7 +120,8 @@ const UNWIN: Convo[] = [
       pocket("I didn't think anybody had looked."),
       "I went over every stitch.",
       pocket("Nobody's ever said."),
-      "No. ...I do wish I'd had longer with it.",
+      "No.",
+      "I do wish I'd had longer with it, miss.",
     ],
   },
   {
@@ -254,7 +255,7 @@ const UNWIN: Convo[] = [
     ],
   },
   {
-    id: 'unwin.tie', who: 'unwin', when: { done: false, after: ['unwin.diary', 'unwin.confession'], before: 'unwin.fourwords' }, weight: 6.85,
+    id: 'unwin.tie', who: 'unwin', when: { done: false, after: ['unwin.diary', 'unwin.confession'], before: 'unwin.fourwords' }, weight: 6.97,
     lines: [
       narr("Mr. Unwin has straightened his tie. He's standing very upright."),
       "I believe we had something in the diary, miss.",
@@ -266,7 +267,7 @@ const UNWIN: Convo[] = [
     ],
   },
   {
-    id: 'unwin.queue', who: 'unwin', when: { done: false, after: 'unwin.confession', before: 'reel.allright' }, weight: 6.75,
+    id: 'unwin.queue', who: 'unwin', when: { done: false, after: 'unwin.confession', before: 'reel.allright' }, weight: 6.96,
     lines: [
       "I've been round to see everybody, miss. To apologise.",
       pocket("What did they say?"),
@@ -355,7 +356,7 @@ const UNWIN: Convo[] = [
       "I've got it down to four words, miss.",
       pocket("Go on."),
       "I undid your work.",
-      pocket("...That's four."),
+      pocket("That's four."),
       "There was a 'regrettably'. I unpicked it.",
       pocket("It's better without."),
     ],
@@ -596,7 +597,7 @@ const WICK: Convo[] = [
     ],
   },
   {
-    id: 'wick.lavender', who: 'wick', when: { after: 'wick.first' }, weight: 6.65,
+    id: 'wick.lavender', who: 'wick', when: { after: 'wick.first' }, weight: 6.97,
     lines: [
       "Mr. Pomfret's put lavender out for me. All round the stall. *Bunches.*",
       pocket("Wick. That's what people put out to..."),
@@ -623,7 +624,7 @@ const WICK: Convo[] = [
     ],
   },
   {
-    id: 'wick.nell', who: 'wick', when: { after: 'wick.lamp' }, weight: 6.6,
+    id: 'wick.nell', who: 'wick', when: { words: [0, 1], done: false, after: 'wick.lamp' }, weight: 6.99,
     lines: [
       "I think Lamp's seeing somebody.",
       pocket("Who?"),
@@ -762,7 +763,7 @@ const WICK: Convo[] = [
     ],
   },
   {
-    id: 'wick.march', who: 'wick', when: { end: 'fell', by: 'smother', after: 'wick.scarf', before: 'wick.sleeve' }, weight: 6.95,
+    id: 'wick.march', who: 'wick', when: { end: 'fell', by: SMOTHER, after: 'wick.scarf', before: 'wick.sleeve' }, weight: 6.95,
     lines: [
       "That thing with all the coats. Was anybody *wearing* it?",
       pocket("There was nobody in it."),
@@ -882,7 +883,7 @@ const TIN: Convo[] = [
     lines: [
       "We come in sixes, you know. Properly.",
       pocket("There's only one of each of you."),
-      "Well. These are the ones who fell off.",
+      "Well. We're the ones who fell off.",
       "We didn't *fall*. We left.",
       "He fell.",
     ],
@@ -903,7 +904,7 @@ const TIN: Convo[] = [
       pocket("You never say good evening to the other one. The blue one."),
       "We don't know him. He was never in with us. He went straight in at the top.",
       narr("An old one speaks up, from underneath. The rest of them let her."),
-      "She had us all out on the table, the night you were made. The whole tin, to choose from. She could have had anybody.",
+      "Linnet had us all out on the table, the night you were made. The whole tin, to choose from. She could have had anybody.",
       "She pulled him off her own coat. She was wearing it at the time.",
     ],
   },
@@ -939,9 +940,8 @@ const TIN: Convo[] = [
     id: 'tin.sucked', who: 'tin', when: { nights: [6], after: 'tin.first' }, weight: 5.25,
     lines: [
       "There was a baby in for a fitting, and she was given some of us to play with.",
-      pocket("And?"),
       "Three of us got *sucked*.",
-      pocket("Are they all right?"),
+      pocket("I'm sorry to hear that."),
       "They've come up beautiful. They won't stop talking about it.",
     ],
   },

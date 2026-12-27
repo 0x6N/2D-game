@@ -116,29 +116,103 @@ export const GARDEN_FLOOR: FloorPalette = {
     { color: 0xa9bd86, print: Print.Gingham, color2: 0x8fa870, scale: 26 },
     { color: 0xd8d2a6, print: Print.Florets, color2: 0x7fa06a, color3: 0xc97b6b, scale: 38 },
     { color: 0x8fae83, print: Print.Dots, color2: 0xa8c199, scale: 24 },
+    // the lawn, mown this morning
+    { color: 0xa6bd82, print: Print.Stripes, color2: 0x98b174, color3: 0xa6bd82, scale: 46 },
   ],
   accent: [
     { color: 0xe3b98a, print: Print.Dots, color2: 0xf1dcb8, scale: 18 },
     { color: 0xdca39a, print: Print.Gingham, color2: 0xeec9bf, scale: 18 },
     { color: 0xe8dcb4, print: Print.None },
     { color: 0x7fa6a0, print: Print.Stripes, color2: 0x99bab3, color3: 0xe8dcb4, scale: 16 },
+    // corduroy, for the beds: it comes ready furrowed
+    { color: 0xad9070, weave: Weave.Corduroy },
   ],
   binding: { color: 0x5f7f56, weave: Weave.Silk },
   quilting: 0xf6eed6,
-  scatterCount: 46,
+  scatterCount: 58,
   scatter: (e, x, y, r) => {
-    const k = r.next();
-    if (k < 0.5) {
+    const LEAF = 0x86a866, STEM = 0x6f8f55, calm = { gloss: 0.4 }, k = r.next();
+    const stem = (x0: number, y0: number, x1: number, y1: number, w = 1.6): void => void e.stem(S.curve(S.pts(x0, y0, (x0 + x1) / 2 + r.spread(3), (y0 + y1) / 2, x1, y1)), STEM, { w, ...calm });
+    if (k < 0.34) {
+      // Daisies and their friends.
       const n = r.int(1, 3);
       for (let i = 0; i < n; i++) {
         const px = x + r.spread(20), py = y + r.spread(16), s = r.range(5, 8.5);
-        e.stem(S.curve(S.pts(px + r.spread(4), py + s * 2.6, px + r.spread(3), py + s * 1.3, px, py)), 0x6f8f55, { w: 1.6 });
-        e.flower(px, py, s, r.pick([0xe9a7a0, 0xf3ead0, 0xe8c26a, 0xb9a3c9, 0xd98a6a]), 0xe8b84a, r.int(5, 6), { gloss: 0.4 });
+        stem(px + r.spread(4), py + s * 2.6, px, py);
+        e.flower(px, py, s, r.pick([0xe9a7a0, 0xf3ead0, 0xe8c26a, 0xb9a3c9, 0xd98a6a]), 0xe8b84a, r.int(5, 6), calm);
       }
-    } else if (k < 0.8) {
+    } else if (k < 0.48) {
       const a = r.angle();
-      e.sprig(S.curve(S.pts(x, y, x + Math.cos(a) * 16, y + Math.sin(a) * 16, x + Math.cos(a + 0.35) * 34, y + Math.sin(a + 0.35) * 34)), 0x6f8f55, 0x86a866, { leafLen: 9, every: 8, w: 1.6, gloss: 0.4 });
-    } else for (let i = 0; i < 5; i++) e.knot(x + r.spread(22), y + r.spread(18), 2, r.pick([0xf3ead0, 0xe8c26a, 0xe9a7a0]));
+      e.sprig(S.curve(S.pts(x, y, x + Math.cos(a) * 16, y + Math.sin(a) * 16, x + Math.cos(a + 0.35) * 34, y + Math.sin(a + 0.35) * 34)), STEM, LEAF, { leafLen: 9, every: 8, w: 1.6, ...calm });
+    } else if (k < 0.57) for (let i = 0; i < 5; i++) e.knot(x + r.spread(22), y + r.spread(18), 2, r.pick([0xf3ead0, 0xe8c26a, 0xe9a7a0]));
+    else if (k < 0.68) {
+      // Lavender, along the path.
+      for (let i = 0; i < 3; i++) {
+        const px = x + (i - 1) * 9 + r.spread(2), h = r.range(20, 28), lean = (i - 1) * 4 + r.spread(3);
+        stem(px, y + h * 0.5, px + lean, y - h * 0.3, 1.3);
+        for (let j = 0; j < 6; j++) {
+          const t = j / 5, qx = px + lean * (0.6 + t * 0.6), qy = y - h * (0.1 + t * 0.52);
+          for (const s of [-1, 1]) e.line(qx, qy, qx + s * (3.4 - t * 1.6), qy - 3, j % 2 ? 0xa594cc : 0x8f7fc0, { w: 1.7, ...calm });
+        }
+      }
+    } else if (k < 0.77) {
+      // Clover, with now and then a lucky one.
+      for (let i = 0; i < 3; i++) {
+        const px = x + r.spread(20), py = y + r.spread(15), n = r.chance(0.06) ? 4 : 3, a = r.angle();
+        for (let j = 0; j < n; j++) e.satin(S.leaf(px, py, 6.4, 5.4, a + (j / n) * 6.283, 0.66), i % 2 ? 0x7f9f5f : 0x8fae6c, a + (j / n) * 6.283 + 0.4, { w: 1.3, ...calm });
+      }
+    } else if (k < 0.85) {
+      // Beans, getting on with it.
+      const v = S.curve(S.pts(x - 22, y + 12, x - 8, y - 6, x + 8, y + 8, x + 24, y - 10));
+      e.sprig(v, STEM, LEAF, { leafLen: 10, every: 12, w: 1.6, ...calm });
+      for (const [px, py] of [[-9, -2], [9, 9]] as const) e.satinPath(S.curve(S.pts(x + px, y + py, x + px + 4, y + py + 7, x + px + 2, y + py + 15)), (t) => 4.4 * Math.sin(Math.PI * Math.min(0.95, t + 0.08)) + 0.6, 0x9cb870, { w: 1.3, ...calm });
+      e.flower(x + 1, y - 1, 4.2, 0xf3ead0, 0xe8c26a, 4, { w: 1.2, ...calm });
+    } else if (k < 0.915) {
+      // Something has been sown here, and somebody has written down what.
+      for (let i = 0; i < 4; i++) {
+        const px = x - 18 + i * 10, py = y + r.spread(1.5);
+        e.line(px, py + 5, px, py - 1, STEM, { w: 1.4, ...calm });
+        for (const s of [-1, 1]) e.satin(S.leaf(px, py, 6, 3.4, -1.57 + s * 0.95), LEAF, 0.5, { w: 1.2, ...calm });
+        e.knot(px + 0.6, py + 6.4, 1.8, 0x8f7558, { gloss: 0.1 });
+      }
+      e.fabric(S.pts(x + 22, y - 13, x + 34, y - 14, x + 34.6, y - 6, x + 22.6, y - 5), { color: 0xeee2c4, weave: Weave.Felt, puff: 1.6, lift: 0.8, shadow: 0.4 });
+      e.satinPath(S.pts(x + 28.4, y - 5, x + 28.8, y + 8), 2.2, 0xb48e5c, { w: 1.2, ...calm });
+      for (const q of [-10.6, -8.2]) e.back(S.pts(x + 24.4, y + q, x + 32, y + q - 0.4), 0x7d6f7c, { w: 0.8, len: 1.8 });
+    } else if (k < 0.955) {
+      // A bee, and the way it came.
+      const s = r.chance(0.5) ? 1 : -1;
+      e.run(S.curve(S.pts(x - 34 * s, y + 12, x - 20 * s, y - 6, x - 8 * s, y + 6, x - 14 * s, y + 13, x - 18 * s, y + 3, x - 5 * s, y - 2)), 0xcdb98a, { w: 1, len: 2.6, gap: 2.8 });
+      for (const q of [-1, 1]) e.satin(S.leaf(x + 1 * s, y - 2, 8, 5, -1.57 + q * 0.5), 0xf3ead0, 0.4, { w: 1.1, ...calm });
+      e.satinPath(S.pts(x - 4 * s, y, x + 6 * s, y - 1), (t) => 7 * Math.sin(Math.PI * Math.min(0.92, t + 0.12)), (px) => (Math.floor(Math.abs(px - x) / 2.3) % 2 ? 0x5d4a3c : 0xe8c26a), { w: 1.2, slant: 0 });
+    } else if (k < 0.985) {
+      // A snail with a button on its back.
+      const s = r.chance(0.5) ? 1 : -1;
+      e.satinPath(S.curve(S.pts(x - 12 * s, y + 7, x, y + 6.4, x + 10 * s, y + 5, x + 14 * s, y - 2)), (t) => 5 - Math.abs(t - 0.6) * 2.4, 0xcbb592, { w: 1.4, ...calm });
+      for (const q of [0, 1]) e.line(x + 14 * s, y - 3, x + (16 + q * 3) * s, y - 8 + q, 0xb09a78, { w: 1.1 });
+      e.button(x - 1 * s, y - 1, 7.6, r.pick([0x7fa6a0, 0xc98f86, 0xa594cc, 0xd9b45c]), 2, r.angle(), 0xf3ead0, { shadow: 0.5 });
+      e.run(S.pts(x - 34 * s, y + 9, x - 15 * s, y + 8.6), 0xe8e4d6, { w: 1.1, len: 2.2, gap: 2.4 });
+    } else if (k < 0.995) {
+      // The small brown bird that will not stop.
+      const s = r.chance(0.5) ? 1 : -1, X = (p: S.Shape): S.Shape => S.xf(p, { x, y, sx: s });
+      e.satin(X(S.pts(-9, 1, -21, 4, -20, 7.4, -8, 6)), 0x8a6a4a, 0.2, { w: 1.4, ...calm });
+      e.paint(X(S.blob(S.pts(-11, 2, -5, -6, 4, -10, 10, -9, 12, -4, 8, 4, 0, 8, -8, 7), 5)), (px, py, q) => mix(mix(0x9a7852, 0xdcb7a2, Math.max(0, Math.min(1, ((px - x) * s + (py - y) * 0.8 + 2) / 12))), 0x7a5a3e, q * 0.3), () => s * 0.5, { w: 1.5, len: 5, ...calm });
+      e.satin(X(S.leaf(3, -1, 17, 8, 2.86, 0.4)), 0x7d5c3f, 2.6, { w: 1.4, ...calm });
+      e.satin(X(S.pts(11, -7.4, 17, -5.6, 11, -4.6)), 0xb9a27c, 0, { w: 1 });
+      e.knot(x + 8 * s, y - 6.6, 1.2, 0x2f241e);
+      for (const q of [0, 4]) e.line(x + q * s, y + 7, x + (q + 1) * s, y + 12.4, 0xa8876a, { w: 1.1 });
+      for (const [px, py] of [[21, -12], [27, -17]] as const) {
+        e.line(x + px * s, y + py, x + px * s, y + py - 7, 0x8f7558, { w: 1 });
+        e.knot(x + (px - 1.4) * s, y + py + 0.6, 1.7, 0x8f7558);
+      }
+    } else {
+      // Two very small wellingtons, taken off in a hurry.
+      for (const [px, py, a] of [[-7, 0, -0.1], [9, 5, 1.2]] as const) {
+        const X = (p: S.Shape): S.Shape => S.xf(p, { x: x + px, y: y + py, rot: a });
+        e.fabric(X(S.blob(S.pts(-4.4, -11, 4, -11, 4, 2, 11, 5, 11, 9.6, -4.6, 9.6), 4)), { color: 0xd9b45c, weave: Weave.Silk, puff: 4, lift: 0.8, shadow: 0.4 });
+        e.satinPath(X(S.pts(-4.6, -10, 4.2, -10)), 2.6, 0xf3ead0, { w: 1.2, ...calm });
+        e.stem(X(S.pts(-4.4, 9, 11, 9)), 0x9a7a3c, { w: 1.4 });
+      }
+    }
   },
 };
 

@@ -81,6 +81,9 @@ export interface RunState {
   looseThreads: number;
   gentle: number;
   stats: RunStats;
+  /** Sleepless nights: how many quilts are already folded under this one, and what they still do. */
+  quilts?: number;
+  folded?: { patch: string; level: number }[];
   /** Last night's thread, still hanging where she fell. Gone once it has been pulled. */
   hanging?: { band: number; path: number[]; beads: number } | null;
   /** One-shot events seen tonight. */

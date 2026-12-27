@@ -27,7 +27,7 @@ export const LINEN_NIGHT: Mood = {
   ...DEFAULT_MOOD, ambient: 0x7c8bc4, ambientK: 0.5, key: 0xc7d2ff, keyK: 0.6, keyDir: [-0.4, -0.62, 0.62], void0: 0x0b0a16, void1: 0x181630, sat: 0.94, vignette: 0.5, bloom: 0.36,
 };
 export const LINEN_DAWN: Mood = {
-  ...DEFAULT_MOOD, ambient: 0xd7b6b4, ambientK: 0.6, key: 0xffc58c, keyK: 1.12, keyDir: [0.74, -0.42, 0.5], void0: 0x2b1c2c, void1: 0x6d4039, lift: [0.012, 0.004, 0], gain: [1.07, 1, 0.91], sat: 1.1, contrast: 1.02, vignette: 0.3, bloom: 0.42,
+  ...DEFAULT_MOOD, ambient: 0xd7b6b4, ambientK: 0.6, key: 0xffc58c, keyK: 1.12, keyDir: [0.74, -0.42, 0.5], void0: 0x2d2834, void1: 0x5c4e4d, lift: [0.012, 0.004, 0], gain: [1.07, 1, 0.91], sat: 1.1, contrast: 1.02, vignette: 0.3, bloom: 0.42,
 };
 
 /** Bed linen seen from very close: eight squares by five. */

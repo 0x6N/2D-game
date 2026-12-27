@@ -24,7 +24,7 @@ export const BUTTONS: ButtonStory[] = [
   {
     id: 'btn.midwife', color: 0x2f3e5c, holes: 4, size: 14,
     off: "the midwife's coat",
-    story: "Half this town got hold of me before it got hold of anything else. Linnet Marsh pulled me clean off. She was about a minute old.",
+    story: "Half this town got hold of me before it got hold of anything else. Linnet Marsh, at about a minute old, had me clean off.",
   },
   {
     id: 'btn.snowman', color: 0x474140, holes: 2, size: 16,
@@ -44,7 +44,7 @@ export const BUTTONS: ButtonStory[] = [
   {
     id: 'btn.tinycoat', color: 0x5b7f6b, holes: 2, size: 9,
     off: "a very small coat, tried on once",
-    story: "Linnet's first winter coat, with a velvet collar, and Nell wanted it just right. By the time it was just right, Linnet was two. We got one arm in.",
+    story: "Linnet's first winter coat, velvet collar and all, and Nell wouldn't let it out of her hands until it was just right. By then we could only get one arm in.",
   },
   {
     id: 'btn.gull', color: 0xc8b79a, holes: 2, size: 10,
@@ -54,7 +54,7 @@ export const BUTTONS: ButtonStory[] = [
   {
     id: 'btn.eye', color: 0x3d6ea3, holes: 4, size: 10,
     off: "Linnet's blue coat, aged four",
-    story: "There were four of us on that coat. One went to be your eye, and the other three had to go to school. He's looking well.",
+    story: "There were four of us on that coat. One went to be your eye, and the rest of us had to go to school. Does he ever mention us?",
   },
   {
     id: 'btn.pirate', color: 0xb5894a, holes: 2, size: 13,
@@ -89,7 +89,7 @@ export const BUTTONS: ButtonStory[] = [
   {
     id: 'btn.lighthouse', color: 0x2a5076, holes: 4, size: 16,
     off: "a lighthouse keeper's coat",
-    story: "Three men, four months at a time. By about the tenth week they'd started naming the buttons. I was Audrey.",
+    story: "My name's Audrey. There were three of them out there, four months at a time, and by about the tenth week they'd started naming the buttons.",
   },
   {
     id: 'btn.gravyboat', color: 0x86a9a3, holes: 2, size: 8,
@@ -209,7 +209,7 @@ export const BUTTONS: ButtonStory[] = [
   {
     id: 'btn.coal', color: 0x3b383d, holes: 4, size: 12,
     off: "a coal merchant's waistcoat",
-    story: "Twenty-two years on the lorry. I've been boiled, and bleached, and left out in the rain. I'm actually white.",
+    story: "I'm actually white. After twenty-two years on the coal lorry nobody believes it, and I've stopped bringing it up.",
   },
   {
     id: 'btn.dentist', color: 0xe9e4d6, holes: 4, size: 10,
@@ -279,7 +279,7 @@ export const BUTTONS: ButtonStory[] = [
   {
     id: 'btn.headmistress', color: 0x7a3f52, holes: 4, size: 10,
     off: "the headmistress's cardigan",
-    story: "I spent the whole of one Tuesday on the inside. Four hundred children, and not one of them liked to say.",
+    story: "I spent the whole of one Tuesday on the inside. Four hundred children, and not one of them put a hand up.",
   },
   {
     id: 'btn.glove', color: 0x5a3b2a, holes: 2, size: 7,
@@ -289,7 +289,7 @@ export const BUTTONS: ButtonStory[] = [
   {
     id: 'btn.umbrella', color: 0x383844, holes: 2, size: 8,
     off: "an umbrella",
-    story: "We've been left on the number nine forty-one times. You learn not to make a fuss. You sit there, and in the end there's a voice at the counter saying, 'It's got a badger's head.'",
+    story: "We've been left on the number nine thirty-eight times. You learn not to make a fuss. You sit there, and in the end there's a voice at the counter saying, 'It's got a badger's head.'",
   },
   {
     id: 'btn.frozen', color: 0x4f7fa8, holes: 4, size: 9,
@@ -334,7 +334,7 @@ export const BUTTONS: ButtonStory[] = [
   {
     id: 'btn.pearl', color: 0xdcddd0, holes: 4, size: 8,
     off: "somebody's good blouse",
-    story: "I'm mother-of-pearl. Pearl's in a necklace now, up in town. I don't like to bother her.",
+    story: "I'm mother-of-pearl. Pearl's in a necklace now, up in town. She's very busy.",
   },
   {
     id: 'btn.sevenforsix', color: 0x8b6a48, holes: 4, size: 15,
@@ -404,7 +404,7 @@ export const BUTTONS: ButtonStory[] = [
   {
     id: 'btn.theatrepaper', color: 0xa9665c, holes: 4, size: 10,
     off: "Nell's reading cardigan",
-    story: "Every Wednesday Nell gets the theatre paper, and we go down the touring lists with one finger. She says she takes it for the crossword. It hasn't got a crossword.",
+    story: "Nell takes the theatre paper for the crossword, which it hasn't got. Every Wednesday we go right down the touring lists with one finger, and then she folds it up and says she couldn't do it.",
   },
   {
     id: 'btn.pettifer', color: 0x9b9468, holes: 4, size: 14,
@@ -419,7 +419,7 @@ export const BUTTONS: ButtonStory[] = [
   {
     id: 'btn.lining', color: 0x5c4a3e, holes: 4, size: 15,
     off: "an overcoat with something in the lining",
-    story: "Somebody had sewn a paper into us, and for forty years he wondered why he crackled. It was a laundry list. Still, you'd look, wouldn't you?",
+    story: "For forty years he crackled whenever he sat down, and his wife told people it was his knees. It was a laundry list.",
   },
   {
     id: 'btn.engineer', color: 0x4a5a3c, holes: 4, size: 12,

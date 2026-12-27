@@ -318,9 +318,8 @@ export const LAYOUTS_1P: PullPuzzle[] = [
   { id: 'croquet', name: 'Croquet', tier: 3, strokes: 3, about: 'top1, hat pins', mask: ['#####', '#####', '#####'], start: { x: 0, y: 200 }, things: [B(-150, -110), B(150, -110), B(0, 130), D(-96, -56), D(96, -56), D(0, 60), D(0, -30, 2), P(-76, -96), P(-128, -40), P(76, -96), P(128, -40), P(-37, 96), P(37, 96)] },
   { id: 'seating-plan', name: 'The Seating Plan', tier: 3, strokes: 4, about: 'sampler', mask: ['#####', '#####', '#####'], start: { x: 0, y: 200 }, things: [...ring(8, 112, (x, y, i) => ([D, O, D, F, D, B, D, M] as ((x: number, y: number) => Thing)[])[i]!(x, y)), D(0, 0, 2)] },
   { id: 'sheepdog', name: 'Sheepdog', tier: 3, strokes: 3, about: 'top1, loops', mask: ['#####', '#####', '#####'], start: { x: 0, y: 200 }, things: [D(-60, -60), D(10, -80), D(76, -50), D(-90, 0), D(-20, -10), D(50, 14), D(110, 10), D(-50, 60), D(20, 74)] },
-  { id: 'the-plough', name: 'The Plough', tier: 3, strokes: 3, about: 'top1', mask: ['######', '######', '######'], start: { x: 0, y: 200 }, things: [D(-300, -90), D(-190, -70), D(-90, -30), D(20, -10), D(50, 90), D(210, 70), D(200, -40)] },
   // ---- 4: fiendish
-  { id: 'fairy-on-top', name: 'Fairy on Top', tier: 4, strokes: 5, about: 'star, loops, anchor', mask: ['####', '####', '####'], start: { x: 0, y: 200 }, things: [...ring(5, 152, (x, y, i) => D(x, y, i === 0 ? 2 : 1), -90, 0, 8), J(0, 8)] },
+  { id: 'fairy-on-top', name: 'Fairy on Top', tier: 4, strokes: 5, about: 'star, loops, anchor', mask: ['####', '####', '####'], start: { x: 0, y: 200 }, things: [...ring(5, 136, (x, y, i) => D(x, y, i === 0 ? 2 : 1), -90, 0, 8), J(0, 8)] },
   { id: 'grandmother', name: 'Grandmother\'s Footsteps', tier: 3, strokes: 4, about: 'top1, guards', hint: 'They are all looking at you.', mask: ['####', '####', '####'], start: { x: 0, y: 200 }, things: [...ring(5, 134, (x, y) => G(x, y, 90)), G(0, 52, 90)] },
   { id: 'invisible-mending', name: 'Invisible Mending', tier: 4, strokes: 5, about: 'top1, whipstitch', hint: 'There is a figure that fits a hole this size exactly.', mask: ['####', '####', '####'], start: { x: 0, y: 210 }, things: [Q(0, 6, 2.4, 0, 4), ...ring(5, 134, (x, y) => D(x, y), -90, 0, 6), D(-44, 40), D(44, 40)] },
   { id: 'not-even-agnes', name: 'Not Even Agnes', tier: 4, strokes: 5, about: 'top1, whipstitch', hint: 'Sixty years, and she has never managed this one.', mask: ['####', '####', '####'], start: { x: 0, y: 210 }, things: [Q(0, 6, 2.4, 0, 4), ...ring(5, 130, (x, y, i) => (i === 0 ? D(x, y) : G(x, y, i * 72)), -90, 0, 6), D(0, 62)] },
@@ -371,7 +370,6 @@ const SOLVED: Record<string, { n: number; show: readonly (readonly [number, numb
   'croquet': { n: 190, show: [[127, -97, 136.3], [89, 67, 216.2], [1, 190, -86.9]] },
   'seating-plan': { n: 370, show: [[-69, 66, -18.5], [47, -150, 136.1], [95, -94, 113.5], [107, 91, 220.8]] },
   'sheepdog': { n: 390, show: [[-128, 10, 357.8], [36, -157, 108.8], [41, 91, 236]] },
-  'the-plough': { n: 210, show: [[-36, -22, -165.6], [-10, -17, 23.4], [19, 89, -37.8]] },
   'fairy-on-top': { n: 190, show: [[-245, -97, 33], [70, 198, 287.1], [-94, -141, 90.1], [-188, -3, -33.4]] },
   'grandmother': { n: 230, show: [[74, -43, 131.3], [5, -147, 74.7], [150, -41, 146.7], [-147, -70, 49.9]] },
   'invisible-mending': { n: 410, show: [[122, 163, 235.8], [-157, -56, 21.2], [3, 141, 303], [87, 138, 218.5], [-87, 100, -71]] },
