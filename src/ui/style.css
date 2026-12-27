@@ -112,6 +112,8 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .opts{display:grid;gap:calc(9*var(--u));margin-top:calc(16*var(--u))} .choice{display:flex;align-items:center;gap:calc(12*var(--u));padding:calc(2*var(--u)) calc(8*var(--u));font-size:calc(20*var(--u)*var(--text));line-height:1.22;transition:transform .12s} .choice b{font-weight:700} .choice small{display:block;color:#7a6358;font-size:.86em} .choice canvas{height:calc(46*var(--u));width:auto}
 .choice:hover,.choice:focus-visible{transform:translateX(calc(6*var(--u)));outline:none;filter:brightness(1.05)} .choice:focus-visible b{color:var(--red)} .choice[disabled]{opacity:.45;filter:grayscale(.6);cursor:default;transform:none}
 .talk.narr .say{font-style:italic;text-align:center} .talk{cursor:pointer}
+/* Centred with a transform, so its entrance has to end on that transform. */
+.talk.drop{animation-name:dropC} @keyframes dropC{from{opacity:0;transform:translate(-50%,calc(26*var(--u))) rotate(-.6deg)}60%{transform:translate(-50%,calc(-4*var(--u))) rotate(.2deg)}to{opacity:1;transform:translate(-50%,0)}}
 
 /* ---- fight furniture */
 .coach{bottom:15%;max-width:min(calc(820*var(--u)),92vw);white-space:normal;width:max-content}

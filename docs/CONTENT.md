@@ -63,6 +63,9 @@ Read `src/art/emb.ts` (the stitch recorder), `src/art/shape.ts`, then `src/art/f
     node tools/film.mjs kind=room id=<biome> d=6 skill=none mended=1 warm=0.6 frames=1 w=1280 h=720 tag=<yourtag>      # the floor in full colour
     node tools/film.mjs kind=boss id=<boss> d=5 skill=skilled warm=8 frames=6 every=10 w=960 h=540 tag=<yourtag>
 
+    node tools/film.mjs kind=motifs id=<memory ids,comma> skill=none warm=0.1 frames=1 cols=1 w=1280 h=720 tag=<yourtag>      # up to 10 at a time
+    node tools/film.mjs kind=icons id=<patch ids,comma> skill=none warm=0.1 frames=1 cols=1 w=1280 h=720 tag=<yourtag>       # up to 21 at a time
+
 Each prints the path of a contact sheet; open it with the Read tool and *look*. Judge silhouettes at real size, contrast against the floor, whether poses explain themselves, whether anything pops or detaches. Iterate until you would be proud of a screenshot. Always use your own `tag`. The machine has 4 cores shared with others: never run more than one film at a time, keep w=960 h=540 or smaller except for finals.
 
     node tools/run.mjs tools/boss.ts <bossId> <d> 8 [patches]      # headless boss fights at four skill levels

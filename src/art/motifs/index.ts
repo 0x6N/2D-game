@@ -3,9 +3,17 @@
 import type { Recipe } from '../../gfx/atlas.ts';
 import type { Atlas } from '../../gfx/atlas.ts';
 import { unfinished } from '../emb.ts';
+import { GARDEN_A } from './garden_a.ts';
+import { GARDEN_B } from './garden_b.ts';
+import { HARBOUR_A } from './harbour_a.ts';
+import { HARBOUR_B } from './harbour_b.ts';
+import { THEATRE_A } from './theatre_a.ts';
+import { THEATRE_B } from './theatre_b.ts';
+import { KITCHEN_A } from './kitchen_a.ts';
+import { KITCHEN_B } from './kitchen_b.ts';
+import { KEEPSAKES } from './keepsakes.ts';
 
-export const MOTIFS: Record<string, Recipe> = {};
-export const addMotifs = (m: Record<string, Recipe>): void => void Object.assign(MOTIFS, m);
+export const MOTIFS: Record<string, Recipe> = { ...GARDEN_A, ...GARDEN_B, ...HARBOUR_A, ...HARBOUR_B, ...THEATRE_A, ...THEATRE_B, ...KITCHEN_A, ...KITCHEN_B, ...KEEPSAKES };
 
 /** How many stages a picture is sewn in. */
 export const STAGES = 5;

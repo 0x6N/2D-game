@@ -55,8 +55,9 @@ export class BoxScene implements Scene {
     this.view.overlay = (b) => {
       // A small floating button over anyone with news.
       for (const r of RESIDENTS) if (this.news.has(r.id)) {
-        const y = r.y - r.r * 1.2 - 66 - Math.abs(Math.sin(this.t * 2.6 + r.x)) * 7;
-        b.draw('pick/button1', r.x, y, { rot: Math.sin(this.t * 2 + r.x) * 0.2, sx: 1.15, glow: 0.35 });
+        // The cat is a landscape: hers goes between the ears.
+        const cat = r.id === 'cat', x = cat ? 496 : r.x, y = (cat ? -275 : r.y - r.r * 1.2 - 66) - Math.abs(Math.sin(this.t * 2.6 + r.x)) * 7;
+        b.draw('pick/button1', x, y, { rot: Math.sin(this.t * 2 + r.x) * 0.2, sx: 1.15, glow: 0.35 });
       }
       void drawText;
     };

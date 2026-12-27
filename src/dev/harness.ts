@@ -15,6 +15,13 @@ import type { Hooks } from '../sim/hooks.ts';
 import { boxWorld } from '../content/box.ts';
 import { BOX_FLOOR } from '../art/box.ts';
 import { BOX_MOOD } from '../app/scenes/box.ts';
+import { STAGES, defineMotif } from '../art/motifs/index.ts';
+import { patchIcon } from '../art/icons.ts';
+import { FABRIC } from '../art/fabrics.ts';
+import { Weave } from '../art/emb.ts';
+import * as S from '../art/shape.ts';
+import { shade } from '../core/color.ts';
+import { TITLE_FLOOR } from '../art/floors.ts';
 
 export interface FilmOpts {
   /** room | boss | zoo */
@@ -83,6 +90,12 @@ const demo = (o: FilmOpts): World => {
 
 export const makeWorld = (o: FilmOpts): World => {
   let w: World;
+  if (o.kind === 'motifs' || o.kind === 'icons') {
+    const b = new World(new Arena(['########', '########', '########', '########', '########'], 160), 1, ENEMIES);
+    b.autoClear = false;
+    b.player.x = b.player.px = 9000;
+    return b;
+  }
   if (o.kind === 'demo') return demo(o);
   if (o.kind === 'box') return boxWorld(['pomfret', 'agnes', 'reel', 'inch', 'tin', 'cat', 'unwin', 'wick']);
   if (o.kind === 'boss') w = buildBoss(BOSSES.get(o.id)!, o.d, o.seed, ENEMIES);
@@ -120,9 +133,29 @@ export const start = (canvas: HTMLCanvasElement, o: FilmOpts): void => {
   const biome = o.kind === 'room' ? BIOMES[(o.id as BiomeId) || 'garden'] : o.kind === 'boss' ? BIOMES[(['garden', 'harbour', 'theatre', 'kitchen', 'kitchen'] as BiomeId[])[BOSSES.get(o.id)!.band]!] : BIOMES.garden;
   const boss = o.kind === 'boss' ? BOSSES.get(o.id)! : null;
   r.mood = { ...(o.kind === 'box' ? BOX_MOOD : boss?.mood ?? biome.mood) };
-  const v = new WorldView(r, w, o.kind === 'box' ? BOX_FLOOR : boss?.floor ?? biome.floor, o.seed & 0xffff);
+  const v = new WorldView(r, w, o.kind === 'box' ? BOX_FLOOR : o.kind === 'motifs' || o.kind === 'icons' ? { ...TITLE_FLOOR, scatterCount: 0 } : boss?.floor ?? biome.floor, o.seed & 0xffff);
   v.faded = o.kind === 'box' ? 0 : 1 - o.mended;
   if (o.kind === 'box') v.fixedCam = { x: 0, y: -30, zoom: 0.92 };
+  // Contact sheets: id=<comma list>. Pictures on mended cloth, icons on their felt disc and map square.
+  if (o.kind === 'motifs' || o.kind === 'icons') {
+    v.faded = 0;
+    const ids = o.id.split(',').filter(Boolean), motif = o.kind === 'motifs', gx = motif ? 210 : 158, cols = Math.min(ids.length, motif ? 5 : 7), rows = Math.ceil(ids.length / cols);
+    for (const id of ids) {
+      if (motif) defineMotif(r.atlas, id);
+      else r.atlas.define(`sheet/${id}`, (e) => {
+        const f = PATCHES.get(id)?.fabric ?? 'cotton', look = FABRIC[f];
+        e.fabric(S.rect(-74, -74, 148, 148, 5), { ...look.cloth, puff: 24, lift: 0.62, shadow: 0.35 });
+        e.fabric(S.ellipse(0, -4, 38, 38), { color: shade(look.dark, 0.02), weave: Weave.Felt, puff: 9, lift: 0.8, shadow: 0.55 });
+        e.stem(S.ellipse(0, -4, 35, 35), look.thread, { w: 1.6, closed: true });
+        patchIcon(id)?.(e, 0, -4, 1);
+      });
+    }
+    v.fixedCam = { x: 0, y: 0, zoom: Math.min(610 / (rows * gx + 10), 1084 / (cols * gx + 10)) };
+    v.ground = (b) => ids.forEach((id, i) => {
+      const x = ((i % cols) - (cols - 1) / 2) * gx, y = (Math.floor(i / cols) - (rows - 1) / 2) * gx, n = motif ? `motif/${id}/${STAGES}` : `sheet/${id}`;
+      if (r.atlas.has(n)) b.draw(n, x, y);
+    });
+  }
   const th = threadById(o.thread);
   v.threadColor = th.color;
   v.threadGlow = th.glow;

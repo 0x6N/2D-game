@@ -4,6 +4,13 @@ import type { PatchDef } from '../run/types.ts';
 import type { RoomSource } from '../run/rooms.ts';
 import type { BiomeDef, BiomeId, BossDef, RuleDef } from './biomes/types.ts';
 import { STARTER } from './patches/starter.ts';
+import { COTTON } from './patches/cotton.ts';
+import { DENIM } from './patches/denim.ts';
+import { SILK } from './patches/silk.ts';
+import { VELVET } from './patches/velvet.ts';
+import { WOOL } from './patches/wool.ts';
+import { LACE } from './patches/lace.ts';
+import { HEIRLOOM } from './patches/heirloom.ts';
 import { LAYOUTS } from './layouts.ts';
 import { garden } from './biomes/garden.ts';
 import { SCARECROW } from './bosses/scarecrow.ts';
@@ -37,7 +44,8 @@ for (const b of BOSSES.values()) {
 }
 
 export const PATCHES = new Map<string, PatchDef>();
-for (const p of [...STARTER]) PATCHES.set(p.id, p);
+// Later files win, so a rewritten starter replaces the original.
+for (const p of [...STARTER, ...COTTON, ...DENIM, ...SILK, ...VELVET, ...WOOL, ...LACE, ...HEIRLOOM]) PATCHES.set(p.id, p);
 
 export const roomSource = (b: BiomeDef): RoomSource => ({ biome: b.id, layouts: [...LAYOUTS, ...(b.layouts ?? [])], defs: ENEMIES, elites: b.elites, roster: b.roster });
 export const GARDEN_ROOMS: RoomSource = roomSource(garden);
