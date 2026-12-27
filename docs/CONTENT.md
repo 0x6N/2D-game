@@ -3,15 +3,14 @@
 Read `docs/GDD.md` first (sections 1-3, 6, 7, 9). This file is how to build content against the engine. Everything is TypeScript, strict. Simulation code (`src/sim`, `src/content`, `src/run`) must never touch the DOM or import from `src/gfx`, `src/view`, `src/ui` or `src/art`.
 Randomness comes from `w.rng` only. Units are world units; the screen is about 1080 x 610 of them. y points down.
 
-## READ THIS IF YOU STARTED BEFORE THE RULES CHANGED (27 December)
-
-The core was rebuilt after it was measured. The API you know still works, but fights behave differently. What it means for creatures and bosses:
+## The rules, for whoever makes creatures and bosses
 
 * **Lunges are only safe while travelling.** No safety after landing, none for crossing your own thread. Attacks should be either *thin* (dangerous for 0.1 s or less: lunge through) or *thick* (0.24 s or more: be somewhere else). Avoid the middle.
 * **Everything gives a pin back once per thread**, bosses too. Nobody can live inside a boss any more.
 * **Bosses are never beads** (`weight` is ignored) and one pull takes at most 34% of `maxHp`. Damage is exactly what the player brings, so a boss lives or dies by its *supply*: keep at least 6 soft, stringable things (not shots) on the floor, topped up every 3 s or so, never a 4 s drought. Things knocked off the boss by its own attacks are the best supply. Set health from `strainAt(d) * k` and test with `tools/boss.ts`: average should take 50-80 s, novice may lose more than half the time, expert not under 30 s.
 * **Being hit drops the thread** (`w.fallen`), it does not destroy it. `w.thread` is replaced by a new object on every pull and every hit: never keep a reference across ticks.
 * **Crowds take turns.** Before a small creature winds up, ask `if (w.mayStrike(e, seconds))`; if it says no, keep moving. Elites and bosses never need to ask.
+* **`wary: true`** on `EnemyDef`: from the theatre up it hops out of the needle's way, once, unless it is winding up, dazed or has nowhere to hop to. For the quick ones; not for anything with a `guard`, which already asks something. Until its first `mayStrike` a creature's clock runs faster the higher up it is (`World.eager`), so put waiting on the clock and the wind-up after the asking.
 * **`kind`** on `EnemyDef`/`PropDef`: `'fluff' | 'steel' | 'wing' | 'button'`, by silhouette, for sets. Defaults: fliers 'wing', other creatures 'fluff', props 'button'. Say it explicitly.
 * **`onHeld(e, w, held, dt)`** runs while a creature hangs on the thread: live beads. `w.cutDown(e)` cuts it (and everything older) loose.
 * **Nothing dies on the thread**: damage to a strung creature stops at 1 hp until the pull.
@@ -88,6 +87,9 @@ Prefer patches that change what the player *does* (where to finish, what to draw
 Tea, the stall and the keepsakes: `src/app/scenes/place.ts` is the base (what is in view beside the card, coming in, answering whatever is pointed at, and what is to be seen of each choice), and `tea.ts`, `stall.ts` and `keepsake.ts` are the three. Their art is in `src/art/places`. What a choice is worth is decided in `src/app/night.ts`, never here.
 
 ## Biomes and bosses
+
+**Leaning on another word.** `BossDef.leans`: the same sentence, letter for letter, with the weight on another word, is another way of fighting it, from the second meeting on. Which one it is tonight is in `w.n['lean']` (0 is plain and must stay exactly as it was; 1 is `leans[0]`), decided in `src/content/leans.ts`.
+Each asks one new question about the thread that follows from the stressed word, in every act of the fight, and can be seen to stand differently from its first second. `LEAN=1 node tools/run.mjs tools/boss.ts <id>` measures one, `tools/film.mjs ... lean=1` films it.
 
 `BiomeDef`, `BossDef`, `RuleDef` in `src/content/biomes/types.ts`; registries in `src/content/index.ts` and `src/art/creatures/index.ts` (the integrator edits those two files unless you are told otherwise).
 A `FloorPalette` (`src/art/floors.ts`) gives four or five calm ground cloths, three or four accents, binding, quilting thread and a `scatter` embroidery function. Look at it with `mended=1` and with `mended=0`.
