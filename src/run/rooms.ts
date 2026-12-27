@@ -64,13 +64,13 @@ export const hpAt = (d: number): number => Math.pow(1.1, d);
 /** How hard the Fray presses, by depth. One place, so it can be measured and moved: see tools/pressure.ts. */
 export const PRESS = {
   /** Attackers winding up at once: base, and one more every so many steps of depth. */
-  nerve: 2, nerveEvery: 7,
+  nerve: 2, nerveEvery: 5,
   /** Extra walking speed per step of depth. */
-  pace: 0,
+  pace: 0.008,
   /** One in this many of what keeps coming has teeth, down to `teethMin` at the top. */
-  teeth: 8, teethMin: 8,
+  teeth: 8, teethMin: 6,
   /** From this depth a tear's breath knocks you down, out to this far, and a little farther with every step up. */
-  breathFrom: 2.4, breath: 88, breathMore: 1.4,
+  breathFrom: 2.4, breath: 88, breathMore: 1.6,
 };
 export const breathAt = (d: number): number => (d < PRESS.breathFrom ? 0 : PRESS.breath + PRESS.breathMore * d);
 export const nerveAt = (d: number): number => PRESS.nerve + Math.floor(d / PRESS.nerveEvery);

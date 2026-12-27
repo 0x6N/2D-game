@@ -335,6 +335,8 @@ export class Night {
     // The very first square is a lesson, though it does not say so.
     const lesson = this.meta.nights === 0 && run.stats.mended === 0 && !this.meta.learned.includes('mend');
     const w = lesson ? lessonWorld(ENEMIES) : buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
+    // One new idea at a time: on the very first night the tears of the first band only breathe.
+    if (this.meta.nights === 0 && bandOf(q.r) === 0) w.breath = 0;
     const rule = lesson ? undefined : RULES.get(q.rule);
     if (rule) {
       w.pay = rule.pay ?? 1;
