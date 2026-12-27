@@ -27,7 +27,7 @@ import type { PullPuzzle } from '../content/trials.ts';
 import { DawnScene } from './scenes/dawn.ts';
 import { EpilogueScene, HeartScene, PhoneScene, TogetherScene } from './scenes/ending.ts';
 import { CreditsScene } from './scenes/credits.ts';
-import { sewnQuilt } from '../view/quiltpicture.ts';
+import { turnable } from '../view/quiltpicture.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS, type Fabric } from '../run/types.ts';
 import { emblem } from '../art/emblems.ts';
@@ -399,8 +399,9 @@ export class Game {
     if (run.mode === 'daily') rows.unshift([`Tonight's Post, ${run.day ?? new Date().toISOString().slice(0, 10)}`, score(run).toLocaleString('en-GB')]);
     void (run.over === 'finished' ? this.app.audio.sting('sting_win', 0.04, 5.2) : this.app.audio.sting('sting_fall', 0.15, 3));
     this.app.audio.play('dawn');
+    const quilt = turnable(this.app, rec, 0.8);
     void morningCard(this.app, {
-      name: rec.name, how, picture: sewnQuilt(this.app, rec, 0.8), found, share: quiltText(run, rec.name), scraps: scraps.map((p) => ({ name: p.name, text: say(p.text), cloth: p.rarity === 'heirloom' ? 'Heirloom' : FABRIC[p.fabric].name, icon: patchThumb(this.app, p.id, p.fabric) })), best: s.best > 0 && s.best >= this.meta.bestPull,
+      name: rec.name, how, picture: quilt.el, turn: quilt.turn, found, share: quiltText(run, rec.name), scraps: scraps.map((p) => ({ name: p.name, text: say(p.text), cloth: p.rarity === 'heirloom' ? 'Heirloom' : FABRIC[p.fabric].name, icon: patchThumb(this.app, p.id, p.fabric) })), best: s.best > 0 && s.best >= this.meta.bestPull,
       rows,
     }).then(() => this.letOut()).then(() => this.box(true));
   }

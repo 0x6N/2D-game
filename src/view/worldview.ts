@@ -69,6 +69,8 @@ export class WorldView {
   shakeScale = 1;
   /** 0..1: how strongly the screen reddens, gleams and splits when something lands. */
   flashes = 1;
+  /** How much of its colour unmended cloth holds on to. */
+  keep = 0.36;
   /** The whole of it in one look, however the screen is held: for puzzles. */
   fit = false;
   /** Keeps the picture still: no leaning in and out, no kick, nothing that swells. */
@@ -680,7 +682,8 @@ export class WorldView {
       bl.r = Math.min(bl.max, bl.r + bl.v * dt * (0.35 + 0.65 * (1 - bl.r / bl.max)));
       if (nb < 16) this.bloomArr.set([bl.x, bl.y, bl.r, 1], nb++ * 4);
     }
-    r.drawFloor(this.floor, this.cloth, this.faded, this.bloomArr, nb);
+    // Forgotten cloth keeps a little of what it was, so that each place is itself before it is mended as well as after.
+    r.drawFloor(this.floor, this.cloth, this.faded, this.bloomArr, nb, { tex: this.floor.target.tex[0]!, x0: 0, y0: 0, w: 0, h: 1, keep: this.keep });
 
     // flowers that grew
     for (const f of this.flowers) {

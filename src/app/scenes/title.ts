@@ -15,6 +15,16 @@ import { FONT } from '../../view/numbers.ts';
 import { Foley } from '../../audio/foley.ts';
 
 const WORD = 'WHIPSTITCH';
+/** Where each letter stands: the same air between all of them, however wide they are. */
+const SPOTS = ((): number[] => {
+  const wide = [...WORD].map((ch) => (FONT.g[ch]?.a ?? 60) * 1.18), all = 1140, air = (all - wide.reduce((a, b) => a + b, 0)) / (WORD.length - 1);
+  let x = -all / 2;
+  return wide.map((w) => {
+    const at = x + w / 2;
+    x += w + air;
+    return at;
+  });
+})();
 const letterDef = (ch: string): PropDef => ({ id: `letter-${ch}`, r: 34, solid: false, fixed: false, weight: 4, mass: 0.7 });
 addPack({
   props: [...new Set(WORD)].map((ch) => ({
@@ -63,8 +73,7 @@ export class TitleScene implements Scene {
     w.stats.spool = 12;
     w.stats.lungeDist = 250;
     w.applyStats = () => undefined;
-    const gap = 118, x0 = -((WORD.length - 1) * gap) / 2;
-    [...WORD].forEach((ch, i) => w.addProp(letterDef(ch), x0 + i * gap, -70 + Math.sin(i * 1.7) * 9));
+    [...WORD].forEach((ch, i) => w.addProp(letterDef(ch), SPOTS[i]!, -70 + Math.sin(i * 1.7) * 9));
     w.player.x = w.player.px = 0;
     w.player.y = w.player.py = 150;
     w.player.aim = 0.8;
@@ -181,9 +190,8 @@ export class TitleScene implements Scene {
       // Returning players may play with the letters for as long as they like.
       if (!this.o.fresh && this.pulled > 2.2) {
         this.pulled = -1;
-        const gap = 118, x0 = -((WORD.length - 1) * gap) / 2;
         w.props.forEach((p, i) => {
-          p.x = x0 + i * gap;
+          p.x = SPOTS[i] ?? p.x;
           p.y = -70 + Math.sin(i * 1.7) * 9;
           p.wobble = 1;
         });

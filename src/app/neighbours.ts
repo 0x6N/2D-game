@@ -10,7 +10,7 @@ import { PIN_DEFS } from '../content/pins.ts';
 import { BUTTON_LIST, MEMORY_LIST, memoryLine } from '../content/words.ts';
 import { PATTERNS, SHAPE_IDS, type ShapeId } from '../sim/patterns.ts';
 import { figure } from '../art/figures.ts';
-import { sewnQuilt } from '../view/quiltpicture.ts';
+import { sewnQuilt, turnable } from '../view/quiltpicture.ts';
 import { PUZZLES, type PullPuzzle } from '../content/trials.ts';
 import { BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
 import { Portraits } from '../view/portraits.ts';
@@ -133,12 +133,13 @@ const far = (q: QuiltRecord): string => `${q.end === 'finished' ? 'all the way u
 
 /** One quilt, held up to the light: the picture of it, and everything that was kept on it, bottom to top. */
 const openQuilt = (app: App, q: QuiltRecord): void => {
+  const quilt = turnable(app, q, 0.8);
   const cloths = FABRICS.map((f) => [f, q.squares.filter((s) => s.f === f && s.p).length] as const).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
   const kept = [...q.squares].sort((a, b) => a.r - b.r || a.c - b.c).map((s) => ({ id: s.m, line: memoryLine(s.m), p: s.p ? PATCHES.get(s.p)?.name : '' })).filter((s) => s.line);
-  const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'row top quiltview' }, h('div', { class: 'pic' }, sewnQuilt(app, q, 0.8)),
+  const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'row top quiltview' }, h('div', { class: 'pic' }, quilt.el),
     h('div', { class: 'grow col' }, h('h1', null, q.name), h('p', { class: 'small' }, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. Best pull **${q.best.toLocaleString('en-GB')}**. ${cloths.map(([f, n]) => `${FABRIC[f].name} ${n}`).join(', ')}.`.split('**').map((t, i) => (i % 2 ? h('b', null, t) : t))),
       h('div', { class: 'stitch' }), h('div', { class: 'scroll on body' }, ...kept.map((s) => h('div', { class: 'keptrow' }, MOTIFS[s.id] ? app.ui.icon(`motif.${s.id}`, MOTIFS[s.id]!, 0.9) : null, h('p', { class: 'mem' }, rich(s.line), s.p ? h('small', null, ` ${s.p}`) : null)))))),
-    h('div', { class: 'row end' }, app.ui.button('Fold it up', () => close())));
+    h('div', { class: 'row end' }, quilt.turn, app.ui.button('Fold it up', () => close())));
   const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), () => close());
 };
 

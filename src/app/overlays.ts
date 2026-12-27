@@ -160,6 +160,10 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
       slider(app, 'Effects', () => s.sfx, (v) => (s.sfx = v)),
     ]],
     ['Picture', () => [
+      h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Full screen'), app.ui.button('Toggle', () => {
+        if (document.fullscreenElement) void document.exitFullscreen();
+        else document.documentElement.requestFullscreen?.().catch(() => undefined);
+      }, { class: 'quiet small' })),
       choice(app, 'Quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, () => s.quality, (v) => (s.quality = v)),
       slider(app, 'Screen shake', () => s.shake, (v) => (s.shake = v), 1.5),
       slider(app, 'Flashes', () => s.flash, (v) => (s.flash = v)),
@@ -168,10 +172,6 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
       choice(app, 'Calm motion', ONOFF, () => s.calm, (v) => (s.calm = v), 'Fewer bounces, no typing effect'),
       choice(app, 'Patches during a fight', ONOFF, () => s.strip, (v) => (s.strip = v), 'Along the bottom. They light up as they work'),
       choice(app, 'Show a timer', ONOFF, () => s.showTimer, (v) => (s.showTimer = v)),
-      h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Full screen'), app.ui.button('Toggle', () => {
-        if (document.fullscreenElement) void document.exitFullscreen();
-        else document.documentElement.requestFullscreen?.().catch(() => undefined);
-      }, { class: 'quiet small' })),
     ]],
     ['Help', () => [
       choice(app, 'Gentle nights', [[0, 'Off'], [1, 'A little'], [2, 'Some'], [3, 'Plenty'], [4, 'Lots'], [5, 'Can\'t be hurt']] as const, () => s.gentle, (v) => (s.gentle = v), 'Softens the Fray. Change it whenever you like; nothing is locked away for using it.'),
@@ -349,7 +349,7 @@ const copyOut = async (app: App, text: string, b: HTMLElement): Promise<void> =>
   }
 };
 
-export const morningCard = (app: App, o: { /** The quilt in a few lines, for showing to somebody. */ share?: string; name: string; how: string; picture: HTMLElement; rows: [string, string][]; found: string[]; best: boolean; scraps?: { name: string; text: string; cloth: string; icon: HTMLElement }[] }): Promise<void> => new Promise((done) => {
+export const morningCard = (app: App, o: { /** The quilt in a few lines, for showing to somebody. */ share?: string; name: string; how: string; picture: HTMLElement; turn?: HTMLElement; rows: [string, string][]; found: string[]; best: boolean; scraps?: { name: string; text: string; cloth: string; icon: HTMLElement }[] }): Promise<void> => new Promise((done) => {
   const u = app.ui, end = (): void => {
     close();
     done();
@@ -362,8 +362,8 @@ export const morningCard = (app: App, o: { /** The quilt in a few lines, for sho
     ...o.rows.map(([a, b]) => h('div', { class: 'fig' }, h('span', null, a), h('b', null, b))),
     o.best ? h('p', { class: 'red small' }, 'Your best single pull so far.') : null,
     o.found.length ? h('p', { class: 'small' }, `In your pocket: a button off ${o.found.join('; one off ')}.`) : null,
-    o.scraps?.length ? h('div', { class: 'scraps' }, h('h2', { class: 'fabhead' }, 'New in the ragbag', h('small', null, ' may turn up in any quilt from now on')), h('div', { class: 'grid two' }, ...o.scraps.map((p) => h('div', { class: 'cell' }, p.icon, h('b', null, p.name), h('small', null, h('i', null, `${p.cloth}. `), ...rich(p.text)))))) : null),
-    h('div', { class: 'row end' }, o.share ? show : null, on)));
+    o.scraps?.length ? h('div', { class: 'scraps' }, h('h2', { class: 'fabhead' }, 'New in the ragbag', h('small', null, ' may turn up in any quilt from now on')), h('div', { class: `grid ${o.scraps.length > 2 ? 'three' : 'two'}` }, ...o.scraps.map((p) => h('div', { class: 'cell' }, p.icon, h('b', null, p.name), h('small', null, h('i', null, `${p.cloth}. `), ...rich(p.text)))))) : null),
+    h('div', { class: 'row end' }, o.turn ?? null, o.share ? show : null, on)));
   const close = u.push(h('div', { class: 'layer veil on center' }, panel), end, on);
 });
 

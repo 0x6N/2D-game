@@ -133,15 +133,15 @@ export const KITCHEN_FLOOR: FloorPalette = {
   ground: [
     // Nothing paler than a tea towel that has been used: white chalk has to show on all of it.
     // the good tea towel
-    { color: 0xc6b793, print: Print.Gingham, color2: 0x6c93b6, scale: 30 },
+    { color: 0xd0bf92, print: Print.Gingham, color2: 0x8ba574, scale: 30 },
     // lino, laid in the year of the flood
-    { color: 0x8aa383, weave: Weave.Felt, print: Print.Checks, color2: 0xb7b08a, scale: 40 },
+    { color: 0x97a876, weave: Weave.Felt, print: Print.Checks, color2: 0xc9b980, scale: 40 },
     // glass-cloth stripe
-    { color: 0xc4b691, print: Print.Stripes, color2: 0xb7a984, color3: 0x567fa9, scale: 54 },
+    { color: 0xcdbd90, print: Print.Stripes, color2: 0xc0ae7e, color3: 0xc7964a, scale: 54 },
     // oilcloth with a sprig on it
-    { color: 0xc9a456, weave: Weave.Leather, print: Print.Florets, color2: 0x5c84a6, color3: 0xe8dab0, scale: 36 },
+    { color: 0xd1aa52, weave: Weave.Leather, print: Print.Florets, color2: 0x7c9a5c, color3: 0xf0e2b6, scale: 36 },
     // washed so often it has forgotten what colour it was
-    { color: 0x7c9ea4 },
+    { color: 0x93a988 },
   ],
   accent: [
     { color: 0x5a84a4, print: Print.Dots, color2: 0xccd3c6, scale: 15 },
@@ -149,7 +149,7 @@ export const KITCHEN_FLOOR: FloorPalette = {
     { color: 0xb8937a, print: Print.Stripes, color2: 0xcab49a, color3: 0x8d6a56, scale: 18 },
     { color: 0x728e70, print: Print.Plaid, color2: 0xa1b390, color3: 0xcbb372, scale: 22 },
   ],
-  binding: { color: 0x44648a, weave: Weave.Silk },
+  binding: { color: 0xa87f3a, weave: Weave.Silk },
   quilting: 0xfaf5e8,
   scatterCount: 54,
   scatter: (e, x, y, r) => {
