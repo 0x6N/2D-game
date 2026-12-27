@@ -111,9 +111,8 @@ export class MapScene implements Scene {
     window.addEventListener('resize', this.refit);
     const prev = app.input.onUi;
     this.restore = () => (app.input.onUi = prev);
-    app.input.onUi = (a) => {
-      if (app.ui.modal) return prev?.(a);
-      if (!this.nav(a)) prev?.(a);
+    app.input.onUi = (a, card) => {
+      if (app.ui.modal || !this.nav(a)) prev?.(a, card);
     };
     app.canvas.addEventListener('pointerup', this.click);
     app.canvas.addEventListener('pointerdown', this.grab);
@@ -263,7 +262,7 @@ export class MapScene implements Scene {
     this.app.audio.sfx('map_go');
     this.el.classList.add('leave');
     this.tip?.remove();
-    if (this.app.settings.calm) return this.o.onGo(p);
+    if (this.app.settings.calm) return this.app.attempt(() => this.o.onGo(p));
     this.view.dive = { ...at, k: 0 };
     this.going = p;
   }
@@ -391,7 +390,7 @@ export class MapScene implements Scene {
       if (this.going && d.k > 0.52) {
         const p = this.going;
         this.going = null;
-        this.o.onGo(p);
+        this.app.attempt(() => this.o.onGo(p));
       }
       if (!this.gone && d.k <= 0) this.view.dive = null;
     }

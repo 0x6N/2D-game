@@ -71,9 +71,9 @@ export class App {
     this.input = new Input(canvas);
     this.input.onScroll = (px) => void this.ui.scroll(px);
     this.ui.onClear = () => this.input.flush();
-    this.input.onUi = (a) => {
-      if (this.ui.action(a)) {
-        if (a === 'ok') this.input.answered = true;
+    this.input.onUi = (a, card = a) => {
+      if (this.ui.action(card)) {
+        if (card === 'ok') this.input.answered = true;
         return;
       }
       // (B on a pad is for putting cards away. With none on the table it is for pulling the thread.)
@@ -183,6 +183,14 @@ export class App {
   /** Something slow to get out of the way the next time the lights are down. */
   meanwhile: (() => void) | null = null;
 
+  /** Does something that leads on to somewhere else. If that comes apart before it gets there, it is seen to like any other fall, once whoever asked is out of the way. */
+  attempt(f: () => void): void {
+    try {
+      f();
+    } catch (e) {
+      queueMicrotask(() => this.stuck(e));
+    }
+  }
   /** Fade out, swap, fade in. */
   go(make: () => Scene, speed = 1): void {
     this.fadeTo = 1;
