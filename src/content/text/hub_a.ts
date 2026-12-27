@@ -46,7 +46,7 @@ const POMFRET: Convo[] = [
       "And in all that time you haven't bought so much as a hook.",
       pocket("I've never needed a hook."),
       "Nobody *needs* a hook. That's retail.",
-      pocket("I need pins. I'm going to finish that quilt."),
+      pocket("I need more pins. I'm going to finish that quilt."),
       "Three plain ones, on the house. They were going spare. The good ones are *guests*, madam. I'd have to knock.",
     ],
   },

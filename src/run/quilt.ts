@@ -130,8 +130,9 @@ export interface QuiltSource {
   rule: (rng: Rng, band: number, type: SquareType) => string;
 }
 
-/** `own`: the cloth she packed. It is where she begins, and in every other part of the quilt but one; otherwise there would be no point in asking. */
-export const makeSquares = (seed: number, src: QuiltSource, cloths: readonly Fabric[] = FABRICS, own?: Fabric): Square[] => {
+/** `first`: on the first evening of all there is enough to learn without knots at the bottom of the quilt, and nobody has met Mr. Pomfret yet, let alone bought anything from him.
+ *  `own`: the cloth she packed. It is where she begins, and in every other part of the quilt but one; otherwise there would be no point in asking. */
+export const makeSquares = (seed: number, src: QuiltSource, cloths: readonly Fabric[] = FABRICS, own?: Fabric, first = false): Square[] => {
   const rng = new Rng(seed).fork('quilt'), hers = new Rng(seed).fork('pack'), without = hers.int(1, BANDS - 1);
   const out: Square[] = [];
   for (let b = 0; b < BANDS; b++) {
@@ -162,9 +163,9 @@ export const makeSquares = (seed: number, src: QuiltSource, cloths: readonly Fab
         free.splice(k, 1)[0]!.type = t;
       }
     };
-    take('stall', 1, (q) => q.r % BAND_ROWS > 0);
+    if (!first) take('stall', 1, (q) => q.r % BAND_ROWS > 0);
     take('tea', 1, (q) => q.r % BAND_ROWS === BAND_ROWS - 1 || b > 0);
-    take('snarl', b === 0 ? 1 : 2, (q) => q.r % BAND_ROWS > 0);
+    if (!first || b > 0) take('snarl', b === 0 ? 1 : 2, (q) => q.r % BAND_ROWS > 0);
     take('keepsake', 1);
     if (b % 2 === 1 || rng.chance(0.5)) take('onepull', 1);
     const used = new Set(out.map((q) => q.patch));

@@ -474,6 +474,11 @@ test('what she packed is in the quilt', () => {
   const plain = newRun({ seed: 20260, night: 1 }, src).squares.map((q) => q.fabric[0]).join('');
   check(plain === makeSquares(20260, src, clothsOf(20260)).map((q) => q.fabric[0]).join(''), 'a quilt nobody packed for');
 });
+test('the first quilt of all', () => {
+  const src = { patch: () => 'x', memory: () => '', rule: () => '' }, q = newRun({ seed: 20260, night: 1, first: true }, src).squares;
+  check(!q.some((s) => s.type === 'stall') && !q.some((s) => s.type === 'snarl' && bandOf(s.r) === 0), 'nobody is selling anything yet, and there are no knots at the bottom of it');
+  check(q.filter((s) => s.type === 'patch').every((s) => s.patch !== null), 'and every plain square has something on it');
+});
 test('the wall of quilts', () => {
   const wall: { end: string; n: number }[] = [];
   // Two finished ones early on, and then sixty nights of trying.

@@ -76,7 +76,7 @@ const UNWIN: Convo[] = [
   {
     id: 'unwin.diary', who: 'unwin', when: { nights: [3], full: [0, 0], after: 'unwin.first' }, weight: 7,
     lines: [
-      pocket("When I find out who's unpicking it, I'm going to run them through."),
+      pocket("When I find whatever's doing it, I'm going to run it through."),
       "With the needle, miss?",
       pocket("With the needle."),
       "Would that be anywhere in particular?",
@@ -346,7 +346,7 @@ const UNWIN: Convo[] = [
       "If it were any use to you, miss, I could leave a thread or two hanging. It does all come apart so much faster.",
       pocket("Why would I want that?"),
       "I can't think, miss. But it's the one thing I'm any good at.",
-      pocket("Leave two."),
+      pocket("Leave one, then. We'll see."),
     ],
   },
 
@@ -383,7 +383,7 @@ const UNWIN: Convo[] = [
   {
     id: 'unwin.shoulders', who: 'unwin', when: { words: [2], done: false, after: 'unwin.fourwords' }, weight: 6.8,
     lines: [
-      narr("Dame Agnes has come right across the tray. She hasn't spoken to Mr. Unwin for nine days."),
+      narr("Dame Agnes has come right across the tray. She hasn't had a word for Mr. Unwin since it came out."),
       agnes("Shoulders, Unwin."),
       "I beg your pardon, Dame Agnes?",
       agnes("You're slouching. Don't say sorry. Stand up."),
@@ -895,7 +895,8 @@ const TIN: Convo[] = [
     ],
   },
   {
-    id: 'tin.moths', who: 'tin', when: { full: [0, 0], after: 'tin.first' }, weight: 5.8,
+    // (She has said it was moths herself, to Reel. This is where she stops.)
+    id: 'tin.moths', who: 'tin', when: { nights: [3], full: [0, 0], after: ['tin.first', 'reel.ends', 'cat.moths'] }, weight: 7.2,
     lines: [
       "It's moths. We took a vote.",
       pocket("Has anybody ever seen one?"),

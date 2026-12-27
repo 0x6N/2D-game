@@ -1,7 +1,7 @@
 // Everything that opens on top: pause, settings, talk, shops, choices, endings of nights.
 import type { App } from './app.ts';
 import { Shelf } from './shelf.ts';
-import { h, rich } from '../ui/kit.ts';
+import { curl, h, rich } from '../ui/kit.ts';
 import { type Action, DEFAULT_BINDS, keyName, PAD_BINDS, padName } from './input.ts';
 import { loadSettings, exportSave, importSave, wipeSave } from './settings.ts';
 import { patchList, pockets, sums } from './tonight.ts';
@@ -49,7 +49,7 @@ export const talk = (app: App, owner: Speaker, lines: readonly Line[]): Promise<
     }
     const l = lines[i]!;
     speaker = typeof l === 'string' ? owner : l[0];
-    full = typeof l === 'string' ? l : l[1];
+    full = curl(typeof l === 'string' ? l : l[1]);
     shown = app.settings.calm ? full.length : 0;
     who.textContent = NAMES[speaker];
     box.classList.toggle('narr', speaker === 'narr');

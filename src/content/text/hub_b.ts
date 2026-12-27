@@ -1080,7 +1080,7 @@ const CAT: Convo[] = [
     ],
   },
   {
-    id: 'cat.moths', who: 'cat', weight: 5.7, when: { nights: [4], full: [0, 0], after: 'cat.whisker' },
+    id: 'cat.moths', who: 'cat', weight: 5.7, when: { nights: [3], full: [0, 0], after: 'cat.whisker' },
     lines: [
       ['pocket', "You're on that quilt all day. You must have seen them."],
       ['narr', "The cat waits."],
