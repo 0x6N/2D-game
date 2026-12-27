@@ -7,7 +7,7 @@ import { buttonIcon, heartIcon, moonIcon, sunIcon } from '../../ui/icons.ts';
 import { FABRIC, typeEmblem } from '../../art/fabrics.ts';
 import type { PatchDef, RunState, SquareType } from '../../run/types.ts';
 import { say } from '../../run/say.ts';
-import { idx, linkOf, previewLink, nightOf, reachable, seamOpen } from '../../run/quilt.ts';
+import { idx, linkOf, nightOf, previewLink, reachable, ROWS, seamOpen } from '../../run/quilt.ts';
 import { isHeirloom } from '../../run/build.ts';
 import { emblem } from '../../art/emblems.ts';
 import type { UiAction } from '../input.ts';
@@ -109,6 +109,9 @@ export class MapScene implements Scene {
       if (!this.nav(a)) prev?.(a);
     };
     app.canvas.addEventListener('pointerup', this.click);
+    app.canvas.addEventListener('pointerdown', this.grab);
+    app.canvas.addEventListener('pointermove', this.drag);
+    app.canvas.addEventListener('wheel', this.wheel, { passive: true });
   }
   private restore: () => void;
   private tip: HTMLElement | null = null;
@@ -119,6 +122,9 @@ export class MapScene implements Scene {
   dispose(): void {
     this.restore();
     this.app.canvas.removeEventListener('pointerup', this.click);
+    this.app.canvas.removeEventListener('pointerdown', this.grab);
+    this.app.canvas.removeEventListener('pointermove', this.drag);
+    this.app.canvas.removeEventListener('wheel', this.wheel);
     this.el.remove();
     this.tip?.remove();
     this.view.dispose();
@@ -233,8 +239,30 @@ export class MapScene implements Scene {
     this.o.onGo(p);
   }
 
+  /** What the picture is centred on, up and down. Null is wherever she is. */
+  private lookY: number | null = null;
+  private held: { y: number; look: number; far: boolean } | null = null;
+  /** Up the quilt and down again, to see what is coming. */
+  private scroll(to: number): void {
+    this.byKeys = false;
+    this.lookY = Math.max(squarePos(0, ROWS - 1).y - 60, Math.min(squarePos(0, 0).y, to));
+  }
+  private wheel = (e: WheelEvent): void => {
+    if (!this.app.ui.modal && !this.gone) this.scroll((this.lookY ?? this.view.at) + e.deltaY * (e.deltaMode ? 24 : 0.8));
+  };
+  private grab = (e: PointerEvent): void => void (this.held = { y: e.clientY, look: this.lookY ?? this.view.at, far: false });
+  private drag = (e: PointerEvent): void => {
+    const q = this.held;
+    if (!q || !e.buttons || this.app.ui.modal || this.gone) return;
+    const d = e.clientY - q.y;
+    if (Math.abs(d) > 9) q.far = true;
+    if (q.far) this.scroll(q.look - (d * this.app.r.viewH) / window.innerHeight / this.app.r.cam.zoom);
+  };
+
   private click = (e: PointerEvent): void => {
-    if (this.app.ui.modal || e.button === 2) return;
+    const far = this.held?.far;
+    this.held = null;
+    if (far || this.app.ui.modal || e.button === 2) return;
     const k = this.app.canvas.width / window.innerWidth;
     const [x, y] = this.app.r.screenToWorld(e.clientX * k, e.clientY * k), p = this.view.pick(x, y);
     // Whatever is on the card is what a click agrees to. Anything else is only being asked about.
@@ -343,7 +371,8 @@ export class MapScene implements Scene {
       }
     }
     const hv = this.view.hover;
-    const fy = this.byKeys && hv ? (hv.kind === 'seam' ? seamPos(hv.band).y : squarePos(hv.q.c, hv.q.r).y) : null;
-    this.view.frame(dt, fy);
+    // Keys take the picture with them. A pointer never does: whatever it was heading for stays where it is.
+    if (this.byKeys && hv) this.lookY = hv.kind === 'seam' ? seamPos(hv.band).y : squarePos(hv.q.c, hv.q.r).y;
+    this.view.frame(dt, this.lookY);
   }
 }

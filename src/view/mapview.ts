@@ -177,6 +177,11 @@ export class MapView {
     return e;
   }
 
+  /** How far up the quilt she is standing. */
+  get at(): number {
+    return this.doll.y;
+  }
+
   /** What is under a world point. */
   pick(x: number, y: number): Pick {
     for (let b = 0; b < BANDS; b++) {

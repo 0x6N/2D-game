@@ -270,6 +270,18 @@ export default async (page, api) => {
       ok(a === 1 && b === 1 && c === 1, 'a click is one lunge, however slow the finger', [a, b, c]);
       ok(d >= 2, 'and leaning on it is more', d);
     },
+    async slide() {
+      await fresh(); await jump('map', 1); await wait(300);
+      const y = () => page.evaluate(() => window.app.r.cam.y);
+      await ff(1); const was = await y();
+      await page.mouse.move(300, 300); await ff(0.05); await page.mouse.move(306, 302); await ff(1.5);
+      ok(Math.abs((await y()) - was) < 2, 'the quilt does not slide away from the pointer', [was, await y()]);
+      await page.mouse.wheel(0, -600); await wait(60); await ff(1.5);
+      ok((await y()) < was - 150, 'the wheel looks further up it', [was, await y()]);
+      const at = await page.evaluate(() => window.app.run.stats.mended);
+      await page.mouse.move(300, 200); await page.mouse.down(); await page.mouse.move(300, 330, { steps: 6 }); await page.mouse.up(); await ff(1);
+      ok((await scene()) === 'MapScene' && at === (await page.evaluate(() => window.app.run.stats.mended)), 'and dragging it is not a click', await scene());
+    },
     async letters() {
       await fresh(); await jump('word', 0); await ff(8);
       const err = [];
