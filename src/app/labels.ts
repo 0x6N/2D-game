@@ -19,6 +19,8 @@ export class Labels {
   private x = 0;
   private y = 0;
   private rest = 1.2;
+  /** How many have been introduced in this square. */
+  private n = 0;
 
   constructor(private readonly app: App, private readonly met: string[]) {
     app.ui.root.append(this.line, this.el);
@@ -111,6 +113,8 @@ export class Labels {
       const gone = c.ent.dead || c.ent.strung > 0 || w.cleared || w.player.state === 'dead';
       // (It is usually the very next thing she goes through. That is no reason to stop reading: it stays where the thing was, or goes where it goes.)
       if (c.t > READ || (gone && c.t > (w.cleared || w.player.state === 'dead' ? 1.1 : 3))) {
+        // (Cut off in the middle of a sentence: some other time, then.)
+        if (c.t < 2) this.met.splice(this.met.lastIndexOf(c.ent.def.id), 1);
         this.on = null;
         this.rest = 1.6;
         this.el.classList.remove('rise');
@@ -144,8 +148,10 @@ export class Labels {
     }
     this.rest -= dt;
     if (this.rest > 0 || hush || w.cleared || w.boss || w.player.state === 'dead') return;
+    // Four new faces are enough for one square while everybody is still new; whoever is left over is introduced in the next. What tonight's rule brought with it cannot wait.
     const e = this.next(w);
-    if (!e) return;
+    if (!e || (this.n >= (this.met.length < 16 ? 4 : 7) && !(e.etype === 'prop' && e.def.lead))) return;
+    this.n++;
     this.met.push(e.def.id);
     this.el.replaceChildren(h('div', { class: 'tag' }, h('b', null, e.def.name ?? ''), h('span', null, e.def.about ?? '')));
     const card = this.el.firstElementChild as HTMLElement;

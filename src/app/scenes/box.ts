@@ -212,7 +212,7 @@ export class BoxScene implements Scene {
         void this.tag.offsetWidth;
         this.tag.classList.add('rise');
         const d = app.input.device, k = d === 'touch' ? 'Tap' : app.input.label('interact');
-        this.tag.replaceChildren(...(best ? rich(best === 'quilt' ? `[[${k}]] Go to bed` : best === 'cat' ? `[[${k}]] Pet Herringbone` : `[[${k}]] ${this.o.names[best]}${this.news.has(best) || !this.o.trade(best) ? '' : `: *${this.o.trade(best)}*`}`) : []));
+        this.tag.replaceChildren(...(best ? rich(best === 'quilt' ? `[[${k}]] Go to bed` : best === 'cat' && !this.news.has('cat') ? `[[${k}]] Pet Herringbone` : this.news.has(best) || !this.o.trade(best) ? `[[${k}]] ${best === 'cat' ? 'Look in on' : 'Talk to'} ${this.o.names[best].replace(/^The /, 'the ')}` : `[[${k}]] ${this.o.names[best]}: *${this.o.trade(best)}*`) : []));
         this.tag.style.display = best ? '' : 'none';
         this.tag.onclick = () => this.act();
         this.tag.classList.toggle('on', d !== 'pad');

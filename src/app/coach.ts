@@ -22,6 +22,8 @@ interface Lesson {
   seam?: true;
   /** Only learnt once it has been said: what shows that it has been understood also happens to people who have not. */
   said?: true;
+  /** As it is said. */
+  begin?: (w: World) => void;
 }
 
 /** Nobody can be told about something they cannot see. */
@@ -36,6 +38,7 @@ export const LESSONS: Lesson[] = [
   { id: 'pull', from: 0, now: true, when: (w) => w.thread.beads.length >= 3, text: (k) => `${k('pull').startsWith('press ') ? big(k('pull')) : `${k('pull')} to pull`}. Everything flies to the last thing you went through`, done: (e) => e.e === 'pull' && e.n >= 2 },
   // (The moment there is a hole in the floor with a number on it. Not after she has pulled at nothing beside it.)
   { id: 'lace', from: 0, when: (w, c) => c.knows('pull') && w.tears.some((t) => t.open && !t.dead && t.gape > 0.4 && inSight(w, t)) && w.thread.laces.length === 0, text: () => 'That number is the tear\'s **strain**. Fill your thread, then finish *across the tear*', done: (e) => e.e === 'stitch' },
+  { id: 'beside', from: 0, now: true, when: (_w, c) => c.beside > 0 && !c.knows('mend'), text: () => 'That would have shut it. Finish *across the tear*, and not beside it', done: () => false, max: 5 },
   { id: 'mend', from: 0, when: (w) => w.thread.laces.length > 0 && w.thread.beads.length > 0, text: (k) => `The number at your needle has to beat the tear\'s. When it turns gold, ${k('pull')}`, done: (e) => e.e === 'mend', max: 16 },
   { id: 'greed', from: 0, when: (w, c) => c.knows('mend') && w.thread.beads.length >= 1 && w.thread.beads.length < 4, text: () => 'Five on one thread are worth far more than five pulls of one', done: (e) => e.e === 'pull' && e.n >= 5, max: 9 },
   { id: 'eyelet', said: true, from: 1, when: (w, c) => c.knows('mend') && w.thread.laces.length === 1 && w.thread.beads.length > 0, text: () => 'The rings round a tear are **eyelets**. Go through more of them on one thread and it feels the pull more', done: (e, w) => e.e === 'stitch' && w.thread.laces.length >= 2, max: 7 },
@@ -44,7 +47,12 @@ export const LESSONS: Lesson[] = [
   // (It lies there for less than two seconds. It cannot wait until somebody else has finished.)
   // Before anything else is said about anything: it is lying across the first square, and there is nothing else like it.
   { id: 'hanging', from: 0, now: true, when: (w) => w.t > 1.2 && w.ghosts.some((g) => g.kind === 'hanging' && g.t > 0 && g.th.strokes.some((s) => inSight(w, { x: s.x1, y: s.y1 }))), text: () => 'That is *your thread*, still hanging where you fell last night. Go through it, and it pulls itself', done: (e) => e.e === 'thread' && !!e.old, max: 8 },
-  { id: 'hurt', seam: true, from: 0, now: true, when: (w) => w.fallen !== null, text: () => 'You dropped your thread. **Run back** and pick it up', done: (e) => e.e === 'thread' && e.what === 'regrabbed' && !e.old, max: 5 },
+  { id: 'hurt', seam: true, from: 0, now: true, said: true, when: (w) => w.fallen !== null,
+    // And this once it waits until that has been read.
+    begin: (w) => {
+      if (w.fallen) [w.fallen.t, w.fallen.dur] = [w.fallen.t + 4, w.fallen.dur + 4];
+    },
+    text: () => 'You dropped your thread. **Run back** and pick it up', done: (e) => e.e === 'thread' && e.what === 'regrabbed' && !e.old, max: 5 },
   { id: 'safe', seam: true, from: 0, when: (w) => w.player.hurtT < 1.5 && w.player.hp > 0 && w.fallen === null, text: () => 'That was **stuffing**, and you have only so much. Nothing can touch you *while you are lunging*', done: () => false, max: 5 },
   { id: 'anchor', said: true, from: 1, when: (w) => w.thread.beads.length >= 2 && w.enemies.some((e) => e.def.weight >= 6), text: () => 'Whatever you go through *last* takes the pull twice', done: (e) => e.e === 'pull' && e.anchor === 'ent' && e.n >= 3, max: 9 },
   { id: 'breath', from: 1, when: (w) => w.tears.some((t) => t.swell > 0), text: () => 'It is drawing breath. Go *through* it, or keep out of the ring', done: () => false, max: 5 },
@@ -77,6 +85,8 @@ export class Coach {
   shape = 0;
   /** She has just pulled at a tear that somebody is holding open. */
   held = 0;
+  /** She has just made a pull that would have shut a tear, if it had ended on one. */
+  beside = 0;
   /** `read`: how long anybody needs to have got the gist of it. Until then it stays, and nobody is taken to have understood it. */
   private cur: { l: Lesson; t: number; read: number; hands: string } | null = null;
   private last = { id: '', t: 0 };
@@ -137,6 +147,8 @@ export class Coach {
     this.near = events.some((e) => e.e === 'nearly') ? 0.6 : Math.max(0, this.near - dt);
     this.shape = events.some((e) => e.e === 'shape' && e.id !== 'running') ? 1.5 : Math.max(0, this.shape - dt);
     // (A tear also tugs back when there was nothing on the thread at all. That is nobody's doing.)
+    // Enough, and in the wrong place.
+    this.beside = events.some((e) => e.e === 'pull' && e.mine && e.anchor !== 'tear' && w.tears.some((t) => t.open && !t.dead && inSight(w, t) && e.total >= t.strain)) ? 0.8 : Math.max(0, this.beside - dt);
     this.held = events.some((e) => e.e === 'held' && !!(e.ent as Tear).warden && !(e.ent as Tear).warden!.dead) ? 0.6 : Math.max(0, this.held - dt);
     const may = (l: Lesson): boolean => !this.knows(l.id) && !this.fresh.has(l.id) && l.from <= this.rooms && (!w.boss || !!l.seam || !!l.now) && l.when(w, this);
     const now = this.cur?.l.now ? undefined : LESSONS.find((l) => l.now && may(l));
@@ -146,6 +158,11 @@ export class Coach {
     if (this.under > (this.cur ? 0.6 : 0) && !this.shifted) {
       this.el.classList.toggle('high', !high);
       this.shifted = this.cur !== null;
+    }
+    // Nor over the very sum that it is talking about, if that has turned up since.
+    if (this.cur && !this.shifted && this.hides(high, words) > this.hides(!high, words) + 16) {
+      this.el.classList.toggle('high', !high);
+      this.shifted = true;
     }
     if (!this.cur) this.shifted = false;
     // (Since the last frame, not the last step: there are two or more of those to a frame. A lunge is not walking.)
@@ -181,6 +198,7 @@ export class Coach {
     for (const l of now ? [now] : LESSONS) {
       if (!may(l)) continue;
       const long = l.text(this.key).split(/\s+/).length;
+      l.begin?.(w);
       this.cur = { l, t: 0, read: clamp(0.4 + long * 0.13, 0.8, 3.2), hands: this.app.input.hands };
       if (l.max) this.fresh.add(l.id);
       this.el.replaceChildren(...rich(l.text(this.key)));

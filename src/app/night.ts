@@ -460,6 +460,8 @@ export class Night {
     if (q.type === 'onepull') return this.onePull(q);
     const run = this.run, biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
     const spec = makeRoom(q.seed, q.type, depthAt(run, q.r), { ...roomSource(biome), figures: this.known(), tall: window.innerHeight > window.innerWidth * 1.15 }, q.rule);
+    // Nobody minds two holes at once, once they have shut three.
+    if (this.meta.totals.mended < 3) spec.concurrency = 1;
     // The very first square is a lesson, though it does not say so.
     const lesson = this.meta.nights === 0 && run.stats.mended === 0 && !this.meta.learned.includes('mend');
     const w = lesson ? lessonWorld(ENEMIES) : buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
