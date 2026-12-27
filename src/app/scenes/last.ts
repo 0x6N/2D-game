@@ -180,6 +180,8 @@ export abstract class LastStage extends Directed {
 
   // ------------------------------------------------------------------ running about
 
+  /** She is about to be sent somewhere, or not. */
+  protected aimed(): void {}
   /** Something happened in the world. */
   protected heard(_e: SimEvent): void {}
   /** She pulled her thread tight. */
@@ -217,7 +219,7 @@ export abstract class LastStage extends Directed {
       this.inp.mx = this.stride[0];
       this.inp.my = this.stride[1];
       this.inp.lunge = this.inp.pull = false;
-    }
+    } else this.aimed();
     // Pulling here tightens things where they stand: letters do not fly.
     if (this.inp.pull) {
       this.inp.pull = false;
@@ -314,7 +316,12 @@ export interface LastOpts {
 export class LastSquare extends LastStage {
   private card = 0;
   private cardAt = { x: 0, y: 0 };
-  private chosen = -1;
+  /** The words there are to choose from, while there are; the ones she has been through on this lunge; which she was standing on when it began; which has been pointed at; and one she has to go on to. */
+  private tags: Prop[] = [];
+  private hits: number[] = [];
+  private stood = -1;
+  private meant = -1;
+  private onTo: Prop | null = null;
 
   constructor(app: App, private readonly o: LastOpts) {
     super(app, LINEN_NIGHT, o.thread);
@@ -358,7 +365,28 @@ export class LastSquare extends LastStage {
   }
 
   protected override heard(e: SimEvent): void {
-    if (e.e === 'pierce' && e.ent.etype === 'prop' && (e.ent as Prop).def === TAG && this.chosen < 0) this.chosen = (e.ent as Prop).n['i'] ?? 0;
+    if (e.e === 'pierce' && e.ent.etype === 'prop' && (e.ent as Prop).def === TAG) this.hits.push((e.ent as Prop).n['i'] ?? 0);
+  }
+  /** Which of the words is there, if any is. */
+  private tagAt(x: number, y: number, more = 0): number {
+    return this.tags.findIndex((q) => Math.abs(x - q.x) < q.n['half']! + more && Math.abs(y - q.y) < 38 + more);
+  }
+  protected override aimed(): void {
+    if (!this.tags.length) return;
+    const p = this.w.player, inp = this.inp, r = this.app.r, k = r.viewH / r.cam.zoom / window.innerHeight;
+    if (this.onTo) {
+      // It was further off than one lunge.
+      inp.ax = this.onTo.x - p.x;
+      inp.ay = this.onTo.y - p.y;
+      inp.reach = Math.hypot(inp.ax, inp.ay) + 30;
+      inp.lunge = true;
+      this.onTo = null;
+    } else if (inp.lunge && p.state === 'free') {
+      this.hits.length = 0;
+      this.stood = this.tagAt(p.x, p.y);
+      // With a pointer, or a finger, one of them has been pointed at or it has not.
+      this.meant = inp.reach === undefined ? -1 : this.tagAt(p.x + inp.ax * k, p.y - 8 + inp.ay * k, 12);
+    }
   }
 
   protected override tighten(): void {
@@ -464,12 +492,27 @@ export class LastSquare extends LastStage {
       return p;
     });
     yield* this.tween(0.5, (k) => ps.forEach((p) => (p.n['k'] = easeOut(k))));
-    this.chosen = -1;
+    this.tags = ps;
+    this.hits.length = 0;
+    this.meant = this.stood = -1;
     this.hint('{lunge} Choose one||**Tap** the one you mean', i > 3);
-    yield* this.until(() => this.chosen >= 0);
+    // The one that was meant, and not whichever happens to hang in between. Without a pointer it is the last she went through, not counting the one she was standing on.
+    let got = -1, tries = 0;
+    while (got < 0) {
+      yield;
+      const p = w.player;
+      if (p.state !== 'free' || (!this.hits.length && this.meant < 0)) continue;
+      if (this.meant >= 0) {
+        if (this.hits.includes(this.meant) || this.tagAt(p.x, p.y) === this.meant || ++tries > 4) got = this.meant;
+        else if (!this.onTo) this.onTo = ps[this.meant]!;
+      } else {
+        got = this.hits.filter((q) => q !== this.stood).at(-1) ?? -1;
+        this.hits.length = 0;
+      }
+    }
     this.hint('');
-    const got = this.chosen;
-    yield* this.until(() => w.player.state === 'free', 0.6);
+    this.tags = [];
+    this.meant = -1;
     this.letGo();
     this.app.audio.sfx('ui.ok');
     // The others come off their pins.

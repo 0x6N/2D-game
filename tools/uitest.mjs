@@ -364,6 +364,21 @@ export default async (page, api) => {
       ok(box.w > 280 && box.h < 130 && box.l >= 0 && box.r <= 390, 'a caption uses the width of an upright phone', box);
       await page.setViewportSize(was); await ff(0.2);
     },
+    // The one thing in the story that is hers to choose: it is the word that was clicked, wherever she was standing and whatever hangs in between.
+    async words() {
+      await fresh();
+      const said = [['YOU', 'HOME', 'SUPPER'], ['RINGHER', 'WRITETOHER', 'ASKHER'], ['ANYWAY', 'FIRST', 'TONIGHT']], got = [];
+      for (const n of [0, 1, 2]) for (const j of [0, 1, 2]) {
+        await page.evaluate(() => window.app.ui.clear()); await jump('word', n + 2);
+        for (let i = 0; i < 30 && !(await page.evaluate(() => window.app.scene.tags?.length === 3)); i++) await ff(0.5);
+        await ff(0.7);
+        const at = await page.evaluate((j) => { const t = window.app.scene.tags[j]; return window.app.toScreen(t.x, t.y); }, j);
+        await page.mouse.move(at[0], at[1]); await wait(20); await page.mouse.click(at[0], at[1]);
+        let word = ''; for (let i = 0; i < 20 && !word; i++) { await ff(0.3); word = await page.evaluate(() => window.app.scene.w.props.filter((p) => p.def.id === 'story-letter' && !p.dead).map((p) => String.fromCharCode(p.n.ch)).join('')); }
+        got.push(word);
+      }
+      ok(got.join() === said.flat().join(), 'whichever word is clicked is the word that is sewn', got);
+    },
     // Two thumbs and no pointer, on glass held upright, at the smallest picture there is.
     async thumbs() {
       const was = page.viewportSize(), cdp = await page.context().newCDPSession(page);
