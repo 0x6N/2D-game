@@ -18,6 +18,8 @@ export abstract class Tableau extends Directed {
   protected readonly rig = new Rig();
   private readonly floor: FloorTex;
   readonly cam = { x: 0, y: 0, zoom: 1 };
+  /** What has to be in the picture, wide and high, whatever shape the window has turned into since. */
+  protected sees: readonly [number, number] | null = null;
   protected shake = 0;
 
   constructor(app: App, mood: Mood, recipe: (e: Emb) => void, rect: readonly [x: number, y: number, w: number, h: number], seed = 7, ppu = 1.6) {
@@ -49,6 +51,7 @@ export abstract class Tableau extends Directed {
   protected draw(dt: number): void {
     const r = this.app.r, c = r.cam;
     r.time = this.t;
+    if (this.sees) this.cam.zoom = this.fit(...this.sees);
     this.cloth.update(dt);
     this.shake = Math.max(0, this.shake - dt * 1.7);
     const s = this.shake * this.shake * 13 * this.app.settings.shake;

@@ -190,6 +190,55 @@ export default async (page, api) => {
       await page.evaluate(() => { window.pad.axes[3] = 1; }); await ff(0.7); await page.evaluate(() => { window.pad.axes[3] = 0; });
       ok((await top()) > 0, 'the right stick turns the page', await top());
     },
+    async front() {
+      // Coming back, with nothing but a keyboard; and then with nothing but a pad.
+      await fresh(); await jump('map', 1); await page.evaluate(() => window.game.night.save());
+      const back = async () => { await page.reload(); await page.waitForFunction(() => window.app?.scene, null, { timeout: 60000 }); await api.manual(); await ff(2.2); await wait(120); };
+      const on = () => page.evaluate(() => document.activeElement?.textContent ?? '');
+      await back();
+      ok(/Pick up/.test(await on()), 'the title has a hand on its first button', await on());
+      await key('ArrowRight', 80);
+      ok(/sewing box/.test(await on()), 'the arrows go along the title', await on());
+      await key('ArrowLeft', 80); await key('Enter', 80); await ff(2.6);
+      ok((await scene()) === 'MapScene', 'Enter picks a night up', await scene());
+      await back();
+      const plug = (n) => page.evaluate((n) => { const pad = (index) => ({ connected: true, mapping: 'standard', id: `pad ${index}`, index, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }); window.pads = Array.from({ length: n }, (_, i) => pad(i)); navigator.getGamepads = () => window.pads; }, n);
+      const press = async (i, k = 0) => { await page.evaluate(([i, k]) => { window.pads[k].buttons[i] = { pressed: true, value: 1 }; }, [i, k]); await ff(0.1); await page.evaluate(([i, k]) => { window.pads[k].buttons[i] = { pressed: false, value: 0 }; }, [i, k]); await ff(0.1); await wait(60); };
+      await plug(1); await press(15);
+      ok(/sewing box/.test(await on()), 'the d-pad goes along the title', await on());
+      await press(14); await press(0); await ff(2.6);
+      ok((await scene()) === 'MapScene', 'A picks a night up', await scene());
+      // Two pads on the sofa: the one in somebody's hands is the one that counts.
+      await plug(2); await page.evaluate(() => window.square('patch')); await ff(2.4);
+      const x = () => page.evaluate(() => window.app.scene.world.player.x);
+      const was = await x(); await page.evaluate(() => { window.pads[0].axes[0] = 1; }); await ff(0.5); await page.evaluate(() => { window.pads[0].axes[0] = 0; });
+      ok((await x()) - was > 30, 'the first of two pads moves her', (await x()) - was);
+      // Some pages are not allowed to ask about pads at all.
+      await page.evaluate(() => { navigator.getGamepads = () => { throw new Error('not here'); }; });
+      const t = await page.evaluate(() => window.app.scene.world.t); await ff(0.5);
+      ok((await page.evaluate(() => window.app.scene.world.t)) > t, 'and where one may not ask, the night goes on without');
+    },
+    async halfway() {
+      // A fight left in the middle was never begun. One that has been lost is lost, whatever is done with the window.
+      await fresh(); await jump('map', 1);
+      await page.evaluate(() => { const r = window.app.run; r.notions = ['plaster', 'needles']; r.hp = 5; window.square('patch'); }); await ff(2.4);
+      await page.evaluate(() => { const r = window.app.run, w = window.app.scene.world; w.player.hp = 2; w.notion?.(); r.stats.pulls += 9; window.game.night.save(); });
+      const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('whipstitch.run') ?? 'null'));
+      const half = await kept();
+      ok(half.hp === 5 && half.notions.length === 2 && half.stats.pulls === 0, 'stopping in the middle of a fight puts it all back', [half.hp, half.notions, half.stats.pulls]);
+      await page.evaluate(() => { const w = window.app.scene.world; w.player.hp = 1; w.player.iframes = w.player.shield = 0; w.hurt(9, w.player.x + 5, w.player.y); }); await ff(0.4);
+      ok((await kept())?.over === 'fell', 'a lost fight cannot be taken back by shutting the window', (await kept())?.over);
+      // And something that will not open does not leave anybody in the dark.
+      await page.evaluate(() => { console.error = () => undefined; window.app.go(() => { throw new Error('a dropped stitch'); }); }); await ff(1.4); await wait(80);
+      ok((await scene()) === 'TitleScene' && (await layers()).includes('A dropped stitch'), 'back to the front door, with a word about it', [await scene(), await layers()]);
+    },
+    async upright() {
+      const was = page.viewportSize();
+      await fresh(); await page.setViewportSize({ width: 390, height: 844 }); await ff(0.2);
+      const box = await page.evaluate(() => { const c = document.createElement('div'); c.className = 'caption story'; c.textContent = 'The last square. White linen, and a great many very small holes.'; window.app.ui.root.append(c); const r = c.getBoundingClientRect(); c.remove(); return { w: r.width, h: r.height, l: r.left, r: r.right }; });
+      ok(box.w > 280 && box.h < 130 && box.l >= 0 && box.r <= 390, 'a caption uses the width of an upright phone', box);
+      await page.setViewportSize(was); await ff(0.2);
+    },
     async wick() {
       await fresh(); await jump('map', 2); await page.evaluate(() => { window.game.night.save(); window.game.meta.full = 1; window.game.box(false); }); await ff(3);
       await page.evaluate(() => void window.game.nightShift()); await click('Tonight'); await wait(100);

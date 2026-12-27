@@ -116,7 +116,8 @@ export class CreditsScene extends Tableau {
       p('Thank you for staying up.'),
       h('div', { class: 'gap' })));
     app.ui.root.append(this.el);
-    this.onPause = () => this.finish();
+    // Somebody who has looked away for a moment has not had enough. It waits for them.
+    this.onPause = (away) => (away ? (this.waiting = true) : this.finish());
     app.input.flush();
     app.audio.play('credits', 1.5);
     this.begin(this.perform());
@@ -125,6 +126,12 @@ export class CreditsScene extends Tableau {
   override dispose(): void {
     super.dispose();
     this.el.remove();
+  }
+
+  private waiting = false;
+  override update(dt: number): void {
+    if (this.waiting && document.hasFocus() && !document.hidden) this.waiting = false;
+    super.update(this.waiting ? 0 : dt);
   }
 
   private finish(): void {

@@ -110,12 +110,12 @@ for (const name of skills) {
           equip(w, activePatches(run, PATCHES), kit(run));
           fight(w, run, s * 7 + 1, bosses[run.seams]!, 300);
           if (run.over) break;
-          run.hp = Math.min(run.hpMax, run.hp + mercy(run).seam);
           const c = rng.pick(BINDINGS.filter((q) => !run.bindings.includes(q.id)));
           run.bindings.push(c.id);
           c.take?.(run);
         }
         crossSeam(run);
+        run.hp = Math.min(run.hpMax, run.hp + mercy(run).seam);
         continue;
       }
       if (!opts.length) break;

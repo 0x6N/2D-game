@@ -86,6 +86,10 @@ export class Input {
   private tapAt: [number, number] | null = null;
   /** Distance in CSS pixels to where the last lunge was asked to go, or null for as far as it will. */
   reachPx: number | null = null;
+  /** There is a menu and a doll on show at once: the arrows, Enter and the d-pad are for the menu, and what is left moves the doll. */
+  shared = false;
+  /** Something on a menu was pressed with whatever has just been pressed. */
+  answered = false;
   /** Counts every press of anything at all. */
   presses = 0;
   /** When the mouse last moved, and whether the last lunge was asked for on the keyboard. */
@@ -100,7 +104,8 @@ export class Input {
       this.off.push(() => window.removeEventListener(t, f, o));
     };
     on('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if ((e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && e.code !== 'Escape') return;
+      if (/^Key[A-Z]$/.test(e.code) && e.key.length === 1 && !e.altKey && !e.ctrlKey && !e.metaKey) PRINTED.set(e.code, e.key.toUpperCase());
       this.setDevice('kbm');
       if (!e.repeat) this.presses++;
       this.typed = true;
@@ -207,7 +212,7 @@ export class Input {
 
   private uiKey(code: string, repeat: boolean): void {
     const f = this.onUi;
-    if (!f) return;
+    if (!f || (this.shared && /^Key[WASDEQ]$/.test(code))) return;
     const m: Record<string, UiAction> = {
       ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
       Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', KeyE: 'ok', Escape: 'back', Backspace: 'back', KeyQ: 'alt', Tab: 'tabR', BracketLeft: 'tabL', BracketRight: 'tabR',
@@ -218,13 +223,34 @@ export class Input {
     if (a && (!repeat || a === 'up' || a === 'down' || a === 'left' || a === 'right')) f(a);
   }
 
+  /** Every pad there is. Some pages are not allowed to ask. */
+  private pads(): Gamepad[] {
+    if (this.padless) return [];
+    try {
+      return [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => p !== null && p.connected);
+    } catch {
+      this.padless = true;
+      return [];
+    }
+  }
+  private padless = false;
+  private padAt = -1;
+  /** The one in somebody's hands: whichever was last touched, until another one is. */
+  private whose(): Gamepad | null {
+    const all = this.pads(), busy = (p: Gamepad): boolean => p.buttons.some((b) => b.pressed || b.value > 0.5) || Math.hypot(p.axes[0] ?? 0, p.axes[1] ?? 0) > 0.55;
+    const now = all.find((p) => p.index === this.padAt);
+    if (now && busy(now)) return now;
+    const next = all.find((p) => p.mapping === 'standard' && busy(p)) ?? all.find(busy) ?? now ?? all.find((p) => p.mapping === 'standard') ?? all[0] ?? null;
+    if (next && next.index !== this.padAt) {
+      this.padAt = next.index;
+      this.padPrev = [];
+    }
+    return next;
+  }
+
   /** Call once per rendered frame. */
   poll(dt: number): void {
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-    this.pad = null;
-    for (const p of pads) if (p && p.connected && p.mapping === 'standard') this.pad = p;
-    if (!this.pad) for (const p of pads) if (p && p.connected) this.pad = p;
-    const p = this.pad;
+    const p = (this.pad = this.whose());
     if (!p) return;
     const now = p.buttons.map((b) => b.pressed || b.value > 0.5);
     now.forEach((v, i) => {
@@ -247,7 +273,7 @@ export class Input {
     // Stick navigation in menus, with repeat.
     const dir = Math.abs(lx) > Math.abs(ly) ? (lx > 0.6 ? 'right' : lx < -0.6 ? 'left' : '') : ly > 0.6 ? 'down' : ly < -0.6 ? 'up' : '';
     this.navT -= dt;
-    if (dir && (dir !== this.navDir || this.navT <= 0)) {
+    if (dir && !this.shared && (dir !== this.navDir || this.navT <= 0)) {
       this.onUi?.(dir as UiAction);
       this.navT = dir !== this.navDir ? 0.38 : 0.12;
     }
@@ -370,4 +396,7 @@ export class Input {
 const NICE: Record<string, string> = { Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Space: 'Space', Escape: 'Esc', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', Enter: 'Enter', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
 /** What is printed on a standard pad. */
 export const padName = (i: number): string => ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Select', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'][i] ?? `Button ${i + 1}`;
-export const keyName = (code: string): string => NICE[code] ?? code.replace(/^Key|^Digit/, '');
+/** What is printed on the letters of the keyboard in front of them, which is not always what is printed on ours. Asked for at the start, where one may ask; otherwise learnt a key at a time. */
+const PRINTED = new Map<string, string>();
+void (navigator as { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } } | undefined)?.keyboard?.getLayoutMap?.().then((m) => m.forEach((v, k) => /^Key[A-Z]$/.test(k) && PRINTED.set(k, v.toUpperCase())), () => undefined);
+export const keyName = (code: string): string => NICE[code] ?? PRINTED.get(code) ?? code.replace(/^Key|^Digit/, '');

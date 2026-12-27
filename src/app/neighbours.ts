@@ -279,7 +279,7 @@ export const looseThreads = async (app: App, m: Meta): Promise<void> => {
     at: m.looseThreads, title: 'Loose threads', cls: 'wide linen',
     text: `"If I leave one or two hanging," says Mr. Unwin, "the whole thing comes apart faster. I only mention it. Some people like that sort of thing." Each comes with all the ones before it, and makes buttons worth ${Math.round(LOOSE_PAY * 100)}% more.`,
     options: [{ label: `As it comes${on(0)}`, note: 'Nothing left hanging.' }, ...LOOSE.slice(0, m.maxLoose).map((t, k) => ({ label: `${k + 1}. ${t.name}${on(k + 1)}`, note: t.text })),
-      ...(m.maxLoose < LOOSE.length ? [{ label: '...', note: 'Finish a quilt with all of these, and he will find you another. Two, if there were two hours to spare. One more again if you came home nearly whole.', disabled: true }] : [])],
+      ...(m.maxLoose < LOOSE.length ? [{ label: '...', note: 'Finish a quilt with all of these, and he will find you another. Two, if there were two hours to spare. One more again if you came home nearly whole.', disabled: true }] : []), { label: 'Leave them as they are' }],
   });
   if (i <= m.maxLoose) m.looseThreads = i;
 };

@@ -35,6 +35,8 @@ export interface RoomOpts {
   /** When there is nothing more to see. */
   onClear: (r: RoomResult) => void;
   onDeath: (r: RoomResult) => void;
+  /** The blow that did it, some time before `onDeath`. */
+  onFell?: () => void;
   onPause: () => void;
   onPatches?: () => void;
   onEvents?: (e: readonly SimEvent[], w: World) => void;
@@ -253,7 +255,10 @@ export class RoomScene implements Scene {
       }
       this.o.onWon?.(this.result());
     }
-    else if (e.e === 'die!') this.deadT = 0;
+    else if (e.e === 'die!') {
+      this.deadT = 0;
+      this.o.onFell?.();
+    }
     else if (e.e === 'say' && e.id.startsWith('boss.')) {
       const i = Number(e.id.slice(5)), t = this.o.lines?.[i];
       if (t && i > 0) {

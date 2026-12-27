@@ -84,7 +84,7 @@ export const BLOOM = 900;
 const SHOVE = 0.08;
 
 /** What it is to a tear to be given this figure: half as much again if it is the one it asked for, and precious little if it is not and it is the stubborn kind. */
-export const asked = (t: Tear, figure: ShapeId | null): number => (t.swatch === null ? 1 : t.swatch === figure ? 1.5 : t.stubborn ? 0.35 : 1);
+export const asked = (t: Tear, figure: ShapeId | null): number => (t.swatch === null ? 1 : t.swatch === figure ? 1.5 : t.stubborn);
 
 export class World {
   t = 0;

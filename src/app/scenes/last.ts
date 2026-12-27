@@ -141,7 +141,7 @@ export abstract class LastStage extends Directed {
     this.view.shakeScale = app.settings.shake;
     this.view.threadColor = thread.color;
     this.view.threadGlow = thread.glow;
-    this.cam = { x: 0, y: 10, zoom: Math.min(app.r.viewH / 800, app.r.viewW / 1290) };
+    this.cam = { x: 0, y: 10, zoom: (this.shape = this.all()) };
     this.view.fixedCam = this.cam;
     this.foley = new Foley(app.audio, w, () => 0, () => 640);
     this.view.ground = (b, _t, at) => {
@@ -183,7 +183,16 @@ export abstract class LastStage extends Directed {
     this.w.thread = new Thread();
   }
 
+  /** How near one can stand and still see the whole square; and what that was when last looked at. Turn the phone round, and she is still in the picture. */
+  private all(): number {
+    return Math.min(this.app.r.viewH / 800, this.app.r.viewW / 1290);
+  }
+  private shape: number;
+
   protected override step(dt: number): void {
+    const now = this.all();
+    if (now !== this.shape) this.cam.zoom *= now / this.shape;
+    this.shape = now;
     const w = this.w, app = this.app;
     this.hand.update(dt);
     for (const r of this.rows) for (const g of r.l) g.pop = Math.max(0, g.pop - dt * 3.2);

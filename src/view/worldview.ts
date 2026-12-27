@@ -452,7 +452,7 @@ export class WorldView {
           this.whips.push({ x: t.x, y: t.y, dx: t.dx, dy: t.dy, len: t.len, t: 0, n: 0 });
           this.toasts = this.toasts.filter((q) => q.id !== 'whipstitch');
         }
-        if (e.swatch && t.swatch) this.snipped.push({ n: `${t.stubborn ? 'order' : 'swatch'}/${t.swatch}`, x: this.tagX, y: this.tagY, t: 0 });
+        if (e.swatch && t.swatch) this.snipped.push({ n: `${t.stubborn < 1 ? 'order' : 'swatch'}/${t.swatch}`, x: this.tagX, y: this.tagY, t: 0 });
         break;
       }
       case 'shotEnd':
@@ -1237,7 +1237,7 @@ export class WorldView {
     for (const t of this.w.tears) {
       if (!t.swatch || !t.open || t.dead || (t.gape < 0.2 && !t.mending)) continue;
       // The stubborn kind shakes its head at anything else that is brought to it.
-      const side = t.dy > 0 ? -1 : 1, d = t.len / 2 + (t.stubborn ? 42 : 34), on = th.shape?.id === t.swatch, card = `${t.stubborn ? 'order' : 'swatch'}/${t.swatch}`, no = t.stubborn && !on && a?.ent === t && th.beads.length > 1;
+      const side = t.dy > 0 ? -1 : 1, d = t.len / 2 + (t.stubborn < 1 ? 42 : 34), on = th.shape?.id === t.swatch, card = `${t.stubborn < 1 ? 'order' : 'swatch'}/${t.swatch}`, no = t.stubborn < 1 && !on && a?.ent === t && th.beads.length > 1;
       let x = t.x + t.dx * d * side, y = t.y + t.dy * d * side;
       const q = this.w.arena.resolve(x, y, 26);
       x = q.x;

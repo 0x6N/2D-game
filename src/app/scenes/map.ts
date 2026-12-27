@@ -108,6 +108,7 @@ export class MapScene implements Scene {
         if (!app.settings.calm) this.view.dive = { ...squarePos(q.c, q.r), k: 1 };
       }
     }
+    window.addEventListener('resize', this.refit);
     const prev = app.input.onUi;
     this.restore = () => (app.input.onUi = prev);
     app.input.onUi = (a) => {
@@ -126,6 +127,7 @@ export class MapScene implements Scene {
   private sayT = 0.5;
 
   dispose(): void {
+    window.removeEventListener('resize', this.refit);
     this.restore();
     this.app.canvas.removeEventListener('pointerup', this.click);
     this.app.canvas.removeEventListener('pointerdown', this.grab);
@@ -179,6 +181,8 @@ export class MapScene implements Scene {
     this.el.classList.remove('tight', 'tighter', 'rolled');
     for (const k of ['tight', 'tighter', 'rolled']) if (over()) this.el.classList.add(k);
   }
+
+  private readonly refit = (): void => void requestAnimationFrame(() => this.squeeze());
 
   private show(p: Pick): void {
     this.fill(p);

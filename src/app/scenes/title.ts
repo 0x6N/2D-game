@@ -110,6 +110,8 @@ export class TitleScene implements Scene {
       u.button('Settings', o.onSettings, { class: 'quiet' }),
       u.button('Credits', o.onCredits, { class: 'quiet' }), share);
     u.root.append(this.menu);
+    u.standing = this.menu;
+    this.app.input.shared = true;
     queueMicrotask(() => this.menu?.querySelector('button')?.focus({ preventScroll: true }));
   }
 
@@ -117,6 +119,8 @@ export class TitleScene implements Scene {
     this.view.dispose();
     this.prompt.remove();
     this.menu?.remove();
+    this.app.ui.standing = null;
+    this.app.input.shared = false;
     this.corner?.remove();
     this.close?.();
   }
@@ -153,6 +157,9 @@ export class TitleScene implements Scene {
     }
     if (!app.ui.modal) {
       app.hands(this.inp, w);
+      // What presses a button does not pull a thread as well.
+      if (this.menu && app.input.answered) this.inp.lunge = this.inp.pull = false;
+      app.input.answered = false;
       if (!this.awake) {
         // Anything means anything.
         if (app.input.presses !== this.presses || this.inp.lunge || this.inp.pull || this.inp.mx || this.inp.my) {

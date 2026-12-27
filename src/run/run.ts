@@ -26,7 +26,7 @@ export const clothsOf = (seed: number, pack?: Fabric): Fabric[] => {
 };
 
 /** How much stuffing there is in a night: what she sets out with, and what comes back at a seam, over tea and for buttons. */
-export const MERCY = { hp: 6, seam: 3, tea: 3, mushroom: 2 };
+export const MERCY = { hp: 6, seam: 3, /** At the seams after the first. */ later: 2, tea: 3, mushroom: 2 };
 
 /** What the stall asks. It has to be a choice: whatever is spent here is not in the tin tomorrow. */
 export const STALL = { notion: 2.2, slip: 40, mushroom: 45, recover: 30, thread: 60, climb: 0.35 };
@@ -37,7 +37,7 @@ const stuffing = (o: NewRun): number => Math.max(1, (o.hp ?? MERCY.hp) - ((o.loo
 export const mercy = (run: RunState): { seam: number; tea: number; mushroom: number } => {
   // (And on a night that does not end there is a little less of everything with each quilt that is folded away.)
   const k = (run.looseThreads >= 8 ? 1 : 0) + (run.quilts ?? 0), some = (n: number): number => Math.max(0, n - k);
-  return { seam: some(MERCY.seam), tea: Math.max(1, some(MERCY.tea)), mushroom: Math.max(1, some(MERCY.mushroom)) };
+  return { seam: some(run.seams > 1 ? MERCY.later : MERCY.seam), tea: Math.max(1, some(MERCY.tea)), mushroom: Math.max(1, some(MERCY.mushroom)) };
 };
 
 export const newRun = (o: NewRun, src: QuiltSource): RunState => ({

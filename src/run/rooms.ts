@@ -62,7 +62,7 @@ export interface RoomSource {
 
 /** Strain of an ordinary tear at depth d (see depthAt in run.ts: about 0 at the hem, 18 at the top). */
 // (`rooms`: a little more on top for every step up in ordinary squares, which have nobody holding the seam to make them hard.)
-export const STRAIN = { base: 170, grow: 1.15, more: 10, rooms: 0.012 };
+export const STRAIN = { base: 170, grow: 1.16, more: 10, rooms: 0.012 };
 export const strainAt = (d: number): number => STRAIN.base * Math.pow(STRAIN.grow, d) + d * STRAIN.more;
 /** Creature health multiplier at difficulty d. */
 export const hpAt = (d: number): number => Math.pow(1.1, d);
@@ -81,6 +81,10 @@ export const PRESS = {
   eagerFrom: 7, eager: 0.22,
   /** And from this depth the quicker ones have begun to watch the needle: see World.startle. */
   wary: 8.5,
+  /** From here a tear that asks for a figure feels only half of any other. */
+  choosy: 8.5,
+  /** What an open tear lets out at a breath, how many of its own it will have about at once, and the seconds between: at the hem, and how much is added (or taken off) for a step up. */
+  gust: 4, gustMore: 0.125, crowd: 8, crowdMore: 0.167, lull: 4.8, lullLess: 0.09, lullMin: 3,
 };
 export const eagerAt = (d: number): number => 1 + PRESS.eager * Math.max(0, d - PRESS.eagerFrom);
 /** Quick work is a square mended in under so many seconds, and so many more for every tear in it: twenty minutes off the night instead of thirty. */
@@ -161,13 +165,16 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
     tears.push({
       x: cx, y: cy, ang, eyelets, burst, brood,
       strain: Math.round(strainAt(d) * (1 + STRAIN.rooms * d) * (0.78 + eyelets * 0.07) * rng.range(0.92, 1.1) * (k === 0 ? 0.85 : 1)),
-      every: Math.max(3, 4.8 - d * 0.09), cap: 8 + Math.floor(d / 6), gust: 4 + Math.floor(d / 8), first: 3.4, opensAt: k === 0 ? 0.55 : 0.25,
+      every: Math.max(PRESS.lullMin, PRESS.lull - d * PRESS.lullLess), cap: Math.floor(PRESS.crowd + d * PRESS.crowdMore), gust: Math.floor(PRESS.gust + d * PRESS.gustMore), first: 3.4, opensAt: k === 0 ? 0.55 : 0.25,
     });
   }
   // One tear a room is choosy about how it is closed.
   if (d >= 1.5 && count >= 3) {
     const want = (src.figures ?? ['running', 'cross']) as readonly ShapeId[], ease: Record<ShapeId, number> = { running: 3, cross: 3, zigzag: 2, snowflake: 1.6, basket: 1.2, star: 0.7 };
-    if (want.length) tears[rng.int(1, count - 1)]!.swatch = rng.weighted([...want], (q) => ease[q]);
+    const t = tears[rng.int(1, count - 1)]!;
+    if (want.length) t.swatch = rng.weighted([...want], (q) => ease[q]);
+    // From the middle of the quilt up it means it.
+    if (d >= PRESS.choosy) t.stubborn = 0.5;
   }
   // Now and then somebody has left pins in: set out like the corners of a figure, for whoever can see it.
   if (d >= 1 && rng.chance(0.42)) {
@@ -197,7 +204,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
     if (src.elites.length) t.burst.unshift(`*${rng.pick(src.elites)}`);
     for (const q of tears) q.swatch = undefined;
     t.swatch = want.length ? rng.weighted([...want], (q) => ask[q]) : 'cross';
-    t.stubborn = true;
+    t.stubborn = 0.35;
   }
   void EYELET_GAP;
   return {

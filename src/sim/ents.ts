@@ -285,8 +285,8 @@ export interface TearOpts {
   gust?: number;
   /** Wants closing with this figure: half as much again if you do. */
   swatch?: ShapeId | null;
-  /** And will hardly give to anything else. */
-  stubborn?: boolean;
+  /** And feels only this much of anything else: 1 if it is not left out. */
+  stubborn?: number;
 }
 
 export const EYELET_GAP = 46;
@@ -330,8 +330,8 @@ export class Tear implements Ent {
   spawned = 0;
   gust: number;
   swatch: ShapeId | null;
-  /** Hardly feels anything but the figure it asks for. */
-  stubborn: boolean;
+  /** How much it feels of anything but the figure it asks for: 1, unless it is the stubborn kind. */
+  stubborn: number;
   /** Seconds since it ripped open. */
   openT = 0;
   /** Pulls that have ended on it. */
@@ -362,7 +362,7 @@ export class Tear implements Ent {
     this.first = o.first ?? 0.5;
     this.gust = o.gust ?? 4;
     this.swatch = o.swatch ?? null;
-    this.stubborn = o.stubborn ?? false;
+    this.stubborn = o.stubborn ?? 1;
     this.spawnT = this.burst.length ? 0.3 : this.first;
   }
 

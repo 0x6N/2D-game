@@ -17,7 +17,8 @@ export interface Scene {
   update(dt: number): void;
   dispose(): void;
   /** Escape / Start pressed with nothing else open. */
-  pause?(): void;
+  /** `away`: nobody asked for it. The window has lost them for a moment, or the screen has gone off. */
+  pause?(away?: boolean): void;
   /** Where the knob for the menu goes, for thumbs: in a fight under the buttons, otherwise in the left-hand corner. Null: nowhere. */
   readonly menuAt?: 'left' | 'right' | null;
   /** In the thick of something: not the moment to slide things in front of it. */
@@ -69,7 +70,10 @@ export class App {
     this.input.onScroll = (px) => void this.ui.scroll(px);
     this.ui.onClear = () => this.input.flush();
     this.input.onUi = (a) => {
-      if (this.ui.action(a)) return;
+      if (this.ui.action(a)) {
+        if (a === 'ok') this.input.answered = true;
+        return;
+      }
       if (a === 'back' || a === 'pause') this.scene?.pause?.();
     };
     for (const t of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(t, () => this.audio.unlock());
@@ -84,7 +88,7 @@ export class App {
     const away = (): void => {
       // Looked away while the next place was still opening: stop there as soon as it has.
       if (this.busy) this.looked = false;
-      else if (!this.manual && !this.autopilot && !this.ui.modal) this.scene?.pause?.();
+      else if (!this.manual && !this.autopilot && !this.ui.modal) this.scene?.pause?.(true);
     };
     window.addEventListener('blur', away);
     window.addEventListener('focus', () => (this.looked = true));
@@ -101,10 +105,12 @@ export class App {
       e.preventDefault();
       if (this.lost) return;
       this.lost = true;
+      this.lostAt = this.input.presses;
       host.append(h('div', { id: 'boot' }, h('div', null, h('p', null, 'The lamp went out. It does that.'), h('button', { style: { 'font-size': '1.2em', 'text-decoration': 'underline' }, onclick: () => location.reload() }, 'Light it again'), h('p', { style: { opacity: '.7' } }, 'Your night is safe as far as the last square you mended.'))));
     });
   }
   private lost = false;
+  private lostAt = 0;
   private looked = true;
 
   apply(): void {
@@ -183,11 +189,15 @@ export class App {
       dress(this.r.atlas, this.coat);
       this.meanwhile?.();
       this.meanwhile = null;
-      this.scene = make();
+      try {
+        this.scene = make();
+      } catch (e) {
+        return this.stuck(e);
+      }
       this.fadeTo = 0;
       if (!this.looked && !this.manual && !this.autopilot) {
         this.looked = true;
-        this.scene.pause?.();
+        this.scene.pause?.(true);
       }
     };
     if (!this.scene) {
@@ -197,6 +207,20 @@ export class App {
       f();
     }
   }
+  /** Something that cannot be got into, or cannot go on. Better to be put back at the front door than left in the dark. */
+  onStuck: (() => void) | null = null;
+  private falls = 0;
+  private stuck(e: unknown): void {
+    console.error(e);
+    // Not even the front door.
+    if (++this.falls > 2 || !this.onStuck) throw e;
+    this.scene?.dispose();
+    this.scene = null;
+    this.trips = 0;
+    this.onStuck();
+  }
+  /** Frames in a row that have gone wrong. One is a hiccup. */
+  private trips = 0;
   private readonly curtain = h('div', { class: 'curtain' });
   private readonly knob = h('div', { class: 'tbtn on tpause', style: { display: 'none' } }, h('span', null, 'II'));
   private knobAt: string | null = null;
@@ -233,7 +257,14 @@ export class App {
   start(): void {
     const tick = (t: number): void => {
       requestAnimationFrame(tick);
-      if (this.manual || this.lost) return;
+      if (this.lost) {
+        // Any button at all lights it again.
+        const n = this.input.presses;
+        this.input.poll(0.016);
+        if (this.input.presses !== n || this.input.presses > this.lostAt) location.reload();
+        return;
+      }
+      if (this.manual) return;
       const real = (t - this.last) / 1000 || 0.016;
       this.last = t;
       this.govern(real);
@@ -307,6 +338,12 @@ export class App {
     // Hearts and clocks go dark with everything else.
     this.curtain.style.opacity = this.fadeNow.toFixed(3);
     this.curtain.style.display = this.fadeNow > 0 ? '' : 'none';
-    this.scene?.update(dt);
+    try {
+      this.scene?.update(dt);
+      this.trips = 0;
+    } catch (e) {
+      if (++this.trips < 20) throw e;
+      this.stuck(e);
+    }
   }
 }

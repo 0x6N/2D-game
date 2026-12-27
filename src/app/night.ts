@@ -95,10 +95,13 @@ export class Night {
 
   /** Somebody has stopped, given up, or gone to another window. Whatever this night was still in the middle of comes to nothing. */
   gone = false;
+  /** The night as it was when she went into the fight she is in. A fight left in the middle was never begun: nothing used up, and nothing gained. */
+  private door: string | null = null;
   save(): void {
     if (this.gone) return;
     // However it ended, a night is kept until the morning has been seen (Game.settle puts it away): it is worth coming back for.
-    saveJson('run', this.run);
+    if (this.door !== null) store.set('run', this.door);
+    else saveJson('run', this.run);
     saveJson('meta', this.meta);
   }
 
@@ -198,6 +201,7 @@ export class Night {
 
   private prepare(w: World): void {
     const run = this.run;
+    this.door = JSON.stringify(run);
     this.roomHurt = this.fetched = this.fetchedPull = 0;
     this.toll.clear();
     w.levels = { ...run.slips };
@@ -307,6 +311,7 @@ export class Night {
 
   /** Into the pocket. Safe to do twice: what is picked up after the last knot is counted then. */
   private bank(r: RoomResult): void {
+    this.door = null;
     const run = this.run, n = r.world.n, hp = r.world.player.hp, b = (n['buttons'] ?? 0) - (n['banked'] ?? 0);
     n['banked'] = n['buttons'] ?? 0;
     run.buttons += b;
@@ -329,6 +334,12 @@ export class Night {
       patches: this.run.squares.filter((q) => q.state === 'mended' && q.patch && PATCHES.has(q.patch)).map((q) => ({ id: q.patch!, fabric: q.fabric, on: linkOf(this.run, q, isHeirloom(PATCHES)).matched })),
       met: this.meta.learned.includes('mend') ? this.meta.met : undefined,
       known: new Set<string>([...Object.keys(this.meta.patterns), ...Object.keys(this.run.stats.patterns)]),
+      // It is over the moment it happens, whatever anybody does with the window while she comes apart.
+      onFell: () => {
+        this.door = null;
+        this.run.over = 'fell';
+        this.save();
+      },
       onDeath: (r: RoomResult) => {
         this.leaveThread(r.world);
         this.bank(r);
@@ -690,8 +701,8 @@ export class Night {
   private seam(): void {
     const run = this.run, b = this.bossFor(run.seams);
     const cross = (): void => {
-      run.hp = Math.min(run.hpMax, run.hp + mercy(run).seam);
       crossSeam(run);
+      run.hp = Math.min(run.hpMax, run.hp + mercy(run).seam);
       // Nobody needs a strip of binding for a quilt that is finished, unless there is somebody waiting at the top.
       if (!run.over || (run.over === 'finished' && (run.mode === 'sleepless' || (!this.meta.done && this.meta.words.length >= SLOTS.length)))) (run.owe ??= {}).binding = true;
       this.save();

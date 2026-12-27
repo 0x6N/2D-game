@@ -159,6 +159,10 @@ export class UI {
   onClear: (() => void) | null = null;
 
   /** Shows a layer and gives it keyboard/pad focus until closed. */
+  /** Everything off the table. */
+  clear(): void {
+    for (const n of this.nav.splice(0)) n.el.remove();
+  }
   push(el: HTMLElement, back: (() => void) | null = null, focus?: HTMLElement, calm = 260): () => void {
     // In front of the curtain, whatever is going on behind it. Cards make a noise when they are put down, unless whatever brought this one already did.
     if (performance.now() - this.heard > 90) this.onSound('ui.page');
@@ -219,9 +223,12 @@ export class UI {
     return true;
   }
 
+  /** Buttons that stand about on a scene itself, and not on a card. Keys and pads reach them whenever there is no card in the way. */
+  standing: HTMLElement | null = null;
+
   action(a: UiAction): boolean {
-    const top = this.nav[this.nav.length - 1];
-    if (!top) return false;
+    const top = this.nav[this.nav.length - 1] ?? (this.standing?.isConnected ? { el: this.standing, back: null, since: 0, latest: 0 } : undefined);
+    if (!top || (top.el === this.standing && (a === 'back' || a === 'pause' || a === 'alt'))) return false;
     const cur = document.activeElement as HTMLElement | null, inside = cur && top.el.contains(cur) ? cur : null;
     const handled = inside?.dispatchEvent(new CustomEvent('ui', { bubbles: true, cancelable: true, detail: a })) === false;
     if (handled) return true;

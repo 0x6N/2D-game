@@ -400,7 +400,7 @@ export const award = (app: App, list: readonly Badge[]): void => {
   }));
 };
 
-const LEAVE = /^(Done|That will|Back\b|Another time|Not yet|Never mind|Just an ordinary|Neither|They fit)/;
+const LEAVE = /^(Done|That will|Leave them|Back\b|Another time|Not yet|Never mind|Just an ordinary|Neither|They fit)/;
 export interface ChoiceOpt {
   label: string;
   note?: string;

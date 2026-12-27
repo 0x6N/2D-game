@@ -79,6 +79,13 @@ export class Game {
       if (e.key === 'whipstitch.meta' && e.newValue && !store.frozen) void this.elsewhere();
     });
     store.probe();
+    app.onStuck = () => {
+      this.night = null;
+      this.app.run = null;
+      this.app.ui.clear();
+      this.title();
+      void notice(this.app, 'A dropped stitch', 'Something has come apart that is not supposed to. Everything up to the last square you mended is safe, and so is the box.');
+    };
     store.onWrite = () => this.shelf.touch();
     document.addEventListener('visibilitychange', () => document.hidden && this.shelf.touch(true));
     Object.assign(COUNTS, { buttons: BUTTON_LIST.length, memories: MEMORY_LIST.length, trials: PUZZLES.length });

@@ -412,7 +412,7 @@ export class PhoneScene extends Tableau {
     }, [-900, -560, 1800, 1160], 12, 1.2);
     this.onPause = o.onPause;
     app.r.atlas.warm((n) => /^(story\/(phone_|number)|nell\/(arm|grip|point))/.test(n));
-    this.cam.zoom = this.fit(880, 560);
+    this.sees = [880, 560];
     this.cam.y = 40;
     this.begin(this.perform());
   }
@@ -577,7 +577,7 @@ export class EpilogueScene extends Tableau {
       }
     }, [-900, -560, 1800, 1160], 8, 1.2);
     this.onPause = o.onPause;
-    this.cam.zoom = this.fit(760, 480);
+    this.sees = [760, 480];
     this.begin(this.perform());
   }
 

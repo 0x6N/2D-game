@@ -46,7 +46,7 @@ export abstract class Directed implements Scene {
   private skipTag: HTMLElement | null = null;
   /** Set when the player has seen this before: holding a key skips to the end. */
   onSkip: (() => void) | null = null;
-  onPause: (() => void) | null = null;
+  onPause: ((away: boolean) => void) | null = null;
 
   constructor(protected readonly app: App, mood: Mood) {
     this.mood = { ...mood };
@@ -70,8 +70,9 @@ export abstract class Directed implements Scene {
     this.play = null;
     this.side = [];
   }
-  pause(): void {
-    this.onPause?.();
+  /** `away`: nobody asked for it, they are only looking at something else. */
+  pause(away = false): void {
+    this.onPause?.(away);
   }
 
   // ------------------------------------------------------------------ vocabulary
