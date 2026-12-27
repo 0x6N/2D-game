@@ -6,6 +6,8 @@ import { score } from './meta.ts';
 const PATCH: Record<Fabric, string> = { cotton: '🟥', denim: '🟦', silk: '🟩', velvet: '🟪', wool: '🟨', lace: '⬜' };
 
 export const nth = (n: number): string => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][n - 1] ?? `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+/** 27 December. (The post goes by its own date, wherever anybody is and however late they finish it.) */
+export const dated = (day: string): string => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 /** On what terms: which go it was, and whether Settings had been asked for any help. Everybody gets the same quilt, and ought to be able to tell what they are looking at. */
 export const terms = (run: RunState): string => `${nth(run.go ?? 1)} go${run.gentle ? ', with some help' : ''}`;
 

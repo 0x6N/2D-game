@@ -390,7 +390,7 @@ export const morningCard = (app: App, o: { /** What the button says, if it is no
   // The quilt has the whole height to itself. Everything there is to say about it goes beside it, and scrolls if it must.
   const panel = h('div', { class: 'panel morning linen drop' }, h('div', { class: 'pic pop' }, o.picture), h('div', { class: 'grow col' }, h('div', { class: 'scroll on body' },
     h('h1', null, o.name), h('p', { class: 'how' }, rich(o.how)), h('div', { class: 'stitch' }),
-    h('div', { class: 'figs' }, ...o.rows.map(([a, b]) => h('div', { class: 'fig' }, h('span', null, a), h('b', null, b)))),
+    h('div', { class: 'figs' }, ...o.rows.map(([a, b]) => h('div', { class: `fig ${a.length + b.length > 27 ? 'wide' : ''}` }, h('span', null, a), h('b', null, b)))),
     o.best ? h('p', { class: 'red small' }, 'Your best single pull so far.') : null,
     ...(o.news ?? []),
     o.found.length ? h('p', { class: 'small' }, `In your pocket: a button off ${o.found.join('; one off ')}.`) : null,

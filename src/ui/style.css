@@ -253,5 +253,5 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .cross .grow>b{display:block;font:400 calc(22*var(--u)*var(--text)) 'Caprasimo'} .cross .grow>small{display:block;font-size:calc(18*var(--u)*var(--text));color:#5f4b43;line-height:1.25} .cross .of{flex:none;font:400 calc(21*var(--u)*var(--text)) 'Caprasimo';color:var(--red);animation:pop .4s 2.3s backwards}
 @keyframes sewn{from{clip-path:polygon(0 100%,0 100%,0 100%)}to{clip-path:polygon(0 100%,0 -100%,200% 100%)}} @keyframes sewnback{from{clip-path:polygon(0 0,0 0,0 0)}to{clip-path:polygon(0 0,200% 0,0 200%)}}
 .hearts .lost{animation:lostheart .7s ease-out} @keyframes lostheart{0%{transform:scale(1.7) rotate(-14deg);opacity:1;filter:brightness(1.5)}45%{opacity:1}100%{transform:none}}
-.figs{display:grid;grid-template-columns:1fr 1fr;column-gap:calc(30*var(--u))} .figs .fig{padding:calc(5*var(--u)) 0} .figs .fig:first-child:nth-last-child(odd){grid-column:1/-1} .figs .fig span{min-width:0}
+.figs{display:grid;grid-auto-flow:dense;grid-template-columns:1fr 1fr;column-gap:calc(30*var(--u))} .figs .fig{padding:calc(5*var(--u)) 0} .figs .fig.wide{grid-column:1/-1} .figs .fig span{min-width:0}
 @media (min-aspect-ratio:1/1){.prompt.coach.high.seam{bottom:auto;top:calc(92*var(--u))}}
