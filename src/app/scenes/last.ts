@@ -422,10 +422,11 @@ export class LastSquare extends LastStage {
         this.app.audio.note(ps.indexOf(p), 0.8, clamp(p.x / 640, -0.7, 0.7));
         this.app.audio.sfx('stitch', { pan: clamp(p.x / 640, -0.7, 0.7) });
       }
-      const n = w.thread.beads.length;
-      if (n > 0 && told < 2) {
+      // (For a thumb those words are the button itself. It is there for as long as there is anything to pull; anybody else has only to be told once, and again when there is nothing else left to do.)
+      const n = w.thread.beads.length, thumb = this.app.input.device === 'touch';
+      if (n > 0 && (told < 2 || thumb || n >= ps.filter((p) => !p.n['sewn'] && !p.n['due']).length)) {
         this.hint('{pull} to pull it tight||{pull} it tight');
-        told = 1;
+        told = Math.max(told, 1);
       } else if (n === 0 && told !== 1) this.hint('{lunge} Go through the letters||**Tap** a letter, and go through it');
       else if (told === 1 && n === 0) {
         this.hint('');

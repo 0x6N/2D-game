@@ -400,6 +400,16 @@ export default async (page, api) => {
       await settled(); await wait(600);
       const purse = () => page.evaluate(() => window.game.meta.buttons);
       await tap('Safety'); const once = await purse(); await tap('Safety'); ok(once === 640 && (await purse()) < 640, 'the first tap says which, and the second one buys', [once, await purse()]);
+      // The story's own act, a letter at a time: whoever pulls after the first one can still pull after the others.
+      await page.evaluate(() => window.app.ui.clear()); await jump('word', 1); await ff(6);
+      const left = () => page.evaluate(() => (window.app.scene.w?.props ?? []).filter((p) => p.def.id === 'story-letter' && !p.dead && !p.n.sewn && !p.n.due && !p.strung).map((p) => window.app.toScreen(p.x, p.y)));
+      const says = () => page.evaluate(() => [...document.querySelectorAll('.prompt.tapme')].filter((e) => /Pull/.test(e.textContent)).map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })[0] ?? null);
+      const go = async () => { const l = await left(); if (l.length) { await t('touchStart', l[0][0], l[0][1]); await t('touchEnd'); await wait(30); await ff(0.9); } return l.length; };
+      for (let i = 0; i < 12 && !(await left()).length; i++) await ff(1);
+      for (let i = 0; i < 4 && (await left()).length === 6; i++) await go();
+      let b = await says(); ok(b !== null, 'one letter on the thread, and it can be pulled');
+      if (b) { await t('touchStart', b[0], b[1]); await t('touchEnd'); await wait(120); await ff(1.2); }
+      for (let i = 0; i < 16 && (await go()); i++); await ff(0.5); b = await says(); ok(b !== null, 'and the rest of them, after that', await page.evaluate(() => document.querySelector('.prompt')?.textContent));
       await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }); await page.setViewportSize(was); await ff(0.2);
     },
     async wick() {
