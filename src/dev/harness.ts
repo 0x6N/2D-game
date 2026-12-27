@@ -19,7 +19,9 @@ import { STAGES, defineMotif } from '../art/motifs/index.ts';
 import { DRESS, inDress } from '../art/coats.ts';
 import { dollArm, dollBody, dollHead, dollKnot, dollLeg, dollNeedle } from '../art/doll.ts';
 import { Rig, drawDoll } from '../view/rigs.ts';
-import type { Emb } from '../art/emb.ts';
+import { Emb } from '../art/emb.ts';
+import { bindingIcon } from '../art/bindings.ts';
+import { place } from '../art/box.ts';
 import { patchIcon } from '../art/icons.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { Weave } from '../art/emb.ts';
@@ -155,6 +157,12 @@ export const start = (canvas: HTMLCanvasElement, o: FilmOpts): void => {
     const ids = o.id.split(',').filter(Boolean), motif = o.kind === 'motifs', gx = motif ? 210 : 158, cols = Math.min(ids.length, motif ? 5 : 7), rows = Math.ceil(ids.length / cols);
     for (const id of ids) {
       if (motif) defineMotif(r.atlas, id);
+      else if (id.startsWith('binding.')) r.atlas.define(`sheet/${id}`, (e) => {
+        e.fabric(S.rect(-60, -60, 120, 120, 5), { color: 0xf0e2c6, weave: Weave.Linen, puff: 6, lift: 0.5, shadow: 0.3 });
+        const one = new Emb(7);
+        bindingIcon(id.slice(8))(one);
+        place(e, one, 0, 0, 0, 1.9);
+      });
       else r.atlas.define(`sheet/${id}`, (e) => {
         const f = PATCHES.get(id)?.fabric ?? 'cotton', look = FABRIC[f];
         e.fabric(S.rect(-74, -74, 148, 148, 5), { ...look.cloth, puff: 24, lift: 0.62, shadow: 0.35 });

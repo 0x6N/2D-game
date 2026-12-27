@@ -47,6 +47,15 @@ The three stems of a fight lie within about a decibel and a half of each other, 
 **Tuning.** The sampled soloists are up to a fifth of a semitone out, differently on every few keys. `lib.intonate` turns the string back before every note of a single line (cello, violin, fiddle, viola, flute, oboe, bassoon, whistle). It is automatic. Pianos, harps and sections
 are close enough. Two notes a semitone or a tone apart below E3 must never ring together: let the first one go.
 
+**Touch.** Nor is any of them even from key to key: the plucked bass is 6 dB louder from F2 to A flat, the violas honk on B3 and C4, the bassoon mumbles from D4 to E4, the bandoneon from C#4 to A4. `lib.even_touch(c)` as the last thing in
+`build()` puts the plucked ones right and leaves each player exactly as loud as before; `lib.uneven_breath` says how much a blown one needs. (box, tea, trial, title, ending and credits have their own tables. Do not do it twice.)
+
+**The calm.** Between fights only `base` is heard, for longer than anybody composing a fight remembers. Somebody in it must always be singing something: the window in the garden, the cello in the harbour (the chase, four times as slow), the bandoneon in the theatre, the mutter in the kitchen.
+And it has to come out of a laptop: listen to it with everything below 250 Hz taken away.
+
+**The last note.** Nobody but the ending gets to finish the lullaby on its own last note. The star in the theatre does a higher one instead.
+
 **Where a file starts.** The game drops the needle a quarter of a second in. Cues that are met in silence or in the dark (title, box, map, dawn) therefore start a little before bar 1, on the upbeat; their chord maps are turned with them (`TURN`).
+`CHORD_MAP` counts from the start of the file; the game counts from where the needle comes down. `render_all.py` moves the maps up by that quarter of a second when it writes `music.json` (so `audio.ts` must not). `render_all.py --maps` rewrites the maps and renders nothing.
 
 **Afterwards.** `python3 render_all.py cue_x`, then `python3 verify.py` (every file there, long enough, loops joined, chord maps in order, R128 loudness).

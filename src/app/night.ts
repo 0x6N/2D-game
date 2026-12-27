@@ -38,6 +38,7 @@ import { spritesOf } from '../art/creatures/index.ts';
 import { MOTIFS } from '../art/motifs/index.ts';
 import { dress } from '../art/coats.ts';
 import { said } from '../content/meant.ts';
+import { bindingIcon } from '../art/bindings.ts';
 import { inBag } from '../run/ragbag.ts';
 import { segIntersect } from '../core/math.ts';
 import { NELL } from '../content/bosses/nell.ts';
@@ -452,7 +453,7 @@ export class Night {
     goods.push({ label: 'Re-cover a patch', note: 'Same patch, different cloth. Useful if it is sitting next to the wrong people.', price: 14, buy: async () => {
       const s = await this.pickPatch('Which one?', 'He holds up swatches.');
       if (!s) return false;
-      const f = await choose(this.app, { title: 'In what?', text: 'Mind the nap.', options: FABRICS.map((k) => ({ label: FABRIC[k].name, note: FABRIC[k].about, disabled: k === s.fabric })) });
+      const f = await choose(this.app, { title: 'In what?', text: 'Mind the nap.', options: FABRICS.map((k) => ({ label: FABRIC[k].name, note: FABRIC[k].about, disabled: k === s.fabric, icon: this.app.ui.icon(`pack.${k}`, (e) => emblem(e, k, 1)) })) });
       s.fabric = FABRICS[f]!;
       return true;
     } });
@@ -619,7 +620,7 @@ export class Night {
     const run = this.run, rng = this.rng('binding');
     const three = rng.shuffle(BINDINGS.filter((b) => !run.bindings.includes(b.id))).slice(0, 3);
     if (!three.length) return;
-    const i = await choose(this.app, { title: 'The seam holds', text: 'Two stuffing back, and enough binding left over for one good strip of it.', options: three.map((b) => ({ label: b.name, note: b.text })) });
+    const i = await choose(this.app, { title: 'The seam holds', text: 'Two stuffing back, and enough binding left over for one good strip of it.', options: three.map((b) => ({ label: b.name, note: b.text, icon: this.app.ui.icon(`binding.${b.id}`, bindingIcon(b.id)) })) });
     const b = three[i]!;
     run.bindings.push(b.id);
     b.take?.(run);

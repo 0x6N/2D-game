@@ -26,7 +26,7 @@ export default async (page, api) => {
             const f = v.frame.bind(v);
             v.thrifty = true;
             let k = 0;
-            v.frame = (...x) => { if (k++ % 9 === 0) f(...x); };
+            v.frame = (...x) => { if (k++ % 40 === 0) f(...x); };
           }
           a.frame(dt);
         }
@@ -77,7 +77,7 @@ export default async (page, api) => {
   const shot = async (k) => {
     if (!SHOTS || seen.has(k)) return;
     seen.add(k);
-    await page.evaluate(() => { const v = window.app.scene?.view; window.app.frame(0.016); for (let i = 0; i < 9; i++) if (v) window.app.frame(0.016); });
+    await page.evaluate(() => { const v = window.app.scene?.view; window.app.frame(0.016); for (let i = 0; i < 40; i++) if (v) window.app.frame(0.016); });
     await page.waitForTimeout(400);
     await api.shot(`${SHOTS}/${String(seen.size).padStart(2, '0')}-${k.replace(/[^a-z0-9]+/gi, '_')}.png`);
   };
@@ -218,7 +218,7 @@ export default async (page, api) => {
       continue;
     }
     if (s.kind === 'RoomScene') {
-      if (wait === 0) rooms++;
+      if (wait === 0) { rooms++; if (process.env.TALK) say(`  room ${rooms} ${JSON.stringify(s.run)}`); }
       wait += 2;
       if (wait > 420) { fault(`a fight that will not end: ${JSON.stringify(s.run)}`); await page.evaluate(() => { window.app.scene.world.player.hp = 0; }); wait = 1; }
       await run(2);

@@ -16,7 +16,7 @@ import { bindingById } from '../content/bindings.ts';
 import { notionById } from '../content/notions.ts';
 import { PATTERNS, type PatternId } from '../sim/patterns.ts';
 
-export const patchThumb = (app: App, id: string, f: (typeof FABRICS)[number]): HTMLElement => app.ui.icon(`patch.${id}`, (e) => {
+export const patchThumb = (app: App, id: string, f: (typeof FABRICS)[number]): HTMLElement => app.ui.icon(`patch.${id}.${f}`, (e) => {
   emblem(e, f, 1);
   patchIcon(id)?.(e, 0, 0, 0.62);
 }, 1.5);

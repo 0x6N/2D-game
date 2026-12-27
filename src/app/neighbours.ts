@@ -165,7 +165,7 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
     const list = [...PATCHES.values()].filter((p) => p.fabric === f);
     return [h('h2', { class: 'fabhead' }, FABRIC[f].name, h('small', null, ` ${list.filter((p) => m.patches.includes(p.id)).length} of ${list.length}`)), h('div', { class: 'grid' }, ...list.map((p) => {
       const seen = m.patches.includes(p.id);
-      return h('div', { class: `cell ${seen ? '' : 'unseen'}` }, app.ui.icon(`patch.${p.id}`, (e) => { emblem(e, f, 1); patchIcon(p.id)?.(e, 0, 0, 0.62); }, 1.5), h('b', null, seen ? p.name : '...'), h('small', null, seen ? p.text : bag.has(p.id) ? 'Not yet mended' : 'Not in the ragbag yet'));
+      return h('div', { class: `cell ${seen ? '' : 'unseen'}` }, app.ui.icon(`patch.${p.id}.${f}`, (e) => { emblem(e, f, 1); patchIcon(p.id)?.(e, 0, 0, 0.62); }, 1.5), h('b', null, seen ? p.name : '...'), h('small', null, seen ? p.text : bag.has(p.id) ? 'Not yet mended' : 'Not in the ragbag yet'));
     }))];
     });
   }],
