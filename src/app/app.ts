@@ -264,6 +264,7 @@ export class App {
     this.knobAt = at;
     this.knob.firstElementChild!.textContent = s?.menuIs ?? 'II';
     this.knob.style.display = at ? '' : 'none';
+    this.ui.root.classList.toggle('knobbed', at === 'right');
     this.knob.classList.toggle('left', at === 'left');
   }
 

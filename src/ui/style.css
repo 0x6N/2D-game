@@ -238,3 +238,5 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 @media (max-aspect-ratio:1/1){.panel.morning .row{align-items:stretch} .panel.morning .row .btn{flex:1 1 0;padding-left:.4em;padding-right:.4em}}
 /* Upright, the foot of the glass is where the thumbs are. What is said goes to the top, under the stitches. */
 @media (max-aspect-ratio:1/1){.prompt.coach:not(.high){bottom:auto;top:calc(158*var(--u) + env(safe-area-inset-top))}}
+/* Upright the knob is in the top row, beside the buttons in her pocket, and not underneath them: there is cloth there, and holes in it, and a tap on one of those is not meant for the knob. */
+@media (max-aspect-ratio:1/1){.tpause:not(.left){top:calc(5px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));width:40px;height:40px} .knobbed .hud .tr{right:calc(58px + env(safe-area-inset-right))}}
