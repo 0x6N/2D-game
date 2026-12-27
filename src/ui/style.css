@@ -99,6 +99,8 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .titlemenu.rise{animation-name:riseC} @keyframes riseC{from{opacity:0;transform:translate(-50%,calc(22*var(--u)))}to{opacity:1;transform:translate(-50%,0)}}
 .prompt.rise,.caption.rise{animation-name:riseC}
 
+.corner{position:absolute;right:calc(26*var(--u) + env(safe-area-inset-right));bottom:calc(20*var(--u));font-size:calc(19*var(--u)*var(--text));color:#6b4d52;text-decoration:underline dashed;text-underline-offset:.25em;padding:.3em .5em} .corner:hover{color:var(--red)}
+
 /* ---- panels */
 .center{align-items:center;justify-content:center} .veil{background:rgba(13,9,24,.62);animation:fade .2s both}
 .panel{width:min(calc(720*var(--u)),94vw);max-height:92vh;display:flex;flex-direction:column} .panel.wide{width:min(calc(1010*var(--u)),96vw)} .panel.narrow{width:min(calc(470*var(--u)),92vw)}

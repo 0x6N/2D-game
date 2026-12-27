@@ -53,6 +53,7 @@ export class TitleScene implements Scene {
   private close: (() => void) | null = null;
   private awake: boolean;
   private strung = 0;
+  private readonly presses: number;
 
   constructor(private readonly app: App, private readonly o: TitleOpts) {
     app.r.mood = { ...DEFAULT_MOOD, ambientK: 0.7, keyK: 0.98, vignette: 0.5, void0: 0x0d0c18, void1: 0x1c1932 };
@@ -70,12 +71,19 @@ export class TitleScene implements Scene {
     this.view.faded = 0;
     this.view.fixedCam = { x: 0, y: 10, zoom: 0.86 };
     this.foley = new Foley(app.audio, w, () => 0, () => 640);
+    this.presses = app.input.presses;
     this.awake = !o.fresh;
     this.view.asleep = o.fresh;
     this.prompt = h('div', { class: 'prompt ink' });
     app.ui.root.append(this.prompt);
     if (!o.fresh) this.openMenu();
+    else {
+      // No menu yet, but anyone who needs bigger words or other keys should not have to earn them.
+      this.corner = h('button', { class: 'corner on', tabindex: '-1', onclick: () => o.onSettings() }, 'Settings');
+      app.ui.root.append(this.corner);
+    }
   }
+  private corner: HTMLElement | null = null;
 
   private openMenu(): void {
     const u = this.app.ui, o = this.o;
@@ -92,6 +100,7 @@ export class TitleScene implements Scene {
     this.view.dispose();
     this.prompt.remove();
     this.menu?.remove();
+    this.corner?.remove();
     this.close?.();
   }
   pause(): void {
@@ -124,7 +133,8 @@ export class TitleScene implements Scene {
     if (!app.ui.modal) {
       app.hands(this.inp, w);
       if (!this.awake) {
-        if (this.inp.lunge || this.inp.pull || this.inp.mx || this.inp.my) {
+        // Anything means anything.
+        if (app.input.presses !== this.presses || this.inp.lunge || this.inp.pull || this.inp.mx || this.inp.my) {
           this.awake = true;
           this.view.asleep = false;
           this.t = 0;

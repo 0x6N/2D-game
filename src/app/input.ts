@@ -72,6 +72,11 @@ export class Input {
   private tapAt: [number, number] | null = null;
   /** Distance in CSS pixels to where the last lunge was asked to go, or null for as far as it will. */
   reachPx: number | null = null;
+  /** Counts every press of anything at all. */
+  presses = 0;
+  /** When the mouse last moved, and whether the last lunge was asked for on the keyboard. */
+  private mouseT = -1e9;
+  private byKey = false;
   private readonly off: (() => void)[] = [];
 
   constructor(private readonly el: HTMLElement) {
@@ -82,6 +87,7 @@ export class Input {
     on('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       this.setDevice('kbm');
+      if (!e.repeat) this.presses++;
       const code = e.code;
       // Menus press their own buttons (see UI.action), so a key and a pad do exactly the same thing.
       if (this.capture && (code === 'Tab' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter' || code.startsWith('Arrow'))) e.preventDefault();
@@ -96,12 +102,17 @@ export class Input {
     on('mousemove', (e) => {
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
-      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.setDevice('kbm');
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) {
+        this.setDevice('kbm');
+        this.mouseT = performance.now();
+      }
     });
     const md = (e: MouseEvent): void => {
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
       this.setDevice('kbm');
+      this.presses++;
+      this.mouseT = performance.now();
       this.down.add(`Mouse${e.button}`);
       this.press(`Mouse${e.button}`);
     };
@@ -122,6 +133,7 @@ export class Input {
   }
 
   private press(code: string): void {
+    if (this.binds.lunge.includes(code)) this.byKey = !code.startsWith('Mouse');
     for (const a of Object.keys(this.binds) as Action[]) if (this.binds[a].includes(code)) this.pressed.add(a);
   }
 
@@ -174,6 +186,7 @@ export class Input {
     now.forEach((v, i) => {
       if (v && !this.padPrev[i]) {
         this.setDevice('pad');
+        this.presses++;
         for (const a of Object.keys(PAD_BINDS) as Action[]) if (PAD_BINDS[a].includes(i)) this.pressed.add(a);
         const ui: Record<number, UiAction> = { 0: 'ok', 1: 'back', 2: 'alt', 3: 'alt', 4: 'tabL', 5: 'tabR', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
         if (ui[i]) this.onUi?.(ui[i]);
@@ -230,7 +243,8 @@ export class Input {
         this.reachPx = len(ax, ay) + 26;
       } else if (mx || my) [ax, ay] = [mx, my];
       out.assist = this.tapAt ? 0.16 : 0.3;
-    } else if (this.aimMode === 'cursor') {
+    } else if (this.aimMode === 'cursor' && !(this.byKey && performance.now() - this.mouseT > 4000)) {
+      // (Somebody playing on the keyboard alone lunges where she is walking, not at a pointer nobody is holding.)
       [ax, ay] = [this.mouseX - px, this.mouseY - py];
       this.reachPx = len(ax, ay);
     }
@@ -258,6 +272,7 @@ export class Input {
     el.addEventListener('touchstart', (e) => {
       e.preventDefault();
       this.setDevice('touch');
+      this.presses++;
       for (const t of Array.from(e.changedTouches)) {
         const left = t.clientX < window.innerWidth * 0.42 && !this.touches.some((q) => q.role === 'move');
         this.touches.push({ id: t.identifier, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: performance.now(), fired: false, role: left ? 'move' : 'swipe' });
