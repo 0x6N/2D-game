@@ -333,10 +333,15 @@ export default async (page, api) => {
       const last = await on(), was = await top(); for (let i = 0; i < 3; i++) { await page.evaluate(() => window.app.ui.action('down')); await wait(250); }
       ok((await on()) === last && (await top()) > was, 'and then down the page', [last, await on(), was, await top()]);
       await page.evaluate(() => window.app.ui.action('up')); await wait(60); ok((await on()) !== last, 'and up again', [last, await on()]);
+      // Where the buttons are underneath, down moves what is above them.
+      await fresh(); await jump('map', 3); await page.evaluate(() => { window.app.settings.textScale = 1.3; window.app.apply(); const g = window.game, r = g.night.run; Object.assign(g.meta, { chart: {}, maxLoose: 3, done: true, patches: [] }); r.mode = 'night'; r.looseThreads = 3; r.stats.hurt = 1; r.clock = 300; r.seams = 4; r.over = 'finished'; g.morning(r, ''); }); await wait(700);
+      const body = () => page.evaluate(() => { const b = document.querySelector('.morning .body'); return [b.scrollTop, b.scrollHeight - b.clientHeight]; }), b0 = await body(); await page.evaluate(() => window.app.ui.action('down')); await wait(300); const b1 = await body();
+      await page.evaluate(() => window.app.ui.action('up')); await wait(300); const b2 = await body();
+      ok(b0[1] > 0 && b1[0] > 0 && b2[0] < b1[0], 'down moves the page over the buttons, and up moves it back', [b0, b1, b2]);
     },
     // Her last picture is something that happens, and it is over before the front door comes up again.
     async lastpicture() {
-      await fresh(); await jump('epilogue'); const at = () => page.evaluate(() => { const s = window.app.scene; return { scene: s.constructor.name, laid: s.laid?.filter((k) => k > 0.9).length, stuck: s.stuck, night: s.night, bare: s.pose?.bare, line: s.line2, awake: s.awake?.filter((k) => k > 0.9).length }; });
+      await fresh(); await jump('epilogue'); const at = () => page.evaluate(() => { const s = window.app.scene; return { scene: s.constructor.name, laid: s.laid?.filter((k) => k > 0.9).length, stuck: s.stuck, night: s.night, bare: s.pose?.bare, line: s.line2, awake: Array.isArray(s.awake) ? s.awake.filter((k) => k > 0.9).length : null }; });
       const till = async (f, max) => { for (let t = 0; t < max; t += 1) { const q = await at(); if (f(q)) return q; await ff(1, 0.1); } return at(); };
       let q = await till((s) => s.laid === 6, 34); ok(q.laid === 6 && q.night === 0, 'six scraps by daylight', q);
       q = await till((s) => s.stuck && s.night >= 1, 12); ok(q.stuck && q.night >= 1 && q.bare, 'the needle is left standing in it at night', q);

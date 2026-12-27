@@ -611,15 +611,17 @@ export class EpilogueScene extends Tableau {
   private readonly flowers: { n: string; x: number; y: number; rot: number; s: number; t: number }[] = [];
 
   constructor(app: App, private readonly o: { onDone: () => void; onPause: () => void }) {
+    // (As wide a table as the glass is wide, or as deep as it is high.)
+    const [W, H] = app.r.viewW < app.r.viewH ? [480, 860] : [900, 580];
     super(app, { ...HALL, key: 0xffe2b8, keyK: 0.98, ambientK: 0.58, vignette: 0.36 }, (e) => {
       // The table under the window, in the morning.
-      e.fabric(S.rect(-900, -560, 1800, 1160, 0), { color: 0x9a6b45, weave: Weave.Corduroy, pitch: 6, puff: 0, shadow: 0 });
-      for (let j = 0; j < 6; j++) e.line(-900, -500 + j * 196, 900, -500 + j * 196, 0x6b4630, { w: 5, shadow: 0.2 });
+      e.fabric(S.rect(-W, -H, W * 2, H * 2, 0), { color: 0x9a6b45, weave: Weave.Corduroy, pitch: 6, puff: 0, shadow: 0 });
+      for (let j = Math.ceil((-H + 500) / 196); -500 + j * 196 < H; j++) e.line(-W, -500 + j * 196, W, -500 + j * 196, 0x6b4630, { w: 5, shadow: 0.2 });
       for (let i = 0; i < 40; i++) {
         const x = (e.rnd() - 0.5) * 1500, y = (e.rnd() - 0.5) * 900, a = e.rnd() * 6.28, l = 14 + e.rnd() * 40;
         e.stem(S.curve(S.pts(x, y, x + Math.cos(a) * l * 0.5 + 5, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l + 6)), [0xd2332e, 0xe9b44c, 0x3f9a92, 0xf6eed6, 0x41608f][i % 5]!, { w: 1.7 });
       }
-    }, [-900, -560, 1800, 1160], 8, 1.2);
+    }, [-W, -H, W * 2, H * 2], 8, 1.2);
     this.onPause = o.onPause;
     const a = app.r.atlas;
     SCRAPS.forEach(([f], i) => a.define(`epi/${i}`, scrap(f), 2));
@@ -635,9 +637,10 @@ export class EpilogueScene extends Tableau {
 
   protected paint(b: Batch, rb: Ribbons, cv: CamVec): void {
     const g = ease(this.gone), nt = this.night, q = this.pose, hd = this.hand, k = ease(this.near);
-    this.cam.x = lerp(0, -38, k);
+    const up = this.app.r.viewW < this.app.r.viewH;
+    this.cam.x = lerp(up ? -14 : 0, up ? -30 : -38, k);
     this.cam.y = lerp(0, -4, k);
-    this.cam.zoom = this.fit(lerp(760, 610, k), lerp(480, 385, k));
+    this.cam.zoom = this.fit(up ? lerp(590, 560, k) : lerp(760, 610, k), lerp(480, 385, k));
     // The window: the sun goes round, and later on it is the moon. In between there is nothing in it.
     const sun = clamp01(1 - nt * 2.4), moon = clamp01(nt * 2.2 - 1.2);
     if (sun > 0) b.draw('story/window', 60 + nt * 90, -20, { sx: 2.4, a: 0.35 * this.lamp * sun, glow: 0.25 * this.lamp * sun });

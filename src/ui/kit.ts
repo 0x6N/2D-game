@@ -305,11 +305,11 @@ export class UI {
       }
     }
     // A page of reading has nothing on it to go to: up and down move the page, until there is no more of it.
-    // (Unless there is a column of buttons down the side of it. Then they go down the buttons, and only then down the page.)
+    // (From a button underneath it as well, if there is nothing further down to go to. And unless there is a column of buttons down the side of it. Then they go down the buttons, and only then down the page.)
     const page = this.long;
     if ((a === 'up' || a === 'down') && page && !page.contains(inside) && !this.focusables(page).length) {
       const pr = page.getBoundingClientRect(), beside = (q: DOMRect): boolean => q.right <= pr.left + 4 || q.left >= pr.right - 4, below = r.top >= pr.bottom - 4;
-      if (!(best && beside(r) && beside(best.getBoundingClientRect())) && (a === 'down' ? !below : below || page.scrollTop > 0) && this.scroll((a === 'down' ? 1 : -1) * page.clientHeight * 0.3)) return true;
+      if (!(best && beside(r) && beside(best.getBoundingClientRect())) && (a === 'down' ? !below || !best : below || page.scrollTop > 0) && this.scroll((a === 'down' ? 1 : -1) * page.clientHeight * 0.3)) return true;
     }
     if (best) {
       best.focus({ preventScroll: false });
