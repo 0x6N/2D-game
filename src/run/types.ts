@@ -73,6 +73,8 @@ export interface RunState {
   slips: PatternLevels;
   /** Persistent counters for patches that grow, keyed by square index. */
   mem: Record<string, Record<string, number>>;
+  /** The last square was quick work: said once, on the map. */
+  quick?: boolean;
   /** Which word each seam leans on tonight, by boss (src/content/leans.ts). */
   lean?: Record<string, number>;
   /** Patterns already flourished tonight. */

@@ -50,6 +50,8 @@ export interface TitleOpts {
 }
 
 export class TitleScene implements Scene {
+  /** It has its own way to the settings. */
+  readonly menuAt = null;
   private readonly w: World;
   private readonly view: WorldView;
   private readonly foley: Foley;
@@ -98,11 +100,15 @@ export class TitleScene implements Scene {
 
   private openMenu(): void {
     const u = this.app.ui, o = this.o;
+    // Inside claude.ai this shows itself, and opens what the page's own row of buttons would have. Anywhere else it is an empty tag, and stays hidden.
+    const share = document.createElement('claude-share');
+    share.hidden = true;
+    share.append(u.button('Share', () => undefined, { class: 'quiet' }));
     this.menu = h('div', { class: 'titlemenu rise' },
       o.canContinue ? u.button('Pick up where you left off', o.onContinue) : null,
       u.button('To the sewing box', o.onBegin, { class: o.canContinue ? 'quiet' : '' }),
       u.button('Settings', o.onSettings, { class: 'quiet' }),
-      u.button('Credits', o.onCredits, { class: 'quiet' }));
+      u.button('Credits', o.onCredits, { class: 'quiet' }), share);
     u.root.append(this.menu);
     queueMicrotask(() => this.menu?.querySelector('button')?.focus({ preventScroll: true }));
   }

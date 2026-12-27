@@ -88,10 +88,12 @@ export class Night {
     };
   }
 
+  /** Somebody has stopped, given up, or gone to another window. Whatever this night was still in the middle of comes to nothing. */
+  gone = false;
   save(): void {
-    // A finished night is kept until the morning has been seen: what happens at the top is worth coming back for.
-    if (this.run.over && this.run.over !== 'finished') store.del('run');
-    else saveJson('run', this.run);
+    if (this.gone) return;
+    // However it ended, a night is kept until the morning has been seen (Game.settle puts it away): it is worth coming back for.
+    saveJson('run', this.run);
     saveJson('meta', this.meta);
   }
 
@@ -100,6 +102,7 @@ export class Night {
   }
 
   map(fresh?: number): void {
+    if (this.gone) return;
     const run = this.run;
     if (run.owe) return void this.handOver().then(() => this.map(fresh));
     if (run.mode === 'sleepless' && run.over === 'finished') {
@@ -411,7 +414,7 @@ export class Night {
     this.app.go(() => {
       this.app.warm(cast, [...spritesOf(biome.id), ...(rule ? spritesOf('rule') : [])]);
       return new RoomScene(this.app, w, {
-        ...this.common(w), palette: biome.floor, blooms: biome.blooms, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory), memory: q.memory, fresh: !this.meta.memories.includes(q.memory),
+        ...this.common(w), palette: biome.floor, blooms: biome.blooms, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory), memory: q.memory, fresh: !this.meta.memories.includes(q.memory), par: lesson ? undefined : spec.par,
         onWon: (r) => {
           this.bank(r);
           q.stitch = r.stitch;
@@ -450,9 +453,11 @@ export class Night {
 
   /** What has been won is written down first and handed over after: shut the lid in between, and it is all still there tomorrow. */
   private async handOver(): Promise<void> {
+    // It is getting light: there is nothing left tonight to use any of it on.
+    if (this.run.over === 'dawn' || this.run.over === 'fell') return void delete this.run.owe;
     const run = this.run, o = run.owe!, n = o.found ? notionById(o.found) : undefined;
     if (n) await notice(this.app, `In your pocket: ${n.name}`, `${n.text}\n\n*Good for one go, in any square.* ${this.app.input.device === 'touch' ? 'The **pocket** button' : `[[${this.app.input.label('notion')}]]`} *gets it out.*`);
-    if (o.slip) await notice(this.app, 'Pattern Slip', `**${PATTERNS[o.slip].name}** is worth half as much again, tonight.`);
+    if (o.slip && PATTERNS[o.slip]) await notice(this.app, 'Pattern Slip', `**${PATTERNS[o.slip].name}** is worth half as much again, tonight.`);
     if (o.four) await this.block(o.four.map((k) => run.squares[k]!));
     if (o.binding) await this.binding();
     delete run.owe;

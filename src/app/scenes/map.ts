@@ -7,7 +7,7 @@ import { buttonIcon, heartIcon, moonIcon, sunIcon } from '../../ui/icons.ts';
 import { FABRIC, typeEmblem } from '../../art/fabrics.ts';
 import type { PatchDef, RunState, SquareType } from '../../run/types.ts';
 import { say } from '../../run/say.ts';
-import { idx, linkOf, nightOf, previewLink, reachable, ROWS, seamOpen } from '../../run/quilt.ts';
+import { bandOf, idx, linkOf, nightOf, previewLink, reachable, ROWS, seamOpen } from '../../run/quilt.ts';
 import { isHeirloom } from '../../run/build.ts';
 import { sofar } from '../tonight.ts';
 import { emblem } from '../../art/emblems.ts';
@@ -62,6 +62,8 @@ const TIPS: Tip[] = [
   { id: 'map.choose', when: (r) => r.stats.mended === 0, text: 'Choose a square and mend it. Its **patch** is yours until morning' },
   { id: 'map.match', when: (r, o) => r.stats.mended > 0 && reachable(r).some((q) => previewLink(r, q, isHeirloom(o.patches)).matched), text: 'A patch works harder *beside its own cloth*. The card says how much' },
   { id: 'map.seam', when: (r) => seamOpen(r), text: 'The seam is within reach, and something is holding it. Go now, or mend a little more first' },
+  { id: 'map.behind', when: (r) => r.seams > 0 && r.squares.some((q) => q.state === 'loose' && bandOf(q.r) < r.seams), text: 'What you left behind is **coming loose**. One more of it, if you like, and then it is gone' },
+  { id: 'map.quick', when: (r) => r.quick === true, text: 'That was **quick work**: twenty minutes gone, not thirty. While there are stitches under the tears, there is time for it' },
   { id: 'map.loose', when: (r) => r.squares.some((q) => q.state === 'loose'), text: 'One of these is **coming loose**. It will be gone once you have mended something else' },
   { id: 'map.four', when: (r) => reachable(r).some((q) => previewLink(r, q).four), text: 'Four mended squares in a block make a **Four-Patch**, and one of them may be reinforced' },
   { id: 'map.clock', when: (r) => r.clock > 220, text: 'It gets light at six. Not everything has to be mended: only far enough to reach the top' },
@@ -150,7 +152,7 @@ export class MapScene implements Scene {
     const k = Math.min(1, this.run.clock / nightOf(this.run)), u = this.app.ui;
     this.bar.replaceChildren(
       h('div', { class: 'row night' }, u.icon('moon', moonIcon), h('div', { class: 'thread' }, h('i', { style: { width: `${k * 100}%` } }), h('b', { style: { left: `${k * 100}%` } })), u.icon('sun', sunIcon)),
-      h('div', { class: 'row time disp' }, clockText(this.run.clock)),
+      h('div', { class: 'row time disp' }, clockText(this.run.clock), this.run.quick ? h('small', { class: 'quickwork' }, 'quick work: 20 min') : null),
       h('div', { class: 'row stats' },
         ...Array.from({ length: this.run.hpMax }, (_, i) => {
           const c = u.icon('hud.heart', heartIcon);

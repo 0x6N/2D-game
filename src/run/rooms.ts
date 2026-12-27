@@ -57,7 +57,8 @@ export interface RoomSource {
 }
 
 /** Strain of an ordinary tear at depth d (see depthAt in run.ts: about 0 at the hem, 18 at the top). */
-export const STRAIN = { base: 170, grow: 1.15, more: 10 };
+// (`rooms`: a little more on top for every step up in ordinary squares, which have nobody holding the seam to make them hard.)
+export const STRAIN = { base: 170, grow: 1.15, more: 10, rooms: 0.012 };
 export const strainAt = (d: number): number => STRAIN.base * Math.pow(STRAIN.grow, d) + d * STRAIN.more;
 /** Creature health multiplier at difficulty d. */
 export const hpAt = (d: number): number => Math.pow(1.1, d);
@@ -65,14 +66,16 @@ export const hpAt = (d: number): number => Math.pow(1.1, d);
 /** How hard the Fray presses, by depth. One place, so it can be measured and moved: see tools/pressure.ts. */
 export const PRESS = {
   /** Attackers winding up at once: base, and one more every so many steps of depth. */
-  nerve: 2, nerveEvery: 5,
+  nerve: 2, nerveEvery: 4,
   /** Extra walking speed per step of depth. */
-  pace: 0.008,
+  pace: 0.014,
   /** One in this many of what keeps coming has teeth, down to `teethMin` at the top. */
-  teeth: 8, teethMin: 6,
+  teeth: 8, teethMin: 3,
   /** From this depth a tear's breath knocks you down, out to this far, and a little farther with every step up. */
-  breathFrom: 2.4, breath: 88, breathMore: 1.6,
+  breathFrom: 2.4, breath: 88, breathMore: 3.2,
 };
+/** Quick work is a square mended in under so many seconds, and so many more for every tear in it: twenty minutes off the night instead of thirty. */
+export const PAR = { base: 5, tear: 4.2 };
 export const breathAt = (d: number): number => (d < PRESS.breathFrom ? 0 : PRESS.breath + PRESS.breathMore * d);
 export const nerveAt = (d: number): number => PRESS.nerve + Math.floor(d / PRESS.nerveEvery);
 export const paceAt = (d: number): number => 1 + PRESS.pace * d;
@@ -148,7 +151,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
     for (let i = 0; i < 16; i++) brood.push(pick(i % teeth === Math.min(5, teeth - 1) ? 6 : 2));
     tears.push({
       x: cx, y: cy, ang, eyelets, burst, brood,
-      strain: Math.round(strainAt(d) * (0.78 + eyelets * 0.07) * rng.range(0.92, 1.1) * (k === 0 ? 0.85 : 1)),
+      strain: Math.round(strainAt(d) * (1 + STRAIN.rooms * d) * (0.78 + eyelets * 0.07) * rng.range(0.92, 1.1) * (k === 0 ? 0.85 : 1)),
       every: Math.max(3, 4.8 - d * 0.09), cap: 8 + Math.floor(d / 6), gust: 4 + Math.floor(d / 8), first: 3.4, opensAt: k === 0 ? 0.55 : 0.25,
     });
   }
@@ -183,7 +186,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
   void EYELET_GAP;
   return {
     id: lay.id, biome: src.biome, type, seed, mask, start, props, furniture, tears, concurrency: d < 1 ? 1 : d < 9 ? 2 : 3,
-    hpScale: hpAt(d), nerve: nerveAt(d), pace: paceAt(d), breath: breathAt(d), rule, par: 8 + count * 8,
+    hpScale: hpAt(d), nerve: nerveAt(d), pace: paceAt(d), breath: breathAt(d), rule, par: PAR.base + count * PAR.tear,
   };
 };
 

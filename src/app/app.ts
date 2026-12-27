@@ -18,6 +18,8 @@ export interface Scene {
   dispose(): void;
   /** Escape / Start pressed with nothing else open. */
   pause?(): void;
+  /** Where the knob for the menu goes, for thumbs: in a fight under the buttons, otherwise in the left-hand corner. Null: nowhere. */
+  readonly menuAt?: 'left' | 'right' | null;
   /** In the thick of something: not the moment to slide things in front of it. */
   readonly tense?: boolean;
 }
@@ -54,7 +56,13 @@ export class App {
     registerArt(this.r.atlas);
     this.snaps = new Snapshots(this.r.gl, this.r.stitch);
     this.ui = new UI(host, this.snaps, this.r.atlas);
-    this.ui.root.append(this.curtain);
+    this.ui.root.append(this.curtain, this.knob);
+    for (const t of ['touchstart', 'mousedown'] as const) this.knob.addEventListener(t, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!this.ui.modal) this.scene?.pause?.();
+    }, { passive: false });
+    this.wayBack();
     this.input = new Input(canvas);
     this.input.onScroll = (px) => void this.ui.scroll(px);
     this.ui.onClear = () => this.input.flush();
@@ -186,6 +194,33 @@ export class App {
     }
   }
   private readonly curtain = h('div', { class: 'curtain' });
+  private readonly knob = h('div', { class: 'tbtn on tpause', style: { display: 'none' } }, h('span', null, 'II'));
+  private knobAt: string | null = null;
+  private showKnob(): void {
+    const s = this.scene, at = this.input.device !== 'touch' || !s?.pause || s.menuAt === null || this.ui.modal || this.busy ? null : s.menuAt ?? 'left';
+    if (at === this.knobAt) return;
+    this.knobAt = at;
+    this.knob.style.display = at ? '' : 'none';
+    this.knob.classList.toggle('left', at === 'left');
+  }
+
+  /** The back button on a phone is Escape. It is only the way out from the title, where there is nothing to lose. */
+  private wayBack(): void {
+    let armed = false;
+    // (Browsers do not count a page's own history until somebody has touched the page since.)
+    window.addEventListener('pointerup', () => {
+      if (armed || this.input.device !== 'touch') return;
+      armed = true;
+      history.pushState({ whipstitch: 1 }, '');
+    });
+    window.addEventListener('popstate', () => {
+      if (!armed) return;
+      armed = false;
+      if (this.ui.modal) this.ui.action('back');
+      else if (this.scene?.menuAt === null) history.back();
+      else this.scene?.pause?.();
+    });
+  }
   private fadeSpeed = 9;
   get busy(): boolean {
     return this.onFaded !== null;
@@ -256,6 +291,7 @@ export class App {
 
   frame(dt: number): void {
     this.input.poll(dt);
+    this.showKnob();
     this.fadeNow = damp(this.fadeNow, this.fadeTo, this.fadeSpeed, dt);
     if (this.fadeTo === 1 && this.fadeNow > 0.985 && this.onFaded) {
       const f = this.onFaded;

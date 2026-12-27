@@ -4,7 +4,8 @@ import { TitleScene } from './scenes/title.ts';
 import { BoxScene } from './scenes/box.ts';
 import { Night } from './night.ts';
 import { notice, award, pause, settings, talk, choose, morningCard, type ChoiceOpt, type PauseTab } from './overlays.ts';
-import { loadJson, loadSettings, saveJson, store } from './settings.ts';
+import { loadJson, loadSettings, packed, saveJson, store, takeIn, unpack } from './settings.ts';
+import { Shelf } from './shelf.ts';
 import { spoke, bank, hasNews, newMeta, nextConvo, score, type Meta } from '../run/meta.ts';
 import type { RunState } from '../run/types.ts';
 import type { NpcId } from '../content/text/types.ts';
@@ -15,7 +16,7 @@ import { PIN_DEFS } from '../content/pins.ts';
 import { NOTIONS } from '../content/notions.ts';
 import { PATTERN_IDS } from '../sim/patterns.ts';
 import { ENEMIES, BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
-import { threadById } from '../content/threads.ts';
+import { threadById, THREADS } from '../content/threads.ts';
 import { ANSWERS, FIRST_MORNING, SLOTS } from '../content/story.ts';
 import { patchIcon } from '../art/icons.ts';
 import { sewLast } from '../view/sewnwords.ts';
@@ -30,6 +31,8 @@ import { CreditsScene } from './scenes/credits.ts';
 import { turnable } from '../view/quiltpicture.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS, type Fabric } from '../run/types.ts';
+import { COLS, ROWS } from '../run/quilt.ts';
+import { NEEDLES } from '../content/needles.ts';
 import { emblem } from '../art/emblems.ts';
 import { trials } from './neighbours.ts';
 import { COUNTS, earn } from '../run/badges.ts';
@@ -43,6 +46,24 @@ import type { PatchDef } from '../run/types.ts';
 import { MEMORY_LIST } from '../content/words.ts';
 import { PUZZLES } from '../content/trials.ts';
 
+/** A saved night, made safe to walk about in. Things in it may have been called something else since it was put away, or be gone. Throws if it was never a night. */
+const mended = (run: RunState): RunState => {
+  const num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
+  if (run.v !== 1 || !Array.isArray(run.squares) || run.squares.length !== COLS * ROWS || !run.stats || !Array.isArray(run.cloths) || ![run.seed, run.hp, run.hpMax, run.clock, run.buttons, run.seams].every(num)) throw new Error('not a night');
+  const cloth = (f: Fabric): Fabric => (FABRICS.includes(f) ? f : 'cotton');
+  run.cloths = run.cloths.map(cloth);
+  for (const q of run.squares) {
+    if (!num(q.c) || !num(q.r)) throw new Error('not a night');
+    q.fabric = cloth(q.fabric);
+    if (!SQUARES.includes(q.type)) q.type = 'patch';
+    if (q.patch && !PATCHES.has(q.patch)) q.patch = null;
+  }
+  if (!NEEDLES.some((n) => n.id === run.needle)) run.needle = 'sharp';
+  if (!THREADS.some((t) => t.id === run.thread)) run.thread = 'cotton';
+  return run;
+};
+const SQUARES: readonly string[] = ['patch', 'snarl', 'stall', 'tea', 'keepsake', 'onepull'];
+
 /** Written on a night in which the last fight is already over. */
 const FOUGHT = 'nell.fought';
 
@@ -53,32 +74,78 @@ export class Game {
   private night: Night | null = null;
 
   constructor(private readonly app: App) {
-    this.meta = loadJson('meta', newMeta);
+    this.meta = this.lift();
     window.addEventListener('storage', (e) => {
       if (e.key === 'whipstitch.meta' && e.newValue && !store.frozen) void this.elsewhere();
     });
+    store.probe();
+    store.onWrite = () => this.shelf.touch();
+    document.addEventListener('visibilitychange', () => document.hidden && this.shelf.touch(true));
     Object.assign(COUNTS, { buttons: BUTTON_LIST.length, memories: MEMORY_LIST.length, trials: PUZZLES.length });
   }
 
   save(): void {
     saveJson('meta', this.meta);
   }
+  /** The box, off the shelf, with something she knows how to use in her hand. */
+  private lift(): Meta {
+    const m = loadJson('meta', newMeta);
+    if (!NEEDLES.some((n) => n.id === m.needle)) m.needle = 'sharp';
+    if (!THREADS.some((t) => t.id === m.thread)) m.thread = 'cotton';
+    if (m.pack && !FABRICS.includes(m.pack as Fabric)) m.pack = null;
+    return m;
+  }
 
   /** Two windows, one box. Whoever wrote last has it; the other stops writing, and says so. */
   private async elsewhere(): Promise<void> {
     store.frozen = true;
     await notice(this.app, 'The box is open somewhere else', 'Another window has it now, so this one has stopped writing things down. You can have it back here, just as the other one left it.', 'Have it here');
-    store.reread();
-    this.meta = loadJson('meta', newMeta);
+    // From the top, with nothing left lying about from before.
+    location.reload();
+  }
+
+  private readonly shelf = new Shelf();
+  private asked = false;
+  private told = false;
+  /** Is there a box of theirs on the other shelf, and is it further on than this one? Asked once, while the title is up. */
+  private async reachUp(): Promise<void> {
+    if (this.asked) return;
+    this.asked = true;
+    const f = await this.shelf.open();
+    if (!this.shelf.ready) return this.nowhere();
+    const m = this.meta, here = m.nights > 0 || m.learned.length > 0 || store.get('run') !== null;
+    if (!f || f.text === packed() || (here && store.at() >= f.at)) return void (here && this.shelf.touch());
+    if (here || !(this.app.scene instanceof TitleScene)) {
+      const day = new Date(f.at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }), n = (k: number, w: string): string => `${k} ${w}${k === 1 ? '' : 's'}`;
+      const i = await choose(this.app, {
+        title: 'You have another box', text: `It was last shut on ${day}, after ${n(f.nights, 'night')}${f.words ? ` and ${n(f.words, 'word')}` : ''}. This one has seen ${n(m.nights, 'night')}. There is only room for one of them.`,
+        options: [{ label: 'Open that one', note: 'This one is thrown away.' }, { label: 'Keep this one', note: 'That one is thrown away.' }],
+      });
+      if (i === 1) return this.shelf.touch(true);
+    }
+    takeIn(unpack(f.text)!);
+    store.set('at', String(f.at));
+    this.app.settings = loadSettings();
+    this.app.apply();
+    this.app.resize();
+    this.meta = this.lift();
     this.night = null;
     this.app.run = null;
     this.title();
+  }
+
+  /** The browser will not keep anything and there is no other shelf. Somebody about to spend ten hours here ought to know. Said once, and not in the middle of a fight. */
+  private nowhere(): void {
+    if (!store.refused || this.shelf.ready || this.told || this.app.scene?.tense) return;
+    this.told = true;
+    void notice(this.app, 'Nowhere to put things', 'This browser will not let the game keep anything. It plays just the same, but all of it will be gone when the page is closed.\n\n*Settings, Save* gives you the whole box as a piece of text, to put somewhere dry and bring back another day.');
   }
 
   // ------------------------------------------------------------------ title
 
   title(): void {
     this.app.coat = this.meta.coat;
+    void this.reachUp();
     const m = this.meta, resume = loadJson<{ v?: number }>('run', () => ({}));
     const fresh = m.nights === 0 && !m.learned.includes('pull'), late = m.done && !m.learned.includes('epilogue');
     this.app.audio.play('title');
@@ -91,7 +158,7 @@ export class Game {
         this.app.settings = loadSettings();
         this.app.apply();
         this.app.resize();
-        this.meta = loadJson('meta', newMeta);
+        this.meta = this.lift();
         this.title();
       }),
       onCredits: () => this.credits(false),
@@ -108,8 +175,7 @@ export class Game {
     if (!s) return this.box(false);
     try {
       const run = JSON.parse(s) as RunState;
-      if (run.v !== 1 || !Array.isArray(run.squares) || !run.stats || !Array.isArray(run.cloths)) throw new Error('not a night');
-      this.begin(run);
+      this.begin(mended(run));
     } catch {
       store.del('run');
       this.box(false);
@@ -132,6 +198,7 @@ export class Game {
     REEL.wound = m.done;
     this.app.run = null;
     this.save();
+    if (this.asked) this.nowhere();
     this.app.audio.play('box');
     this.app.go(() => new BoxScene(this.app, {
       present: this.present(), names: NAMES, waking, hello: waking && m.nights === 1 ? FIRST_MORNING : undefined,
@@ -150,12 +217,14 @@ export class Game {
       run: inRun ? run : null,
       onQuit: () => {
         if (inRun) this.night?.save();
+        if (this.night) this.night.gone = true;
         this.night = null;
         this.save();
         this.title();
       },
       onAbandon: inRun && run && !run.over ? () => {
         // Up the ladder and down again is not a night. Nothing is counted, and nothing comes home.
+        if (this.night) this.night.gone = true;
         if (!run.stats.mended) {
           store.del('run');
           this.night = null;

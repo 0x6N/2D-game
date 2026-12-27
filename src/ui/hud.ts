@@ -17,6 +17,9 @@ export class Hud {
   private bossbar = h('div', { class: 'bossbar' });
   /** Tonight's patches, along the hem. They light up as they work. */
   private strip = h('div', { class: 'strip' });
+  /** Basting under the tears: it is pulled out a stitch at a time, and while there is any left this is quick work. */
+  private basting = h('div', { class: 'basting' });
+  private bastes = -1;
   private worn = new Map<string, HTMLElement[]>();
   private clock = h('div', { class: 'runclock' });
   private lastPocket = '';
@@ -35,7 +38,7 @@ export class Hud {
     this.tears = h('div', { class: 'tears' });
     this.el = h('div', { class: 'hud' },
       h('div', { class: 'tl' }, this.hearts, this.pins),
-      h('div', { class: 'tc' }, this.tears, this.bossbar),
+      h('div', { class: 'tc' }, this.tears, this.basting, this.bossbar),
       h('div', { class: 'bl' }, this.pocket),
       this.strip,
       h('div', { class: 'br' }, this.clock),
@@ -61,7 +64,14 @@ export class Hud {
     }
   }
 
-  /** `time` in this square, and `night` in all of them so far, in seconds of fighting. */
+  /** How much of the time for quick work is left, 0 to 1; `won` once it has been. Null where there is no such thing. */
+  haste(left: number | null, won: boolean): void {
+    const n = left === null ? -1 : won ? 99 : Math.ceil(left * 14);
+    if (n === this.bastes) return;
+    this.bastes = n;
+    this.basting.style.width = n < 0 ? '0' : `calc(${Math.min(14, n) * 11} * var(--u))`;
+    this.basting.classList.toggle('won', n === 99);
+  }
   /** She has walked in behind the hearts: they go thin until she comes out again. */
   aside(x: number, y: number): void {
     for (const e of this.corners) {

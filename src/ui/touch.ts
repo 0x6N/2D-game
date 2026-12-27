@@ -8,7 +8,7 @@ export class TouchPad {
   private readonly ring = h('div', { class: 'tring' }, h('i', null));
   private shown = false;
 
-  constructor(ui: UI, private readonly input: Input, o: { onPause: () => void; notion: boolean }) {
+  constructor(ui: UI, private readonly input: Input, o: { notion: boolean }) {
     const press = (f: () => void) => (e: Event): void => {
       e.preventDefault();
       e.stopPropagation();
@@ -20,7 +20,7 @@ export class TouchPad {
       b.addEventListener('mousedown', press(f));
       return b;
     };
-    this.el = h('div', { class: 'touchpad' }, this.ring, btn('tpull', 'Pull', () => input.push('pull')), o.notion ? btn('tnotion', 'Pocket', () => input.push('notion')) : null, btn('tpause', 'II', o.onPause));
+    this.el = h('div', { class: 'touchpad' }, this.ring, btn('tpull', 'Pull', () => input.push('pull')), o.notion ? btn('tnotion', 'Pocket', () => input.push('notion')) : null);
     this.el.style.display = 'none';
     ui.root.append(this.el);
   }

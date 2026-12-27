@@ -116,7 +116,8 @@ export class UI {
       c.getContext('2d')!.drawImage(src, 0, 0);
     };
     // A few are sewn on the spot. A drawer with a hundred of them in it opens at once, and they arrive from the top down.
-    if (this.sewing < 9 || this.snaps.has(name, ppu)) {
+    // (What belongs to a fight is never kept waiting.)
+    if (this.sewing < 9 || /^(hud|notion|moon|sun)\b/.test(name) || this.snaps.has(name, ppu)) {
       const t = performance.now();
       sew();
       this.sewing += performance.now() - t;

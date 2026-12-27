@@ -5,7 +5,7 @@ import { BOTS, Bot } from '../src/sim/bot.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
 import { MERCY, STALL, stallPrice, mercy, crossSeam, depthAt, mendSquare, newRun, patchSource, seamDepth } from '../src/run/run.ts';
 import { activePatches, equip, isHeirloom } from '../src/run/build.ts';
-import { PRESS, STRAIN, buildBoss, buildWorld, makeRoom } from '../src/run/rooms.ts';
+import { PAR, PRESS, STRAIN, buildBoss, buildWorld, makeRoom } from '../src/run/rooms.ts';
 import { NIGHT, SEAM_COST, nightOf, bandOf, currentBand, previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
 import { BINDINGS, bindingById } from '../src/content/bindings.ts';
 import { looseHooks, loosen, raised } from '../src/run/loose.ts';
@@ -22,6 +22,7 @@ const N = Number(process.argv[2] ?? 8), skills = (process.argv[3] ?? 'novice,ave
 Object.assign(PRESS, JSON.parse(process.env['PRESS'] ?? '{}'));
 Object.assign(STRAIN, JSON.parse(process.env['STRAIN'] ?? '{}'));
 Object.assign(MERCY, JSON.parse(process.env['MERCY'] ?? '{}'));
+Object.assign(PAR, JSON.parse(process.env['PAR'] ?? '{}'));
 const ruleOf = (rng: Rng, band: number, type: string): string => {
   const pool = [...RULES.values()].filter((r) => r.bands.includes(band));
   return (type !== 'patch' && type !== 'snarl') || !pool.length || !rng.chance(type === 'snarl' ? 0.35 : 0.2) ? '' : rng.weighted(pool, (r) => r.weight).id;
@@ -35,7 +36,7 @@ const zero = (): Tot => ({ n: 0, t: 0, hit: 0, died: 0, stuck: 0, pulls: 0, sum:
 
 for (const name of skills) {
   const sk = BOTS[name]!, rooms = [0, 1, 2, 3].map(zero), bosses = [0, 1, 2, 3].map(zero), ends: Record<string, number> = {}, killers: Record<string, number> = {}, ruled: Record<string, Tot> = {};
-  let seams = 0, mended = 0, clock = 0, real = 0;
+  let seams = 0, mended = 0, clock = 0, real = 0, quick = 0, fought = 0;
   const home: number[] = [];
   const reach = [0, 0, 0, 0, 0];
 
@@ -151,6 +152,8 @@ for (const name of skills) {
       }
       if (run.over) break;
       if (q.type === 'snarl' && run.notions.length < 2) run.notions.push(rng.pick(NOTIONS).id);
+      if (w.t < spec.par) quick++;
+      fought++;
       const four = mendSquare(run, q, w.t < spec.par).four;
       if (four) {
         for (const z of four) z.block = true;
@@ -166,7 +169,7 @@ for (const name of skills) {
     home.push(Math.round(run.buttons));
   }
   const row = (n: string, r: Tot): string => `  ${n.padEnd(22)} ${String(r.n).padStart(3)}  time ${(r.t / Math.max(1, r.n)).toFixed(0).padStart(4)}s  hits ${(r.hit / Math.max(1, r.n)).toFixed(2)}  died ${String(r.died).padStart(2)}  stuck ${r.stuck}  pulls ${(r.pulls / Math.max(1, r.n)).toFixed(1).padStart(5)}  avg ${(r.sum / Math.max(1, r.pulls)).toFixed(0).padStart(6)}  best ${String(r.max).padStart(7)}${r.strain ? `  strain ${(r.strain / r.n).toFixed(0)}` : ''}`;
-  console.log(`\n== ${name}: ${JSON.stringify(ends)} of ${N}; seams ${(seams / N).toFixed(1)}, squares ${(mended / N).toFixed(1)}, clock ${(clock / N).toFixed(0)}/${NIGHT}, fighting ${(real / N / 60).toFixed(1)} min a night; reached seam 1-4 and the top: ${reach.join(' ')}`);
+  console.log(`\n== ${name}: ${JSON.stringify(ends)} of ${N}; seams ${(seams / N).toFixed(1)}, squares ${(mended / N).toFixed(1)}, clock ${(clock / N).toFixed(0)}/${NIGHT}, quick ${Math.round((100 * quick) / Math.max(1, fought))}%, fighting ${(real / N / 60).toFixed(1)} min a night; reached seam 1-4 and the top: ${reach.join(' ')}`);
   rooms.forEach((r, i) => r.n && console.log(row(BIOMES[BAND_ORDER[i]!].name, r)));
   bosses.forEach((r, i) => r.n && console.log(row(`"${[...BOSSES.values()].find((q) => q.band === i)?.saying}"`.slice(0, 22), r)));
   if (Object.keys(ruled).length) console.log('  rules: ' + Object.entries(ruled).map(([k, r]) => `${k} ${r.n}x ${(r.t / r.n).toFixed(0)}s${r.died ? ` died ${r.died}` : ''}${r.stuck ? ` STUCK ${r.stuck}` : ''}`).join(', '));

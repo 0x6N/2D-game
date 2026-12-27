@@ -160,7 +160,13 @@ export abstract class Directed implements Scene {
       }
       this.step(dt);
       if (this.play && this.play.next().done) this.play = null;
-      if (this.side.length) this.side = this.side.filter((s) => !s.next().done);
+      // (Something said alongside may set off something else alongside. It joins in from the next frame.)
+      if (this.side.length) {
+        const now = this.side;
+        this.side = [];
+        const on = now.filter((s) => !s.next().done);
+        this.side.unshift(...on);
+      }
       if (this.capT >= 0) this.capT += dt;
       this.skipping(dt);
     }

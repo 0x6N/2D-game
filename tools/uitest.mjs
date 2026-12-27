@@ -106,6 +106,55 @@ export default async (page, api) => {
       await fresh({ meta: '{"v":1,"nights":12,"words":["LINN' });
       ok(await page.evaluate(() => localStorage.getItem('whipstitch.meta.torn')?.includes('LINN')), 'a torn one is kept by');
     },
+    // It got light on the last square, and somebody shut the lid before the morning card had come up. The night happened all the same.
+    async late() {
+      await fresh(); await jump('map', 1); const n = await page.evaluate(() => window.game.meta.nights);
+      await page.evaluate(() => { const g = window.game.night, r = g.run; r.clock = 590; g.settled(r.squares.find((q) => q.state !== 'mended' && q.state !== 'hole')); });
+      ok(await page.evaluate(() => window.game.night.run.over === 'dawn' && localStorage.getItem('whipstitch.run') !== null), 'a night that is over is kept until the morning');
+      const save = await page.evaluate(() => ({ meta: localStorage.getItem('whipstitch.meta'), run: localStorage.getItem('whipstitch.run') }));
+      await fresh(save); await click('Pick up'); await ff(2.5); await wait(500);
+      ok((await page.evaluate(() => window.game.meta.nights)) === n + 1 && (await page.evaluate(() => localStorage.getItem('whipstitch.run') === null)), 'and is counted when somebody comes back for it', await page.evaluate(() => window.game.meta.nights));
+      ok((await page.locator('.layer').count()) === 1, 'with its card', await layers());
+      // Things in a save that are not called that any more, or never were.
+      const odd = JSON.parse(save.run); odd.over = ''; odd.clock = 100; odd.needle = 'spoon'; odd.thread = 'string'; odd.squares[7].type = 'bus'; odd.squares[8].fabric = 'tin'; odd.squares[9].patch = 'nothing-of-the-kind'; odd.owe = { slip: 'knitting' };
+      const box = JSON.parse(save.meta); box.needle = 'spoon'; box.pack = 'tin';
+      await fresh({ meta: JSON.stringify(box), run: JSON.stringify(odd) }); await click('Pick up'); await ff(2.5);
+      ok((await scene()) === 'MapScene' && (await page.evaluate(() => window.game.meta.needle === 'sharp' && window.app.run.needle === 'sharp')), 'a night with things in it that no longer exist can be picked up', await scene());
+      await fresh({ meta: JSON.stringify(box), run: JSON.stringify({ ...odd, clock: 'late', hp: null }) }); await click('Pick up'); await ff(2.5);
+      ok((await scene()) === 'BoxScene', 'and one that was never a night leads to the box', await scene());
+    },
+    // The other shelf (src/app/shelf.ts), with somebody standing in for claude.ai; and what is said where there is no shelf at all.
+    async shelf() {
+      const host = async (doc) => {
+        await page.evaluate((d) => { sessionStorage.setItem('host', '1'); if (d === null) sessionStorage.removeItem('doc'); else if (d) sessionStorage.setItem('doc', d); }, doc);
+        if (!host.on) { host.on = true; await page.addInitScript(() => {
+          if (sessionStorage.getItem('refuse')) Storage.prototype.setItem = function (k, v) { if (this === window.localStorage) throw new DOMException('no', 'QuotaExceededError'); Object.getPrototypeOf(this); };
+          if (!sessionStorage.getItem('host')) return;
+          const ref = { get: async () => { const s = sessionStorage.getItem('doc'); return { exists: !!s, data: () => (s ? JSON.parse(s) : undefined), metadata: { fromCache: false } }; }, set: async (d) => sessionStorage.setItem('doc', JSON.stringify(d)) };
+          window.claude = { use: async (n) => (n === 'db' ? { doc: (p) => (p === 'data/users/u_test/box' ? ref : null) } : n === 'user' ? { id: async () => 'u_test' } : null) };
+        }); }
+      };
+      const nights = () => page.evaluate(() => window.game.meta.nights), doc = () => page.evaluate(() => sessionStorage.getItem('doc'));
+      await host(null); await fresh(); await wait(300);
+      ok((await doc()) === null, 'an empty box is not carried anywhere');
+      await page.evaluate(() => { window.game.meta.nights = 3; window.game.save(); }); await wait(4600);
+      const kept = await doc();
+      ok(kept !== null, 'what is written down is carried across to the other shelf');
+      await fresh(); await wait(600); await ff(2);
+      ok((await nights()) === 3 && (await layers()).length === 0, 'and is there on a machine that has never seen it', [await nights(), await layers()]);
+      await page.evaluate((d) => sessionStorage.setItem('doc', d), kept.replace(/"at":\d+/, '"at":4102444800000'));
+      await fresh({ meta: JSON.stringify({ v: 1, nights: 9 }), at: '5' }); await wait(900);
+      ok((await layers()).includes('You have another box'), 'two boxes: somebody is asked', await layers());
+      await click('Open that one'); await ff(2);
+      ok((await nights()) === 3, 'and gets the one they said', await nights());
+      await page.evaluate((d) => sessionStorage.setItem('doc', d), kept.replace(/"at":\d+/, '"at":7'));
+      await fresh({ meta: JSON.stringify({ v: 1, nights: 9 }), at: '4102444800000' }); await wait(900);
+      ok((await layers()).length === 0 && (await nights()) === 9, 'an older one is not mentioned', [await layers(), await nights()]);
+      await page.evaluate(() => { sessionStorage.clear(); sessionStorage.setItem('refuse', '1'); });
+      await page.reload(); await page.waitForFunction(() => window.app?.scene, null, { timeout: 60000 }); await api.manual(); await ff(1.2); await wait(400);
+      ok((await layers()).includes('Nowhere to put things'), 'where nothing can be kept, somebody says so', await layers());
+      await page.evaluate(() => sessionStorage.clear()); await page.reload(); await page.waitForFunction(() => window.app?.scene, null, { timeout: 60000 }); await api.manual();
+    },
     // The quiet squares: whatever has been chosen is had once, however suddenly somebody has to go.
     async quiet() {
       const night = () => page.evaluate(() => { const r = window.game.night.run; return { hp: r.hp, buttons: r.buttons, mended: r.squares.filter((q) => q.state === 'mended').length }; });

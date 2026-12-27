@@ -106,7 +106,8 @@ const passable = (run: RunState, band: number, skip: Square | null): boolean => 
 export const spreadFray = (run: RunState, rng: Rng, speed = 1): { lost: Square[]; loosened: Square[] } => {
   const b = currentBand(run), lost: Square[] = [], loosened: Square[] = [];
   for (const q of run.squares) if (q.state === 'loose') {
-    if (passable(run, bandOf(q.r), q)) {
+    // (Nobody needs a way up through a band that is behind her.)
+    if (bandOf(q.r) < b || passable(run, bandOf(q.r), q)) {
       q.state = 'hole';
       lost.push(q);
     } else q.state = 'faded';

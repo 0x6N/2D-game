@@ -26,6 +26,8 @@ export interface RoomOpts {
   caption?: string;
   /** Nobody has read that line before. */
   fresh?: boolean;
+  /** Mended in under so many seconds, it is quick work. */
+  par?: number;
   /** Memory whose picture is sewn into the floor at the same time. */
   memory?: string;
   /** The moment the last tear shuts: write it down. */
@@ -74,6 +76,7 @@ export interface RoomResult {
 const w0 = (w: World): number => 0.25 + 0.75 * Math.min(1, w.thread.beads.length / Math.max(1, w.enemies.filter((e) => !e.dead).length));
 
 export class RoomScene implements Scene {
+  readonly menuAt = 'right';
   readonly view: WorldView;
   readonly hud: Hud;
   private readonly foley: Foley;
@@ -127,7 +130,7 @@ export class RoomScene implements Scene {
     if (o.puzzle) this.hud.el.style.display = 'none';
     this.hud.notions = o.notions ?? null;
     this.hud.timer = app.settings.showTimer;
-    this.pad = new TouchPad(app.ui, app.input, { onPause: () => this.pause(), notion: !!o.notions });
+    this.pad = new TouchPad(app.ui, app.input, { notion: !!o.notions });
   }
 
   dispose(): void {
@@ -205,6 +208,8 @@ export class RoomScene implements Scene {
       this.labels?.update(w, dt);
       w.events.length = 0;
       this.hud.update(w, this.time, (this.o.since ?? 0) + this.time);
+      // A swatch closed as it asked to be counts whatever the time.
+      if (this.o.par) this.hud.haste(Math.max(0, 1 - this.time / this.o.par), this.quick || (w.cleared && this.time < this.o.par));
       if (this.card) {
         this.cardT += dt;
         if (this.cardT > 2.5) {

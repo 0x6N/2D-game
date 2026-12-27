@@ -1,5 +1,6 @@
 // Everything that opens on top: pause, settings, talk, shops, choices, endings of nights.
 import type { App } from './app.ts';
+import { Shelf } from './shelf.ts';
 import { h, rich } from '../ui/kit.ts';
 import { type Action, DEFAULT_BINDS, keyName, PAD_BINDS, padName } from './input.ts';
 import { loadSettings, exportSave, importSave, wipeSave } from './settings.ts';
@@ -147,6 +148,18 @@ export const keepFocus = (bar: HTMLElement, i: number): void => {
 const ONOFF = [[true, 'On'], [false, 'Off']] as const;
 
 /** `onRestore` is only given where swapping saves is safe: at the title. */
+/** Where the game can be put on somebody's desktop, a row that offers to. Anywhere else, nothing. */
+let desk: Promise<(() => void) | null> | null = null;
+const ownWindow = (app: App): HTMLElement => {
+  const row = h('div', { class: 'opt', style: { display: 'none' } }, h('span', { class: 'grow' }, 'A window of its own', h('small', null, 'On the desktop, with its own icon')));
+  void (desk ??= Shelf.desktop()).then((ask) => {
+    if (!ask) return;
+    row.append(app.ui.button('Put it there', ask, { class: 'quiet small' }));
+    row.style.display = '';
+  });
+  return row;
+};
+
 export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose?: () => void): void => {
   const s = app.settings;
   /** Paints every row of keys again: taking a key from one of them shows on that one as well. */
@@ -164,6 +177,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
         if (document.fullscreenElement) void document.exitFullscreen();
         else document.documentElement.requestFullscreen?.().catch(() => undefined);
       }, { class: 'quiet small' })),
+      ownWindow(app),
       choice(app, 'Quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, () => s.quality, (v) => (s.quality = v)),
       slider(app, 'Screen shake', () => s.shake, (v) => (s.shake = v), 1.5),
       slider(app, 'Flashes', () => s.flash, (v) => (s.flash = v)),

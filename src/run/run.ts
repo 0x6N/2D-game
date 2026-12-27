@@ -26,7 +26,7 @@ export const clothsOf = (seed: number, pack?: Fabric): Fabric[] => {
 };
 
 /** How much stuffing there is in a night: what she sets out with, and what comes back at a seam, over tea and for buttons. */
-export const MERCY = { hp: 6, seam: 2, tea: 3, mushroom: 2 };
+export const MERCY = { hp: 6, seam: 3, tea: 3, mushroom: 2 };
 
 /** What the stall asks. It has to be a choice: whatever is spent here is not in the tin tomorrow. */
 export const STALL = { notion: 2.2, slip: 40, mushroom: 45, recover: 30, thread: 60, climb: 0.35 };
@@ -72,6 +72,7 @@ export const mendSquare = (run: RunState, q: Square, quick: boolean): { lost: Sq
   run.stats.mended++;
   if (saved) run.buttons += 4;
   run.clock += quick ? QUICK_COST : SQUARE_COST;
+  run.quick = quick;
   const fray = spreadFray(run, turnRng(run, 'fray'), run.looseThreads >= 2 ? 2 : 1);
   if (run.clock >= nightOf(run) && run.seams < BANDS && run.mode !== 'sleepless') run.over = 'dawn';
   return { ...fray, four: fourPatch(run, q) };
@@ -80,7 +81,9 @@ export const mendSquare = (run: RunState, q: Square, quick: boolean): { lost: Sq
 export const crossSeam = (run: RunState): void => {
   run.seams++;
   run.clock += SEAM_COST;
-  for (const q of run.squares) if (q.state === 'loose') q.state = 'faded';
+  run.quick = false;
+  // Whatever was left below comes loose the moment her back is turned. One more of it, if she likes; and then it is gone.
+  for (const q of run.squares) if (q.state === 'loose' || q.state === 'faded') q.state = bandOf(q.r) < run.seams ? 'loose' : 'faded';
   if (run.seams >= BANDS) run.over = 'finished';
   else if (run.clock >= nightOf(run) && run.mode !== 'sleepless') run.over = 'dawn';
 };
