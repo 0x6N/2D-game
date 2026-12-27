@@ -32,9 +32,9 @@ export type SimEvent =
   | { e: 'snag'; ent: Ent; x: number; y: number; n: number }
   | { e: 'slip'; x: number; y: number; lost: number }
   | { e: 'snap'; x: number; y: number; lost: number; cause: 'hit' | 'cut' | 'break'; pts: number[] }
-  | { e: 'pull'; id: number; n: number; total: number; chips: number; mult: number; patterns: PatternHit[]; ax: number; ay: number; anchor: 'ent' | 'tear' | 'tack'; closes: boolean; flying: boolean }
+  | { e: 'pull'; id: number; n: number; total: number; chips: number; mult: number; patterns: PatternHit[]; ax: number; ay: number; anchor: 'ent' | 'tear' | 'tack'; closes: boolean; flying: boolean; heft: number }
   | { e: 'land'; id: number; ent: Ent; x: number; y: number; i: number; n: number; speed: number }
-  | { e: 'knot'; id: number; x: number; y: number; n: number; total: number; r: number; anchor: 'ent' | 'tear' | 'tack' }
+  | { e: 'knot'; id: number; x: number; y: number; n: number; total: number; heft: number; r: number; anchor: 'ent' | 'tear' | 'tack' }
   | { e: 'cross'; x: number; y: number; r: number }
   | { e: 'star'; x: number; y: number }
   | { e: 'emptyPull'; x: number; y: number }

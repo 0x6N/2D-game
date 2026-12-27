@@ -246,7 +246,7 @@ export class RoomScene implements Scene {
     }
     if (e.e === 'patch') this.hud.fired(e.id);
     if (e.e === 'hurt') app_rumble(this.app, 0.9, 0.5, 170);
-    else if (e.e === 'knot') app_rumble(this.app, Math.min(1, 0.2 + e.n * 0.1), 0.3, 110);
+    else if (e.e === 'knot') app_rumble(this.app, 0.12 + e.heft * 0.88, 0.2 + e.heft * 0.5, 80 + e.heft * 190);
     else if (e.e === 'pierce') app_rumble(this.app, 0, 0.25, 30);
   }
 

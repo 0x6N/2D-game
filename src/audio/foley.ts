@@ -91,17 +91,23 @@ export class Foley {
       case 'deflect': a.sfx('pierce_steel', { pan: this.pan(e.x), gain: 1.2, rate: 0.85 }); break;
       case 'emptyPull': a.sfx('dry', { gain: 0.6, rate: 1.2 }); break;
       case 'pull': {
-        a.sfx('taut', { gain: 0.6 + Math.min(0.55, e.n * 0.08) });
-        a.sfx('reel', { gain: 0.5 + Math.min(0.5, e.n * 0.07), delay: 0.05 });
-        if (e.n >= 5) a.dip(0.4, 0.28);
-        if (e.n >= 7) a.sfx('swell', { delay: 0.12, gain: 0.8, jitter: 0, rate: a.inKey() });
+        a.sfx('taut', { gain: 0.5 + e.heft * 0.7, rate: 1.1 - e.heft * 0.22 });
+        a.sfx('reel', { gain: 0.42 + Math.min(0.2, e.n * 0.03) + e.heft * 0.4, delay: 0.05 });
+        if (e.heft > 0.42) a.dip(0.3 + e.heft * 0.35, 0.2 + e.heft * 0.2);
+        if (e.heft > 0.6) a.sfx('swell', { delay: 0.12, gain: 0.4 + e.heft * 0.55, jitter: 0, rate: a.inKey() });
         e.patterns.forEach((_, i) => a.note(3 + i * 2, 0.5, 0));
         break;
       }
       case 'land': a.sfx('land', { pan: this.pan(e.x), rate: 0.9 + (e.i / Math.max(1, e.n)) * 0.35, min: 0.015 }); a.note(this.step + 1 + e.i, 0.55, this.pan(e.x)); break;
       case 'knot': {
         const p = this.pan(e.x);
-        a.sfx(e.n >= 7 ? 'knot_l' : e.n >= 4 ? 'knot_m' : 'knot_s', { pan: p, gain: 0.8 + Math.min(0.4, e.n * 0.05) });
+        a.sfx(e.heft > 0.58 ? 'knot_l' : e.heft > 0.3 ? 'knot_m' : 'knot_s', { pan: p, gain: 0.62 + e.heft * 0.62, rate: 1.07 - e.heft * 0.17 });
+        // The very big ones are felt in the floor.
+        if (e.heft > 0.72) {
+          a.sfx('blast', { pan: p, gain: (e.heft - 0.55) * 1.3, rate: 0.62, jitter: 0 });
+          a.sfx('low', { gain: 0.5 + e.heft * 0.5, rate: 0.7, delay: 0.04 });
+          a.dip(0.6, 0.5);
+        }
         break;
       }
       case 'cross': a.sfx('cross_burst', { pan: this.pan(e.x), min: 0.02 }); break;

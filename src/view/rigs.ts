@@ -101,7 +101,7 @@ export const drawDoll = (g: Rig, b: Batch, p: DollPose, o: DrawOpts): { eyeX: nu
 
   const step = Math.sin(p.walk * 0.092), step2 = Math.cos(p.walk * 0.092);
   const bob = Math.abs(step2) * 3.2 * p.run + breathe * 0.6;
-  const sq = p.land > 0 ? 1 + 0.2 * p.land : 1, sy = 1 / sq;
+  const sq = p.land > 0 ? 1 + 0.34 * p.land : 1, sy = 1 / sq;
   const lift = (n: number): number => Math.max(0, n) * 4 * p.run;
   // Needle rests over the shoulder; swings out when pulling.
   const aimLocal = flip > 0 ? p.aim : Math.PI - p.aim;

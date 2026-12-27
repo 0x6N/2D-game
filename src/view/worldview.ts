@@ -94,6 +94,8 @@ export class WorldView {
   motif: { id: string; k: number; stages: number; x: number; y: number } | null = null;
   /** Where the camera would rather look, and how much it wants to. */
   gaze: { x: number; y: number; k: number } | null = null;
+  /** Very big pulls go out through the cloth as a slow ring. */
+  private swells: { x: number; y: number; t: number; k: number }[] = [];
   /** Where the boss was last seen. */
   private felled: { x: number; y: number; k: number } | null = null;
   /** Extra lights. */
@@ -301,13 +303,13 @@ export class WorldView {
         this.bump(0.35);
         break;
       case 'pull': {
-        const k = Math.min(1, e.n / 9);
+        const k = e.heft;
         this.pull = 1;
-        this.aber = Math.max(this.aber, 0.006 + k * 0.022);
-        this.bump(0.12 + k * 0.2);
+        this.aber = Math.max(this.aber, 0.004 + k * 0.03);
+        this.bump(0.07 + k * 0.32);
         const ci = this.w.cinches.find((q) => q.id === e.id);
         if (ci) this.yanks.push({ c: ci, t: 0 });
-        c.pinch(e.ax, e.ay, 170 + e.n * 24, 420 + e.n * 90);
+        c.pinch(e.ax, e.ay, 150 + e.n * 12 + k * 210, 330 + k * 1050);
         // Announce the hand: above the knot if there is room under the top of the frame, below it if not.
         const vw = this.r.viewW / this.cam.zoom / 2, vh = this.r.viewH / this.cam.zoom / 2, n = e.patterns.length;
         void n;
@@ -336,21 +338,25 @@ export class WorldView {
         break;
       }
       case 'knot': {
-        const k = Math.min(1, e.n / 9);
-        fx.spark({ kind: Glow.Disc, x: e.x, y: e.y, w0: 26 + e.n * 3, w1: 8, color: 0xffd9a8, life: 0.1, a: 0.8, hdr: 1.4 });
-        fx.stitchRing(e.x, e.y, 10, e.r, [RED, 0xf3e6cf, 0xe9b44c], 0.46, 1.15);
-        if (e.n >= 4) fx.stitchRing(e.x, e.y, 6, e.r * 0.62, [0xe9b44c, 0xf3e6cf], 0.38, 0.9);
-        for (let i = 0; i < Math.min(9, e.n); i++) {
-          const an = this.rng.angle(), l = e.r * this.rng.range(0.5, 1.15);
-          this.looseStrand(e.x, e.y, e.x + Math.cos(an) * l, e.y + Math.sin(an) * l, 1.4);
+        // A tug, a good pull, and the kind that people tell each other about: not the same thing with a different number on it.
+        const k = e.heft;
+        fx.spark({ kind: Glow.Disc, x: e.x, y: e.y, w0: 22 + k * 62, w1: 8, color: 0xffd9a8, life: 0.09 + k * 0.07, a: 0.8, hdr: 1.2 + k * 1.6 });
+        fx.stitchRing(e.x, e.y, 10, e.r * (0.72 + k * 0.4), [RED, 0xf3e6cf, 0xe9b44c], 0.4 + k * 0.14, 0.8 + k * 0.7);
+        if (k > 0.34) fx.stitchRing(e.x, e.y, 6, e.r * 0.62, [0xe9b44c, 0xf3e6cf], 0.38, 0.9);
+        if (k > 0.62) fx.stitchRing(e.x, e.y, e.r * 0.5, e.r * 1.5 + k * 150, [0xe9b44c, 0xffd27a, 0xf3e6cf], 0.62, 1.1 + k * 0.5);
+        for (let i = 0, m = Math.round(2 + k * 11); i < m; i++) {
+          const an = this.rng.angle(), l = e.r * this.rng.range(0.5, 1.15) * (0.8 + k * 0.5);
+          this.looseStrand(e.x, e.y, e.x + Math.cos(an) * l, e.y + Math.sin(an) * l, 1.1 + k * 0.8);
         }
-        fx.burst(e.x, e.y, 8 + e.n * 3, [RED, HOT, 0xf3e6cf, 0xe9b44c], 240 + e.n * 34, { up: 220 });
-        fx.fluff(e.x, e.y, 4 + e.n, 0xfff6e4, 170 + e.n * 14);
-        c.poke(e.x, e.y, 130 + e.n * 16, 330 + e.n * 60);
-        c.pinch(e.x, e.y, 200 + e.n * 20, -(260 + e.n * 60));
-        this.bump(0.2 + k * 0.5);
-        const big = 26 + Math.min(44, Math.sqrt(e.total) * 2.6);
-        this.numbers.add(String(e.total), e.x, e.y - 40, big, e.n >= 6 ? 0xffd27a : 0xfff1d6, { life: 1.15, vy: -60, punch: 1.4, rot: this.rng.spread(0.08) });
+        fx.burst(e.x, e.y, Math.round(5 + e.n + k * 40), [RED, HOT, 0xf3e6cf, 0xe9b44c], 190 + k * 430, { up: 160 + k * 150 });
+        fx.fluff(e.x, e.y, 3 + Math.round(k * 14), 0xfff6e4, 140 + k * 190);
+        c.poke(e.x, e.y, 110 + e.n * 8 + k * 190, 260 + k * 950);
+        c.pinch(e.x, e.y, 180 + e.n * 8 + k * 210, -(200 + k * 1000));
+        this.bump(0.1 + k * 0.85);
+        this.aber = Math.max(this.aber, k * 0.034);
+        // And the whole quilt hears about it.
+        if (k > 0.72) this.swells.push({ x: e.x, y: e.y, t: 0, k });
+        this.numbers.add(String(e.total), e.x, e.y - 40, 24 + k * 56, k > 0.72 ? 0xffe9a8 : k > 0.42 ? 0xffd27a : 0xfff1d6, { life: 0.95 + k * 0.7, vy: -60, punch: 0.9 + k * 1.3, rot: this.rng.spread(0.08) });
         break;
       }
       case 'hit':
@@ -560,7 +566,7 @@ export class WorldView {
     // Smoothed action envelopes.
     const lunging = p.state === 'lunge';
     this.lunge = lunging ? 1 : damp(this.lunge, 0, 16, dt);
-    this.land = damp(this.land, 0, 11, dt);
+    this.land = damp(this.land, 0, 9, dt);
     this.pull = damp(this.pull, 0, 6, dt);
     this.hurt = damp(this.hurt, 0, 2.6, dt);
     this.aber = damp(this.aber, 0, 7, dt);
@@ -573,6 +579,12 @@ export class WorldView {
     // Somebody underneath: the cloth goes up over him.
     for (const h of w.hazards) if (h.kind === 'garden-hump' && !h.dead) this.cloth.weigh(h.x, h.y, 60, -8 * h.data, dt);
     if (lunging) this.cloth.drag(px, py, 60, p.ldx * 2600 * dt, p.ldy * 2600 * dt);
+    for (const q of this.swells) {
+      q.t += dt;
+      const R = 120 + q.t * 1500, n = 14;
+      for (let i = 0; i < n; i++) this.cloth.weigh(q.x + Math.cos((i / n) * TAU) * R, q.y + Math.sin((i / n) * TAU) * R, 120, -26 * q.k * (1 - q.t / 0.75), dt);
+    }
+    this.swells = this.swells.filter((q) => q.t < 0.75);
     this.cloth.update(dt);
     this.fx.update(dt);
     this.numbers.update(dt);
@@ -862,9 +874,10 @@ export class WorldView {
     q.aim = p.aim;
     q.run = this.run;
     q.walk = p.walk;
-    q.lunge = this.lunge;
+    // Flat out along the needle for exactly as long as she is, then down on her feet with a bump.
+    q.lunge = clamp01((this.lunge - 0.5) * 2);
     q.lungeAng = Math.atan2(p.ldy, p.ldx);
-    q.land = this.land * (1 - this.lunge);
+    q.land = q.lunge > 0.02 ? 0 : this.land;
     q.hurt = Math.max(0, 1 - p.hurtT * 3);
     q.pull = this.pull;
     q.dead = this.deadT;

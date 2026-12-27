@@ -1150,6 +1150,15 @@ export class World {
     this.emit({ e: 'tearHit', ent: t, amount: n, left: t.strain });
   }
 
+  /**
+   * How much of an occasion a pull is, 0 to 1: mostly against what this room is asking for, and a little against anything there has ever been.
+   * Everything that is seen, heard and felt about it goes by this. It decides nothing.
+   */
+  heft(total: number): number {
+    const n = this.tears.length, need = n ? this.tears.reduce((a, t) => a + t.maxStrain, 0) / n : this.boss ? this.boss.max * 0.07 : 200, v = Math.log10(Math.max(1, total));
+    return clamp(0.62 * clamp(0.5 + 0.55 * (v - Math.log10(Math.max(1, need))), 0, 1) + 0.38 * clamp((v - 1.2) / 3, 0, 1), 0, 1);
+  }
+
   pull(flying = false): Cinch | null {
     const p = this.player;
     p.pullT = 0;
@@ -1237,9 +1246,10 @@ export class World {
     }
     launch(this, c);
     this.cinches.push(c);
-    this.emit({ e: 'pull', id: c.id, n: c.n, total: c.total, chips: tally.chips, mult: tally.mult * tally.final, patterns: tally.patterns, ax: c.ax, ay: c.ay, anchor: anchor.kind, closes: c.tear?.closes ?? false, flying });
-    this.freeze(0.03 + Math.min(0.045, c.n * 0.006));
-    if (c.n >= 7 || (c.tear?.closes && c.n >= 3)) this.slowmo(0.45, 0.12 + Math.min(0.08, c.n * 0.008));
+    const heft = this.heft(c.total);
+    this.emit({ e: 'pull', id: c.id, n: c.n, total: c.total, chips: tally.chips, mult: tally.mult * tally.final, patterns: tally.patterns, ax: c.ax, ay: c.ay, anchor: anchor.kind, closes: c.tear?.closes ?? false, flying, heft });
+    this.freeze(0.022 + heft * 0.06);
+    if (heft > 0.5 || (c.tear?.closes && c.n >= 3)) this.slowmo(0.48 - heft * 0.16, 0.1 + heft * 0.17);
     for (const h of this.hooks) h.pull?.(this, c, th);
     if (mine) this.thread = new Thread();
     this.syncLaces();

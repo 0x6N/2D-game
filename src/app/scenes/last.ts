@@ -332,7 +332,7 @@ export class LastSquare extends LastStage {
       this.app.audio.sfx('dry', { gain: 0.6 });
       return;
     }
-    const z = got[got.length - 1]!, e: SimEvent = { e: 'pull', id: -1, n: got.length, total: 0, chips: 0, mult: 1, patterns: [], ax: z.x, ay: z.y, anchor: 'tack', closes: false, flying: false };
+    const z = got[got.length - 1]!, e: SimEvent = { e: 'pull', id: -1, n: got.length, total: 0, chips: 0, mult: 1, patterns: [], ax: z.x, ay: z.y, anchor: 'tack', closes: false, flying: false, heft: 0.3 };
     this.view.consume([e]);
     this.foley.on(e);
     got.forEach((p, i) => (p.n['due'] = this.t + 0.12 + i * 0.075));

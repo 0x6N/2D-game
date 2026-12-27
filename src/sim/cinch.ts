@@ -219,7 +219,8 @@ const knot = (w: World, c: Cinch): void => {
   let over = 0;
   if (a.ent?.etype === 'enemy' && !a.ent.dead) over = Math.max(0, c.total - (a.ent as Enemy).hp) / Math.max(1, (a.ent as Enemy).maxHp);
   const r = st.knotRadius + Math.min(70, c.n * 7) + Math.min(110, Math.log2(1 + over) * 42);
-  w.emit({ e: 'knot', id: c.id, x: c.ax, y: c.ay, n: c.n, total: c.total, r, anchor: a.kind });
+  const heft = w.heft(c.total);
+  w.emit({ e: 'knot', id: c.id, x: c.ax, y: c.ay, n: c.n, total: c.total, heft, r, anchor: a.kind });
   if (a.ent) {
     a.ent.yank = 0;
     if (a.ent.etype === 'enemy' && !a.ent.dead) {
@@ -235,7 +236,7 @@ const knot = (w: World, c: Cinch): void => {
     w.player.charges = st.pins;
     w.emit({ e: 'charge', n: st.pins });
   }
-  w.freeze(0.025 + Math.min(0.05, c.n * 0.006));
+  w.freeze(0.02 + heft * 0.105);
   const t = c.tear;
   if (t && !t.tear.dead) {
     if (t.closes) {
