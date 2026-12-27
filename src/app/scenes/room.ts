@@ -191,7 +191,7 @@ export class RoomScene implements Scene {
     if (live) {
       app.hands(this.inp, w);
       this.view.aimReach = this.inp.reach;
-      this.pad.update();
+      this.pad.update(this.world.cleared);
       this.asked = this.inp.notion;
       this.pressed = this.inp.lunge;
       this.acc += dt * app.settings.speed * (0.22 + 0.78 * this.back * this.back);

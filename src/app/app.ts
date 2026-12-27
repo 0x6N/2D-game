@@ -146,7 +146,8 @@ export class App {
     const q = this.settings.quality;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     const k = q === 'auto' ? Math.min(this.dpr, 1.5) * this.autoScale : Math.min(this.dpr, q === 'low' ? 0.75 : q === 'medium' ? 1 : 2);
-    const w = Math.max(320, Math.round(window.innerWidth * k)), h = Math.max(180, Math.round(window.innerHeight * k));
+    // (There is a smallest it can be. It has to be that in both directions at once, or it is out of shape, and nothing is where it looks as if it is.)
+    const f = Math.max(k, 320 / window.innerWidth, 180 / window.innerHeight), w = Math.round(window.innerWidth * f), h = Math.round(window.innerHeight * f);
     this.canvas.width = w;
     this.canvas.height = h;
     this.r.resize(w, h);
@@ -154,8 +155,8 @@ export class App {
 
   /** CSS-pixel position of a world point. */
   toScreen(x: number, y: number): [number, number] {
-    const [sx, sy] = this.r.worldToScreen(x, y), k = window.innerWidth / this.canvas.width;
-    return [sx * k, sy * k];
+    const [sx, sy] = this.r.worldToScreen(x, y);
+    return [(sx * window.innerWidth) / this.canvas.width, (sy * window.innerHeight) / this.canvas.height];
   }
 
   /** Reads the player's hands for a world: where the cursor is also says how far to lunge. */

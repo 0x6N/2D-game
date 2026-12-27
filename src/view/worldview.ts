@@ -356,14 +356,14 @@ export class WorldView {
         const vw = this.r.viewW / this.cam.zoom / 2, vh = this.r.viewH / this.cam.zoom / 2, n = e.patterns.length;
         void n;
         const lines = this.callLines(e.patterns).filter((l) => !(e.closes && l.id === 'whipstitch'));
-        const half = lines.reduce((q, l) => Math.max(q, textWidth(PATTERNS[l.id].name + (l.and ? PATTERNS[l.and].name + '  ' : ''), 0.62) / 2 + 46), 60);
+        const half = lines.reduce((q, l) => Math.max(q, textWidth(PATTERNS[l.id].name + (l.and ? PATTERNS[l.and].name + '  ' : ''), 0.62 * this.big) / 2 + 46), 60);
         const px = clamp(e.ax, this.cam.x - vw + half, this.cam.x + vw - half);
         let py = Math.min(e.ay - 112, this.cam.y + vh - 90);
         if (py - (lines.length - 1) * 30 < this.cam.y - vh + 70) py = Math.max(e.ay + 84, this.cam.y - vh + 70) + (lines.length - 1) * 30;
         this.toasts = this.toasts.filter((q) => !q.small);
-        lines.forEach((l, i) => this.toasts.push({ ...l, x: px, y: py - i * 30, t: -i * 0.09, life: 1.25, small: false }));
+        lines.forEach((l, i) => this.toasts.push({ ...l, x: px, y: py - i * 30 * this.big, t: -i * 0.09, life: 1.25, small: false }));
         // And underneath, the sum: what it was all worth, times what. It adds up while the thread winds in.
-        if (this.sums && e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / (e.sum.tear?.wanted?.felt ?? 1) / Math.max(1, e.sum.chips), cut: e.sum.tear?.held ? 0 : e.sum.tear?.wanted?.felt ?? 1 };
+        if (this.sums && e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 * this.big : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / (e.sum.tear?.wanted?.felt ?? 1) / Math.max(1, e.sum.chips), cut: e.sum.tear?.held ? 0 : e.sum.tear?.wanted?.felt ?? 1 };
         break;
       }
       case 'cross':
@@ -620,6 +620,8 @@ export class WorldView {
   /** Whether sums are any use to anybody yet. */
   sums = false;
   /** What the last pull came to: so many, times so much. */
+  /** What is written in the world is written larger on a small piece of glass, or held upright, where there is more of the world on it: about thirteen of its own dots to a capital, at the least. */
+  private big = 1;
   private adding: { x: number; y: number; t: number; dur: number; chips: number; mult: number; /** How much of it a tear took that wanted something else. */ cut: number } | null = null;
   private drawSum(b: Renderer['batch'], dt: number, down: number): void {
     const q = this.adding;
@@ -629,7 +631,7 @@ export class WorldView {
       this.adding = null;
       return;
     }
-    const on = this.shown(), k = clamp01(q.t / q.dur), a = Math.min(1, q.t / 0.06) * clamp01((1.45 - q.t) / 0.3), pop = Math.max(0, 1 - Math.abs(q.t - q.dur) / 0.1), s = 0.56 * (1 + 0.24 * pop);
+    const on = this.shown(), k = clamp01(q.t / q.dur), a = Math.min(1, q.t / 0.06) * clamp01((1.45 - q.t) / 0.3), pop = Math.max(0, 1 - Math.abs(q.t - q.dur) / 0.1), s = 0.56 * this.big * (1 + 0.24 * pop);
     const c = String(Math.round(q.chips * (1 - (1 - k) ** 2))), m = times(1 + (q.mult - 1) * clamp01((k - 0.25) / 0.75) ** 1.4), x = '×';
     // On a tear that wanted another figure, and hardly felt this one, that is the last thing it is multiplied by; and if somebody is holding it open, by nothing.
     const cut = q.cut < 1 ? String(q.cut) : '', xw = textWidth(x, s * 1.45) + 16 * s, tw = cut ? textWidth(cut, s) + xw : 0;
@@ -790,6 +792,7 @@ export class WorldView {
     const Y = (e: { y: number; py: number }): number => lerp(e.py, e.y, alpha);
     const px = X(p), py = Y(p);
     this.advance(dt, px, py);
+    this.numbers.big = this.big = clamp((0.86 * r.viewH) / (window.innerHeight * this.cam.zoom), 1, 1.55);
     const sh = this.shake * this.shake * 17;
     const c = r.cam;
     c.x = this.cam.x;
@@ -1524,7 +1527,7 @@ export class WorldView {
     for (const t of this.w.tears) {
       if (!t.open || t.gape < 0.05 || t.mending || t.dead) continue;
       const c = this.counts.get(t.id), up = c ? c.big * clamp01((0.75 - c.t) / 0.25) : 0;
-      const s = 0.56 * (1 + 0.62 * up) * (t.ready ? 1.12 + 0.06 * Math.sin(this.t * 16) : 1), txt = String(Math.round(t.need(this.w.stats.bite) + (c ? c.now - c.to : 0))), a = clamp01((t.gape - 0.2) * 3);
+      const s = 0.56 * Math.min(1.34, this.big) * (1 + 0.62 * up) * (t.ready ? 1.12 + 0.06 * Math.sin(this.t * 16) : 1), txt = String(Math.round(t.need(this.w.stats.bite) + (c ? c.now - c.to : 0))), a = clamp01((t.gape - 0.2) * 3);
       this.backing(b, t.x, t.y - 2, textWidth(txt, s), s, a * 0.62);
       drawText(b, txt, t.x, t.y + 9, s, t.ready ? 0xffd27a : c ? 0xffffff : 0xe9f4ff, a, 0, t.ready ? 0.8 : 0.35 + up * 0.5);
     }
@@ -1596,9 +1599,9 @@ export class WorldView {
     // Ending on a tear, the number is what the tear will feel, so it can be read straight against the tear's own.
     const hit = this.w.strikes(th, t, th.anchor()), v = hit ? hit.dmg : t.total, closes = hit?.closes ?? false;
     this.tallyShown = this.tallyShown < v ? Math.min(v, this.tallyShown + Math.max(1, (v - this.tallyShown) * 14 * dt)) : v;
-    const heat = clamp01((t.beads - 2) / 7), s = 0.58 + heat * 0.28 + this.tallyPunch * 0.24 + (closes ? 0.08 + 0.05 * Math.sin(this.t * 14) : 0);
+    const heat = clamp01((t.beads - 2) / 7), s = (0.58 + heat * 0.28 + this.tallyPunch * 0.24 + (closes ? 0.08 + 0.05 * Math.sin(this.t * 14) : 0)) * this.big;
     // (Cold, if somebody is holding that tear open: then it is worth nothing to it, however much it is.)
-    const col = closes ? 0xffd27a : hit?.held ? COLD : mix(0xfff1d6, 0xffb14a, heat), y = py - 64 - heat * 8, txt = String(Math.round(this.tallyShown)), tw = textWidth(txt, s);
+    const col = closes ? 0xffd27a : hit?.held ? COLD : mix(0xfff1d6, 0xffb14a, heat), y = py - 64 - heat * 8 - (this.big - 1) * 12, txt = String(Math.round(this.tallyShown)), tw = textWidth(txt, s);
     // The last one has been read.
     this.numbers.quit(px, y, 74, 0.18);
     this.backing(b, px, y - 9, tw, s, 0.5);
@@ -1689,8 +1692,8 @@ export class WorldView {
     // (And of any card that says what a tear is asking for, which may be the very thing that is to be read just then.)
     const inWay = [...(T ? [T] : []), ...this.pinned];
     if (inWay.length && group) {
-      const ys = [...up.map((q) => q.y - q.t * 16), ...(sum ? [sum.y - Math.min(sum.t, 1.25) * 16] : [])], top = Math.min(...ys) - 13, bot = Math.max(...ys) + 12, gx = up[0]?.x ?? sum!.x;
-      const gw = up.reduce((q, l) => Math.max(q, textWidth(PATTERNS[l.id].name + (l.and ? PATTERNS[l.and].name + '  ' : ''), 0.62) / 2 + 26), 50);
+      const ys = [...up.map((q) => q.y - q.t * 16), ...(sum ? [sum.y - Math.min(sum.t, 1.25) * 16] : [])], top = Math.min(...ys) - 13 * this.big, bot = Math.max(...ys) + 12 * this.big, gx = up[0]?.x ?? sum!.x;
+      const gw = up.reduce((q, l) => Math.max(q, textWidth(PATTERNS[l.id].name + (l.and ? PATTERNS[l.and].name + '  ' : ''), 0.62 * this.big) / 2 + 26), 50);
       const free = (d: number): boolean => !inWay.some((q) => Math.abs(q.x - gx) < q.w + gw && top + d < q.y + q.h && bot + d > q.y - q.h);
       if (!free(want)) want = inWay.flatMap((q) => [q.y - q.h - 3 - bot, q.y + q.h + 5 - top]).filter((d) => top + d >= on.y0 && bot + d <= on.y1 && free(d)).sort((m, n) => Math.abs(m - want) - Math.abs(n - want))[0] ?? want;
     }
@@ -1709,7 +1712,7 @@ export class WorldView {
       q.t += dt;
       if (q.t < 0) continue;
       const u = q.t / q.life, a = u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1;
-      const k = clamp01(q.t / 0.1), s = (0.6 + 0.4 * k) * (1 + 0.4 * Math.max(0, 1 - q.t / 0.14)) * (q.small ? 0.8 : 1);
+      const k = clamp01(q.t / 0.1), s = (0.6 + 0.4 * k) * (1 + 0.4 * Math.max(0, 1 - q.t / 0.14)) * (q.small ? 0.8 : 1) * this.big;
       const m = q.mult > 0 ? `+${q.mult.toFixed(1).replace(/\.0$/, '')}` : '';
       const ws = s * 0.92, ms = 0.5 * s, W = (id: PatternId): number => textWidth(PATTERNS[id].name, (ws * 27) / 40), ww = W(q.id), aw = q.and ? W(q.and) + 10 * s : 0, mw = m ? textWidth(m, ms) + 9 * s : 0;
       const half = (aw + ww + mw) / 2;

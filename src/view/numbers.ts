@@ -41,6 +41,8 @@ export interface Box {
 
 export class Numbers {
   private pops: Pop[] = [];
+  /** How much larger than usual everything is written, on a small piece of glass. */
+  big = 1;
 
   /** The same blow to several things in one place is said once, and how many times. */
   hit(amount: number, x: number, y: number, size: number, color: Rgb, o: Partial<Pop> = {}): void {
@@ -84,8 +86,8 @@ export class Numbers {
     for (let i = this.pops.length - 1; i >= 0; i--) {
       const p = this.pops[i]!;
       if (!p.total || p.t > p.life * 0.9) continue;
-      const w = textWidth(p.text, p.size / SIZE) / 2, h = p.size * 0.44;
-      return { x: clamp(p.x, box.x0 + w, Math.max(box.x0 + w, box.x1 - w)), y: clamp(p.y, box.y0 + p.size * 0.5, box.y1 - p.size * 0.5), w, h };
+      const z = p.size * this.big, w = textWidth(p.text, z / SIZE) / 2, h = z * 0.44;
+      return { x: clamp(p.x, box.x0 + w, Math.max(box.x0 + w, box.x1 - w)), y: clamp(p.y, box.y0 + z * 0.5, box.y1 - z * 0.5), w, h };
     }
     return null;
   }
@@ -105,13 +107,13 @@ export class Numbers {
     for (const p of this.pops) {
       const u = p.t / p.life;
       const inK = clamp01(p.t / 0.09), over = 1 + p.punch * 0.55 * Math.max(0, 1 - p.t / 0.16);
-      const s = (p.size / SIZE) * (0.55 + 0.45 * inK) * over;
+      const s = ((p.size * this.big) / SIZE) * (0.55 + 0.45 * inK) * over;
       const a = u > 0.72 ? 1 - (u - 0.72) / 0.28 : 1;
       let x = p.x, y = p.y;
       if (box && p.size > 22) {
         const w = textWidth(p.text, s) / 2;
         x = clamp(x, box.x0 + w, Math.max(box.x0 + w, box.x1 - w));
-        y = clamp(y, box.y0 + p.size * 0.5, box.y1 - p.size * 0.5);
+        y = clamp(y, box.y0 + p.size * this.big * 0.5, box.y1 - p.size * this.big * 0.5);
       }
       drawText(b, p.text, x, y, s, p.color, a, p.rot);
     }

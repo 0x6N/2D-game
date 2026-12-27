@@ -50,7 +50,8 @@ export interface TouchZone {
 }
 
 export class Input {
-  device: Device = 'kbm';
+  /** (On something with no mouse and no keyboard to its name, nobody is going to press Esc.) */
+  device: Device = typeof matchMedia !== 'undefined' && matchMedia('(hover: none) and (pointer: coarse)').matches ? 'touch' : 'kbm';
   binds: Bindings = structuredClone(DEFAULT_BINDS);
   mouseX = 0;
   mouseY = 0;
@@ -362,6 +363,7 @@ export class Input {
         q.x = t.clientX;
         q.y = t.clientY;
         if (q.role === 'move') {
+          if (len(q.x - q.sx, q.y - q.sy) > 12) q.fired = true;
           // Drag the stick's origin along so a thumb never runs out of travel.
           const dx = q.x - q.x0, dy = q.y - q.y0, l = len(dx, dy);
           if (l > 58) {
@@ -385,7 +387,8 @@ export class Input {
       for (const t of Array.from(e.changedTouches)) {
         const q = find(t.identifier);
         if (!q) continue;
-        if (q.role === 'swipe' && !q.fired && performance.now() - q.t < 320) this.tapAt = [q.x, q.y];
+        // A tap is a tap wherever it lands. (On the left it might have been a thumb coming down to walk, but then it would have gone somewhere.)
+        if (!q.fired && performance.now() - q.t < 320) this.tapAt = [q.x, q.y];
         this.touches = this.touches.filter((z) => z !== q);
       }
     };

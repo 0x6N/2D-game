@@ -25,8 +25,9 @@ export class TouchPad {
     ui.root.append(this.el);
   }
 
-  update(): void {
-    const on = this.input.device === 'touch';
+  /** `over`: there is nothing left to pull. */
+  update(over = false): void {
+    const on = this.input.device === 'touch' && !over;
     if (on !== this.shown) {
       this.shown = on;
       this.el.style.display = on ? '' : 'none';
