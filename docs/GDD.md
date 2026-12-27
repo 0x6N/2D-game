@@ -176,6 +176,9 @@ or rather: someone, at last, picks one up and dials.
 | Kitchen | **"THEN GO"** | The shears. Two blades, one pivot. |
 | The last square | **"I'M FINE"** | Nell's hand. |
 
+The words never change. From the second meeting on, each may be said **leaning on another word** (*Because* I *said so*; *Because I* said *so*), and that is another fight, with another question about the thread. It is what people do at
+night with a thing they once said: say it over with the weight somewhere else, to see whether it comes out as sorry. Once they have been talked over they say what they meant, and stand at whichever seam they like.
+
 ### The sewing box (hub)
 
 * **Mr. Pomfret**, a tomato pincushion. Pompous, generous, runs the stall. "I hold things for people. It's a living."

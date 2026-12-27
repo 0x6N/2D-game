@@ -715,7 +715,9 @@ export class Night {
       return this.map();
     }
     const biome = BIOMES[BAND_ORDER[Math.min(3, b.band)]!], words = this.words(b), lean = this.lean(b), way = b.leans?.[lean - 1];
-    const w = buildBoss(b, seamDepth(run, run.seams) + raised(run.looseThreads), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES, lean);
+    // (Further up than it is used to it does not get all the way as firm as whoever belongs there, or it would take till morning.)
+    const here = seamDepth(run, run.seams), own = seamDepth(run, Math.min(b.band, run.seams)), d = own + (here - own) * 0.75;
+    const w = buildBoss(b, d + raised(run.looseThreads), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES, lean);
     if (w.boss) w.boss.name = words.saying.replaceAll('*', '');
     // However it goes, that is how it was said this time.
     this.meta.leant[b.id] = lean;
