@@ -1,16 +1,17 @@
 // The four places a keepsake may be left in, each at an hour of its own: by the garden gate as the sun goes; the end of the pier at moonrise; behind the
-// flats, with somebody else's light coming in from the stage; the kitchen floor, with the window lying across it. They are kept quiet: the thing that
-// is standing there is the picture. In all of them the light is low and behind, on the left, and the shadows come towards you; and in all of them it moves,
-// because that is what an hour going by looks like.
+// flats, with somebody else's light coming in from the stage; the kitchen floor at first light, from under the table, with the back door left on the latch.
+// (It is one night, from one end to the other.) They are kept quiet: the thing that is standing there is the picture. In all of them the light is low and
+// behind, on the left, and the shadows come towards you; and in all of them it moves, because that is what an hour going by looks like.
 import { type Mood, type Renderer, DEFAULT_MOOD, Glow } from '../../gfx/renderer.ts';
 import type { Recipe } from '../../gfx/atlas.ts';
 import type { Batch, DrawOpts } from '../../gfx/batch.ts';
 import { type Rgb, mix, ramp, shade } from '../../core/color.ts';
 import { clamp01, lerp, smoothstep } from '../../core/math.ts';
 import { Rng } from '../../core/rng.ts';
-import { type Emb, Weave } from '../emb.ts';
+import { type Emb, Print, Weave } from '../emb.ts';
 import * as S from '../shape.ts';
-import { band, edge, ink, pelt, rounded, tube } from '../motifs/kit.ts';
+import { pelt, rounded, tube } from '../motifs/kit.ts';
+import type { LitBy } from './keepsake_light.ts';
 
 /** Where the ground meets whatever is behind it. */
 export const HZ = 48;
@@ -24,8 +25,9 @@ export interface GroundView {
   hour: number;
   /** 1, or less for somebody who has asked for less moving about. */
   sway: number;
-  /** How much further down than usual the bottom of the picture is: some screens are nearly square, and some are held upright. */
+  /** How much further down than usual the bottom of the picture is, and how much further up the top: some screens are nearly square, and some are held upright. */
   drop: number;
+  rise: number;
 }
 
 export interface GroundArt {
@@ -43,6 +45,8 @@ export interface GroundArt {
   /** The point on the ground that every shadow points away from, and how long a shadow is for each unit of height. */
   sun: (hour: number) => readonly [x: number, y: number];
   long: number;
+  /** The light on whatever is standing there. (The same object every time: look at it, and do not keep it.) */
+  by: (hour: number) => LitBy;
   /** Things that move: behind everybody, and then in front of everybody. */
   under: (v: GroundView) => void;
   over: (v: GroundView) => void;
@@ -50,6 +54,23 @@ export interface GroundArt {
 }
 
 const DARK: DrawOpts = { r: 0.05, g: 0.04, b: 0.1, a: 1 };
+
+type Tint = LitBy['near'];
+const BY: { -readonly [K in keyof LitBy]: LitBy[K] extends Tint ? [number, number, number] : LitBy[K] } = { x: 0, y: 0, near: [1, 1, 1], far: [1, 1, 1], rim: [0, 0, 0], sky: [0, 0, 0] };
+/** `now` and an hour away in either direction. The first is what the side towards the lamp is multiplied by, and then the side away from it, the edge that catches it, and the edge that does not. */
+type Hours = readonly [near: Tint, far: Tint, rim: Tint, sky: Tint];
+const lighting = (x: number, y: number, hour: number, now: Hours, late: Hours, early: Hours): LitBy => {
+  const to = hour < 0 ? early : late, k = clamp01(Math.abs(hour));
+  BY.x = x;
+  BY.y = y;
+  for (let i = 0; i < 3; i++) {
+    BY.near[i] = lerp(now[0][i]!, to[0][i]!, k);
+    BY.far[i] = lerp(now[1][i]!, to[1][i]!, k);
+    BY.rim[i] = lerp(now[2][i]!, to[2][i]!, k);
+    BY.sky[i] = lerp(now[3][i]!, to[3][i]!, k);
+  }
+  return BY;
+};
 /** Darkness lying on the ground from (x,y) downwards, w wide (to the left if that is less than nothing), its near edge leaning over by `k` for every unit down. */
 const veil = (v: GroundView, x: number, y: number, w: number, h: number, k: number, a: number): void => {
   DARK.a = a;
@@ -105,7 +126,7 @@ const post = (e: Emb, x: number, top: number, w: number): void => {
   e.satin(S.ellipse(x, top - 10, 6.6, 6.6, 0, 20), (px, py, r) => mix(0xf4cb9a, 0x857588, clamp01(0.42 + (px - x) / 15 + (py - top + 10) / 30 + (r - 0.5) * 0.12)), 0.3, { w: 2, gloss: 0.6, shadow: 0.8 });
 };
 
-const SUNLIT: DrawOpts = { glow: 0.3 }, NEAR: DrawOpts = { r: 0.34, g: 0.36, b: 0.5 };
+const INDOORS: DrawOpts = { r: 1, g: 0.74, b: 0.4, a: 0.24, glow: 1.9 }, SUNLIT: DrawOpts = { glow: 0.3 }, NEAR: DrawOpts = { r: 0.34, g: 0.36, b: 0.5 };
 
 const GARDEN: GroundArt = {
   rect: [W0, TOP, W1 - W0, FOOT - TOP], ppu: 1.45,
@@ -117,6 +138,8 @@ const GARDEN: GroundArt = {
   early: { ambient: 0xa39ac0, ambientK: 0.58, key: 0xffd6a0, keyK: 0.86, gain: [1.08, 1.02, 0.93], vignette: 0.42 },
   sun: (h) => [SUN[0] + h * 62, 11 + h * 4],
   long: 0.62,
+  by: (h) => lighting(SUN[0] + h * 62, SUN[1] + h * 27, h, [[1.22, 1.1, 0.92], [0.6, 0.6, 0.72], [1, 0.64, 0.36], [0.2, 0.17, 0.34]],
+    [[0.98, 0.9, 0.92], [0.58, 0.58, 0.82], [0.4, 0.24, 0.24], [0.2, 0.2, 0.42]], [[1.24, 1.12, 0.94], [0.7, 0.62, 0.74], [1, 0.72, 0.42], [0.18, 0.15, 0.26]]),
   under: (v) => {
     const { b, hour } = v, sx = SUN[0] + hour * 62, sy = SUN[1] + hour * 27, vy = 11 + hour * 4, y = HZ + 2;
     // The light comes through the gateway, and nowhere else.
@@ -124,8 +147,15 @@ const GARDEN: GroundArt = {
       veil(v, GATE.r + o * 0.2, y, 1700, 1000, (GATE.r + o - sx) / (y - vy), a);
       veil(v, GATE.l + o * 0.2, y, -1700, 1000, (GATE.l + o - sx) / (y - vy), a);
     }
-    b.draw('keep.garden/sun', sx, sy, SUNLIT);
+    // (It goes flat along the bottom before it goes, as they do.)
+    const low = Math.min(sy + 34, HZ + 1), top = sy - 34;
+    SUNLIT.sx = 1;
+    SUNLIT.sy = (low - top) / 68;
+    b.draw('keep.garden/sun', sx, (low + top) / 2, SUNLIT);
     b.draw('keep.garden/gate', 0, 0);
+    // (Somebody is in. It goes behind whatever is standing in front of it.)
+    INDOORS.a = 0.22 + Math.sin(v.t * 1.3) * 0.012;
+    b.put(b.atlas.get('keep.ground/haze'), 176, -56, 1.5, 0, 0, 1.4, INDOORS, 0, 4.4);
   },
   over: (v) => {
     const s = v.b.atlas.get('keep.garden/near'), k = Math.sin(v.t * 0.7) * 0.03 * v.sway, k2 = Math.sin(v.t * 0.6 + 2) * 0.03 * v.sway;
@@ -138,7 +168,6 @@ const GARDEN: GroundArt = {
     r.light(30, -70, 210, 430, 0xffdcae, 0.62 * (0.6 + 0.4 * k));
     r.light(360, -90, 70, 460, 0x8f8ad8, 0.42);
     r.glow(Glow.Disc, sx, sy, 140, 110, 0, 0xffab5e, 0.26 * k, 0, 1, 1);
-    r.glow(Glow.Disc, 176, -56, 30, 27, 0, 0xffc270, 0.4 + Math.sin(t * 1.3) * 0.02, 0, 1, 1);
     // gnats, dancing where it is warm
     for (let i = 0; i < 9; i++) {
       const q = t * (0.7 + i * 0.09) + i * 2.4, x = -150 + i * 9 + Math.sin(q * 1.7) * 26 + Math.sin(q * 4.3) * 7, y = 34 + Math.cos(q * 1.3) * 24 + Math.sin(q * 5.1) * 5;
@@ -185,9 +214,10 @@ const GARDEN: GroundArt = {
     }
     // the hem of the hedge in deep shade, and the hedge
     e.fabric([...wavy(W0, W1, HZ + 12, 3, 40, 8), W1 + 40, HZ - 8, W0, HZ - 8], { color: 0x2b3d38, weave: Weave.Felt, puff: 5, lift: 0.3, shadow: 0, pitch: 2.4 });
-    e.fabric(hedgeShape(W0, -350), { color: 0x22322f, weave: Weave.Felt, puff: 16, lift: 0.7, shadow: 0.5, pitch: 3 });
-    e.fabric(hedgeShape(700, W1), { color: 0x22322f, weave: Weave.Felt, puff: 16, lift: 0.7, shadow: 0.5, pitch: 3 });
-    leafy(e, GATE.r + 4, 712);
+    e.fabric(hedgeShape(W0, -410), { color: 0x22322f, weave: Weave.Felt, puff: 16, lift: 0.7, shadow: 0.5, pitch: 3 });
+    e.fabric(hedgeShape(900, W1), { color: 0x22322f, weave: Weave.Felt, puff: 16, lift: 0.7, shadow: 0.5, pitch: 3 });
+    leafy(e, GATE.r + 4, 914);
+    leafy(e, -424, -336);
     // grass: longer and fewer the nearer it comes
     for (let i = 0; i < 2100; i++) {
       const v = r.next() ** 0.72, y = lerp(HZ + 6, 330, v), x = r.range(-350, 730), d = (y - vy) / 200, l = lerp(3, 13, v) * r.range(0.6, 1.3), a = -1.57 + r.spread(0.5), lit = clamp01(1 - Math.abs(x - (vx + (y - vy) * 0.75)) / (60 + 210 * d));
@@ -255,7 +285,7 @@ const PLANKS = ((): number[] => {
   for (let h = 7.6; p[p.length - 1]! < FOOT; h *= 1.17) p.push(p[p.length - 1]! + h);
   return p;
 })();
-const GLINT: DrawOpts = { glow: 0.7, a: 1 }, GULL: DrawOpts = {};
+const GLINT: DrawOpts = { glow: 0.7, a: 1 }, GULL: DrawOpts = {}, MOONLIT: DrawOpts = { glow: 0.3 };
 
 const HARBOUR: GroundArt = {
   rect: [W0, TOP, W1 - W0, FOOT - TOP], ppu: 1.45,
@@ -268,6 +298,8 @@ const HARBOUR: GroundArt = {
   coarse: { 'keep.harbour/near': 0.6, 'keep.harbour/moon': 1 },
   sun: (h) => [MOON[0] + h * 96, SEA + 10],
   long: 0.46,
+  by: (h) => lighting(MOON[0] + h * 96, MOON[1] - h * 34, h, [[1.24, 1.12, 0.94], [0.6, 0.6, 0.7], [0.9, 0.76, 0.5], [0.14, 0.2, 0.36]],
+    [[1.14, 1.1, 1.02], [0.56, 0.6, 0.76], [0.8, 0.76, 0.64], [0.14, 0.2, 0.38]], [[1.26, 1.08, 0.88], [0.62, 0.58, 0.66], [0.98, 0.7, 0.42], [0.14, 0.18, 0.32]]),
   sew: (e) => {
     const r = new Rng(12);
     const n = 10;
@@ -323,7 +355,7 @@ const HARBOUR: GroundArt = {
   under: (v) => {
     const { b, hour, t } = v, [mx, my] = moonAt(hour);
     gloom(v, 150 + hour * 70, 0.9 + hour * 0.3, 232, 0.6);
-    b.draw('keep.harbour/moon', mx, my, SUNLIT);
+    b.draw('keep.harbour/moon', mx, my, MOONLIT);
     b.draw('keep.harbour/cloud', -150 + Math.sin(t * 0.05) * 14, -86);
     // The moon comes over the water to you, wherever you are standing.
     for (let i = 0; i < 34; i++) {
@@ -449,6 +481,8 @@ const THEATRE: GroundArt = {
   coarse: { 'keep.theatre/near': 0.5 },
   sun: (h) => [LAMP[0] + h * 46, 13],
   long: 0.58,
+  by: (h) => lighting(LAMP[0] + h * 46, LAMP[1], h, [[1.22, 1.1, 0.92], [0.62, 0.56, 0.6], [1, 0.7, 0.38], [0.16, 0.16, 0.42]],
+    [[1, 0.98, 1.12], [0.56, 0.54, 0.72], [0.5, 0.46, 0.86], [0.2, 0.2, 0.5]], [[1.28, 1.14, 0.94], [0.68, 0.6, 0.6], [1, 0.78, 0.46], [0.16, 0.14, 0.36]]),
   sew: (e) => {
     const r = new Rng(23), VX = 40, VY = -230;
     e.fabric(S.rect(W0, TOP, W1 - W0, HZ - TOP + 6), { color: 0x17121c, weave: Weave.Velvet, puff: 0, shadow: 0 });
@@ -476,7 +510,7 @@ const THEATRE: GroundArt = {
     // the boards
     e.fabric(S.rect(W0, HZ, W1 - W0, FOOT - HZ), { color: 0x2b2126, weave: Weave.Felt, puff: 0, shadow: 0 });
     const f = (x: number, y: number): number => away(x, y, VX, VY);
-    for (let x = -430; x < 780; x += 21) {
+    for (let x = -430; x < 960; x += 21) {
       const k = shade(mix(0x665247, 0x826b56, r.next()), r.spread(0.025)), cut = r.range(60, 270), x1 = x + 20.2, lo = 400 + ((((x * 7) % 60) + 60) % 60), at = Math.abs(f(x, lo)), far = at < 460 ? 880 : at < 820 ? 560 : lo;
       // (The ones in the middle go on a long way towards you, for anybody holding the screen upright.)
       for (const [y0, y1] of [[HZ, cut], [cut + 0.6, lo], [lo + 0.8, far]] as const) if (y0 < y1) e.fabric(S.pts(f(x, y0), y0, f(x1, y0), y0, f(x1, y1), y1, f(x, y1), y1), { color: shade(k, r.spread(0.02)), weave: Weave.Corduroy, angle: (VX - x) * 0.0024, puff: 3.4, lift: 0.7, shadow: 0.35, pitch: 2.4 });
@@ -553,122 +587,201 @@ const THEATRE: GroundArt = {
     },
     // the edge of a tab, close enough to smell
     'keep.theatre/near': (e) => {
-      for (let i = 0; i < 4; i++) e.fabric(S.pts(-120 + i * 34, -520, -84 + i * 34, -520, -76 + i * 36, 260, -122 + i * 36, 262), { color: shade(0x4a2f48, i * 0.012), weave: Weave.Velvet, puff: 17, lift: 1, shadow: 0.6 });
+      for (let i = 0; i < 4; i++) e.fabric(S.pts(-120 + i * 34, -520, -84 + i * 34, -520, -76 + i * 36, 260, -122 + i * 36, 262), { color: shade(0x4a2f48, i * 0.012), weave: Weave.Felt, puff: 19, lift: 1, shadow: 0.6, pitch: 3 });
     },
   },
 };
 const LIMES: DrawOpts = { glow: 0.7 }, ROPE: DrawOpts = {}, BAG: DrawOpts = {};
 
-// ------------------------------------------------------------------------------------------------ the kitchen floor, with the window lying across it
+// ------------------------------------------------------------------------------------------------ the kitchen floor, from under the table, with the back door on the latch
 
 const SKIRT = -44;
 /** The same paper as by the telephone, and up the stairs. */
-const PAPER = { c: 0xa3b28a, stripe: 0xb4c19b } as const;
-/** The light from the window: where it is, and how far it leans, an hour either way. */
-const PANE = (h: number): readonly [x: number, y: number, k: number, w: number] => [-214 + h * 150, 74, 0.62 + h * 0.5, 1 + h * 0.1];
+const PAPER = { c: 0x7c9189, stripe: 0x889c92 } as const;
+/** What the door has been left open by; and where the morning is, on the other side of it. */
+const AJAR = { l: -262, r: -132 } as const, MORN: readonly [number, number] = [-206, 4];
+/** It is a long way off, and what it sends in runs all the same way, to wherever that goes on this floor. (The boards and the tiles go to a point at the same height.) */
+const RAYS = (h: number): number => -560 + (h > 0 ? h * 250 : h * 330), EYE = -262;
+const DAWN = ramp([[0, 0x3d5078], [0.3, 0x64779c], [0.52, 0x9a9bb0], [0.7, 0xcfae9f], [0.85, 0xf0c48f], [1, 0xffe2a6]]);
+/** What the kitchen is full of, wherever the morning is not. */
+const GREY: DrawOpts = { r: 0.035, g: 0.05, b: 0.12, a: 1 };
+const grey = (v: GroundView, x: number, y: number, w: number, h: number, k: number, a: number): void => {
+  GREY.a = a;
+  v.b.put(v.b.atlas.get('keep.ground/veil'), x, y, w / 1000, 0, k * (h / 1000), h / 1000, GREY, 1, 0);
+};
+const LEG: readonly [number, number] = [306, HZ + 34], STEP: readonly [number, number] = [-196, HZ + 3];
+const FOOTED: DrawOpts = { sx: 1.75, sy: 0.55 }, PINT: DrawOpts = { r: 0.8, g: 0.8, b: 0.86 }, SHY: DrawOpts = { r: 0.74, g: 0.72, b: 0.8 }, BIRD: DrawOpts = { r: 0.66, g: 0.6, b: 0.66 }, CLOTHY: DrawOpts = { r: 0.17, g: 0.18, b: 0.24 };
+/** Something standing on the ground throws itself along it: `long` for each unit of its height. */
+const thrown = (v: GroundView, n: string, x: number, y: number, sx: number, k: number, long: number, a: number, blur: number, [vx, vy]: readonly [number, number]): void => {
+  const dx = x - vx, dy = y - vy, d = long / (Math.hypot(dx, dy) || 1);
+  DARK.a = a;
+  v.b.put(v.b.atlas.get(n), x, y, sx, 0.02, -dx * d * k, -dy * d * k, DARK, 1, blur);
+};
 const KITCHEN: GroundArt = {
   rect: [W0, TOP, W1 - W0, FOOT - TOP], ppu: 1.45,
   mood: {
-    ...DEFAULT_MOOD, ambient: 0x8390ba, ambientK: 0.52, key: 0xffdcaa, keyK: 0.6, keyDir: [-0.76, -0.3, 0.56], void0: 0x0a0d18, void1: 0x181f33,
-    lift: [0.003, 0.002, 0.012], gain: [1.04, 1.01, 0.96], sat: 1.05, contrast: 1.05, vignette: 0.52, bloom: 0.4,
+    ...DEFAULT_MOOD, ambient: 0x7f98c6, ambientK: 0.44, key: 0xffdcae, keyK: 0.46, keyDir: [-0.78, -0.24, 0.56], void0: 0x0a0d18, void1: 0x181f33,
+    lift: [0.002, 0.003, 0.014], gain: [1.04, 1.01, 0.97], sat: 1.07, contrast: 1.06, vignette: 0.52, bloom: 0.44,
   },
-  late: { ambient: 0x7a90c4, ambientK: 0.52, key: 0xf0e4d0, keyK: 0.56, gain: [0.99, 1, 1.03] },
-  early: { ambient: 0x9490b0, ambientK: 0.54, key: 0xffcf90, keyK: 0.66, gain: [1.08, 1.01, 0.93] },
-  coarse: { 'keep.kitchen/near': 0.5, 'keep.kitchen/window': 0.2 },
-  sun: (h) => [-560 + h * 330, -60 - h * 40],
-  long: 0.42,
+  // (By then it is morning, and there is no more to be said about it. An hour ago it was hardly anything.)
+  late: { ambient: 0x93a8cc, ambientK: 0.5, key: 0xffeccb, keyK: 0.54, gain: [1.03, 1.02, 0.99] },
+  early: { ambient: 0x6a80ba, ambientK: 0.46, key: 0xf2b79a, keyK: 0.34, gain: [1.02, 0.98, 1.02], vignette: 0.58 },
+  coarse: { 'keep.kitchen/hem': 0.5, 'keep.kitchen/bird': 1.4, 'keep.kitchen/beak': 1.4, 'keep.kitchen/pint': 1.2 },
+  sun: (h) => [RAYS(h), EYE],
+  long: 0.72,
+  by: (h) => lighting(MORN[0] - 90, MORN[1] - 26 - h * 16, h, [[1.24, 1.13, 0.94], [0.56, 0.62, 0.74], [1, 0.76, 0.46], [0.13, 0.19, 0.34]],
+    [[1.24, 1.17, 1.03], [0.62, 0.68, 0.78], [1, 0.88, 0.64], [0.14, 0.2, 0.32]], [[1.1, 0.96, 0.9], [0.5, 0.56, 0.76], [0.86, 0.5, 0.36], [0.13, 0.17, 0.38]]),
   sew: (e) => {
-    const r = new Rng(41);
+    const r = new Rng(41), gx = AJAR.l - 16, gw = AJAR.r - AJAR.l + 34;
+    // what there is of the morning: sky, the yard wall, the back step
+    e.fabric(S.rect(gx, TOP, gw, HZ - TOP), { color: DAWN(0), weave: Weave.Felt, puff: 0, shadow: 0, pitch: 2 });
+    for (let i = 1; i < 15; i++) {
+      const u = i / 14, y = lerp(-330, -14, u ** 0.86), q = Math.sin(i * 2.7) * 4;
+      e.fabric([gx, y + q, gx + gw * 0.34, y - q * 0.7, gx + gw * 0.7, y + q * 0.6, gx + gw, y - q, gx + gw, HZ, gx, HZ], { color: DAWN(u), weave: Weave.Felt, puff: 2, lift: 0.4, shadow: 0.16, pitch: 2 });
+      if (i > 4) e.run(S.pts(gx, y + q + 4, gx + gw * 0.34, y - q * 0.7 + 4, gx + gw * 0.7, y + q * 0.6 + 4, gx + gw, y - q + 4), shade(DAWN(u), 0.05), { w: 1.4, len: 6, gap: 5, shadow: 0, gloss: 0.4 });
+    }
+    const yard = S.pts(gx, -2, -224, -5, -180, -3, gx + gw, -6, gx + gw, HZ - 6, gx, HZ - 6);
+    e.fabric(yard, { color: 0x7a6474, weave: Weave.Felt, puff: 2, lift: 0.6, shadow: 0.2, pitch: 2 });
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 9; i++) e.line(gx + 3 + i * 17 + (j % 2) * 8, 3 + j * 6.4, gx + 15 + i * 17 + (j % 2) * 8, 3 + j * 6.4, shade(0x8c7180, r.spread(0.05)), { w: 3.6, shadow: 0.2, gloss: 0.2 });
+    e.satin(S.rect(gx, -9, gw, 7), (_x, y, q) => mix(0xfff0c4, 0xd2a48a, clamp01((y + 9) / 7 + (q - 0.5) * 0.4)), 0, { w: 2.2, len: 28, shadow: 0.4 });
+    e.satin(S.rect(gx, HZ - 16, gw, 13), (_x, y, q) => mix(0xf6d7a4, 0xb99a8c, clamp01((y - HZ + 16) / 15 + (q - 0.5) * 0.3)), 0, { w: 2.3, len: 34, shadow: 0.2, gloss: 0.6 });
     // the wall
-    e.fabric(S.rect(W0, TOP, W1 - W0, SKIRT - TOP + 10), { color: PAPER.c, weave: Weave.Linen, puff: 0, shadow: 0, pitch: 1.9 });
-    for (let x = -638, i = 0; x < W1; x += 58, i++) {
+    for (const [x0, x1] of [[W0, gx], [AJAR.r + 20, W1]] as const) e.fabric(S.rect(x0, TOP, x1 - x0, SKIRT - TOP + 10), { color: PAPER.c, weave: Weave.Linen, puff: 0, shadow: 0, pitch: 1.9 });
+    for (let x = -116, i = 0; x < W1; x += 58, i++) {
       e.fabric(S.rect(x, TOP, 27, SKIRT - TOP + 10), { color: PAPER.stripe, weave: Weave.Linen, puff: 0, shadow: 0, pitch: 1.9 });
-      if (x < -350 || x > 730) continue;
+      if (x > 910) continue;
       for (let y = -374 + (i % 2) * 44; y < SKIRT - 24; y += 88) {
         const q = x + 13.5 + r.spread(1.5), a = r.spread(0.3);
-        for (const g of [2.5, 0.5, 1.6]) e.satin(S.leaf(q, y, 13, 6, g + a), 0x5f7a4e, g + a + 0.5, { w: 1.8, shadow: 0.2 });
-        e.flower(q, y, 9, (_x, _y, k) => shade(0xd08c84, (k - 0.5) * 0.12), 0xe6c982, 6, { w: 2, shadow: 0.4 });
+        for (const g of [2.5, 0.5, 1.6]) e.satin(S.leaf(q, y, 13, 6, g + a), 0x5c7566, g + a + 0.5, { w: 1.8, shadow: 0.2 });
+        e.flower(q, y, 9, (_x, _y, k) => shade(0xa27e80, (k - 0.5) * 0.1), 0xb9a988, 6, { w: 2, shadow: 0.3 });
       }
     }
     // The skirting board. It has been painted every time somebody was coming
-    const gloss: Rgb = 0xe3d8bf, sk = S.rect(W0, SKIRT, W1 - W0, HZ - SKIRT + 3);
-    e.fabric(sk, { color: gloss, weave: Weave.Felt, puff: 0, shadow: 0.9, pitch: 2 });
-    e.fill(S.rect(-352, SKIRT + 20, 1090, HZ - SKIRT - 17), (_x, y, q) => shade(gloss, -0.03 - (y - SKIRT) * 0.0008 + (q - 0.5) * 0.035), 0, { w: 3.2, len: 80, shadow: 0.08, gloss: 0.8 });
-    for (const [y, h, d] of [[SKIRT, 8, 0.03], [SKIRT + 8.6, 4.4, -0.1], [SKIRT + 13.4, 7, 0.02]] as const) e.fabric(S.rect(W0, y, W1 - W0, h), { color: shade(gloss, d), weave: Weave.Felt, puff: h * 0.5, lift: 1, shadow: 0.7, gloss: 0.6 });
-    e.back(S.pts(-352, SKIRT + 21.4, 740, SKIRT + 21.4), 0xa8987a, { w: 1.8, len: 13, shadow: 0 });
+    const gloss: Rgb = 0xbcb8b0;
+    for (const [x0, x1] of [[W0, gx], [AJAR.r + 20, W1]] as const) {
+      e.fabric(S.rect(x0, SKIRT, x1 - x0, HZ - SKIRT + 3), { color: gloss, weave: Weave.Felt, puff: 0, shadow: 0.9, pitch: 2 });
+      e.fill(S.rect(Math.max(x0, -412), SKIRT + 20, Math.min(x1, 918) - Math.max(x0, -412), HZ - SKIRT - 17), (_x, y, q) => shade(gloss, -0.03 - (y - SKIRT) * 0.0008 + (q - 0.5) * 0.035), 0, { w: 3.2, len: 80, shadow: 0.08, gloss: 0.8 });
+      for (const [y, h, d] of [[SKIRT, 8, 0.03], [SKIRT + 8.6, 4.4, -0.1], [SKIRT + 13.4, 7, 0.02]] as const) e.fabric(S.rect(x0, y, x1 - x0, h), { color: shade(gloss, d), weave: Weave.Felt, puff: h * 0.5, lift: 1, shadow: 0.7, gloss: 0.6 });
+    }
+    e.back(S.pts(AJAR.r + 22, SKIRT + 21.4, 918, SKIRT + 21.4), 0xa8987a, { w: 1.8, len: 13, shadow: 0 });
     e.fabric(S.rect(W0, HZ - 3, W1 - W0, 8), { color: 0x3d3430, weave: Weave.Felt, puff: 0, shadow: 0 });
-    for (const [x, y, l] of [[-120, -4, 17], [-104, 2, 9], [236, 10, 21], [262, 4, 8], [22, -10, 7]] as const) e.line(x, y, x + l, y + 2.6, 0xb7a684, { w: 1.7, shadow: 0, gloss: 0.1 });
-    // the socket, which does not do anything any more
-    e.fabric(S.ellipse(-288, 3, 25, 25, 0, 32), { color: 0x57382b, weave: Weave.Leather, puff: 7, lift: 1.1, gloss: 0.8, shadow: 1 });
-    e.satinPath(S.ellipse(-288, 3, 21, 21, 0, 30), 3, 0x7a5140, { w: 1.9, closed: true, gloss: 0.9, shadow: 0.2 });
-    for (const [x, y, q] of [[-288, -8, 4.4], [-296, 8, 3.4], [-280, 8, 3.4]] as const) e.satin(S.ellipse(x, y, q, q, 0, 14), 0x1d1418, 0, { w: 1.7, shadow: 0 });
+    for (const [x, y, l] of [[-60, -4, 17], [-44, 2, 9], [236, 10, 21], [262, 4, 8], [22, -10, 7]] as const) e.line(x, y, x + l, y + 2.6, 0xb7a684, { w: 1.7, shadow: 0, gloss: 0.1 });
     // Lino, laid in the year of the flood, and worn through where people stood
     const VX = 60, VY = -262, f = (x: number, y: number): number => away(x, y, VX, VY), rows = [HZ + 3];
     for (let h = 21; rows[rows.length - 1]! < 860; h *= 1.23) rows.push(rows[rows.length - 1]! + h);
-    e.fabric(S.rect(W0, HZ + 2, W1 - W0, FOOT - HZ), { color: 0x87906d, weave: Weave.Felt, puff: 0, shadow: 0 });
+    e.fabric(S.rect(W0, HZ + 2, W1 - W0, FOOT - HZ), { color: 0x7d8a70, weave: Weave.Felt, puff: 0, shadow: 0 });
     for (let j = 0; j + 1 < rows.length; j++) for (let i = -9; i < 13; i++) {
-      const x = VX + i * 62, y0 = rows[j]!, y1 = rows[j + 1]!, dark = (i + j) & 1, worn = Math.exp(-(((x - 20) / 190) ** 2) - ((y0 - 170) / 90) ** 2), c = shade(mix(dark ? 0x83926b : 0xbcb189, 0xb3a583, worn * 0.42), r.spread(0.018));
+      const x = VX + i * 62, y0 = rows[j]!, y1 = rows[j + 1]!, dark = (i + j) & 1, worn = Math.exp(-(((x - 20) / 190) ** 2) - ((y0 - 170) / 90) ** 2), c = shade(mix(dark ? 0x7c9079 : 0xc6bb98, 0xb3a583, worn * 0.36), r.spread(0.018));
       e.fabric(S.pts(f(x, y0) + 0.6, y0 + 0.6, f(x + 62, y0) - 0.6, y0 + 0.6, f(x + 62, y1) - 0.6, y1 - 0.6, f(x, y1) + 0.6, y1 - 0.6), { color: c, weave: Weave.Felt, puff: 2.4, lift: 0.5, shadow: 0.1, pitch: 2.2 });
       if (y0 < 300 && Math.abs(f(x + 31, y0)) < 420) for (let k = 0; k < 5; k++) { const y = lerp(y0, y1, r.range(0.12, 0.9)), q = f(x + r.range(8, 44), y), l = r.range(5, 15); e.line(q, y, q + l, y + r.spread(1.6), shade(c, r.next() < 0.6 ? -0.045 : 0.05), { w: 1.4, shadow: 0, gloss: 0.4 }); }
     }
+    // the threshold: brass, once
+    e.satin(S.rect(AJAR.l - 4, HZ - 3, AJAR.r - AJAR.l + 8, 7), (_x, y, q) => mix(0xffe6ae, 0x9a7a4e, clamp01((y - HZ + 3) / 7 + (q - 0.5) * 0.3)), 0, { w: 2, len: 40, shadow: 0.4, gloss: 1 });
     // what has been missed by the broom
-    for (let i = 0; i < 26; i++) { const x = r.range(-340, 330), y = HZ + 9 + r.next() ** 2.2 * 190; e.knot(x, y, r.range(1, 2.3), r.pick([0xc99a5e, 0xa87c4c, 0x8b7a5a]), { shadow: 0.6, gloss: 0.1 }); }
-    e.fabric(S.ellipse(-262, 92, 8.4, 8, 0, 22), { color: 0x7f9a4e, weave: Weave.Felt, puff: 8, lift: 1.1, shadow: 1, gloss: 0.4 });
-    e.line(-265, 88, -261, 87, 0xc3d48e, { w: 2, shadow: 0 });
+    for (let i = 0; i < 24; i++) { const x = r.range(-300, 330), y = HZ + 9 + r.next() ** 2.2 * 190; e.knot(x, y, r.range(1, 2.3), r.pick([0xc99a5e, 0xa87c4c, 0x8b7a5a]), { shadow: 0.6, gloss: 0.1 }); }
+    // a pea
+    e.fabric(S.ellipse(-116, 82, 6, 5.8, 0, 22), { color: 0x8fae56, weave: Weave.Felt, puff: 7, lift: 1.1, shadow: 1, gloss: 0.4 });
     for (const [y, k] of [[0, 1], [5.4, -1]] as const) e.stem(S.curve(S.pts(196, 79 + y, 214, 76 + y + k * 2, 228, 80 + y - k * 2, 246, 76 + y * 0.6)), 0x4b4550, { w: 2, len: 6, gloss: 0.9, shadow: 0.7 });
     e.stem(S.arc(246, 77.6, 4, 2.4, -1.7, 1.7, 8), 0x4b4550, { w: 2, len: 4, gloss: 0.9, shadow: 0.6 });
   },
   under: (v) => {
-    const { b, hour, t } = v, [x, y, k, w] = PANE(hour), s = b.atlas.get('keep.kitchen/window');
-    // Everything but the window is in the dark. It breathes a little: there is a net up.
-    DARK.a = 0.52;
-    b.put(s, x + Math.sin(t * 0.5) * 1.4 * v.sway, y, w * 1.02, 0.03, k * 0.92, 0.92, DARK, 1, 0.4);
-    veil(v, W0 - 20, 262, W1 - W0 + 40, 1100, 0, 0.2);
-    veil(v, W0 - 20, 280, W1 - W0 + 40, 1100, 0, 0.2);
+    const { b, hour, t } = v, at = KITCHEN.sun(hour), [sx, vy] = at, y = HZ + 3, dim = 1 - Math.max(0, hour) * 0.34;
+    // The morning comes in by the back door, and nowhere else.
+    for (const [o] of HEMS) {
+      grey(v, AJAR.r + o * 0.3, y, 1900, 1000, (AJAR.r + o - sx) / (y - vy), 0.25 * dim);
+      grey(v, AJAR.l + o * 0.3, y, -1900, 1000, (AJAR.l + o - sx) / (y - vy), 0.25 * dim);
+    }
+    // (By the time it gets as far as this it has had enough.)
+    for (let i = 0; i < 5; i++) grey(v, W0 - 20, 226 + i * 15, W1 - W0 + 40, 1100, 0, 0.09);
+    // ...and it has not got round to the wall at all
+    for (let i = 0; i < 6; i++) grey(v, AJAR.r + 20, TOP - 20, W1 - AJAR.r, (i ? -190 + i * 36 : HZ - 4) - TOP + 20, 0, i ? 0.1 * dim : 0.26 * dim);
+    thrown(v, 'keep.kitchen/pint', STEP[0], HZ + 6, 1.1, 1, 1.7, 0.42, 1.3, at);
     // It is a long table, and goes with everything else: over to the right, along the floor.
-    const [vx, vy] = KITCHEN.sun(hour), dx = 306 - vx, dy = HZ + 34 - vy, d = KITCHEN.long / Math.hypot(dx, dy), leg = b.atlas.get('keep.kitchen/leg');
-    DARK.a = 0.5;
-    b.put(leg, 306, HZ + 34, 1, 0.02, -dx * d, -dy * d, DARK, 1, 1.4);
-    b.put(leg, 309, HZ + 35, 1.2, 0, 0, 0.045, DARK, 1, 1);
-    b.draw('keep.kitchen/leg', 306, HZ + 34);
+    thrown(v, 'keep.kitchen/leg', LEG[0], LEG[1], 1, 1, KITCHEN.long, 0.5, 1.4, at);
+    b.shadow('blob', LEG[0] + 2, LEG[1] + 1, FOOTED, 0.62, 1);
+    b.draw('keep.kitchen/pint', STEP[0], STEP[1], PINT);
+    // A small brown bird. It has found out about the top of the milk.
+    const u = t % 7.3, peck = u < 2.2 ? Math.max(0, Math.sin(u * 8.6)) : 0, up = u > 3 && u < 5.4 ? 1 : 0, hop = u > 6.6 ? Math.sin(((u - 6.6) / 0.7) * Math.PI) : 0, bx = STEP[0] + 8, by = STEP[1] - 62 - hop * 7;
+    BIRD.rot = peck * 0.5 - up * 0.1;
+    b.draw('keep.kitchen/bird', bx, by, BIRD);
+    BIRD.rot = peck * 1.05 - up * 0.42 + Math.sin(t * 0.7) * 0.05;
+    b.draw('keep.kitchen/beak', bx - 8 + peck * 0.6, by - 13 + peck * 7, BIRD);
+    b.draw('keep.kitchen/door', 0, 0);
+    b.draw('keep.kitchen/leg', LEG[0], LEG[1], SHY);
   },
   over: (v) => {
-    const s = v.b.atlas.get('keep.kitchen/near');
-    v.b.put(s, -300, 306 + v.drop, 1, 0, 0, 1, NEAR, 0, 2.2);
-    v.b.put(s, 420, 310 + v.drop, 1, 0, 0, 0.9, NEAR, 0, 2.2);
+    // We are under the table. So is anybody with any sense.
+    const s = v.b.atlas.get('keep.kitchen/hem'), y = -303 - v.rise;
+    v.b.put(s, -60, y + Math.sin(v.t * 0.4) * 1.2 * v.sway, 1, 0, Math.sin(v.t * 0.33) * 0.02 * v.sway, 1, CLOTHY, 0, 1.6);
+    v.b.put(s, 700, y, 1, 0, 0, 1, CLOTHY, 0, 1.6);
   },
   lamps: (v) => {
-    const { r, hour, t } = v, x = PANE(hour)[0];
-    r.light(x - 60, 40, 130, 620, 0xffdba6, 0.75);
-    r.light(x + 270, 150, 190, 430, 0xffe0b0, 0.72);
-    // what comes back off the floor
-    r.light(x + 250, -70, 150, 430, 0xffc98c, 0.42);
-    r.light(390, -90, 70, 460, 0x7f92d8, 0.4);
-    // fluff, going round and round where the draught comes under the door
-    for (let i = 0; i < 9; i++) {
-      const q = i * 5.77, u = (t * (0.03 + (i % 3) * 0.006) + q) % 1;
-      r.glow(Glow.Disc, lerp(-310, 230, (q * 2.31) % 1) + u * 70, lerp(-40, 230, (q * 1.37) % 1) + Math.sin(t * 0.5 + q) * 11 - u * 26, 2.1, 2.1, 0, 0xffe2b0, 0.4 * Math.sin(u * Math.PI), 0, 1, 1.2);
+    const { r, hour, t } = v, k = 1 + hour * 0.24, c = hour < 0 ? mix(0xffd49a, 0xff9f7c, -hour) : mix(0xffd49a, 0xfff0cf, hour), way = (RAYS(0) - RAYS(hour)) * 0.42;
+    r.light(MORN[0], 30, 60, 420, c, 1.5 * k);
+    // along the lino as far as it goes, and what comes back up off it
+    r.light(-40 + way, 150, 90, 330, c, 0.95 * k);
+    r.light(-20 + way * 0.6, 20, 120, 300, 0xffc288, 0.3 * k);
+    r.light(40, -40, 210, 430, 0xd9d6e4, 0.3);
+    r.light(372, -60, 70, 470, 0x7f9ae0, 0.42);
+    r.glow(Glow.Disc, MORN[0], MORN[1], 120, 90, 0, c, 0.15 * k, 0, 1, 1);
+    // fluff, going round and round where the draught comes in
+    for (let i = 0; i < 14; i++) {
+      const q = i * 5.77, u = (t * (0.03 + (i % 3) * 0.006) + q) % 1, x = lerp(-240, 130, (q * 2.31) % 1) + u * 60, y = lerp(-20, 230, (q * 1.37) % 1) + Math.sin(t * 0.5 + q) * 11 - u * 26;
+      if (x > AJAR.r + 30 + (y - HZ) * 1.6 || x < AJAR.l + (y - HZ) * 0.9) continue;
+      r.glow(Glow.Disc, x, y, 2, 2, 0, c, 0.55 * Math.sin(u * Math.PI), 0, 1, 1.2);
     }
   },
   recipes: {
-    // The window, or rather everything that is not the window: two sashes, a sill, and three snowdrops in an egg cup. (0,0) is its top left-hand corner.
-    'keep.kitchen/window': (e) => {
-      const no = (p: S.Shape): void => void e.fabric(p, { color: 0xffffff, weave: Weave.Felt, puff: 0, shadow: 0 }), W = 356, H = 164, B = 1500;
-      no(S.rect(-B, -B, 2 * B + W, B));
-      no(S.rect(-B, H, 2 * B + W, B));
-      no(S.rect(-B, -8, B, H + 16));
-      no(S.rect(W, -8, B, H + 16));
-      no(S.rect(W * 0.5 - 6, -8, 12, H + 16));
-      for (const x of [W * 0.25, W * 0.75]) no(S.rect(x - 2.6, -8, 5.2, H + 16));
-      no(S.rect(-8, H * 0.5 - 3, W + 16, 6));
-      // on the sill
-      no(S.blob(S.pts(W * 0.62, H + 4, W * 0.6, H - 26, W * 0.7, H - 26, W * 0.68, H + 4), 5));
-      for (const [dx, h, l] of [[-3, 50, -12], [1, 64, 4], [4, 52, 17]] as const) {
-        const x = W * 0.65 + dx;
-        e.satinPath(S.curve(S.pts(x, H - 24, x + l * 0.3, H - 24 - h * 0.6, x + l, H - 24 - h, x + l + Math.sign(l) * 9, H - 18 - h)), 3.4, 0xffffff, { w: 2.4, shadow: 0 });
-        no(S.leaf(x + l + Math.sign(l) * 9, H - 20 - h, 17, 11, 1.57, 0.6));
-        no(S.leaf(x, H - 22, h * 0.7, 6, -1.57 + l * 0.03, 0.5));
+    // The door, swung in, and what it is hung on. It is never locked: you never know who might be coming
+    'keep.kitchen/door': (e) => {
+      const y0 = HZ + 4, foot = (x: number): number => y0 + (AJAR.l - x) * 0.78, wood: Rgb = 0x54707a;
+      // the edge of the frame on the far side, with the morning on it
+      const jamb = S.pts(AJAR.r, TOP, AJAR.r + 7, TOP, AJAR.r + 7, HZ + 2, AJAR.r, HZ - 3);
+      e.fabric(jamb, { color: 0xf0d6ac, weave: Weave.Felt, puff: 1.6, lift: 0.8, shadow: 0.4 });
+      e.satin(jamb, (_x, y, q) => mix(0xffeec4, 0xc79a86, clamp01((-y - 40) / 330 + (q - 0.5) * 0.12)), 1.571, { w: 2.2, len: 44, shadow: 0, gloss: 0.8 });
+      for (const [x, w, d] of [[AJAR.r + 7, 13, 0], [AJAR.r + 20, 5, -0.07], [AJAR.r + 25, 9, 0.03]] as const) { const p = S.rect(x, TOP, w, HZ + 3 - TOP); e.fabric(p, { color: shade(0xb9b6ae, d), weave: Weave.Felt, puff: w * 0.4, lift: 1, shadow: 0.8, gloss: 0.5 }); }
+      e.satin(S.rect(AJAR.r + 9, -330, 9, HZ + 328), (_x, _y, q) => shade(0xc6c1b4, (q - 0.5) * 0.05), 1.571, { w: 2.4, len: 60, shadow: 0, gloss: 0.6 });
+      // five boards, coming towards you
+      const at = [AJAR.l, -276, -294, -316, -343, -376];
+      for (let i = 0; i < 5; i++) {
+        const x1 = at[i]!, x0 = at[i + 1]!, p = S.pts(x0, TOP, x1, TOP, x1, foot(x1), x0, foot(x0)), c = shade(wood, -0.03 - i * 0.012);
+        e.fabric(p, { color: c, weave: Weave.Felt, puff: 3.4, lift: 0.9, shadow: 0.6 });
+        e.satin(S.pts(x0 + 1.4, -330, x1 - 1.4, -330, x1 - 1.4, foot(x1) - 1, x0 + 1.4, foot(x0) - 1), (_x, y, q) => mix(shade(c, (q - 0.5) * 0.07), 0xd8a778, clamp01((y + 130) / 380) ** 1.6 * 0.42 * (1 - i * 0.14)), 1.571, { w: 2.5, len: 52, shadow: 0.05, gloss: 0.5 });
       }
+      // a ledge across it, and the nails that go through
+      const ledge = S.pts(-376, -120, AJAR.l - 2, -108, AJAR.l - 2, -90, -376, -94);
+      e.fabric(ledge, { color: shade(wood, -0.02), weave: Weave.Felt, puff: 3, lift: 1, shadow: 1 });
+      e.satin(ledge, (_x, _y, q) => shade(wood, -0.02 + (q - 0.5) * 0.06), 0.03, { w: 2.4, len: 40, shadow: 0.05, gloss: 0.5 });
+      for (const x of [-269, -285, -305, -330]) for (const y of [-104, -96]) e.knot(x, y - (x + 262) * 0.04, 1.4, 0x33404c, { shadow: 0.2, gloss: 0.9 });
+      // the edge that shuts
+      e.satinPath(S.pts(AJAR.l + 1, -330, AJAR.l + 1, y0), 3.2, (_x, y, q) => mix(0xffe0a6, 0xb98f78, clamp01((-y - 20) / 300 + (q - 0.5) * 0.2)), { w: 1.9, slant: 1.3, shadow: 0.4, gloss: 0.8 });
+    },
+    // One pint
+    'keep.kitchen/pint': (e) => {
+      const h = [[0, 11], [-3, 12.4], [-30, 12.4], [-38, 10], [-45, 6.2], [-52, 5.8], [-54, 7.2], [-58, 7.2]] as const, l: S.Shape = [], q: S.Shape = [];
+      for (const [y, w] of h) { l.push(-w, y); q.unshift(w, y); }
+      e.fabric([...l, ...q], { color: 0xf3ead6, weave: Weave.Silk, puff: 8, lift: 1, shadow: 1, gloss: 1 });
+      // (The light is behind it: it is the edges that burn. The cream comes to there, and the rest is glass.)
+      e.satin([...l, ...q], (x, y, k) => { const u = Math.abs(x + 1) / (y < -36 ? 6 : 12); return mix(mix(y > -41 ? (y < -32 ? 0xd9c9a4 : 0x9a9fb6) : 0x7f93a6, 0xb9b8c6, clamp01(0.3 - x / 30 + (k - 0.5) * 0.3)), 0xfff2d2, clamp01((u - 0.52) * 2.4)); }, 1.571, { w: 1.7, len: 22, gloss: 1, shadow: 0.1 });
+      e.back(S.curve(S.pts(-9.6, -41, 0, -39.4, 9.4, -41)), 0xf6e8c8, { w: 1.5, len: 5, shadow: 0 });
+      e.line(-6.4, -7, -6.8, -28, 0xfffaf0, { w: 1.8, gloss: 1, shadow: 0 });
+      // foil, and somebody has been at it
+      e.satin(S.ellipse(0, -59, 8, 3.4, 0, 20), (x, _y, k) => mix(0xf0f3f5, 0x9aa6b6, clamp01(0.5 + x / 18 + (k - 0.5) * 0.3)), 0, { w: 1.7, gloss: 1, shadow: 0.6 });
+      e.satin(S.ellipse(-1.5, -59.6, 3, 1.3, 0, 12), 0xfff6e2, 0, { w: 1.4, shadow: 0 });
+    },
+    'keep.kitchen/bird': (e) => {
+      const b = S.blob(S.pts(-11, -8, -8, -16, 1, -17, 10, -10, 19, -5, 9, 0, -3, 2, -10, -2), 6);
+      for (const x of [-3, 3]) e.line(x, 0, x - 1, 6, 0x5a4338, { w: 1.4, shadow: 0.4 });
+      e.fabric(b, { color: 0x8a5f42, weave: Weave.Felt, puff: 7, lift: 1, shadow: 0.7 });
+      pelt(e, b, (x, y, q) => shade(mix(0xe9c79c, 0x7d5238, clamp01((x + 8) / 14 + (-y - 4) / 26)), (q - 0.5) * 0.1), () => 0.42, { w: 2, len: 6, lie: 0.42 });
+      e.satin(S.leaf(8, -8, 20, 5, 0.34, 0.4), 0x5b3d2c, 0.34, { w: 1.8, len: 9, shadow: 0.5 });
+    },
+    'keep.kitchen/beak': (e) => {
+      const h = S.ellipse(0, 0, 7, 6.4, 0, 20);
+      e.satin(S.pts(-6, -1.6, -13, 1, -6, 2.4), 0x6b5a50, 0, { w: 1.5, shadow: 0.4 });
+      e.fabric(h, { color: 0x8a5f42, weave: Weave.Felt, puff: 6, lift: 1, shadow: 0.5 });
+      pelt(e, h, (x, y, q) => shade(mix(0xc9946a, 0x7a4f36, clamp01((x + 5) / 12 - y / 20)), (q - 0.5) * 0.1), () => 0.3, { w: 1.8, len: 5, lie: 0.3 });
+      e.knot(-2.6, -1.2, 1.2, 0x1d1620, { shadow: 0, gloss: 1 });
     },
     // The table goes on up. She has never been up there except by invitation
     'keep.kitchen/leg': (e) => {
@@ -676,12 +789,16 @@ const KITCHEN: GroundArt = {
       for (const [y, w] of turnd) { l.push(-w, y); r.unshift(w, y); }
       const s = [...l, ...r], half = (y: number): number => { for (let i = 1; i < turnd.length; i++) if (y >= turnd[i]![0]) return lerp(turnd[i]![1], turnd[i - 1]![1], (y - turnd[i]![0]) / (turnd[i - 1]![0] - turnd[i]![0])); return 24; };
       e.fabric(s, { color: c, weave: Weave.Felt, puff: 16, lift: 1, shadow: 1 });
-      e.satin(s, (x, y, q) => shade(mix(t(clamp01(0.5 + x / (2.1 * half(y)))), 0xe7ad72, clamp01(-0.45 - x / half(y)) * 0.8), (q - 0.5) * 0.05), 1.571, { w: 2.9, len: 46, gloss: 0.8, shadow: 0.1 });
+      e.satin(s, (x, y, q) => shade(mix(t(clamp01(0.5 + x / (2.1 * half(y)))), 0xffc886, clamp01(-0.42 - x / half(y)) * 1.1 * clamp01((y + 330) / 260)), (q - 0.5) * 0.05), 1.571, { w: 2.9, len: 46, gloss: 0.8, shadow: 0.1 });
     },
-    // a peg, or it may be a rolling pin. From here it is hard to say
-    'keep.kitchen/near': (e) => {
-      e.fabric(S.rect(-150, -22, 260, 54, 24), { color: 0x7a5a40, weave: Weave.Felt, puff: 24, lift: 1, shadow: 0.8 });
-      e.fabric(S.rect(100, -9, 60, 26, 12), { color: 0x8a6848, weave: Weave.Felt, puff: 12, lift: 1, shadow: 0.8 });
+    // the edge of the cloth, with a crochet border that took somebody a winter
+    'keep.kitchen/hem': (e) => {
+      const B = 380;
+      for (let i = 0; i < 9; i++) {
+        const x = -B + i * 84.5, d = Math.sin(i * 1.9) * 7;
+        e.fabric(S.pts(x, -420, x + 86, -420, x + 86, 26 + d, x + 43, 34 + d * 0.4, x, 26 + d), { color: shade(0xcfd6d8, Math.sin(i * 2.4) * 0.03), weave: Weave.Linen, puff: 26, lift: 0.9, shadow: 0.6, print: Print.Gingham, color2: 0x7f9cc4, scale: 30, pitch: 3 });
+      }
+      for (let i = 0; i < 26; i++) { const x = -B + 15 + i * 29.4, y = 34 + Math.sin(((x + B) / 84.5) * 1.9) * 5; e.satin(S.ellipse(x, y, 13, 11, 0, 18), (_x, _y, q) => shade(0xe9e6da, (q - 0.5) * 0.06), 1.57, { w: 3.4, shadow: 0.7 }); }
     },
   },
 };
@@ -689,8 +806,8 @@ const KITCHEN: GroundArt = {
 /** What all four share. */
 export const GROUND_RECIPES: Record<string, Recipe> = {
   'keep.ground/veil': (e) => void e.fabric(S.rect(0, 0, 1000, 1000), { color: 0xffffff, weave: Weave.Felt, puff: 0, shadow: 0 }),
+  'keep.ground/haze': (e) => void e.fabric(S.ellipse(0, 0, 14, 14, 0, 30), { color: 0xffffff, weave: Weave.Felt, puff: 0, shadow: 0 }),
 };
 export const GROUND_SCALE: Record<string, number> = { 'keep.ground/veil': 0.05 };
 
 export const GROUNDS: Record<string, GroundArt> = { garden: GARDEN, harbour: HARBOUR, theatre: THEATRE, kitchen: KITCHEN };
-void band; void edge; void ink;

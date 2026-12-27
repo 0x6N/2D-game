@@ -3,11 +3,11 @@
 // The numbers count stitches and pieces of cloth in the order they were sewn (see cut() in keepsake.ts). The extra pieces are drawn about the same
 // (0,0) as the picture they belong to if they are part of it, and about their own if they only turn up.
 import type { Recipe } from '../../gfx/atlas.ts';
-import { type Rgb, mix, ramp, shade } from '../../core/color.ts';
-import { clamp01, lerp } from '../../core/math.ts';
+import { type Rgb, b8, fromLab, g8, mix, r8, ramp, shade, toLab } from '../../core/color.ts';
+import { clamp01 } from '../../core/math.ts';
 import { type Emb, Print, Weave, unfinished } from '../emb.ts';
 import * as S from '../shape.ts';
-import { C, LIT, band, bowl, edge, felt, hand, handWidth, hoop, ink, linnet, metal, paper, pelt, pencil, plate, put, rounded, tag, tube, turn, twine } from '../motifs/kit.ts';
+import { C, edge, felt, hand, handWidth, hoop, ink, linnet, metal, paper, pelt, pencil, plate, put, tag, tube, turn, twine } from '../motifs/kit.ts';
 import type { Cut } from './keepsake.ts';
 
 /** One name for each of a row of things: a0, a1, a2... */
@@ -54,6 +54,26 @@ export const CUTS: Record<string, Record<string, Cut>> = {
   scissors: { left: [[0, 244]], right: [[244, 453]], screw: [[453, 463]], tag: [[463, 580]], curl: [[580, 876]] },
   tacking: { right: [[0, 77]], left: [[77, 195]], ...row('s', [[195, 211], [211, 224], [224, 240], [240, 254]]), knot: [[254, 269]], case: [[269, 514]] },
   cat: { square: [[0, 67]], body: [[67, 583]], tail: [[583, 620]], paws: [[620, 686]], earL: [[686, 733]], earR: [[733, 781]], head: [[781, 1092]] },
+};
+
+// ------------------------------------------------------------------------------------------------ dye
+
+/** Reds and corals only, or anything there is if `all`; as light or as dark as it was, but as if it had been sewn in `to`. `far`: how much of the way. */
+const dye = (to: Rgb, far = 1, all = false) => (c: Rgb): Rgb => {
+  if (!all && !(r8(c) > g8(c) * 1.42 && r8(c) > b8(c) * 1.25)) return c;
+  const p = toLab(c), q = toLab(to);
+  return fromLab(p.L + (q.L - p.L) * 0.35 * far, p.a + (q.a - p.a) * far, p.b + (q.b - p.b) * far);
+};
+/** On a page by itself, brick red is brick red. Next to her, and with the sun going down on both of them, it is too much like her hair, and that is hers: so some of it is dyed for the occasion. */
+export const DYES: Record<string, Record<string, (c: Rgb) => Rgb>> = {
+  coats: { pots: dye(0x9c6247, 0.62), pot: dye(0x9c6247, 0.62) },
+  // Tailor's chalk, more or less.
+  mending: { arrow: dye(0x3f6f9c) },
+  // What it says is only air, and rather pale at that.
+  sorry: { w0: dye(0xf6ecd4, 1, true), w1: dye(0xf6ecd4, 1, true), w2: dye(0xf6ecd4, 1, true) },
+  // There was half a tin left over from the hull.
+  'ferry.2': { sign: dye(0x2f7f80), arm: dye(0x2f7f80) },
+  horse: { legA: dye(0x3a7f7c), legB: dye(0x3a7f7c) },
 };
 
 // ------------------------------------------------------------------------------------------------ extra pieces
@@ -181,6 +201,33 @@ export const EXTRAS: Record<string, Record<string, Recipe>> = {
       felt(e, p, 0x35456a, { puff: 8, lift: 1, shadow: 1 });
       e.satin(S.ellipse(0, -5, 15, 6, 0, 22), 0x1d2338, 0, { w: 2, shadow: 0 });
       for (const [x, y, c] of [[-6, -5, 0xe4bf68], [2, -7, 0xb5533f], [7, -4, 0x5c9793], [-1, -3, 0xf4e8cf]] as const) e.button(x, y, 4, c, 2, x, null, { shadow: 0.6 });
+    },
+  },
+  coat: {
+    // The pocket. It is a good deep one: there is sand in it, and a toffee paper
+    gape: (e) => {
+      const p = S.blob(S.pts(4, 28, 19, 24.6, 35, 29, 33, 34, 19, 34, 6, 33), 5);
+      e.fabric(p, { color: 0x3a2620, weave: Weave.Felt, puff: 3, lift: -1, shadow: 0 });
+      e.satin(p, (_x, y, r) => shade(0x432c22, (r - 0.5) * 0.06 - (y - 24) * 0.006), 0, { w: 2, len: 18, shadow: 0 });
+      ink(e, S.curve(S.pts(4, 28.4, 19, 25, 35, 29.2)), 0xa87c48, { w: 2.2, even: 0.8, shadow: 0.2 });
+    },
+    purse: (e) => {
+      const c: Rgb = 0xc79a62, p = [...S.curve(S.pts(3, 30, 19, 32.4, 36, 31)), ...S.curve(S.pts(36.6, 48, 33, 59, 20, 60.6, 6, 58.6, 2.4, 48))];
+      e.fabric(p, { color: c, weave: Weave.Felt, puff: 7, lift: 0.95, shadow: 1, pitch: 1.7 });
+      turn(e, p, shade(c, -0.12), { depth: 8, w: 2 });
+      turn(e, p, shade(c, 0.07), { depth: 5, w: 1.9, toward: 3.9, wrap: 0.3 });
+      for (const q of edge(p, 5.2)) if (q.ny > -0.4 || Math.abs(q.nx) > 0.75) e.line(q.x, q.y, q.x - q.nx * 4.4, q.y - q.ny * 4.4, 0xf0dcb4, { w: 1.4, shadow: 0.5 });
+      e.satinPath(S.curve(S.pts(3, 31, 19, 33.4, 36, 32)), 4.4, (_x, _y, r) => shade(0xd4a970, (r - 0.5) * 0.06), { w: 1.8, slant: 0.2, shadow: 0.9 });
+    },
+  },
+  jigsaw: {
+    // what it is propped up on: part of a deck chair
+    strut: (e) => {
+      for (const [x0, y0, x1, y1] of [[76, -78, 108, 34], [-60, -80, -103, 30]] as const) {
+        const p = S.pts(x0 - 4, y0, x0 + 4, y0, x1 + 4, y1, x1 - 4, y1 + 1);
+        felt(e, p, 0x7a5638, { puff: 4, lift: 1, shadow: 0.9 });
+        e.satin(p, (_x, _y, r) => shade(0x8a6342, (r - 0.5) * 0.08), Math.atan2(y1 - y0, x1 - x0), { w: 2.2, len: 26, shadow: 0.1 });
+      }
     },
   },
   sorry: {
@@ -338,4 +385,3 @@ export const EXTRAS: Record<string, Record<string, Recipe>> = {
     })),
   },
 };
-void LIT; void band; void bowl; void lerp; void rounded;

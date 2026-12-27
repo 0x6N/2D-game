@@ -10,8 +10,8 @@ import * as S from '../shape.ts';
 import { dollHead } from '../doll.ts';
 import { figure } from '../figures.ts';
 import { MOTIFS } from '../motifs/index.ts';
-import { C, edge, felt, ink, pelt, quaver, rounded, tube, wood } from '../motifs/kit.ts';
-import { CUTS, EXTRAS } from './keepsake_parts.ts';
+import { C, edge, felt, ink, pelt, quaver, rounded, wood } from '../motifs/kit.ts';
+import { CUTS, DYES, EXTRAS } from './keepsake_parts.ts';
 import { GROUNDS, GROUND_RECIPES, GROUND_SCALE } from './keepsake_grounds.ts';
 
 /**
@@ -35,6 +35,12 @@ const cut = (src: Emb, keep: (k: number) => boolean): Recipe => (e) => {
     if (e.n > start) e.ops.push({ t: 's', start, count: e.n - start });
   }
 };
+/** Sewn in other colours. */
+const dyed = (r: Recipe, dip: (c: Rgb) => Rgb): Recipe => (e) => {
+  r(e);
+  for (let i = 0; i < e.n; i++) e.data[i * STITCH_FLOATS + 8] = dip(e.data[i * STITCH_FLOATS + 8]!);
+  e.ops = e.ops.map((o) => (o.t === 'f' ? { ...o, o: { ...o.o, color: dip(o.o.color) } } : o));
+};
 const within = (c: Cut) => (k: number): boolean => c.some(([a, b]) => k >= a && k < b);
 
 let last = '', kept = new Emb();
@@ -50,23 +56,31 @@ const whole = (id: string): Emb => {
 
 // ------------------------------------------------------------------------------------------------ her face
 
-/** The front of her head in four layers, so that it can turn a little: she has only the one face, but she can point it at things. */
+/** The front of her head, in pieces, so that it can turn: she has only the one face, but she can point it at things. */
 const MOUTH = 0x9a3b34;
-const layer = (want: 0 | 1 | 2 | 3): Recipe => (e) => {
-  const h = new Emb(hashString('dollL/head') & 0xffff);
+type Feature = 'hair' | 'face' | 'cheekL' | 'cheekR' | 'eyeL' | 'eyeR' | 'mouth' | 'fringe';
+/** Where the middle of each of them is, when she is looking straight at you. */
+export const FACE = { cheekL: [-10, 6.4], cheekR: [10, 6.4], eyeL: [-6.1, 0.6], eyeR: [6.3, 0.4], mouth: [0, 8.8] } as const;
+const feature = (want: Feature): Recipe => (e) => {
+  const h = new Emb(hashString('dollL/head') & 0xffff), is: Feature[] = [];
   dollHead(h);
-  // Hair behind, then the face and her cheeks, then buttons and a mouth, then the fringe.
-  let k = 0, face = 0, eyes = 0, fringe = 0;
+  // They were sewn in this order: hair behind, the face, her cheeks, two buttons, a mouth, the fringe.
+  let on: 'hair' | 'cheek' | 'eye' | 'mouth' | 'fringe' = 'hair';
   for (const o of h.ops) {
-    if (o.t === 'f') face = k++;
-    else for (let i = o.start; i < o.start + o.count; i++, k++) {
+    if (o.t === 'f') {
+      is.push('face');
+      on = 'cheek';
+      continue;
+    }
+    for (let i = o.start; i < o.start + o.count; i++) {
       const j = i * STITCH_FLOATS;
-      if (!eyes && h.data[j + 5] === Kind.Button) eyes = k;
-      if (h.data[j + 8] === MOUTH) fringe = k + 1;
+      if (h.data[j + 5] === Kind.Button) on = 'eye';
+      else if (h.data[j + 8] === MOUTH) on = 'mouth';
+      else if (on === 'mouth') on = 'fringe';
+      is.push(on === 'cheek' || on === 'eye' ? `${on}${h.data[j]! < 0 ? 'L' : 'R'}` : on);
     }
   }
-  const at = [0, face, eyes, fringe, k];
-  cut(h, (n) => n >= at[want]! && n < at[want + 1]!)(e);
+  cut(h, (k) => is[k] === want)(e);
 };
 
 // ------------------------------------------------------------------------------------------------ what flies about
@@ -106,7 +120,7 @@ const pattern = (what: string): Recipe => (e) => {
 };
 
 export const KEEPSAKE_RECIPES: Record<string, Recipe> = {
-  'her/hair': layer(0), 'her/face': layer(1), 'her/eyes': layer(2), 'her/fringe': layer(3),
+  ...Object.fromEntries((['hair', 'face', 'cheekL', 'cheekR', 'eyeL', 'eyeR', 'mouth', 'fringe'] as const).map((n) => [`her/${n}`, feature(n)])),
   'keep/tuft0': tuft(12, 1), 'keep/tuft1': tuft(9, 4), 'keep/tuft2': tuft(10.4, 7.4),
   ...Object.fromEntries(BUTTONS.map(([c, h, r, t], i) => [`keep/button${i}`, ((e) => void e.button(0, 0, r, c, h, 0.4 + i, t, { shadow: 1 })) satisfies Recipe])),
   // Nobody at the stall has ever thought to bite one. Somebody has bitten this one.
@@ -161,6 +175,12 @@ export const KEEPSAKE_RECIPES: Record<string, Recipe> = {
   'keep/note': (e) => { quaver(e, -5.4, 8.8, 0.9, C.milk); quaver(e, -4, 10, 0.9, C.ink); },
   'keep/notes': (e) => { quaver(e, -13.4, 8.8, 0.8, C.milk, true); quaver(e, -12, 10, 0.8, C.ink, true); },
   'keep/peg': (e) => { wood(e, S.pts(-4.4, -13, -0.8, -14, -0.6, 13, -5, 13.6), C.biscuit, { grain: 1.57, gap: 3 }); wood(e, S.pts(1, -14, 4.6, -13, 5.2, 13.6, 0.8, 13), 0xd2a06a, { grain: 1.57, gap: 3 }); e.line(-5.4, -3, 5.4, -3, C.pewter, { w: 2.2, gloss: 1, shadow: 0.5 }); },
+  // Everywhere that somebody is not standing: cloth with a hole in it. (Cut in from one side, so that it is all one piece.)
+  'keep/round': (e) => {
+    const R = 100, B = 900, p = S.pts(-B, 0, -B, -B, B, -B, B, B, -B, B, -B, 0, -R, 0);
+    for (let i = 63; i >= 0; i--) p.push(Math.cos(Math.PI + (i / 64) * Math.PI * 2) * R, Math.sin(Math.PI + (i / 64) * Math.PI * 2) * R);
+    e.fabric(p, { color: 0xffffff, weave: Weave.Felt, puff: 0, shadow: 0 });
+  },
   // The harbour, all four steps of it: what the last tide left on the boards.
   'keep/puddle': (e) => {
     const p = S.blob(S.pts(-190, 2, -150, -19, -60, -27, 40, -25, 130, -21, 188, -4, 176, 15, 90, 25, -20, 28, -130, 20), 7);
@@ -170,14 +190,17 @@ export const KEEPSAKE_RECIPES: Record<string, Recipe> = {
   },
 };
 /** How finely to sew each of those, where life size will not do. */
-const FINE = (n: string): number => (n.startsWith('her/') || n === 'keep/turns' ? 3.2 : n === 'keep/puddle' ? 1 : /heart|reel|slip|square/.test(n) ? 1.5 : 1.2);
+const FINE = (n: string): number => (n.startsWith('her/') || n === 'keep/turns' ? 3.2 : n === 'keep/puddle' ? 1 : n === 'keep/round' ? 0.2 : /heart|reel|slip|square/.test(n) ? 1.5 : 1.2);
 
 /** Takes one picture to pieces, sewn finely enough to be looked at `s` times life size. */
 export const defineKeepsake = (a: Atlas, id: string, s: number): void => {
   // (Not quite as fine as it will be drawn: the cloth is soft, and there is only so much room on the table.)
   const k = Math.max(1, s * 0.86);
   if (!CUTS[id]) return a.define(`keep/${id}/whole`, (e) => cut(whole(id), () => true)(e), k);
-  for (const [n, r] of Object.entries(CUTS[id]!)) a.define(`keep/${id}/${n}`, (e) => cut(whole(id), within(r))(e), k);
+  for (const [n, r] of Object.entries(CUTS[id]!)) {
+    const dip = DYES[id]?.[n], some: Recipe = (e) => cut(whole(id), within(r))(e);
+    a.define(`keep/${id}/${n}`, dip ? dyed(some, dip) : some, k);
+  }
   for (const [n, r] of Object.entries(EXTRAS[id] ?? {})) a.define(`keep/${id}/${n}`, r, k);
 };
 /** What all of them share: the four places, her face, and everything that flies about. */

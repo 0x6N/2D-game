@@ -34,12 +34,21 @@ export interface Keep {
   again?: Readonly<Record<string, string>>;
   /** Hung on the wall, and not standing on anything. */
   wall?: boolean;
+  /** How much of the light gets to it: all, unless it is well out of the way. */
+  lit?: number;
   /** Parts that go wherever another part goes. */
   rides?: Readonly<Record<string, string>>;
   /** Parts that touch the ground higher up the picture than the rest, being further off. */
   soles?: Readonly<Record<string, number>>;
   /** For something on legs: where across the picture it touches the ground, and how much of it does. */
   feet?: readonly Pt[];
+  /** Parts that lie on the ground, under everybody's feet. If they are up on the wall instead, `under` says how much of the light gets to them. */
+  lies?: readonly string[];
+  under?: number;
+  /** Parts that are only air. */
+  airy?: readonly string[];
+  /** Water it is standing in: how wide and high the pool is, and how far down the picture the water comes. */
+  pool?: readonly [w: number, h: number, at: number];
   /** Parts that are not to be seen yet, and parts that throw no shadow. */
   hidden?: readonly string[];
   flat?: readonly string[];
@@ -54,6 +63,8 @@ export interface Keep {
   tell?: readonly Tell[];
   set?: (k: Stage) => void;
   live: (k: Stage) => void;
+  /** Something on the ground or on the wall behind it, before anybody has thrown a shadow. */
+  behind?: (k: Stage, b: Batch) => void;
   /** Anything that is not a picture: a piece of string, say. */
   over?: (k: Stage, b: Batch, rb: Ribbons, cv: CamVec) => void;
   lamps?: (k: Stage, r: Renderer) => void;
@@ -62,7 +73,7 @@ export interface Keep {
 
 // ------------------------------------------------------------------------------------------------ verbs
 
-const { sin, cos, abs, PI, sign, max, min } = Math;
+const { sin, cos, abs, PI, max, min } = Math;
 /** Past the mark, and back to it. */
 export const over = (u: number): number => 1 + 2.4 * (u - 1) ** 3 + 1.4 * (u - 1) ** 2;
 /** 0, and then for `len` seconds out of every `every` a rise to 1 and back. */
@@ -204,11 +215,12 @@ const tumble = function* (k: Stage, d: 1 | -1, far = 40): Beat {
 // ------------------------------------------------------------------------------------------------ the washing line, for what has to be hung up
 
 const LINE = -206;
-const lineAt = (x: number): number => LINE + 20 - ((x - 40) / 380) ** 2 * 26;
+/** (It hangs in the middle, and at either end it goes on up to wherever it is tied.) */
+const lineAt = (x: number): number => { const d = abs(x - 40), q = min(d, 460); return LINE + 20 - (q / 380) ** 2 * 26 - (d - q) * 0.166; };
 const washing = (pegs: readonly Pt[]) => (k: Stage, b: Batch, rb: Ribbons, cv: CamVec): void => {
   b.flush(cv);
   ROPE.length = 0;
-  for (let x = -640; x <= 1360; x += 40) ROPE.push(x, lineAt(max(-420, min(500, x))) + sin(k.t * 0.9 + x * 0.01) * 1.2);
+  for (let x = -640; x <= 1360; x += 40) ROPE.push(x, lineAt(x) + sin(k.t * 0.9 + x * 0.01) * 1.2);
   k.string(rb, ROPE, 2.3, 0xbfa684);
   rb.flush(cv);
   for (const [x, y] of pegs) {
@@ -251,21 +263,23 @@ const afloat = (k: Stage): void => {
   k.p.puddle!.add((k.v.pud! - k.it.X) / k.it.s, -sin(t * 1.9) * 2.2 / k.it.s, -r);
   chug(k, 1 + (k.v.go ?? 0) * 5);
 };
-const PUDDLE = (k: Stage): void => { k.v.pud = k.it.X; k.p.puddle!.y = 76; };
+const PUDDLE = (k: Stage): void => { k.v.pud = k.it.X + 16; k.p.puddle!.y = 76; k.p.puddle!.sx = 0.86; };
 
 /** The arrow, along the cloth. */
 const AX = 24;
 const TACKED = washing([[-74, -76], [-22, -78], [66, -74]]);
 const STR: number[] = [];
 
+const LIMELIGHT = { r: 0.05, g: 0.03, b: 0.08, a: 0.3 };
 const WISPS = ['w0', 'w1', 'w2', 'w3'];
 /** Things that have been kept hot: each of the wisps goes up, and is somewhere else, and goes up again. */
 const steam = (k: Stage, n: number, a: number): void => {
   for (let i = 0; i < n; i++) {
     const p = k.p[WISPS[i]!]!, u = (k.t * 0.26 + i * 0.37) % 1;
-    p.o.a = 0.85 * a * sin(u * PI) ** 0.8;
+    p.soft = 1.3;
+    p.o.a = 0.42 * a * sin(u * PI) ** 0.8;
     p.on = p.o.a > 0.02;
-    p.add(0, 9 - u * 22, 0, 1, 0.8 + 0.4 * u, sin(k.t * 1.1 + i * 2) * 0.12);
+    p.add(0, 11 - u * 30, 0, 0.9 + 0.7 * u, 0.8 + 0.5 * u, sin(k.t * 1.1 + i * 2) * 0.16);
   }
 };
 /** Up against the door frame, as straight as she'll go, and a pencil laid across the top of her head. `more`: an eighth of an inch. */
@@ -685,7 +699,10 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         k.pay();
         for (let i = 0; i < 7; i++) {
           const [hx, hy] = k.her.head();
-          note(k, hx + 14, hy - 12, 1.1);
+          // (With her chin up, as she has seen it done.)
+          k.her.lookX = -0.3;
+          k.her.lookY = i % 2 ? -1 : -0.75;
+          note(k, hx - 22, hy - 44, 1.1);
           k.sfx('talk.pocket', 0.35, 1 + [0, 0.12, 0.26, 0.12, 0.33, 0.5, 0.33][i]!);
           k.her.sway.kick(i % 2 ? 0.9 : -0.9);
           k.her.squash.kick(0.7);
@@ -778,7 +795,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
   // ================================================================== the harbour
   'ferry.1': {
     s: 1.4, at: [48, 206], foot: [0, 73], give: [20, 20],
-    parts: ['puddle', 'ship', 'sign', 'captain', 'arm', 'rail', 'wash'], again: { puddle: 'keep/puddle' }, pivots: { captain: [62, 38], arm: [50, 16], sign: [-36, 32], puddle: [0, 0] }, flat: ['puddle', 'wash', 'rail', 'arm'], rides: { arm: 'captain' },
+    parts: ['puddle', 'ship', 'sign', 'captain', 'arm', 'rail', 'wash'], again: { puddle: 'keep/puddle' }, pivots: { captain: [62, 38], arm: [50, 16], sign: [-36, 32], puddle: [0, 0] }, flat: ['ship', 'sign', 'captain', 'rail', 'arm'], lies: ['puddle'], airy: ['wash'], pool: [218, 37, 70], rides: { arm: 'captain' },
     see: [62, -10], hers: ['pay', 'pay', 'away'], look: [[20, 30], [62, -10], [80, 74]], tell: ['', '', ''], set: PUDDLE,
     live: (k) => {
       afloat(k);
@@ -810,7 +827,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
   },
   'ferry.2': {
     s: 1.4, at: [48, 206], foot: [0, 73], give: [56, 0],
-    parts: ['puddle', 'ship', 'sign', 'captain', 'arm', 'rail', 'wash'], again: { puddle: 'keep/puddle' }, pivots: { captain: [62, 38], arm: [50, 18], sign: [-36, 32], puddle: [0, 0] }, flat: ['puddle', 'wash', 'rail', 'arm'],
+    parts: ['puddle', 'ship', 'sign', 'captain', 'arm', 'rail', 'wash'], again: { puddle: 'keep/puddle' }, pivots: { captain: [62, 38], arm: [50, 18], sign: [-36, 32], puddle: [0, 0] }, flat: ['ship', 'sign', 'captain', 'rail', 'arm'], lies: ['puddle'], airy: ['wash'], pool: [218, 37, 70],
     see: [62, -10], hers: ['pay', 'pay', 'near'], look: [[62, -14], [20, 30], [62, -10]], tell: ['', '', ''], set: PUDDLE,
     live: (k) => {
       afloat(k);
@@ -868,9 +885,9 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         bell!.o.flash = 0;
         k.sfx('crockery', 0.22, 0.8);
         for (let i = 0; i < 3; i++) { form!.y = i % 2 ? 0 : -2; k.it.squash.kick(0.3); yield* k.wait(0.06); }
-        const [x, y] = k.it.at(52, 20), q = k.put('keep/lost/kite', x, y + 60, 1.45), h = k.put('keep/lost/hat', x - 126, y + 40, 1.2);
+        const [x, y] = k.it.at(52, 20), q = k.put('keep/lost/kite', x, y + 60, 0.4), h = k.put('keep/lost/hat', x - 126, y + 40, 1.2);
         q.behind = h.behind = true;
-        k.meanwhile(k.tween(0.34, (u) => { q.y = lerp(y + 60, y - 62, over(u)); q.rot = 0.2; h.y = lerp(y + 40, y - 13, over(u)); }, (u) => u));
+        k.meanwhile(k.tween(0.34, (u) => { q.sx = q.sy = lerp(0.4, 1.45, ease(u)); q.y = lerp(y + 60, y - 62, over(u)); q.rot = 0.2; h.y = lerp(y + 40, y - 13, over(u)); }, (u) => u));
         k.meanwhile((function* () { yield* k.wait(0.12); gone(false); })());
         yield* pose(k, clerk!, { y: 0, sy: 1, sx: 1 }, 0.34);
         k.pay();
@@ -908,11 +925,14 @@ export const ACTS: Readonly<Record<string, Keep>> = {
 
   coat: {
     s: 1.72, at: [54, 182], foot: [0, 74], give: [-6, 30], feet: [[-72, 7], [73, 7]],
-    parts: ['rail', 'coat', 'b0', 'b1', 'b2'],
-    pivots: { coat: [1, -52], b0: [-5, 1], b1: [-6, 16], b2: [-7, 31] }, rides: { b0: 'coat', b1: 'coat', b2: 'coat' }, flat: ['b0', 'b1', 'b2'],
-    see: [-4, 10], hers: ['near', 'up', 'point'], look: [[-6, 40], [22, 18], [-6, 16]], tell: ['', '', ''],
+    parts: ['rail', 'coat', 'b0', 'b1', 'b2', 'gape', 'purse'],
+    pivots: { coat: [1, -52], b0: [-5, 1], b1: [-6, 16], b2: [-7, 31], gape: [19, 32], purse: [19, 60] }, rides: { b0: 'coat', b1: 'coat', b2: 'coat', gape: 'coat', purse: 'coat' }, flat: ['b0', 'b1', 'b2', 'gape', 'purse'],
+    see: [-4, 10], hers: ['near', 'up', 'point'], look: [[-6, 40], [19, 34], [-6, 16]], tell: ['', '', ''],
     live: (k) => {
-      const t = k.t, { coat, b0, b1, b2 } = k.p, home = k.v.home ?? 0;
+      const t = k.t, { coat, b0, b1, b2, gape, purse } = k.p, home = k.v.home ?? 0, open = max(k.h[1]!, k.v.in ?? 0);
+      // There has always been room.
+      gape!.add(0, -1.6 * open, 0, 1 + 0.03 * open, 0.4 + 0.9 * open);
+      purse!.add(0, 0, 0, 1 + 0.05 * open, 1 - 0.03 * open);
       // as if somebody were walking it home
       coat!.add(0, home * -abs(sin(t * 4.4)) * 3, sin(t * 1.05) * 0.028 + sin(t * 2.3) * 0.01 + home * sin(t * 4.4) * 0.05 + 0.05 * k.h[0]!, 1, 1, sin(t * 0.9) * 0.02);
       for (const [i, b] of [b0!, b1!, b2!].entries()) b.add(0, 0, k.h[2]! * sin(t * 16 + i) * 0.35, 1 + 0.06 * k.h[2]!, 1 + 0.06 * k.h[2]!);
@@ -933,15 +953,18 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         yield* k.wait(0.24);
       },
       function* (k) {
-        const her = k.her, [x, y] = k.it.at(23, 22);
-        k.her.behind = '';
-        yield* into(k, '', x, k.it.Y, k.it.Y - y - 8, 0.5, 0.36);
+        const her = k.her, size = 0.6, m = k.p.coat!.m, mouth = (): Pt => [m[0]! * 19 + m[2]! * 31 + m[4]!, m[1]! * 19 + m[3]! * 31 + m[5]!], up = (): number => k.it.Y - 26 * her.s - mouth()[1];
+        k.meanwhile(k.tween(0.2, (u) => (k.v.in = u)));
+        yield* into(k, 'purse', mouth()[0], k.it.Y, k.it.Y - 26 * 2 * size * k.depth(k.it.Y) - mouth()[1], size, 0.36);
         k.sfx('lunge_end', 0.6, 0.8);
         // It still fits.
-        her.flip = -1;
-        yield* k.tween(0.2, (u) => (her.sy = 1 - 0.34 * u));
-        k.pay(20, 30);
-        k.meanwhile((function* () { const dx = her.X - x; for (;;) { const [qx, qy] = k.it.at(23, 22), m = k.p.coat!.m; her.X = m[0]! * 23 + m[2]! * 22 + m[4]! + dx; her.lift = k.it.Y - (m[1]! * 23 + m[3]! * 22 + m[5]!) - 8; void qx; void qy; yield; } })());
+        her.needle = '';
+        her.armL = her.armR = 0.66;
+        k.p.purse!.sy = 1.1;
+        k.meanwhile(pose(k, k.p.purse!, { sy: 1 }, 0.3));
+        k.pay(19, 30);
+        k.meanwhile((function* () { for (;;) { her.X = mouth()[0]; her.lift = up(); her.rot = k.p.coat!.rot + k.it.sway.x; yield; } })());
+        her.look(-400, k.it.Y - 260);
         yield* k.tween(0.8, (u) => (k.v.home = u));
       },
       function* (k) {
@@ -970,7 +993,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
     parts: ['wall', 'cornet', 'drum', 'tuba', 'stand', 'c0', 'c1', 'c2', 'c3'],
     pivots: { cornet: [-37, 20], drum: [37, 20], tuba: [2, 28], c0: [-66, 88], c1: [-20, 88], c2: [22, 87], c3: [67, 88] },
     see: [0, -10], hers: ['clap', 'near', 'needle'], look: [[2, -6], [-22, 60], [37, -4]], tell: ['', '', ''], soles: { wall: 45, stand: 45, cornet: 45, drum: 45, tuba: 45 },
-    set: (k) => { const [x, y] = [k.it.X, k.it.Y - 300], c = (k.q.cloud = k.put('keep/band/cloud', x, y, 1.35)); c.behind = true; k.v.cx = x; k.v.cy = y; },
+    set: (k) => { const [x, y] = [k.it.X, k.it.Y - 300], c = (k.q.cloud = k.put('keep/band/cloud', x, y, 1.35)); c.behind = c.lit = true; k.v.cx = x; k.v.cy = y; },
     live: (k) => {
       const t = k.t, { cornet, drum, tuba } = k.p, w = k.v.gone ?? 0, sp = 1 + 0.7 * k.h[0]!, b = (o: number): number => abs(sin(t * 3.1 * sp + o)), up = k.v.up ?? 0;
       if (!w) {
@@ -1002,6 +1025,9 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         // They stop halfway through a note.
         k.v.gone = 1;
         k.it.squash.kick(0.7);
+        // The collection was left where it was, in somebody's cap.
+        const [px, py] = k.it.at(2, 40), cap = k.put('keep/band/cap', px, py, 0);
+        k.meanwhile((function* () { yield* k.wait(0.3); yield* k.tween(0.24, (u) => (cap.sx = cap.sy = 1.7 * over(u)), (u) => u); })());
         k.pay(2, 40);
         const off = function* (q: Piece, i: number): Beat { yield* k.wait(0.08 + i * 0.07); yield* k.tween(0.5, (u) => { q.x = 150 * u * u; q.y = -abs(sin(u * 13)) * 9 + 10 * u; q.rot = 0.12; q.o.a = min(1, (1 - u) * 4); }, (u) => u); q.on = false; };
         k.meanwhile(off(drum!, 0));
@@ -1049,7 +1075,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
   sorry: {
     s: 1.62, at: [146, 180], foot: [58, 77], give: [-8, 0],
     parts: ['w0', 'w1', 'w2', 'post', 'horn', 'sign'],
-    pivots: { horn: [30, -48], sign: [55, 20], w0: [-20, 20], w1: [-20, 40], w2: [20, 60] }, flat: ['w0', 'w1', 'w2'],
+    pivots: { horn: [30, -48], sign: [55, 20], w0: [-20, 20], w1: [-20, 40], w2: [20, 60] }, airy: ['w0', 'w1', 'w2'],
     see: [-14, -2], hers: ['wave', 'point', 'near'], look: [[-14, -4], [55, 32], [-14, -4]], tell: ['', '', ''],
     live: (k) => {
       const t = k.t, { horn, sign, w0, w1, w2 } = k.p, up = k.v.up ?? 0;
@@ -1081,7 +1107,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
       },
       function* (k) {
         const g = k.put('keep/sorry/girl', -80, -27, 0.8), her = k.her;
-        g.behind = true;
+        g.behind = g.lit = true;
         g.o.a = 0;
         yield* walk(k, -196, 228, 0.12);
         her.flip = 1;
@@ -1098,8 +1124,8 @@ export const ACTS: Readonly<Record<string, Keep>> = {
 
   jigsaw: {
     s: 2.05, at: [96, 212], foot: [-4, 41], give: [12, -58],
-    parts: ['tray', 'piece'], pivots: { piece: [57, 90] }, soles: { piece: 88 }, her: [-222, 230],
-    see: [57, 60], hers: ['wave', 'near', 'up'], look: [[57, 66], [57, 66], [12, -58]], tell: ['', '', ''],
+    parts: ['strut', 'tray', 'piece'], pivots: { piece: [57, 90], strut: [96, 41] }, soles: { piece: 88 }, her: [-222, 230],
+    see: [12, -58], hers: ['wave', 'near', 'up'], look: [[-91, 58], [-91, 58], [12, -58]], tell: ['', '', ''],
     set: (k) => { k.it.sy = 0.66; k.it.skew = -0.16; k.p.piece!.sy = 1.34; k.p.piece!.sx = 0.92; k.p.piece!.x = -148; k.p.piece!.y = -14; k.p.piece!.rot = -0.34; },
     live: (k) => {
       const t = k.t, { piece } = k.p, q = k.idle;
@@ -1218,10 +1244,10 @@ export const ACTS: Readonly<Record<string, Keep>> = {
   'calico.2': {
     s: 1.76, at: [62, 194], foot: [-6, 72], give: [0, 0],
     parts: ['ring', 'armL', 'armR', 'dress', 'glints'],
-    pivots: { armL: [-16, -46], armR: [18, -45], ring: [0, 0], glints: [-6, 72] }, rides: { armL: 'dress', armR: 'dress', glints: 'dress' }, flat: ['ring', 'glints'],
+    pivots: { armL: [-16, -46], armR: [18, -45], ring: [0, 0], glints: [-6, 72] }, rides: { armL: 'dress', armR: 'dress', glints: 'dress' }, flat: ['glints'], hidden: ['ring'], airy: ['glints'],
     see: [0, -52], hers: ['point', 'shrug', 'pay'], look: [[0, -52], [0, -52], [0, -10]], tell: ['', '', 'perk'],
     live: (k) => {
-      const t = k.t, { ring, armL, armR, dress, glints } = k.p, n = 1 - (k.v.calm ?? 0);
+      const t = k.t, { armL, armR, dress, glints } = k.p, n = 1 - (k.v.calm ?? 0);
       // It is a good line. It is from a different play
       dress!.add(sin(t * 31) * 0.35 * n, 0, sin(t * 1.4) * 0.02 * n, 1, 1 + 0.01 * sin(t * 2.6));
       armL!.add(0, 0, -0.62 + sin(t * 1.9) * 0.08 + 0.4 * k.h[1]!);
@@ -1230,14 +1256,16 @@ export const ACTS: Readonly<Record<string, Keep>> = {
       // The edge of it, which is never quite where you are standing.
       k.v.rx = 16 * sin(t * 0.7) * n;
       k.v.ry = 9 * sin(t * 1.1) * n;
-      ring!.add(k.v.rx, k.v.ry + 6);
-      ring!.o.a = 0.5;
-      ring!.o.glow = 0.25;
+    },
+    // One big circle of light.
+    behind: (k, b) => {
+      const [x, y] = k.it.at(k.v.rx ?? 0, (k.v.ry ?? 0) + 6), s = 1.72 * (1 + 0.6 * (k.v.off ?? 0));
+      LIMELIGHT.a = 0.3 * (1 - (k.v.off ?? 0));
+      for (const g of [1, 1.03, 1.06]) b.put(b.atlas.get('keep/round'), x, y, s * g, 0, 0, s * g, LIMELIGHT, 1, 0);
     },
     lamps: (k, r) => {
       const [x, y] = k.it.at((k.v.rx ?? 0), (k.v.ry ?? 0) + 6), a = 1 - (k.v.off ?? 0);
-      r.light(x - 30, y - 70, 170, 250, 0xffe2b0, 0.5 * a);
-      r.glow(0, x, y, 172, 172, 0, 0xffd9a0, 0.07 * a, 0, 1, 1);
+      r.light(x - 30, y - 70, 170, 250, 0xffe2b0, 0.62 * a);
     },
     acts: [
       function* (k) {
@@ -1253,7 +1281,6 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         yield* nod(k, it, 1);
         // And goes on, like somebody going out for the milk.
         const x0 = it.X, y0 = it.Y, s0 = it.s;
-        k.meanwhile(fade(k, k.p.ring!.o, 0, 0.2));
         yield* k.tween(0.95, (u) => { it.X = lerp(x0, -204, u); it.Y = lerp(y0, 56, ease(u)); it.s = lerp(s0, 0.5, ease(u)); dress!.rot = sin(u * 26) * 0.05; it.lift = abs(sin(u * 13)) * 4; it.a = min(1, (1 - u) * 5); k.v.off = u; k.her.look(it.X, it.Y - 60 * it.s); }, (u) => u);
         it.on = false;
         k.sfx('applause', 0.18, 1.1);
@@ -1650,7 +1677,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
   'supper.1': {
     s: 1.6, at: [58, 206], foot: [0, 87], give: [-8, 40],
     parts: ['towel', 'plate', 'food', 'bowl', 'w0', 'w1', 'w2', 'w3', 'card', 'over'],
-    pivots: { bowl: [46, 58], card: [37, 78], over: [37, 78], food: [-8, 58], w0: [-77, 44], w1: [-62, 16], w2: [57, 6], w3: [75, 38] }, hidden: ['over'], flat: ['w0', 'w1', 'w2', 'w3', 'towel', 'food'],
+    pivots: { bowl: [46, 58], card: [37, 78], over: [37, 78], food: [-8, 58], w0: [-77, 44], w1: [-62, 16], w2: [57, 6], w3: [75, 38] }, hidden: ['over'], flat: ['food'], lies: ['towel'], airy: WISPS,
     see: [-6, 10], hers: ['point', 'near', 'up'], look: [[37, 48], [-20, 50], [-8, -20]], tell: ['', '', ''],
     live: (k) => {
       const t = k.t, { bowl, card, over: back } = k.p, i = k.idle;
@@ -1721,7 +1748,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
   'supper.2': {
     s: 1.62, at: [66, 200], foot: [-6, 87], give: [-22, 40],
     parts: ['cooker', 'inside', 'small', 'door', 'plate', 'bowl', 'w0', 'w1', 'card', 'blank', 'beside'], again: { beside: 'small' },
-    pivots: { door: [-22, 75], small: [0, 0], beside: [0, 0], bowl: [14, -6], card: [42, 0], blank: [42, 0], w0: [-83, -18], w1: [-30, -62] }, hidden: ['blank', 'beside'], flat: ['inside', 'small', 'w0', 'w1', 'plate', 'beside'],
+    pivots: { door: [-22, 75], small: [0, 0], beside: [0, 0], bowl: [14, -6], card: [42, 0], blank: [42, 0], w0: [-83, -18], w1: [-30, -62] }, hidden: ['blank', 'beside'], flat: ['inside', 'small', 'plate', 'beside'], airy: WISPS,
     see: [-20, -30], hers: ['near', 'up', 'point'], look: [[-22, 44], [-26, -20], [40, 0]], tell: ['', '', ''],
     set: (k) => { k.p.small!.x = -22; k.p.small!.y = 62; },
     live: (k) => {
@@ -1787,14 +1814,17 @@ export const ACTS: Readonly<Record<string, Keep>> = {
     ],
     lamps: (k, r) => {
       const [x, y] = k.it.at(-22, 46), open = clamp01(1 - k.p.door!.sy);
-      r.light(x, y + 10, 46, 150 + 90 * open, 0xffa44e, (0.5 - 0.12 * open) * (1 + 0.06 * sin(k.t * 7) + 0.04 * sin(k.t * 11.3)));
+      const f = 1 + 0.06 * sin(k.t * 7) + 0.04 * sin(k.t * 11.3);
+      r.light(x, y + 10, 46, 150 + 90 * open, 0xffa44e, (0.62 - 0.12 * open) * f);
+      // (It has been left on.)
+      for (const [w, a] of [[70, 0.34], [96, 0.16]] as const) r.glow(0, x, y, w * k.it.s, w * 0.42 * k.it.s, 0, 0xff9a3c, a * f * k.it.a, 0, 1, 1.5);
     },
   },
 
   telephone: {
     s: 1.5, at: [66, 196], foot: [2, 87], give: [2, -20],
     parts: ['paper', 'flex', 'body', 'wheel', 'boss', 'cradle', 'ear'],
-    pivots: { paper: [0, -56], wheel: [2, 38], ear: [2, -20], flex: [-66, 82], cradle: [2, -10] }, flat: ['paper', 'wheel', 'boss', 'flex'],
+    pivots: { paper: [0, -56], wheel: [2, 38], ear: [2, -20], flex: [-66, 82], cradle: [2, -10] }, flat: ['wheel', 'boss', 'flex'], lies: ['paper'], under: 0.12,
     see: [2, -20], hers: ['up', 'near', 'point'], look: [[2, -30], [0, -116], [-84, 40]], tell: ['', '', ''],
     set: (k) => { k.p.paper!.y = -58; },
     live: (k) => {
@@ -1866,9 +1896,9 @@ export const ACTS: Readonly<Record<string, Keep>> = {
   },
 
   doorframe: {
-    s: 1.82, at: [70, HZ + 11], foot: [-5, 85], give: [-5, 0],
+    s: 1.6, at: [70, HZ + 11], foot: [-5, 85], give: [-5, 0],
     parts: ['dark', 'door', 'frame', 'mark', 'lintel'],
-    pivots: { door: [30, 0], dark: [30, 0], mark: [-5, 50], lintel: [0, -92] }, flat: ['dark', 'mark'],
+    pivots: { door: [30, 0], dark: [30, 0], mark: [-5, 50], lintel: [0, -92] }, flat: ['dark', 'mark'], lit: 0.34,
     see: [-5, -60], hers: ['near', 'up', 'up'], look: [[-5, 52], [6, -30], [10, -76]], tell: ['', '', ''],
     live: (k) => {
       const t = k.t, { door, mark } = k.p;
@@ -1904,7 +1934,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
   chair: {
     s: 1.96, at: [66, 204], foot: [0, 86], give: [60, 0], her: [-206, 226], feet: [[-78, 5], [-42, 5], [-28, 5], [31, 5], [44, 5], [82, 5]],
     parts: ['legs', 'old', 'new', 'scuffs', 'top', 'w0', 'w1', 'tag'],
-    pivots: { old: [-60, 85], new: [62, 85], scuffs: [62, 85], tag: [52, 20], w0: [-23, -40], w1: [-13, -39] }, rides: { scuffs: 'new', tag: 'new' }, hidden: ['scuffs'], flat: ['w0', 'w1', 'scuffs'],
+    pivots: { old: [-60, 85], new: [62, 85], scuffs: [62, 85], tag: [52, 20], w0: [-23, -40], w1: [-13, -39] }, rides: { scuffs: 'new', tag: 'new' }, hidden: ['scuffs'], flat: ['scuffs'], airy: WISPS,
     see: [60, -10], hers: ['near', 'needle', 'point'], look: [[62, 2], [72, 40], [0, 20]], tell: ['', '', ''],
     live: (k) => {
       const t = k.t, { old, new: spare, tag } = k.p, i = k.idle, f = now_and_then(t, 3.1, 0.6);
@@ -1970,9 +2000,9 @@ export const ACTS: Readonly<Record<string, Keep>> = {
   },
 
   list: {
-    s: 1.8, at: [58, HZ + 13], foot: [0, 88], give: [-36, 60],
+    s: 1.66, at: [58, HZ + 13], foot: [0, 88], give: [-36, 60],
     parts: ['door', 'paper', ...Array.from({ length: 12 }, (_, i) => `word${(i / 4) | 0}.${(i % 4) + 1}`), 'pencil'],
-    pivots: { pencil: [6.8, -82], paper: [-36, -86] }, hidden: Array.from({ length: 12 }, (_, i) => `word${(i / 4) | 0}.${(i % 4) + 1}`), flat: ['paper', 'pencil', ...Array.from({ length: 12 }, (_, i) => `word${(i / 4) | 0}.${(i % 4) + 1}`)],
+    pivots: { pencil: [6.8, -82], paper: [-36, -86] }, hidden: Array.from({ length: 12 }, (_, i) => `word${(i / 4) | 0}.${(i % 4) + 1}`), lit: 0.34, flat: ['paper', 'pencil', ...Array.from({ length: 12 }, (_, i) => `word${(i / 4) | 0}.${(i % 4) + 1}`)],
     see: [-30, -30], hers: ['point', 'point', 'point'], look: [[-36, 72], [-36, 72], [-36, 72]], tell: ['', '', ''],
     live: (k) => {
       const t = k.t, { pencil, paper } = k.p, near = max(...k.h), w = k.v.write ?? 0;
@@ -2072,8 +2102,8 @@ export const ACTS: Readonly<Record<string, Keep>> = {
 
   // ================================================================== anywhere at all
   mending: {
-    s: 2.2, at: [40, 208], foot: [0, 0], give: [30, -20], her: [-76, 226],
-    parts: ['cloth', 'hole', 'seam', 'arrow'], pivots: { cloth: [0, 0], hole: [36, -26], seam: [36, -30], arrow: [-30, 18] }, rides: { hole: 'cloth', seam: 'cloth' }, hidden: ['hole', 'seam'], flat: ['cloth', 'hole', 'seam'],
+    s: 1.94, at: [36, 192], foot: [0, 0], give: [30, -20], her: [-84, 212],
+    parts: ['cloth', 'hole', 'seam', 'arrow'], pivots: { cloth: [0, 0], hole: [36, -26], seam: [36, -30], arrow: [-30, 18] }, rides: { hole: 'cloth', seam: 'cloth' }, hidden: ['hole', 'seam'], lies: ['cloth', 'hole', 'seam'],
     see: [30, -50], hers: ['wave', 'near', 'needle'], look: [[46, -8], [46, -8], [46, -8]], tell: ['', '', ''],
     set: (k) => { const { cloth, arrow } = k.p; cloth!.sy = 0.42; cloth!.skew = -0.3; arrow!.sx = arrow!.sy = 0.66; arrow!.rot = 1.24; arrow!.x = AX; arrow!.y = -84; },
     live: (k) => {
@@ -2228,7 +2258,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         b.flush(cv);
         STR.length = 0;
         for (let i = 0; i <= 12; i++) { const u = i / 12; STR.push(lerp(x0, x1, u) - sin(u * PI) * 9, lerp(y0, y1, u)); }
-        k.string(rb, STR, 3.6, 0xfaf2de);
+        k.string(rb, STR, 3.6, 0xbdb6aa);
         rb.flush(cv);
       }
       TACKED(k, b, rb, cv);
@@ -2272,7 +2302,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         her.armR = 0.9;
         her.flip = 1;
         k.v.loose = 1;
-        const s = k.thread(3.6, 0xfaf2de), [x0, y0] = k.it.at(-16, 60);
+        const s = k.thread(3.6, 0xbdb6aa), [x0, y0] = k.it.at(-16, 60);
         k.meanwhile((function* () { while (s.on) { const [x1, y1] = her.at(13, -2); s.pts.length = 0; for (let i = 0; i <= 12; i++) { const u = i / 12; s.pts.push(lerp(x0, x1, u), lerp(y0, y1, u) + sin(u * PI) * 5); } yield; } })());
         for (const n of ['s3', 's2', 's1', 's0', 'knot']) { k.p[n]!.on = false; k.sfx('cross_burst', 0.35, 1.2); her.X -= 9; her.squash.kick(0.5); yield* k.wait(0.06); }
         s.on = false;
@@ -2292,7 +2322,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
   cat: {
     s: 2.24, at: [76, 214], foot: [0, 88], give: [-50, 40], her: [-222, 232],
     parts: ['square', 'body', 'tail', 'earL', 'earR', 'paws', 'head', 'eye'],
-    pivots: { body: [0, 64], tail: [78, 30], earL: [-70, -10], earR: [-26, -16], head: [-44, 44], eye: [-62, 21], paws: [-52, 64] }, rides: { eye: 'head' }, soles: { body: 65, tail: 74, paws: 69, head: 60 }, hidden: ['eye'], flat: ['eye', 'earL', 'earR'],
+    pivots: { body: [0, 64], tail: [78, 30], earL: [-70, -10], earR: [-26, -16], head: [-44, 44], eye: [-62, 21], paws: [-52, 64] }, rides: { eye: 'head' }, soles: { body: 65, tail: 74, paws: 69, head: 60 }, hidden: ['eye'], flat: ['eye', 'earL', 'earR'], lies: ['square'],
     see: [-46, 6], hers: ['wave', 'away', 'up'], look: [[-60, 16], [60, 60], [10, -50]], tell: ['', '', ''],
     live: (k) => {
       const t = k.t, { body, head, earL, earR, tail, eye } = k.p, b = sin(t * 1.25);
@@ -2312,7 +2342,7 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         // She opens one eye, gives it some thought, and moves.
         yield* k.tween(0.12, (u) => (k.v.eye = over(u)), (u) => u);
         her.look(...it.at(-60, 16));
-        yield* k.wait(0.26);
+        yield* k.wait(0.22);
         k.meanwhile(k.tween(0.3, (u) => (k.v.eye = 1 - u)));
         k.hum('purr', 0.8);
         her.armL = her.armR = 0.8;
@@ -2332,9 +2362,8 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         her.lookY = 0.1;
         k.meanwhile(k.tween(0.2, (u) => (her.sy = 1 - 0.14 * u)));
         k.meanwhile(pose(k, paws!, { y: 7, sx: 1.12 }, 0.3, ease));
-        yield* pose(k, head!, { y: 1, rot: 0 }, 0.3);
         k.pay();
-        yield* k.wait(0.1);
+        yield* pose(k, head!, { y: 1, rot: 0 }, 0.3);
       },
       function* (k) {
         const her = k.her, { tail } = k.p;
@@ -2347,8 +2376,8 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         her.flip = -1;
         k.meanwhile((function* () { yield* k.tween(0.16, (u) => (k.v.eye = 0.7 * u)); yield* k.wait(0.6); yield* k.tween(0.2, (u) => (k.v.eye = 0.7 * (1 - u))); })());
         // One at a time, while looking at somebody.
-        yield* pose(k, tail!, { rot: -0.24 }, 0.12);
         k.pay(72, 66);
+        yield* pose(k, tail!, { rot: -0.24 }, 0.12);
         yield* pose(k, tail!, { rot: 0.1 }, 0.14);
         yield* pose(k, tail!, { rot: 0 }, 0.3);
       },
@@ -2359,9 +2388,9 @@ export const ACTS: Readonly<Record<string, Keep>> = {
         // She has a dream about something small.
         for (let i = 0; i < 4; i++) { earL!.rot = i % 2 ? 0.2 : -0.1; earR!.rot = i % 2 ? -0.1 : 0.2; head!.rot = i % 2 ? 0.02 : -0.03; it.squash.kick(i === 3 ? 2.6 : 0.3); yield* k.wait(0.05); }
         k.sfx('swipe', 0.5, 0.7);
+        k.pay();
         const l0 = her.lift;
         yield* k.tween(0.26, (u) => { her.X = x2 + 90 * u; her.lift = l0 + 330 * u; her.spin = 5 * u; }, (u) => u);
-        k.pay();
         // You come down a long way further on.
         yield* k.tween(0.36, (u) => { her.X = lerp(x2 + 90, 252, u); her.Y = 246; her.lift = (l0 + 330) * (1 - u * u); her.spin = 5 + 7.566 * u; }, (u) => u);
         her.lift = her.spin = 0;
