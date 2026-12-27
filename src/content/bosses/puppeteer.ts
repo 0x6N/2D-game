@@ -13,6 +13,7 @@ import type { Cinch } from '../../sim/cinch.ts';
 import type { Hooks } from '../../sim/hooks.ts';
 import { type Stroke, newStroke } from '../../sim/patterns.ts';
 import { clock, rush, stop, wait } from '../../sim/brain.ts';
+import { windUp } from '../enemies/garden_more.ts';
 import { angleDiff, clamp, clamp01, damp, dist, lerp, pointInPolygon, segIntersect, smoothstep } from '../../core/math.ts';
 import { strainAt } from '../../run/rooms.ts';
 import type { FloorPalette } from '../../art/floors.ts';
@@ -936,9 +937,9 @@ const shed = (e: Enemy, w: World, st: Stage, n: number): void => {
   });
 };
 
-/** One blow with the flat of the hand, `tell` seconds from now, wherever she is about to be. */
-function* blow(e: Enemy, w: World, st: Stage, tell: number, settle: boolean, lead = 0.14): Brain {
-  const p = w.player, q = w.arena.resolve(p.x + p.vx * lead, p.y + p.vy * lead, 46), x = q.x, y = q.y;
+/** One blow with the flat of the hand, `tell` seconds from now, halfway along to where she is going: strolling on is no way out of it. */
+function* blow(e: Enemy, w: World, st: Stage, tell: number, settle: boolean): Brain {
+  const p = w.player, q = w.arena.resolve(p.x + p.vx * tell * 0.5, p.y + p.vy * tell * 0.5, 46), x = q.x, y = q.y;
   w.chalkCircle(e.id, x, y, SLAM_R, tell);
   if (heightOf(e) < 100) e.setAnim('raise');
   yield* glide(e, w, x, y, HIGH + 24, tell - 0.13);
@@ -1036,7 +1037,7 @@ function* scales(e: Enemy, w: World, st: Stage, d: Duet, first: number): Brain {
   for (let i = first; i < d.n; i += 2) {
     while (w.t < d.t0 + i * d.gap - tell) yield;
     if (d.off) break;
-    yield* blow(e, w, st, tell, i + 2 >= d.n, 0.2);
+    yield* blow(e, w, st, tell, i + 2 >= d.n);
     w.emit({ e: 'sfx', id: 'pluck.c3', x: e.x, y: e.y });
     if (st.strung(e)) {
       d.off = true;
@@ -1372,7 +1373,7 @@ function* rescue(e: Enemy, w: World, st: Stage, o: Enemy): Brain {
     st.picks = i + 1;
     w.emit({ e: 'sfx', id: limp ? 'stitch' : 'twang', x: (e.x + o.x) / 2, y: o.y, power: 0.35 + i * 0.12 });
     // And you can take your hands off him.
-    if (i === 1) w.chalkCircle(e.id, (e.x + o.x) / 2, (e.y + o.y) / 2, SHOO_R, per);
+    if (i === 0) w.chalkCircle(e.id, (e.x + o.x) / 2, (e.y + o.y) / 2, SHOO_R, per * 2);
   }
   w.emit({ e: 'strike', x: (e.x + o.x) / 2, y: (e.y + o.y) / 2, kind: 'slam', r: SHOO_R });
   if (dist(w.player.x, w.player.y, (e.x + o.x) / 2, (e.y + o.y) / 2) < SHOO_R) w.hurt(1, (e.x + o.x) / 2, (e.y + o.y) / 2);
@@ -1671,7 +1672,7 @@ const pick = (e: Enemy, w: World, st: Stage): Brain => {
 };
 
 export const glove: EnemyDef = {
-  id: 'puppeteer', name: 'After All I\'ve Done For You', hp: 100, r: 46, mass: 60, speed: 0, weight: 0, contact: 0, cost: 99, loot: 0, rank: 'boss', fixed: true, thread: 'over',
+  id: 'puppeteer', name: 'After All I\'ve Done For You', about: 'Cannot leave the other hand alone. Thread both, then pull.', hp: 100, r: 46, mass: 60, speed: 0, weight: 0, contact: 0, cost: 99, loot: 0, rank: 'boss', fixed: true, thread: 'over',
   *brain(e, w) {
     // Whatever cut the last thing short, get back up out of reach first.
     while (true) {
@@ -1730,13 +1731,15 @@ const perform = (go: (e: Enemy, w: World, st: Stage, q: Pup) => Brain): EnemyDef
   }
 };
 /** A tenor. He was only ever here for the season. */
-export const tenor: EnemyDef = { id: 'pup-tenor', name: 'The Tenor', kind: 'fluff', hp: 30, r: 21, mass: 1.8, speed: 0, weight: 9, contact: 0, cost: 99, loot: 2, flying: true, thread: 'catch', brain: perform(aria), onHurt: unkillable };
+export const tenor: EnemyDef = { id: 'pup-tenor', name: 'The Tenor', about: 'His notes are tied together. Take one and you have the song.', kind: 'fluff', hp: 30, r: 21, mass: 1.8, speed: 0, weight: 9, contact: 0, cost: 99, loot: 2, flying: true, thread: 'catch', brain: perform(aria), onHurt: unkillable };
 /** What he left on. */
-export const horse: EnemyDef = { id: 'pup-horse', name: 'The Horse', kind: 'fluff', hp: 46, r: 27, mass: 3, speed: 0, weight: 13, contact: 0, cost: 99, loot: 3, flying: true, thread: 'over', brain: perform(gallop), onHurt: unkillable };
+export const horse: EnemyDef = { id: 'pup-horse', name: 'The Horse', about: 'Runs through your thread and takes the end of it along.', kind: 'fluff', hp: 46, r: 27, mass: 3, speed: 0, weight: 13, contact: 0, cost: 99, loot: 3, flying: true, thread: 'over', brain: perform(gallop), onHurt: unkillable };
 
+/** How far a finger puppet jumps. */
+const LEAP = 150;
 /** Finger puppets, five to a hand. Some come on in a row, arms linked, kicking; some just come. Get too close and they mean it. */
 export const finger: EnemyDef = {
-  id: 'pup-finger', name: 'Finger Puppet', kind: 'fluff', hp: 7, r: 13, mass: 0.6, speed: 108, weight: 4, contact: 1, cost: 1, loot: 0.6,
+  id: 'pup-finger', name: 'Finger Puppet', about: 'Five to a hand. You may as well take the hand.', kind: 'fluff', hp: 7, r: 13, mass: 0.6, speed: 108, weight: 4, contact: 1, cost: 1, loot: 0.6,
   *brain(e, w) {
     const wob = w.rng.angle();
     let cool = clock(e) + w.rng.range(0.8, 1.6);
@@ -1746,13 +1749,15 @@ export const finger: EnemyDef = {
       if (p.d < 210) e.n['row'] = -1;
       const row = stageOf(w)?.rows[e.n['row'] ?? -1];
       if (clock(e) > cool && p.d < 160 && !e.strung && w.mayStrike(e, 0.9)) {
+        // It goes exactly where the chalk says, and not one step after you.
+        const a = Math.atan2(p.y, p.x);
         stop(e);
-        e.face = Math.atan2(p.y, p.x);
+        e.face = a;
         e.setAnim('ready');
-        yield* wait(e, 0.45);
-        const q = w.toPlayer(e);
+        if (!(yield* windUp(e, w, w.chalkLine(e.id, e.x, e.y, e.x + Math.cos(a) * LEAP, e.y + Math.sin(a) * LEAP, 22, 0.5), 0.5))) continue;
         e.setAnim('leap');
-        yield* rush(e, w, Math.atan2(q.y, q.x), 370, 138);
+        w.emit({ e: 'sfx', id: 'swipe', x: e.x, y: e.y, power: 0.35 });
+        yield* rush(e, w, a, 390, LEAP);
         e.setAnim('dizzy');
         stop(e);
         yield* wait(e, 0.55);
@@ -1786,7 +1791,7 @@ export const dolly: EnemyDef = { id: 'pup-dolly', name: '', hp: 1, r: 1, mass: 1
 const scenery = (id: string): PropDef => ({ id, r: 10, solid: false, fixed: true, weight: 0, mass: 1e6 });
 export const SET = scenery('pup-set'), FLIES = scenery('pup-flies'), HOUSE = scenery('pup-house'), FOOTLIGHT = scenery('pup-foot'), SPOT = scenery('pup-spot'), EMPTY = scenery('pup-empty');
 /** A small girl who sings. She never hurt anybody. He keeps making her bow. */
-export const GIRL = scenery('pup-girl');
+export const GIRL: PropDef = { ...scenery('pup-girl'), name: 'A Small Girl', about: 'Cut both her strings and she walks off. He takes it badly.' };
 const place = (w: World, d: PropDef, x: number, y: number): Prop => {
   const p = w.addProp(d, x, y);
   // Spoken for, as far as needles and pulls are concerned.
@@ -1796,8 +1801,9 @@ const place = (w: World, d: PropDef, x: number, y: number): Prop => {
 
 const hooksFor = (st: Stage): Hooks => ({
   tick: (_w, dt) => st.tick(dt),
-  tally: (_w, t) => {
-    if (t.beads < 1) return;
+  tally: (w, t) => {
+    // Shadows of old threads are counted too, and he is not on those.
+    if (t.beads < 1 || t.thread !== w.thread) return;
     t.chips += st.tufts.length * 2;
     if (st.both()) t.final *= CLAP;
   },
@@ -2011,9 +2017,10 @@ export const PUPPETEER: BossDef | null = {
     st.slamT = w.t;
     while (!st.over) {
       b.hp = Math.min(L.hp, R.hp);
-      const k = b.hp / b.max, now = k > 0.66 ? 0 : k > 0.33 ? 1 : 2;
-      if (now > st.act) {
-        st.act = b.phase = now;
+      const k = b.hp / b.max;
+      // One act at a time, however hard he was hit.
+      if (st.act < 2 && k <= (st.act ? 0.33 : 0.66)) {
+        const now = (st.act = b.phase = st.act + 1);
         say(w, now);
         w.slowmo(0.35, 0.5);
         for (const s of w.shots) if (!s.strung) w.endShot(s);

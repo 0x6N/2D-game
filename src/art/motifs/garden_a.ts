@@ -742,7 +742,7 @@ const eye: Recipe = (e) => {
 
 /** They were sung to every evening. This is what the top of the plant has started doing. */
 const beans: Recipe = (e) => put(e, { x: 9, y: -1 }, () => {
-  const pod: Rgb = 0x86a446, stem: Rgb = 0x7d9c4e, cane: Rgb = 0xd9a85c, bloom: Rgb = 0xb5503e;
+  const pod: Rgb = 0x86a446, stem: Rgb = 0x7d9c4e, cane: Rgb = 0xd9a85c, bloom: Rgb = 0xab5340;
   const cx = (y: number): number => -56 - (y / 182) * 14;
   // a leaf like a playing card: broad at the stalk, and a point on it
   const leaf = (x: number, y: number, l: number, a: number, c: Rgb): void => put(e, { x, y, rot: a }, () => {
@@ -791,8 +791,12 @@ const beans: Recipe = (e) => put(e, { x: 9, y: -1 }, () => {
   bean(-10, 30, 61, 15, 3, pod);
   bean(14, 28, 62, 18, -4, shade(pod, 0.01), true);
   bean(43, 12, 78, 15.4, 7, pod);
-  // flowers, brick more than scarlet
-  for (const [x, y, a] of [[-46, 2, 0.3], [-39, 10, 1.1], [30, 26, 0.8], [2, 28, 0.6]] as const) for (const d of [-0.7, 0.7]) e.satin(S.leaf(x, y, 9.4, 7.6, a + d, 0.6), (_x, _y, r) => shade(bloom, 0.02 + (r - 0.5) * 0.12), a + d + 1.3, { w: 1.8, shadow: 0.7 });
+  // flowers, brick more than scarlet: two petals up, one folded under
+  for (const [x, y, a, l] of [[-45, 0, -1.9, 12], [-37, 9, 1.0, 12.5], [2, 27, -0.9, 11.5], [31, 23, 0.7, 12]] as const) {
+    for (const d of [-0.62, 0.62]) e.satin(S.leaf(x, y, l, l * 0.82, a + d, 0.66), (_x, _y, r) => shade(bloom, (d < 0 ? 0.05 : -0.02) + (r - 0.5) * 0.09), a + d + 1.3, { w: 1.9, shadow: 0.8 });
+    e.satin(S.leaf(x, y, l * 0.74, l * 0.44, a, 0.6), tr(0xe6b3a0, 0.06), a + 1.4, { w: 1.7, shadow: 0.8 });
+    e.knot(x, y, 2, stem);
+  }
   // the clef
   vine(clef.slice(80));
 });

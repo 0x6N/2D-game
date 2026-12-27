@@ -1,8 +1,8 @@
 // The Harbour's creatures. Everyone down here has a line of their own, or designs on yours.
 //
-// House rules. What hurts has been chalked first, where it lands and for as long as it takes. Being bumped into does not, except by
-// a limpet, which is mostly teeth underneath, and by the end of the conger that has the head on it. Anything drawing itself up can be caught at it, or knocked out of it by a knot. And nobody
-// starts anything from out of sight.
+// House rules. What hurts has been chalked first, where it lands and for as long as it takes. Being near something is nothing; the one end
+// of anything down here that hurts to walk into is the end of the conger with the head on it. Anything drawing itself up can be caught at
+// it, or knocked out of it by a knot. And nobody starts anything from out of sight, or from the far side of a hole.
 import type { Enemy, EnemyDef, Prop, PropDef } from '../../sim/ents.ts';
 import type { Brain, Chalk, Ent } from '../../sim/types.ts';
 import type { World } from '../../sim/world.ts';
@@ -296,7 +296,7 @@ function* nip(e: Enemy, w: World): Brain {
 /** Limpet: your thread is bait. It climbs aboard by itself, comes toward you, and gets fatter with every inch. */
 export const limpet: EnemyDef = {
   id: 'limpet', name: 'Limpet', about: 'Climbs your thread, and fattens on the way. Then it reaches you.',
-  kind: 'button', hp: 7, r: 12, mass: 0.7, speed: 100, weight: 4, contact: 1, cost: 1, loot: 0.6,
+  kind: 'button', hp: 7, r: 12, mass: 0.7, speed: 100, weight: 4, contact: 0, cost: 1, loot: 0.6,
   /** Along the thread, stitch by stitch, toward whoever is holding it. One you have put a needle through stays where you put it. */
   onHeld(e, w, _held, dt) {
     const n = e.n, p = w.player, th = w.thread, b = beadOf(w, e);

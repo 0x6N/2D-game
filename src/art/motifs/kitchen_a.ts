@@ -5,7 +5,7 @@ import { FONT } from '../../view/numbers.ts';
 import { type Emb, type Paint, Print, type StitchOpts, Weave } from '../emb.ts';
 import { layout, letter, measure } from '../lettering.ts';
 import * as S from '../shape.ts';
-import { C, LIT, along, bowl, edge, felt, fingers, foliage, fuzz, glass, hand, hatch, hoop, ink, metal, mitten, needle, paper, plate, pocket, put, rounded, ruled, scrawl, seat, steam, tag, tube, turn, twine, wood } from './kit.ts';
+import { C, LIT, along, bowl, edge, felt, fingers, foliage, fuzz, glass, hand, hatch, hoop, ink, metal, mitten, needle, paper, plate, pocket, put, rounded, ruled, scrawl, seat, tag, tube, turn, twine, wood } from './kit.ts';
 
 // Upstairs somebody is packing. This is everything in the kitchen that heard.
 
@@ -36,11 +36,20 @@ const pipe = (e: Emb, path: S.Shape, r: number, tone: (t: number) => Rgb, o: Sti
   }
 };
 
+/** Steam off something that has been kept hot: a slow double bend, fattest in the middle, worked small so that it runs smooth. */
+const wisp = (e: Emb, x: number, y: number, h: number, sway: number, w = 3.6): void => {
+  const p: S.Shape = [];
+  for (let i = 0; i <= 26; i++) { const u = i / 26; p.push(x + Math.sin(u * 2.2 * Math.PI) * sway * (0.6 + 0.55 * u), y - u * h); }
+  ink(e, p.map((v, i) => v + (i & 1 ? 1 : 1.7)), 0x9a93a6, { w: w * 0.8, even: 0.2, shadow: 0, len: 9 });
+  ink(e, p, C.milk, { w, even: 0.2, shadow: 0.1, gloss: 0.7, len: 6.4 });
+};
+
 /** What a tap does in January. Hangs from (x,y). */
 const icicle = (e: Emb, x: number, y: number, wd: number, l: number): void => {
   const a = wd / 2, p = [...S.curve(S.pts(x - a, y, x - a * 0.7, y + l * 0.35, x - a * 0.2, y + l * 0.72, x + 0.4, y + l)), ...S.curve(S.pts(x + 1, y + l, x + a * 0.55, y + l * 0.6, x + a * 0.6, y + l * 0.3, x + a, y))];
-  e.satin(p, (px, _y, r) => mix(0xe9ebe2, 0x7f9bab, clamp01(0.42 + (px - x) / wd + (r - 0.5) * 0.3)), 1.571, { w: 1.9, len: 22, gloss: 1, shadow: 0.8 });
-  ink(e, S.curve(S.pts(x + 0.8, y + l, x + a * 0.55, y + l * 0.6, x + a * 0.6, y + l * 0.3, x + a, y)), 0x5f7488, { w: 1.6, even: 0.7, shadow: 0 });
+  e.satin(p, (px, _y, r) => mix(0xf1efe4, 0x7893a5, clamp01(0.4 + (px - x) / wd + (r - 0.5) * 0.3)), 1.571, { w: 1.9, len: 22, gloss: 1, shadow: 1 });
+  ink(e, S.curve(S.pts(x - a * 0.98, y + 1, x - a * 0.7, y + l * 0.35, x - a * 0.2, y + l * 0.72, x + 0.2, y + l)), 0x86a0b0, { w: 1.3, even: 0.6, shadow: 0 });
+  ink(e, S.curve(S.pts(x + 0.8, y + l, x + a * 0.55, y + l * 0.6, x + a * 0.6, y + l * 0.3, x + a, y)), 0x4d6177, { w: 2.1, even: 0.6, shadow: 0 });
 };
 
 /** Dressed for Act Two, and much good may it do them. Something else that went missing is behind there too. */
@@ -63,9 +72,9 @@ const pipes: Recipe = (e) => {
   tube(e, S.rect(51, Y - 16, 19, 6.6), brass, { w: 2, shadow: 0.7 });
   pipe(e, S.pts(43, Y - 29, 78, Y - 31), 3.8, brass, { w: 2, shadow: 0.7 });
   for (const [x, y, r] of [[42, Y - 29, 5.4], [79, Y - 31, 5.4], [60.4, Y - 30.4, 5.8]] as const) e.bead(x, y, r, 0xd2a04c);
-  icicle(e, 79, Y + 26, 14, 32);
-  icicle(e, 33, Y + 7, 9, 25);
-  icicle(e, 24, Y + 7, 7, 13);
+  icicle(e, 79, Y + 26, 17, 33);
+  icicle(e, 33.6, Y + 7, 11, 36);
+  icicle(e, 23, Y + 7, 8.4, 19);
   // a chorus blouse
   const linen = (p: S.Shape, puff = 13): void => {
     e.fabric(p, { color: C.cream, weave: Weave.Linen, pitch: 1.5, puff, lift: 0.9, shadow: 0.95 });
@@ -103,7 +112,8 @@ const pipes: Recipe = (e) => {
   felt(e, heel, C.honey, { puff: 6, shadow: 0.6 });
   hatch(e, heel, 0x9c6a2a, 0.75, 4, { w: 1.4, len: 9, jitter: 0.2 });
   hatch(e, heel, C.butter, -0.8, 4, { w: 1.4, len: 6, jitter: 0.2 });
-  icicle(e, -8, Y + 11, 8, 23);
+  icicle(e, 1, Y + 11, 8.4, 20);
+  icicle(e, -9, Y + 11.6, 10.4, 34);
   // Nell's writing
   put(e, { x: 50, y: -60, rot: 0.15 }, () => {
     tag(e, 74, 36);
@@ -141,7 +151,9 @@ const soup: Recipe = (e) => {
   const shank = S.curve(S.pts(X + 28, 10, X + 38, -16, X + 51, -46, X + 61, -70));
   ink(e, S.pts(X + 27, 12, X + 34, 9), 0xa9632a, { w: 3, even: 0.9, shadow: 0 });
   rungs(e, shank, (t) => 4.6 + 7.6 * smoothstep(0.5, 0.95, t) * (t > 0.97 ? 0.7 : 1), (d, r) => st(0.36 + (r - 0.5) * 0.12 + 0.1 * Math.sin(d / 9)), { w: 2, round: 0.12, gloss: 1, shadow: 0.7 });
-  steam(e, X - 21, -8, 74, { n: 3, spread: 20, w: 3.4 });
+  wisp(e, X - 41, -11, 58, 5.4);
+  wisp(e, X - 20, -13, 74, -6.4, 4);
+  wisp(e, X + 2, -11, 52, 5.2);
   // an apple, got at
   put(e, { x: 60, y: 49, rot: 0.14, s: 1.08 }, () => {
     const skin = S.blob(S.pts(0, -20, 11, -26, 25, -19, 29, 0, 21, 20, 8, 27, 0, 24, -8, 27, -21, 20, -29, 0, -25, -19, -11, -26), 6), { rest, bite } = bitten(skin, 34, -9, 19, 4);
@@ -165,6 +177,11 @@ const salt: Recipe = (e) => {
   seat(e, 16, 84, 76, 0x5b5468, { h: 6, n: 3 });
   // her hand, thimble and all
   put(e, { x: -51, y: 63, s: 1.22, flip: true, rot: 0.05 }, () => fingers(e, { thimble: 1, reach: 21, cuff: 0x5d7a55 }));
+  // and the thumb, flung up by the bang
+  const skin: Rgb = 0xdba888, thumb = S.curve(S.pts(-65, 53, -61, 44, -54, 36.4, -47, 31));
+  e.satinPath(thumb, (t) => 12.6 - t * 3, (x, _y, r) => shade(skin, 0.02 - (x + 58) * 0.004 + (r - 0.5) * 0.05), { w: 2, slant: 0.3, shadow: 0.5 });
+  e.satin(S.ellipse(-46.6, 30.6, 5, 4.4, -0.8, 14), dyed(shade(skin, 0.03), 0.05), 0.8, { w: 1.9, shadow: 0.3 });
+  e.satin(S.ellipse(-46.4, 29.4, 3.3, 2.5, -0.8, 12), 0xf3d6c2, -0.7, { w: 1.6, gloss: 1, shadow: 0 });
   put(e, { x: 4, y: 62, rot: tilt, s: 1.1 }, () => {
     const body = [...S.curve(S.pts(-30, -3, -29, -20, -23, -68)), 23, -68, ...S.curve(S.pts(29, -20, 30, -3, 24, 1, 0, 2.6, -24, 1))];
     e.fabric(body, { color: 0x9fb6b3, weave: Weave.Silk, puff: 12, lift: 0.9, gloss: 1, shadow: 1, pitch: 2.4 });
@@ -177,16 +194,16 @@ const salt: Recipe = (e) => {
     ink(e, S.curve(S.pts(-25, -1.6, 0, 0.2, 24, -1.6)), 0x86a5a6, { w: 2.4, even: 0.9, shadow: 0, gloss: 1 });
     for (const x of [-12, 9]) ink(e, S.curve(S.pts(x * 0.8, -66, x, -30, x * 1.14, 0)), 0x8fabaa, { w: 1.9, even: 0.6, shadow: 0, gloss: 1 });
     ink(e, body, 0x44606a, { closed: true, w: 2.2, even: 0.6 });
-    letter(e, FONT, 'S', -1, -13, { size: 46, color: dyed(C.delft), align: 'center', angle: 0, w: 2, outline: 0x2f4f7c, outlineW: 1.6 });
-    e.satinPath(S.pts(-19.4, -62, -24.6, -14), 3.6, 0xffffff, { w: 1.6, slant: 2, shadow: 0, gloss: 1 });
     // the cap
     tube(e, S.rect(-26, -80, 52, 14, 3), st, { w: 2.1, shadow: 0.8 });
     tube(e, S.arc(0, -79, 24.6, 25, Math.PI, TAU, 18), st, { w: 2.2, len: 40, shadow: 0.6 });
     ink(e, S.arc(0, -79, 24.6, 3, Math.PI, 0, 12), 0x5a6475, { w: 1.8, even: 0.9, shadow: 0 });
     for (const [x, y] of [[0, -98], [-9, -92], [9, -92], [-4, -86], [6, -86]] as const) e.knot(x, y, 2.3, 0x33303c, { shadow: 0, gloss: 0 });
+    letter(e, FONT, 'S', -1, -13, { size: 46, color: dyed(C.delft), align: 'center', angle: 0, w: 2, outline: 0x2f4f7c, outlineW: 1.6 });
+    e.satinPath(S.pts(-19.4, -62, -24.6, -14), 3.6, 0xffffff, { w: 1.6, slant: 2, shadow: 0, gloss: 1 });
   });
   // the table jumping
-  for (const [x0, y0, x1, y1] of [[-32, 35, -28, 21], [-44, 33, -45, 17], [-57, 36, -63, 23]] as const) ink(e, S.pts(x0, y0, x1, y1), C.ink, { w: 3, even: 0.5 });
+  for (const [x0, y0, x1, y1] of [[-32, 25, -26.5, 12], [-44, 19.4, -44.4, 4.6], [-56.4, 24, -63.4, 12.4]] as const) ink(e, S.pts(x0, y0, x1, y1), C.ink, { w: 3, even: 0.5 });
   // and the salt, everywhere, one grain at a time
   const grains: [number, number][] = [];
   for (let i = 0; i < 900 && grains.length < 92; i++) {
@@ -284,8 +301,9 @@ const supper: Recipe = (e) => {
   });
   put(e, { x: X + 7, y: 14, rot: 0.1 }, () => bowl(e, 98, 48, { over: true }));
   for (const [x, y] of [[-30, 23], [-22, 25.6], [-37, 25], [-14, 24], [-29, 28.6], [-6, 26]] as const) e.knot(x - 10, y, 3.5, dyed(0x86a24a, 0.1));
-  steam(e, X - 41, -12, 62, { n: 2, spread: 17, w: 3.3 });
-  steam(e, X + 12, -42, 42, { n: 1, w: 3 });
+  wisp(e, X - 53, -13, 44, 4.6, 3.4);
+  wisp(e, X - 39, -10, 62, -5.4);
+  wisp(e, X + 13, -44, 42, 4.8, 3.4);
   // both hands straight up
   put(e, { x: 63, y: 60, rot: 0.05, s: 1.06 }, () => {
     for (const s of [-1, 1]) {
@@ -480,8 +498,12 @@ const doll: Recipe = (e) => {
     ink(e, S.curve(p), 0xb8a481, { w: 2.8, even: 0.2, shadow: 0 });
   }
   // whose it is
-  letter(e, FONT, 'L', -66, 75, { size: 27, color: dyed(C.delft), align: 'center', angle: 0, w: 1.9, shadow: 0.3 });
+  const mono = S.curve(S.pts(-55, 52.4, -58, 46.4, -63.6, 46, -66.6, 51.6, -66, 59, -68.6, 67, -74, 71.6, -78, 69.6, -75, 66, -68, 68.6, -60.6, 72.4, -54, 68), 10);
+  ink(e, mono.map((v, i) => v + (i & 1 ? 1.1 : 0.9)), 0xa9a08c, { w: 2, even: 0.8, shadow: 0 });
+  e.satinPath(mono, (t) => 1.8 + 3.4 * Math.exp(-(((t - 0.42) / 0.13) ** 2)) + 1.4 * Math.exp(-(((t - 0.86) / 0.08) ** 2)), dyed(C.delft, 0.08), { w: 1.6, slant: 0.7, shadow: 0.3, gloss: 0.7 });
   put(e, { x: -1, y: 42, s: 0.9, rot: -0.02 }, () => pocket(e, { heart: true }));
+  // a stitch or two to keep the bun up
+  for (const [x0, y0, x1, y1] of [[-7, -77, 2, -72], [-5, -72, 5, -75], [-1, -78, 1, -69], [-7, -71, 3, -69.4]] as const) e.line(x0, y0, x1, y1, 0xcf3a33, { w: 2.6, shadow: 0.35 });
   // the end of the red
   put(e, { x: 56, y: 69, rot: -0.76 }, () => needle(e, 36));
   ink(e, S.curve(S.pts(76.6, 49.4, 83, 42, 79, 33, 70, 35, 71, 44, 81, 52, 84, 64)), 0xd2332e, { w: 2.2, even: 0.9 });
@@ -517,7 +539,7 @@ const milkman: Recipe = (e) => {
   // silver top
   const foil = metal('steel'), cap = [...S.arc(X, -31, 12.8, 7, Math.PI, TAU, 12), X + 13.8, -22, X + 10, -18.4, X + 5.4, -21.6, X, -18.6, X - 5.4, -21.6, X - 10, -18.4, X - 13.8, -22];
   tube(e, cap, foil, { w: 2, shadow: 1, gloss: 1 });
-  for (let i = -2; i <= 2; i++) e.line(X + i * 4.6, -29, X + i * 5.4, -21.6, 0x6b7686, { w: 1.4, shadow: 0 });
+  for (let i = -3; i <= 3; i++) for (const [d, c] of [[0, 0x6b7686], [1.4, 0xf0f1ee]] as const) e.line(X + i * 3.8 + d, -29.4, X + i * 4.3 + d, -21.8, c, { w: 1.4, shadow: 0, gloss: 1 });
   ink(e, S.arc(X, -31, 12.6, 3, Math.PI, 0, 10), 0x6b7686, { w: 1.6, even: 0.9, shadow: 0 });
   put(e, { x: -25, y: 2, rot: -0.05 }, () => {
     hand(e, 'One pint', -46, -46.4, 16.4, pen, { w: 2.6 });
@@ -611,14 +633,20 @@ const found: Recipe = (e) => {
     e.satin(jaw, (x, _y, r) => steel(clamp01(0.26 + (x - 4) / 28 + (r - 0.5) * 0.1)), 1.5, { w: 2, len: 26, gloss: 1, shadow: 0.2 });
     e.satinPath(S.pts(2, 11, 15, 10), 9, (_x, _y, r) => (r < 0.4 ? 0x59606e : 0xc5ccd2), { w: 2, slant: 0.2, shadow: 0.8 });
   });
-  // the tenant
-  const web = { w: 1.6, even: 0.8, shadow: 0.1, gloss: 0.6 }, pale: Rgb = 0xece6ea;
-  for (const p of [S.pts(-72, -13, -60, -33), S.pts(-70, -11, -46, -23), S.pts(-64, 0, -47, -6)]) ink(e, S.curve([p[0]!, p[1]!, (p[0]! + p[2]!) / 2, (p[1]! + p[3]!) / 2 + 2, p[2]!, p[3]!]), pale, web);
-  ink(e, S.curve(S.pts(-65, -26, -59, -20, -58, -8, -55, -2)), pale, web);
-  ink(e, S.curve(S.pts(-56, -28, -51, -20, -50, -8)), pale, web);
-  ink(e, S.pts(-60, -33, -62, -58), pale, web);
-  for (const [dx, dy, ex, ey] of [[-4, -3, -7, 1], [-4, 0, -6, 5], [4, -3, 7, 1], [4, 0, 6, 5]] as const) ink(e, S.curve(S.pts(-60, -30, -60 + dx, -30 + dy, -60 + ex, -30 + ey)), C.ink, { w: 1.5, even: 0.8, shadow: 0 });
-  e.bead(-60, -29.4, 3.1, C.ink, { shadow: 0.7 });
+  // the tenant: a corner nobody has dusted, and the person who lives in it
+  const cx = 17, cy = 15, spoke = [[-1.6, 53], [-1.17, 46], [-0.8, 40], [-0.42, 34], [-0.05, 29]] as const, silk = (p: S.Shape): void => {
+    ink(e, p.map((v, i) => v + (i & 1 ? 1 : 0.8)), 0x877f92, { w: 1.3, even: 0.8, shadow: 0 });
+    ink(e, p, 0xf6f1e8, { w: 1.6, even: 0.9, shadow: 0, gloss: 0.7 });
+  }, on = (k: number, u: number): [number, number] => [cx + Math.cos(spoke[k]![0]) * spoke[k]![1] * u, cy + Math.sin(spoke[k]![0]) * spoke[k]![1] * u];
+  for (let k = 1; k < 4; k++) silk([cx, cy, ...on(k, 1)]);
+  for (const u of [0.36, 0.62, 0.88]) for (let k = 0; k < 4; k++) {
+    const p = on(k, u), q = on(k + 1, u), m = 0.8;
+    silk(S.curve([...p, cx + ((p[0] + q[0]) / 2 - cx) * m, cy + ((p[1] + q[1]) / 2 - cy) * m, ...q], 6));
+  }
+  const [sx, sy] = on(2, 0.62);
+  for (const s1 of [-1, 1]) for (const [dx, dy, ex, ey] of [[4, -3.4, 7, -7.6], [5.4, -1.4, 10, -2.4], [5, 1.4, 9, 4], [3.6, 3.4, 5.6, 8.4]] as const) ink(e, S.curve(S.pts(sx, sy, sx + s1 * dx, sy + dy, sx + s1 * ex, sy + ey)), C.ink, { w: 1.6, even: 0.8, shadow: 0 });
+  e.bead(sx, sy + 1.6, 4, C.ink, { shadow: 0.8 });
+  e.bead(sx, sy - 3, 2.4, C.ink, { shadow: 0.6 });
 };
 
 /** One valve, it turned out. */
@@ -717,28 +745,30 @@ const eggcups: Recipe = (e) => {
     const whole = [...S.arc(0, -68, 33, 8.4, Math.PI, 0, 18), ...side, ...S.arc(0, 0, 27, 6.4, 0, Math.PI, 14), ...S.mirrorX(side)];
     q.satin(S.ellipse(0, -68, 33, 8.4, 0, 28), (x, y, r) => shade(glaze, -0.2 + x * 0.003 + (y + 68) * 0.008 + (r - 0.5) * 0.03), 0, { w: 2.2, shadow: 0.5 });
     hoop(q, 0, -68, 33, 8.4, 3.4, tone, 'back');
+    felt(q, whole, glaze, { puff: 13, shadow: 1 });
+    q.satin(whole, (x, y, r) => shade(tone(clamp01(0.5 + x / (2 * turned(Math.min(0, y))) + (r - 0.5) * 0.05)), y > -40 && y < -12 ? -0.05 : 0.01), 1.571, { w: 2.4, len: 22, gloss: 1, shadow: 0.1 });
+    ink(q, S.arc(0, -13, 14, 3.4, Math.PI * 0.95, Math.PI * 0.05, 10), shade(glaze, -0.2), { w: 1.9, even: 0.7, shadow: 0 });
     if (egg) {
-      // brown, four minutes, the top taken off in one go
-      const shell = S.blob(S.pts(-17, -109, -24.6, -96, -28, -80, -26, -64, -14, -54, 14, -54, 26, -64, 28, -80, 24.6, -96, 17, -109), 6), top = -109, rim: S.Shape = [];
-      felt(q, shell, 0xd29a68, { puff: 18, shadow: 0.9 });
-      q.satin(shell, (x, y, r) => shade(0xdda878, 0.1 - clamp01(Math.hypot((x + 10) * 1.1, y + 92) / 40) * 0.2 + (r - 0.5) * 0.03), 1.571, { w: 2.3, len: 28, gloss: 0.7, shadow: 0.1 });
+      // brown, four minutes, the top taken off in one go. It goes down behind the lip.
+      const top = -109, lip = (x: number): number => -67.4 + 8.4 * Math.sqrt(1 - (x / 33) ** 2), rim: S.Shape = [], shell = [...S.curve(S.pts(-26.6, lip(26.6), -28, -80, -24.6, -96, -17, -109)), ...S.curve(S.pts(17, -109, 24.6, -96, 28, -80, 26.6, lip(26.6)))];
+      for (let x = 24; x > -25; x -= 4) shell.push(x, lip(x));
+      felt(q, shell, 0xd29a68, { puff: 14, shadow: 0.35 });
+      q.satin(shell, (x, y, r) => shade(0xdda878, 0.1 - clamp01(Math.hypot((x + 10) * 1.1, y + 92) / 40) * 0.2 - 0.1 * smoothstep(8, 0, lip(x) - y) + (r - 0.5) * 0.03), 1.571, { w: 2.3, len: 28, gloss: 0.7, shadow: 0.1 });
       for (let i = 0; i < 28; i++) { const a = (i / 28) * TAU, k = i % 2 ? 0.94 : 1.14; rim.push(Math.cos(a) * 19 * k, top + Math.sin(a) * 6 * k); }
       q.satin(rim, dyed(0xfdf6e6, 0.03), 0, { w: 2, shadow: 0.6 });
       ink(q, S.curve(S.arc(0, top + 1.4, 20, 7, Math.PI * 0.97, Math.PI * 0.03, 14)), 0xa9764c, { w: 1.7, even: 0.8, shadow: 0 });
-      q.fabric(S.ellipse(0, top + 0.4, 13.6, 4, 0, 20), { color: 0xe8a02e, weave: Weave.Silk, puff: 3, lift: 1, gloss: 1, shadow: 0.2 });
       // a soldier, and what soldiers do
       const toast = S.pts(1, top + 2, 9, top - 37, 21, top - 35, 13, top + 3);
+      q.fabric(S.ellipse(0, top + 0.4, 13.6, 4, 0, 20), { color: 0xe8a02e, weave: Weave.Silk, puff: 3, lift: 1, gloss: 1, shadow: 0.2 });
       felt(q, toast, 0xdcb277, { puff: 3, shadow: 1 });
       q.satin(toast, (x, y, r) => { const u = (x - 7 + (y - top) * 0.205) / 6; return shade(mix(0xecca92, 0xb9793f, smoothstep(0.55, 0.95, Math.abs(u)) * 0.9 + (r - 0.5) * 0.4), 0.02); }, -1.365, { w: 1.9, len: 9, shadow: 0.1, gloss: 0.2 });
       q.fabric(S.blob(S.pts(-10, top, 14, top - 1, 15, top + 6, 11, top + 14, 9, top + 30, 5, top + 33, 2, top + 28, 0, top + 14, -5, top + 9, -10, top + 6), 5), { color: 0xeba62f, weave: Weave.Silk, puff: 5, lift: 1.1, gloss: 1, shadow: 0.7 });
       ink(q, S.curve(S.pts(4.6, top + 10, 5.6, top + 20, 5.4, top + 28)), 0xfbe0a0, { w: 1.8, even: 0.4, gloss: 1, shadow: 0 });
     }
-    felt(q, whole, glaze, { puff: 13, shadow: 1 });
-    q.satin(whole, (x, y, r) => shade(tone(clamp01(0.5 + x / (2 * turned(Math.min(0, y))) + (r - 0.5) * 0.05)), y > -40 && y < -12 ? -0.05 : 0.01), 1.571, { w: 2.4, len: 22, gloss: 1, shadow: 0.1 });
-    ink(q, S.arc(0, -13, 14, 3.4, Math.PI * 0.95, Math.PI * 0.05, 10), shade(glaze, -0.2), { w: 1.9, even: 0.7, shadow: 0 });
-    for (const [y, w] of [[0, 2.8], [5, 1.7]] as const) ink(q, S.arc(0, -65 + y, turned(-68 + y) - 0.4, 8.4, Math.PI, 0, 20), C.delft, { w, even: 0.9, shadow: 0 });
+    hoop(q, 0, -67, 33, 8.4, 4, tone, 'front', { w: 2.1, shadow: 0.5 });
+    for (const [y, w] of [[1.4, 2.8], [6.4, 1.7]] as const) ink(q, S.arc(0, -65 + y, turned(-68 + y) - 0.4, 8.4, Math.PI, 0, 20), C.delft, { w, even: 0.9, shadow: 0 });
     ink(q, S.arc(0, -2, 25.6, 5.8, Math.PI, 0, 16), C.delft, { w: 2.2, even: 0.9, shadow: 0 });
-    hand(q, ch, 0.4, -35.4, 16.6, C.delft, { align: 'center', w: 3, shadow: 0.2, shake: 0.4 });
+    hand(q, ch, 0.4, -32.4, 16, C.delft, { align: 'center', w: 3.1, shadow: 0.2, shake: 0.4 });
   };
   seat(e, 2, 80, 160, 0x5b5468, { h: 7 });
   put(e, { x: 46, y: 79, s: 1.14, rot: 0.02 }, cup('N', false));
@@ -749,4 +779,4 @@ export const KITCHEN_A: Record<string, Recipe> = {
   'kitchen.pipes': pipes, 'kitchen.soup': soup, 'kitchen.salt': salt, 'kitchen.television': television, 'kitchen.plate': supper, 'kitchen.suitcase': suitcase, 'kitchen.train': train, 'kitchen.hook': hook,
   'kitchen.doll': doll, 'kitchen.milk': milkman, 'kitchen.casserole': casserole, 'kitchen.mitten': found, 'kitchen.wireless': wireless, 'kitchen.beans': beans, 'kitchen.eggcups': eggcups,
 };
-void [ramp, smoothstep, FONT, letter, measure, along, edge, fingers, foliage, fuzz, glass, mitten, needle, paper, pocket, rounded, ruled, scrawl, steam, twine, wood, bitten, dyed];
+void [ramp, smoothstep, FONT, letter, measure, along, edge, fingers, foliage, fuzz, glass, mitten, needle, paper, pocket, rounded, ruled, scrawl, twine, wood, bitten, dyed];
