@@ -211,7 +211,7 @@ export class RoomScene implements Scene {
         this.view.consume(w.events);
         this.o.onEvents?.(w.events, w);
       }
-      this.coach?.update(w, w.events, dt);
+      this.coach?.update(w, w.events, dt, this.view.words);
       this.labels?.update(w, dt);
       w.events.length = 0;
       this.hud.update(w, this.time, (this.o.since ?? 0) + this.time);

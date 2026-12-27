@@ -622,6 +622,8 @@ export class WorldView {
   /** What the last pull came to: so many, times so much. */
   /** What is written in the world is written larger on a small piece of glass, or held upright, where there is more of the world on it: about thirteen of its own dots to a capital, at the least. */
   private big = 1;
+  /** Everything written in the world just now, where it is: anybody else with something to say had better say it somewhere else. */
+  readonly words: { x: number; y: number; w: number; h: number }[] = [];
   private adding: { x: number; y: number; t: number; dur: number; chips: number; mult: number; /** How much of it a tear took that wanted something else. */ cut: number } | null = null;
   private drawSum(b: Renderer['batch'], dt: number, down: number): void {
     const q = this.adding;
@@ -792,6 +794,7 @@ export class WorldView {
     const Y = (e: { y: number; py: number }): number => lerp(e.py, e.y, alpha);
     const px = X(p), py = Y(p);
     this.advance(dt, px, py);
+    this.words.length = 0;
     this.numbers.big = this.big = clamp((0.86 * r.viewH) / (window.innerHeight * this.cam.zoom), 1, 1.55);
     const sh = this.shake * this.shake * 17;
     const c = r.cam;
@@ -1604,6 +1607,7 @@ export class WorldView {
     const col = closes ? 0xffd27a : hit?.held ? COLD : mix(0xfff1d6, 0xffb14a, heat), y = py - 64 - heat * 8 - (this.big - 1) * 12, txt = String(Math.round(this.tallyShown)), tw = textWidth(txt, s);
     // The last one has been read.
     this.numbers.quit(px, y, 74, 0.18);
+    this.words.push({ x: px, y: y - 4, w: tw / 2 + 30, h: 24 * this.big });
     this.backing(b, px, y - 9, tw, s, 0.5);
     drawText(b, txt, px, y, s, col, 1, Math.sin(this.t * 9) * 0.02 * heat, closes ? 0.9 : 0.25 + heat * 0.4);
     const id = t.shape?.id ?? '';
@@ -1699,6 +1703,11 @@ export class WorldView {
     }
     this.nudge = !group ? 0 : this.settled ? damp(this.nudge, want, 16, dt) : want;
     this.settled = !!group;
+    if (T) this.words.push(T);
+    if (group) {
+      const ys = [...up.map((q) => q.y - q.t * 16), ...(sum ? [sum.y - Math.min(sum.t, 1.25) * 16] : [])], lo = Math.min(...ys) + this.nudge, hi = Math.max(...ys) + this.nudge;
+      this.words.push({ x: up[0]?.x ?? sum!.x, y: (lo + hi) / 2, w: 120 * this.big, h: (hi - lo) / 2 + 14 * this.big });
+    }
     const down = this.nudge;
     for (const q of this.pats) {
       q.t += dt;

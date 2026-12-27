@@ -38,7 +38,8 @@ export const LESSONS: Lesson[] = [
   { id: 'eyelet', said: true, from: 1, when: (w, c) => c.knows('mend') && w.thread.laces.length === 1 && w.thread.beads.length > 0, text: () => 'The rings round a tear are **eyelets**. Go through more of them on one thread and it feels the pull more', done: (e, w) => e.e === 'stitch' && w.thread.laces.length >= 2, max: 7 },
   { id: 'spring', from: 0, when: (w, c) => c.knows('mend') && w.tears.some((t) => t.open && !t.dead && t.tugs >= 2 && t.strain > t.maxStrain * 0.3), text: () => 'Small pulls spring back. Bring it something big', said: true, done: (e) => e.e === 'mend', max: 7 },
   { id: 'boss', from: 0, seam: true, when: (w, c) => !!w.boss && c.knows('pull') && w.t > 3.5, text: () => 'That will not go on a thread. Fill yours with whatever else there is, then finish *on it*', done: (e, w) => e.e === 'pull' && e.n >= 3 && e.anchor === 'ent' && !!w.boss, max: 9 },
-  { id: 'hurt', seam: true, from: 0, when: (w) => w.fallen !== null, text: () => 'You dropped your thread. **Run back** and pick it up', done: (e) => e.e === 'thread' && e.what === 'regrabbed', max: 5 },
+  // (It lies there for less than two seconds. It cannot wait until somebody else has finished.)
+  { id: 'hurt', seam: true, from: 0, now: true, when: (w) => w.fallen !== null, text: () => 'You dropped your thread. **Run back** and pick it up', done: (e) => e.e === 'thread' && e.what === 'regrabbed', max: 5 },
   { id: 'safe', seam: true, from: 0, when: (w) => w.player.hurtT < 1.5 && w.player.hp > 0 && w.fallen === null, text: () => 'That was **stuffing**, and you have only so much. Nothing can touch you *while you are lunging*', done: () => false, max: 5 },
   { id: 'anchor', said: true, from: 1, when: (w) => w.thread.beads.length >= 2 && w.enemies.some((e) => e.def.weight >= 6), text: () => 'Whatever you go through *last* takes the pull twice', done: (e) => e.e === 'pull' && e.anchor === 'ent' && e.n >= 3, max: 9 },
   { id: 'breath', from: 1, when: (w) => w.tears.some((t) => t.swell > 0), text: () => 'It is drawing breath. Go *through* it, or keep out of the ring', done: () => false, max: 5 },
@@ -105,7 +106,19 @@ export class Coach {
     if (!this.learned.includes(id)) this.learned.push(id);
   }
 
-  update(w: World, events: readonly SimEvent[], dt: number): void {
+  /** How much of what is written in the world would be underneath, if it stood up there (or down here). */
+  private hides(high: boolean, words: readonly { x: number; y: number; w: number; h: number }[]): number {
+    const [y0, y1] = high ? [0.47, 0.6] : [0.73, 0.86], W = window.innerWidth, H = window.innerHeight;
+    let n = 0;
+    for (const q of words) {
+      const [ax, ay] = this.app.toScreen(q.x - q.w, q.y - q.h), [bx, by] = this.app.toScreen(q.x + q.w, q.y + q.h);
+      if (bx > W * 0.2 && ax < W * 0.8) n += Math.max(0, Math.min(by, y1 * H) - Math.max(ay, y0 * H));
+    }
+    return n;
+  }
+
+  /** `words`: whatever is written in the world itself just now, which may be the very thing that is being explained. */
+  update(w: World, events: readonly SimEvent[], dt: number, words: readonly { x: number; y: number; w: number; h: number }[] = []): void {
     const p = w.player;
     if (this.cur) this.last = { id: this.cur.l.id, t: 9 };
     else this.last.t -= dt;
@@ -160,6 +173,8 @@ export class Coach {
       this.cur = { l, t: 0, hands: this.app.input.hands };
       if (l.max) this.fresh.add(l.id);
       this.el.replaceChildren(...rich(l.text(this.key)));
+      const up = this.el.classList.contains('high');
+      if (this.hides(up, words) > this.hides(!up, words) + 4) this.el.classList.toggle('high', !up);
       this.el.classList.add('rise');
       this.app.audio.sfx('ui.page', { bus: 'ui', gain: 0.7 });
       return;

@@ -90,7 +90,8 @@ export class Labels {
     if (c) {
       c.t += dt;
       const gone = c.ent.dead || c.ent.strung > 0 || w.cleared || w.player.state === 'dead';
-      if (c.t > READ || (gone && c.t > 1.1)) {
+      // (It is usually the very next thing she goes through. That is no reason to stop reading: it stays where the thing was, or goes where it goes.)
+      if (c.t > READ || (gone && c.t > (w.cleared || w.player.state === 'dead' ? 1.1 : 3))) {
         this.on = null;
         this.rest = 1.6;
         this.el.classList.remove('rise');
