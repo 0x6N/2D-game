@@ -433,7 +433,10 @@ export class Game {
       return;
     }
     if (m.done) {
-      this.app.go(() => new LastSquare(this.app, { words: m.words, kind: 'after', thread, onPause, onDone: () => this.morning(run, '') }), 0.6);
+      this.app.go(() => new LastSquare(this.app, { words: m.words, kind: 'after', turn: m.learned.includes('after') ? m.nights : 0, thread, onPause, onDone: () => {
+        if (!m.learned.includes('after')) m.learned.push('after');
+        this.morning(run, '');
+      } }), 0.6);
       return;
     }
     if (run.seen.includes(FOUGHT)) return this.finale(run);

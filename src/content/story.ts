@@ -76,7 +76,7 @@ export const WORD_NIGHTS: readonly WordNight[] = [
     answer: ['The apostrophe took her three goes.'],
   },
   {
-    enter: 'The lamp was on when you left the box. It is never on at this hour.',
+    enter: 'There is a light round the edge of the quilt. The lamp is still on. It goes off at eleven.',
     sew: 'One more. Then it is a letter.',
     tight: 'There. Nobody could call that moths.',
     answer: ['You know that one.', 'Everybody in this house knows that one.'],
@@ -104,10 +104,25 @@ export const EPILOGUE = [
   'And she sings while she does it. All the way to the end.',
 ];
 
+/** At the top, once the story is over. The first pair is for the first time; after that, whichever comes round. */
 export const AFTER = {
-  enter: ['She sews the last square first, these days.', 'A small brown bird, and somebody with red hair.'],
+  enter: [
+    ['She sews the last square first, these days.', 'A small brown bird, and somebody with red hair.'],
+    ['Flax, on both sides. It is what linnets eat.', 'It is what the *name* is. You never knew that.'],
+    ['She has given you a reel to sit on.', 'You have asked Reel. It is nobody she knows.'],
+    ['The bird has its beak open.', 'You stand and listen for a bit. You never know.'],
+    ['There is room on it for one more.', 'There is always room on it for one more. She leaves it on purpose.'],
+    ['It is the same bird every time, and never quite the same bird.', 'This one has seen you coming.'],
+  ],
   sat: 'You keep them company until it gets light.',
-  dawn: ['She has started another one. She says it is to use up the scraps.', 'She says that every time.'],
+  dawn: [
+    ['She has started another one. She says it is to use up the scraps.', 'She says that every time.'],
+    ['She is looking for her glasses.', 'They are on her head. You have told her.'],
+    ['"Morning," she says, to nobody in particular.', 'You are fairly sure it is you.'],
+    ['She turns you over, to see how your seams are doing.', 'They are doing very well.'],
+    ['The telephone goes while the kettle is on.', 'She lets the kettle go cold. It is that sort of call.'],
+    ['She folds the corner back, so that you can see out.', 'It is going to be a nice day. You would put a button on it.'],
+  ],
 };
 
 /** The whole message so far, for captions and the records. */

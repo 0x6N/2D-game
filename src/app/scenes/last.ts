@@ -280,6 +280,8 @@ export interface LastOpts {
   /** Words already sewn on earlier nights. */
   words: readonly string[];
   kind: 'first' | 'word' | 'final' | 'after';
+  /** Afterwards: how many times she has been here since. Nothing for the first. */
+  turn?: number;
   thread: { color: number; glow: number };
   onDone: (word: string | null) => void;
   onPause: () => void;
@@ -352,10 +354,10 @@ export class LastSquare extends LastStage {
 
   // ------------------------------------------------------------------ pieces of the script
 
-  private *sit(): Beat {
+  private *sit(wait?: number): Beat {
     this.hint(FIRST_NIGHT.sit);
     this.app.input.flush();
-    yield* this.until(() => this.app.input.take('interact'));
+    yield* this.until(() => this.app.input.take('interact'), wait);
     this.hint('');
     this.free = false;
     this.w.thread = new Thread();
@@ -701,10 +703,14 @@ export class LastSquare extends LastStage {
 
   /** Later nights, when there is nothing left to say. */
   private *after(): Beat {
+    // She comes here every time she gets to the top, from now on. It is there for whoever wants it.
+    this.onSkip = () => this.o.onDone(null);
+    const n = this.o.turn ?? 0, pick = (l: readonly string[][], k: number): readonly string[] => l[n ? 1 + ((n * k) % (l.length - 1)) : 0]!;
     this.app.audio.play('last');
     yield* this.wait(1);
-    for (const l of AFTER.enter) yield* this.line(l, 3.6);
-    yield* this.sit();
+    for (const l of pick(AFTER.enter, 1)) yield* this.line(l, 3.6);
+    // (She will sit down by herself, if nobody says anything.)
+    yield* this.sit(5);
     this.also(this.line(AFTER.sat, 4));
     this.app.audio.play('dawn', 4);
     this.light(LINEN_DAWN, 9);
@@ -718,7 +724,7 @@ export class LastSquare extends LastStage {
     h.leaning = 1;
     yield* this.wait(1.2);
     h.leaning = 0;
-    for (const l of AFTER.dawn) yield* this.line(l, 3.4);
+    for (const l of pick(AFTER.dawn, 3)) yield* this.line(l, 3.4);
     yield* this.wait(1);
     this.o.onDone(null);
   }
