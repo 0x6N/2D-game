@@ -94,7 +94,8 @@ One figure and one set count: "Matched Star". While aiming, a dotted line shows 
 * **Matched**: a patch sharing an edge with a mended patch of the same cloth has its bold bonus on.
   **Four-Patch**: mend a 2x2 and reinforce one of the four. **Nine-Patch**: the middle of a mended 3x3 works twice.
 * Square types: *patch* (most), *Snarl* (elite; finer patch), *Haberdasher* (shop), *Tea* (rest or reinforce),
-  *Keepsake* (a small story with a choice), *One Pull* (a puzzle: everything in a single thread).
+  *Keepsake* (a small story with a choice), *One Pull* (a puzzle: everything in a single thread). Tea, the stall and the keepsakes are small places with her standing in them;
+  the card that asks stands to one side.
 * A run is 25-35 minutes. If dawn comes early, or you come apart, morning comes anyway.
 * **Last night's thread.** Where you fell, your thread is still hanging the next night. Pull it.
 
@@ -210,9 +211,14 @@ rides it / is made of it / steals beads off it / lays its own.
 
 * Lunge is instant; input buffer 0.14 s; chains cancel at 62% of the lunge if it earned a refund.
 * Pierce: 20 ms freeze, the caught thing stalls for a puzzled 0.3 s.
-* Pull: 30-90 ms freeze, brief slow motion from 4 beads, everything lands in a rising arpeggio, one low knot.
+* Pull: **what it is worth decides everything about it** (`World.heft`, 0 to 1: mostly against what this room is asking for, a little against anything there has ever been). A tug worth
+  twenty is a tick and a tug; one worth twenty thousand buckles the whole quilt, slows the world and is felt in the floor. Everything lands in a rising arpeggio, one low knot.
+* **Her feet are her own.** Landings hold up the reel, never the world; slow motion from a pull does not slow her.
+* A pull that ends on a tear and does not shut it is not a celebration: the mouth gives, springs open too far, and its number counts down. No ring, no gold.
+* Shutting a tear with a WHIPSTITCH is sewn over and over, five times, and then the word goes up. The last tear undoes everybody as the colour reaches them, up the chord.
 * Every pierce plays the next note of the chord the music is on. Pulls resolve it.
-* Hurt: 110 ms freeze, short slow motion, the thread falls. Never ambiguous what hit you.
+* Hurt: 75 ms freeze, thrown sixty units in a tenth of a second, then she hangs there; the thread falls, and is heard to fall. Never ambiguous what hit you. Padding that takes a hit looks and sounds like padding.
+* A warning is a shape that grows: the breath of a tear climbs, in the ear and in the cloth, until the instant it bursts, and the music makes room for it.
 * The cloth answers everything: steps dent it, lunges drag it, knots gather it.
 
 ## 8. Audio

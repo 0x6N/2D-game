@@ -78,7 +78,14 @@ Each prints the path of a contact sheet; open it with the Read tool and *look*. 
 `PatchDef` in `src/run/types.ts`; examples in `src/content/patches/starter.ts`. A patch is one sentence you can act on, plus a short *matched* clause (active when it touches the same cloth). `make({ matched, lv, mem, night })` returns `Hooks` (`src/sim/hooks.ts`). `lv` is 2 once reinforced: scale your numbers. `mem` survives between rooms: use it for patches that grow. Scoring happens in
 `tally(w, t)`: add to `t.chips` (flat worth), `t.mult` (additive multiplier) or multiply `t.final` (rare, powerful). `tally` also runs every tick for the live preview, so it must have **no side effects**; count things in `knot`, `kill`, `mend`, `pierce` and read them back. Read the thread being counted from `t.thread` (it may be the shadow of an old one), the figure from `t.shape`, the set from `t.set`, and what it holds from `t.beads`, `t.kinds`, `t.ringed`. Emit `w.emit({ e: 'patch', id, x, y })` when a patch visibly fires so its square can flash.
 
+Whatever doubles when the patch is reinforced is written in braces, in `text` and in `matched`: `{+0.2}`, `{3 paces}`, or with the doubled form spelt out, `{a third|two thirds}`. `say()` in `src/run/say.ts` shows the right one, the new numbers in bold. If nothing doubles, say what reinforcing adds.
+A patch that grows during the night has a `sofar(mem, c)`: a few words for its card, made with `grown()`, so that nobody has to keep count.
+
 Prefer patches that change what the player *does* (where to finish, what to draw, when to pull, what to risk) over bigger numbers. Power budget, early game: a plain patch is worth about +15-25% average tally or an equivalent comfort; matched about +35-50%; fine patches half as much again with a catch or a condition; heirlooms change a rule. `tools/patches.ts` re-scores a corpus of real pulls with and without your patch ("same hands": precise) and also replays a few rooms ("played": noisy, watch for crashes and hits).
+
+## Quiet places
+
+Tea, the stall and the keepsakes: `src/app/scenes/place.ts` is the base (what is in view beside the card, coming in, answering whatever is pointed at, and what is to be seen of each choice), and `tea.ts`, `stall.ts` and `keepsake.ts` are the three. Their art is in `src/art/places`. What a choice is worth is decided in `src/app/night.ts`, never here.
 
 ## Biomes and bosses
 
