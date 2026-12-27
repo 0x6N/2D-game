@@ -1,11 +1,12 @@
 import type { Recipe } from '../../gfx/atlas.ts';
 import { mix, ramp, shade, type Rgb } from '../../core/color.ts';
 import { TAU, clamp, clamp01, lerp, pointInPolygon, smoothstep } from '../../core/math.ts';
+import { hash1 } from '../../core/rng.ts';
 import { FONT } from '../../view/numbers.ts';
 import { type Emb, type Paint, Print, type StitchOpts, Weave } from '../emb.ts';
 import { layout, letter, measure } from '../lettering.ts';
 import * as S from '../shape.ts';
-import { C, LIT, along, bowl, edge, felt, fingers, foliage, fuzz, glass, hand, hatch, hoop, ink, metal, mitten, needle, paper, plate, pocket, put, rounded, ruled, scrawl, seat, tag, tube, turn, twine, wood } from './kit.ts';
+import { C, LIT, bowl, felt, fingers, foliage, hand, hatch, hoop, ink, metal, mitten, needle, paper, plate, pocket, put, rounded, ruled, seat, tag, tube, turn, twine, wood } from './kit.ts';
 
 // Upstairs somebody is packing. This is everything in the kitchen that heard.
 
@@ -72,7 +73,7 @@ const pipes: Recipe = (e) => {
   tube(e, S.rect(51, Y - 16, 19, 6.6), brass, { w: 2, shadow: 0.7 });
   pipe(e, S.pts(43, Y - 29, 78, Y - 31), 3.8, brass, { w: 2, shadow: 0.7 });
   for (const [x, y, r] of [[42, Y - 29, 5.4], [79, Y - 31, 5.4], [60.4, Y - 30.4, 5.8]] as const) e.bead(x, y, r, 0xd2a04c);
-  icicle(e, 79, Y + 26, 17, 33);
+  icicle(e, 79, Y + 26, 17, 32);
   icicle(e, 33.6, Y + 7, 11, 36);
   icicle(e, 23, Y + 7, 8.4, 19);
   // a chorus blouse
@@ -146,6 +147,7 @@ const soup: Recipe = (e) => {
   seat(e, 0, 78, 164, 0x5b5468, { h: 8 });
   put(e, { x: X, y: 69 }, () => plate(e, 74, 16));
   put(e, { x: X, y: 67 }, () => bowl(e, 126, 60, { full: carrot }));
+  hoop(e, X, 70.6, 74, 16, 3.6, rounded(0xefe8d8, 0.9), 'front', { w: 2.3 });
   // cream, stirred in by somebody with something on her mind
   ink(e, S.curve(S.pts(X - 38, 6, X - 16, 0.6, X + 9, 4, X + 2, 11.4, X - 22, 11, X - 25, 5.6, X - 6, 4.6, X - 4, 8)), 0xf9e8c2, { w: 2.8, even: 0.4, shadow: 0 });
   const shank = S.curve(S.pts(X + 28, 10, X + 38, -16, X + 51, -46, X + 61, -70));
@@ -217,7 +219,7 @@ const salt: Recipe = (e) => {
 
 /** Next door's set, with its ears to the wall. A tune, then nothing at all, and then as loud as it would go. */
 const television: Recipe = (e) => {
-  put(e, { x: -20, y: -6, s: 0.93 }, () => {
+  put(e, { x: -19.7, y: -5.5, s: 0.93 }, () => {
     const teak: Rgb = 0x9a5c38, X0 = -58, X1 = 62, Y0 = -34, Y1 = 50, chrome = metal('steel'), brass = metal('brass');
     for (const [a, b] of [[-44, -52], [48, 57]] as const) e.satinPath(S.pts(a, Y1 - 2, b, 82), (t) => 8.4 - t * 3, dyed(0x6d4129, 0.08), { w: 2.2, shadow: 0.7, slant: 0.1 });
     for (const p of [S.pts(4, -38, -24, -88), S.pts(7, -38, -62, -74)]) {
@@ -264,14 +266,14 @@ const television: Recipe = (e) => {
     const q = S.resample(p, step), k = Math.ceil(q.length / 6);
     for (let j = 0; j < k; j++) {
       const part = q.slice(j * 6, j * 6 + 7);
-      if (part.length > 1) e.back(part.flatMap((v) => [v.x + 1.5, v.y + 1.6]), 0x6a3a2c, { w: w0 + 0.3, len: 13, shadow: 0, gloss: 0.1 });
+      if (part.length > 1) e.back(part.flatMap((v) => [v.x + 1.5, v.y + 1.6]), 0x6a3a2c, { w: w0 + 0.3, len: step < 3 ? 5.4 : 13, shadow: 0, gloss: 0.1 });
       for (let i = 0; i < 6 && j * 6 + i < q.length - 1; i++) { const c = q[j * 6 + i]!, d = q[Math.min(q.length - 1, j * 6 + i + 2)]!; e.line(c.x, c.y, d.x, d.y, shade(C.coral, (e.rnd() - 0.5) * 0.06), { w: lerp(w0, w1, clamp01((j * 6 + i) / 24)), shadow: 0.5, gloss: 0.5 }); }
     }
   };
   const low: S.Shape = [];
   for (let x = -90; x < 42; x += 0.8) low.push(x, 81 - 6.6 * smoothstep(-91, -86, x) * smoothstep(-26, -50, x) * Math.sin((x + 90) * 0.42));
   heard(low, 2.6, 2.6, 2.7);
-  heard(S.pts(41, 81, 47, 88, 53, 34, 59, 89, 66, -34, 73, 89, 80, -72, 85, 88, 88.6, 20), 2.8, 3.9);
+  heard(S.pts(41, 81, 47, 88, 53, 34, 59, 89, 66, -34, 73, 89, 80, -72, 84.8, 88, 87.8, 20), 2.8, 3.9);
 };
 
 /** Nobody is speaking to anybody. It has been over a low light since seven. */
@@ -287,10 +289,13 @@ const supper: Recipe = (e) => {
   rungs(e, S.curve(S.pts(X + 45, 37, X + 66, 31, X + 107, 22)), (t) => 8 + 3.6 * Math.sin(t * 3), (_d, r) => iron(0.42 + (r - 0.5) * 0.14), { w: 2.3, round: 0.1, gloss: 0.9, shadow: 0.8 });
   felt(e, body, 0x3a5480, { puff: 14, shadow: 1 });
   tube(e, body, navy, { w: 2.6, len: 34 });
-  for (let i = 0; i < 40; i++) { const x = X + (e.rnd() - 0.5) * 84, y = 41 + e.rnd() * 29; e.line(x, y, x + 1 + e.rnd() * 1.8, y + (e.rnd() - 0.5) * 1.8, 0xdfe5e4, { w: 1.7, shadow: 0 }); }
-  hoop(e, X, T, 48.6, 9.4, 5, rounded(0x2c4166, 1), 'front', { w: 2.2 });
+  for (let i = 0; i < 25; i++) { const x = X + (hash1(i * 7 + 3) - 0.5) * 84, y = 41 + hash1(i * 13 + 5) * 29; e.line(x, y, x + 1 + e.rnd() * 1.8, y + (e.rnd() - 0.5) * 1.8, 0xdfe5e4, { w: 1.7, shadow: 0 }); }
+  hoop(e, X, T, 48.6, 9.4, 5, rounded(0x2c4166, 1), 'front', { w: 2.5 });
   // the supper: two sausages and some peas, and she can come down and get it herself
-  put(e, { x: X, y: 18, rot: 0.012 }, () => plate(e, 67, 14));
+  put(e, { x: X, y: 18, rot: 0.012 }, () => {
+    plate(e, 67, 14);
+    hoop(e, 0, 1.4, 67, 14, 3.4, rounded(0xefe8d8, 0.9), 'front', { w: 2.8 });
+  });
   for (const [dx, dy, a, c] of [[-47, 3, 0.34, 0xa05a35], [-45, 14, -0.04, 0xb46c42]] as const) put(e, { x: X + dx, y: dy, rot: a }, () => {
     const h = 8.6, link = [...S.arc(-8, 0, 9.6, h, Math.PI * 0.5, Math.PI * 1.5, 12), 20, -h, 20, h];
     e.satin(S.pts(-17, -2.6, -22, -4.4, -21, 0, -22.6, 3.4, -17, 2.4), dyed(shade(c, -0.06)), 1.4, { w: 1.7, shadow: 0.6 });
@@ -321,7 +326,7 @@ const supper: Recipe = (e) => {
   });
 };
 /** It belonged to whichever character was leaving. Real leaving is heavier. */
-const suitcase: Recipe = (e) => put(e, { rot: -0.035, y: 6 }, () => {
+const suitcase: Recipe = (e) => put(e, { rot: -0.035, x: 0.5, y: 6 }, () => {
   const hide: Rgb = 0x9a6038, dark: Rgb = 0x5f3a26, brass = metal('brass');
   seat(e, 2, 76, 164, 0x5b5468, { h: 8 });
   // the side with the catches on it, and something that did not want to be packed
@@ -481,7 +486,7 @@ const hook: Recipe = (e) => {
   const X = 42, run = (p: S.Shape): void => void e.run(S.curve(p), dyed(bottle, 0.05), { w: 3, len: 7.8, gap: 5, shadow: 0.35 });
   run(S.pts(X - 13, -34, X - 29, -26, X - 40, -4, X - 45, 28, X - 45, 50, X - 32, 52, X - 27, 24, X - 26, 8));
   run(S.pts(X + 13, -34, X + 28, -26, X + 39, -4, X + 44, 28, X + 44, 50, X + 31, 52, X + 26, 24, X + 25, 8));
-  run(S.pts(X - 26, 15, X - 28, 50, X - 35, 84, X - 16, 88.6, X + 2, 87, X + 20, 88.6, X + 34, 84, X + 27, 50, X + 25, 15));
+  run(S.pts(X - 29, 58, X - 35, 84, X - 16, 88.6, X + 2, 87, X + 20, 88.6, X + 34, 84, X + 28, 58));
   run(S.pts(X, -8, X - 15, -20, X - 12, -35, X, -28, X + 12, -35, X + 15, -20, X, -8));
   run(S.pts(X + 3, -3, X + 4, 36, X + 3, 84));
   for (const y of [12, 36, 60]) e.run(S.ellipse(X - 5, y, 4.6, 4.6, 0, 14), dyed(bottle, 0.05), { w: 2, len: 3.6, gap: 2.4, closed: true, shadow: 0.2 });
@@ -533,21 +538,35 @@ const milkman: Recipe = (e) => {
   tube(e, full, ramp([[0, 0xd8d6c8], [0.16, 0xf4efdf], [0.34, 0xffffff], [0.62, 0xf5efdf], [0.84, 0xd6d2c2], [1, 0xb9bbb2]]), { w: 2.5, len: 34, gloss: 0.8, shadow: 0.1 });
   ink(e, S.arc(X, -15, 8, 2, Math.PI, 0, 10), 0xffffff, { w: 2, even: 0.9, shadow: 0 });
   ink(e, jar, 0x4f6e74, { closed: true, w: 2.4, even: 0.6, shadow: 0 });
-  // the light on it
-  ink(e, S.curve(S.pts(X - 13.6, 66, X - 15.6, 40, X - 13.6, 18, X - 8, 2)), 0xffffff, { w: 4, even: 0.3, gloss: 1, shadow: 0, len: 14 });
-  ink(e, S.curve(S.pts(X + 17.6, 70, X + 18.6, 46, X + 17, 24)), 0xffffff, { w: 1.9, even: 0.4, gloss: 1, shadow: 0 });
   // silver top
   const foil = metal('steel'), cap = [...S.arc(X, -31, 12.8, 7, Math.PI, TAU, 12), X + 13.8, -22, X + 10, -18.4, X + 5.4, -21.6, X, -18.6, X - 5.4, -21.6, X - 10, -18.4, X - 13.8, -22];
   tube(e, cap, foil, { w: 2, shadow: 1, gloss: 1 });
-  for (let i = -3; i <= 3; i++) for (const [d, c] of [[0, 0x6b7686], [1.4, 0xf0f1ee]] as const) e.line(X + i * 3.8 + d, -29.4, X + i * 4.3 + d, -21.8, c, { w: 1.4, shadow: 0, gloss: 1 });
-  ink(e, S.arc(X, -31, 12.6, 3, Math.PI, 0, 10), 0x6b7686, { w: 1.6, even: 0.9, shadow: 0 });
   put(e, { x: -25, y: 2, rot: -0.05 }, () => {
     hand(e, 'One pint', -46, -46.4, 16.4, pen, { w: 2.6 });
     hand(e, 'only from', -46, -17.6, 16.4, pen, { w: 2.6 });
     hand(e, 'Monday,', -46, 11.2, 16.4, pen, { w: 2.6 });
     hand(e, 'N. Marsh', -31, 31, 14, pen, { w: 2.3 });
-    // the one before went very deep in places
-    scrawl(e, -47, 47, 41, 4, 10.6, dent, { w: 1.8, h: 5.4 });
+  });
+  // a pressed top, and the light on the glass
+  for (let i = -3; i <= 3; i++) for (const [d, c] of [[0, 0x6b7686], [1.4, 0xf0f1ee]] as const) e.line(X + i * 3.8 + d, -29.4, X + i * 4.3 + d, -21.8, c, { w: 1.4, shadow: 0, gloss: 1 });
+  ink(e, S.arc(X, -31, 12.6, 3, Math.PI, 0, 10), 0x6b7686, { w: 1.6, even: 0.9, shadow: 0 });
+  ink(e, S.curve(S.pts(X - 13.6, 66, X - 15.6, 40, X - 13.6, 18, X - 8, 2)), 0xffffff, { w: 4, even: 0.3, gloss: 1, shadow: 0, len: 14 });
+  ink(e, S.curve(S.pts(X + 17.6, 70, X + 18.6, 46, X + 17, 24)), 0xffffff, { w: 1.9, even: 0.4, gloss: 1, shadow: 0 });
+  put(e, { x: -25, y: 2, rot: -0.05 }, () => {
+    // the one before went very deep in places. Four lines of it, and always the same four
+    for (const [j, long] of [[0, 48], [1, 46], [2, 47], [3, 26]] as const) {
+      const p: S.Shape = [];
+      let x = -47;
+      for (let i = 0, word = 4 + Math.floor(hash1(j * 13 + 1) * 5); i < long; i++) {
+        const y = 41 + j * 10.6, up = 5.4 * (0.45 + hash1(j * 97 + i) * 0.5 + (hash1(j * 61 + i * 7) < 0.14 ? 0.8 : 0));
+        if (word-- === 0) { x += 2.6; word = 4 + Math.floor(hash1(j * 31 + i) * 8); p.length = 0; }
+        p.push(x, i % 2 ? y - up : y);
+        x += 1.42;
+        const n = p.length;
+        if (n >= 4) e.line(p[n - 4]!, p[n - 3]!, p[n - 2]!, p[n - 1]!, dent, { w: 1.8, shadow: 0, gloss: 0.2 });
+        else e.line(x - 1.9, y, x - 1.1, y - 1.6, dent, { w: 1.5, shadow: 0, gloss: 0.2 });
+      }
+    }
   });
 };
 /** Not a thank-you. A draw. */
@@ -672,16 +691,16 @@ const wireless: Recipe = (e) => {
   // knobs, off a coat
   for (const [x, r] of [[17, 9], [47, 9]] as const) e.button(x, 35, r, 0x4a332c, 4, 0.3 + x, 0xd8ab58, { shadow: 1 });
   // what it needed, all that time
-  put(e, { x: 52, y: 70, rot: 0.12 }, () => {
+  put(e, { x: 51.2, y: 69.4, rot: 0.12 }, () => {
     tag(e, 74, 34, { string: false });
     hand(e, '1 VALVE', 7, -2, 9.4, C.ink, { align: 'center', w: 1.7 });
     hand(e, '85p', 7, 11.8, 9.4, C.ink, { align: 'center', w: 1.7 });
   });
   twine(e, S.curve(S.pts(25, 65, 30, 52, 40, 46, 47, 42)), 2, C.oat);
   // it has been waiting to say this
-  const song = S.curve(S.pts(-34, 14, -58, 6, -84, -14, -88, -36, -76, -48, -66, -38, -74, -26, -84, -40, -76, -62, -54, -74, -28, -72, -18, -60, -28, -50, -38, -60, -22, -80, 6, -86, 28, -76, 32, -62, 22, -56, 14, -68, 30, -86, 56, -84, 74, -72, 90, -80), 9);
-  ink(e, song.map((v, i) => v + (i & 1 ? 1.5 : 1.2)), 0x8a5a22, { w: 2, even: 0.8, shadow: 0 });
-  ink(e, song, C.honey, { w: 2.4, even: 0.6 });
+  const song = S.curve(S.pts(-34, 14, -58, 6, -84, -14, -88, -36, -76, -48, -66, -38, -74, -26, -84, -40, -76, -62, -54, -74, -28, -72, -18, -60, -28, -50, -38, -60, -22, -80, 6, -86, 28, -76, 32, -62, 22, -56, 14, -68, 30, -86, 56, -84, 74, -72, 89.2, -80), 9);
+  ink(e, song.map((v, i) => v + (i & 1 ? 1.5 : 1.2)), 0x8a5a22, { w: 2, even: 0.8, shadow: 0, len: 9 });
+  ink(e, song, C.honey, { w: 2.4, even: 0.6, len: 6.6 });
 };
 
 /** Any word? */
@@ -691,6 +710,8 @@ const beans: Recipe = (e) => put(e, { x: 9, y: 2, s: 0.97 }, () => {
   twine(e, S.curve(S.pts(-82, -87, -74, -68, -54, -56, -36, -51, -22, -43)), 3.2, 0x6d8a45);
   foliage(e, -56, -57, 68, 56, 1.66, { c: 0x5f8a45, w: 2.5, belly: 0.3 });
   foliage(e, -42, -51, 50, 38, 0.96, { c: 0x739a50, w: 2.4, belly: 0.3 });
+  // (x, y) down the rib, and out to the edge on either side
+  for (const [x0, y0, x1, y1] of [[-57, -46, -72, -31], [-58.6, -34, -78, -16], [-60, -20, -76, -2], [-57, -46, -45, -28], [-58.6, -34, -42.6, -13], [-60, -20, -47, 1], [-37, -44, -40, -29], [-31, -35, -36, -20], [-37, -44, -22, -40], [-31, -35, -14, -29], [-26, -26, -13, -17]] as const) ink(e, S.curve(S.pts(x0, y0, (x0 + x1) / 2 + (x1 > x0 ? 1.6 : -1.6), (y0 + y1) / 2 - 1.6, x1, y1)), x1 < x0 ? 0xa9c27c : 0x86a860, { w: 1.7, even: 0.4, shadow: 0 });
   /** Fat where there is a bean and thin where there is not. */
   const at = (t: number): number => Math.cos((t * N - 0.5) * TAU), wide = (t: number): number => (21 + 2.6 * at(t)) * (0.42 + 0.58 * smoothstep(0, 0.1, t)) * (0.08 + 0.92 * smoothstep(1, 0.86, t)), l: S.Shape = [], r: S.Shape = [];
   q.forEach((p, i) => { const h = wide(i / n) / 2; l.push(p.x + p.ty * h, p.y - p.tx * h); r.unshift(p.x - p.ty * h, p.y + p.tx * h); });
@@ -779,4 +800,3 @@ export const KITCHEN_A: Record<string, Recipe> = {
   'kitchen.pipes': pipes, 'kitchen.soup': soup, 'kitchen.salt': salt, 'kitchen.television': television, 'kitchen.plate': supper, 'kitchen.suitcase': suitcase, 'kitchen.train': train, 'kitchen.hook': hook,
   'kitchen.doll': doll, 'kitchen.milk': milkman, 'kitchen.casserole': casserole, 'kitchen.mitten': found, 'kitchen.wireless': wireless, 'kitchen.beans': beans, 'kitchen.eggcups': eggcups,
 };
-void [ramp, smoothstep, FONT, letter, measure, along, edge, fingers, foliage, fuzz, glass, mitten, needle, paper, pocket, rounded, ruled, scrawl, twine, wood, bitten, dyed];

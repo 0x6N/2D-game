@@ -139,11 +139,12 @@ export const HEIRLOOM: PatchDef[] = [
       return {
         tick: (w) => {
           const th = w.thread, at = th.laces[th.laces.length - 1], l = lit.get(th);
+          if (l && !th.laces.some((q) => q.tear === l.tear)) return void lit.delete(th);
           if (!at || at === l?.at) return;
-          const on = l !== undefined && th.laces.includes(l.at), tear = at.tear;
+          const tear = at.tear;
           // Tied back on to a thread she had dropped, it has been lit since the lunge that did it.
-          lit.set(th, { tear, at, t: on ? l.t : Math.min(w.t, th.born[at.k]! + 0.16) });
-          if (on && l.tear === tear) return;
+          lit.set(th, { tear, at, t: l?.t ?? Math.min(w.t, th.born[at.k]! + 0.16) });
+          if (l?.tear === tear) return;
           fires(w, 'torch-pocket', tear.x, tear.y);
           w.emit({ e: 'darn', x: tear.x, y: tear.y, r: tear.len * 0.6 });
         },
@@ -155,7 +156,7 @@ export const HEIRLOOM: PatchDef[] = [
         regrab: (w) => point(w.thread),
         tally: (_w, t) => {
           const l = lit.get(t.thread);
-          if (c.matched && l && t.thread.laces.includes(l.at)) for (const b of t.thread.beads) if (b.t > l.t && b.ent.etype !== 'shot') t.chips += 3 * c.lv;
+          if (c.matched && l && t.thread.laces.some((q) => q.tear === l.tear)) for (const b of t.thread.beads) if (b.t > l.t && b.ent.etype !== 'shot') t.chips += 3 * c.lv;
         },
       };
     },

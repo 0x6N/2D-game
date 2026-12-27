@@ -1035,6 +1035,7 @@ const props: PropArt[] = [
     },
   },
   { id: 'th-spotlight', recipes: {}, shadow: 0, light: [225, 0xffe2ae, 1.5], draw: () => undefined },
+  { id: 'th-limelight', recipes: {}, shadow: 0, draw: () => undefined },
   { id: 'th-gaze', recipes: {}, shadow: 0, light: [165, 0xb4d8ff, 1.15], draw: () => undefined },
   {
     id: 'th-steed', shadow: 1.6, light: [170, 0xffe2ae, 0.7],

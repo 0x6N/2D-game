@@ -249,7 +249,7 @@ const trailAt = (s: Stage, w: World, at: number): { x: number; y: number } => {
 
 /** The chorus. Each falls in behind the last, and all of them go exactly where you went. Steps neatly over thread. */
 export const sequin: EnemyDef = {
-  id: 'sequin', name: 'Sequin', kind: 'button', hp: 7, r: 11, mass: 0.5, speed: 168, weight: 3, contact: 0, cost: 1, loot: 0.6, thread: 'over',
+  id: 'sequin', name: 'Sequin', about: 'Goes exactly where you went. Turn round, and there is your row.', kind: 'button', hp: 7, r: 11, mass: 0.5, speed: 168, weight: 4, contact: 0, cost: 1, loot: 0.6, thread: 'over',
   onStrung: (e) => void (e.n['on'] = 0),
   *brain(e, w) {
     const st = stageOf(w);
@@ -359,7 +359,7 @@ const andItsHat = (b: Bead, w: World): void => {
 
 /** Nobody is in it. It would like somebody to be. */
 export const wig: EnemyDef = {
-  id: 'wig', name: 'Wig', kind: 'fluff', hp: 7, r: 12, mass: 0.4, speed: 118, weight: 3, contact: 0, cost: 1, loot: 0.6,
+  id: 'wig', name: 'Wig', about: 'Lands on anybody with a head. String the head, get both.', kind: 'fluff', hp: 7, r: 12, mass: 0.4, speed: 118, weight: 4, contact: 0, cost: 1, loot: 0.6,
   *brain(e, w) {
     stageOf(w);
     e.n['style'] ??= w.rng.int(0, 2);
@@ -460,7 +460,7 @@ const perch = (e: Enemy, w: World): Cross | null => {
 
 /** Folded out of old programmes. Wants a line to sit on. If there is not one it comes and asks about it. */
 export const dove: EnemyDef = {
-  id: 'dove', name: 'Paper Dove', kind: 'wing', hp: 11, r: 12, mass: 0.3, speed: 215, weight: 4, contact: 0, cost: 2, loot: 1, flying: true,
+  id: 'dove', name: 'Paper Dove', about: 'Wants a line to sit on. Leave one up and it strings itself.', kind: 'wing', hp: 11, r: 12, mass: 0.3, speed: 215, weight: 6, contact: 0, cost: 2, loot: 1, flying: true,
   onStrung: (e) => void (e.n['to'] = 0),
   *brain(e, w) {
     stageOf(w);
@@ -580,7 +580,7 @@ function* reel(e: Enemy, w: World, path: number[], c: Cross): Brain {
 
 /** Has your costume and your steps. Does what you did, the other way round, about a second late. */
 export const understudy: EnemyDef = {
-  id: 'understudy', name: 'Understudy', kind: 'fluff', hp: 26, r: 14, mass: 1, speed: 150, weight: 8, contact: 0, cost: 4, loot: 2,
+  id: 'understudy', name: 'Understudy', about: 'Does your last few lunges back at you. Cross her line.', kind: 'fluff', hp: 26, r: 14, mass: 1, speed: 150, weight: 8, contact: 0, cost: 4, loot: 2,
   onStrung: (e, w) => {
     slacken(e, w);
     w.dropChalk(e.id);
@@ -703,7 +703,7 @@ function* maypole(e: Enemy, w: World, c: Cross): Brain {
 
 /** Hops over anything on the floor. Her ribbons do not. */
 export const dancer: EnemyDef = {
-  id: 'dancer', name: 'Ribbon Dancer', kind: 'wing', hp: 20, r: 13, mass: 0.7, speed: 232, weight: 7, contact: 0, cost: 3, loot: 1.6, thread: 'over',
+  id: 'dancer', name: 'Ribbon Dancer', about: 'Leave thread where her ribbon goes. She winds herself up in it.', kind: 'wing', hp: 20, r: 13, mass: 0.7, speed: 232, weight: 7, contact: 0, cost: 3, loot: 1.6, thread: 'over',
   *brain(e, w) {
     const st = stageOf(w);
     while (true) {
@@ -846,7 +846,7 @@ const other = (e: Enemy, w: World): Enemy | null => w.nearestEnemy(e.x, e.y, Inf
 
 /** Two people, one horse. Butts from the front, kicks from behind, buttons up the middle. */
 export const horse: EnemyDef = {
-  id: 'horse', name: 'Pantomime Horse', kind: 'fluff', hp: 52, r: 23, mass: 4, speed: 84, weight: 13, contact: 0, cost: 6, loot: 3, armor: 6, thread: 'over',
+  id: 'horse', name: 'Pantomime Horse', about: 'Two people. A needle through the side gets both of them.', kind: 'fluff', hp: 52, r: 23, mass: 4, speed: 84, weight: 13, contact: 0, cost: 6, loot: 3, armor: 6, thread: 'over',
   guard: (e, _w, dx, dy) => (Math.abs(Math.cos(e.face) * dy - Math.sin(e.face) * dx) > 0.5 || !e.guarding ? 'ok' : frontal(e, dx, dy) ? 'block' : 'ok'),
   onStrung: (e, w) => {
     const p = w.player;
@@ -907,7 +907,7 @@ export const horse: EnemyDef = {
 
 /** Has the eyes. */
 export const horsefront: EnemyDef = {
-  id: 'horsefront', name: 'Front Half', species: 'horse', kind: 'fluff', hp: 26, r: 15, mass: 1.4, speed: 108, weight: 7, contact: 0, cost: 3, loot: 1.5,
+  id: 'horsefront', name: 'Front Half', about: 'Has lost his other half. Put both on one thread, and stand back.', species: 'horse', kind: 'fluff', hp: 26, r: 15, mass: 1.4, speed: 108, weight: 7, contact: 0, cost: 3, loot: 1.5,
   *brain(e, w) {
     stageOf(w);
     e.setAnim('dizzy');
@@ -977,7 +977,7 @@ export const horsefront: EnemyDef = {
 
 /** Has not. Follows its nose, which is in the other half. Harmless, and rather low about it. */
 export const horseback: EnemyDef = {
-  id: 'horseback', name: 'Back Half', species: 'horse', kind: 'fluff', hp: 26, r: 15, mass: 1.4, speed: 76, weight: 7, contact: 0, cost: 3, loot: 1.5,
+  id: 'horseback', name: 'Back Half', about: 'Harmless. Goes on the same thread as a front half, if you can.', species: 'horse', kind: 'fluff', hp: 26, r: 15, mass: 1.4, speed: 76, weight: 7, contact: 0, cost: 3, loot: 1.5,
   *brain(e, w) {
     stageOf(w);
     e.setAnim('dizzy');
@@ -1137,7 +1137,7 @@ const post = (e: Enemy, w: World): { x: number; y: number } => {
 
 /** In a hooded box let into the floor. Feeds the others their lines; is all ears and no armour while doing it. */
 export const prompter: EnemyDef = {
-  id: 'prompter', name: 'Prompter', kind: 'steel', hp: 26, r: 18, mass: 6, speed: 0, weight: 9, contact: 0, cost: 4, loot: 2.4, thread: 'over',
+  id: 'prompter', name: 'Prompter', about: 'Shut tight, until somebody needs a line. That is your cue.', kind: 'steel', hp: 26, r: 18, mass: 6, speed: 0, weight: 9, contact: 0, cost: 4, loot: 2.4, thread: 'over',
   guard: (e) => (e.guarding ? 'block' : 'ok'),
   *brain(e, w) {
     stageOf(w);
@@ -1213,7 +1213,7 @@ const letGo = (p: Prop, dmg: number, you: boolean): void => {
 
 /** A sandbag, on or off its rope. On the floor it is yours: heavy, slow to slide, stops people dead. */
 export const sandbag: PropDef = {
-  id: 'th-sandbag', kind: 'fluff', r: 17, solid: false, fixed: false, weight: 9, mass: 3,
+  id: 'th-sandbag', name: 'Sandbag', about: 'Heavy. Whoever it lands beside will want to sit down.', kind: 'fluff', r: 17, solid: false, fixed: false, weight: 9, mass: 3,
   onTick: (p, w, dt) => {
     const h = p.n['h'] ?? 0;
     if (h <= 0) return;
@@ -1289,7 +1289,7 @@ function* pratfall(e: Enemy, w: World, away: number): Brain {
 
 /** Works the flies. Keeps a sandbag over your head on the end of a long rope, and lets go. */
 export const stagehand: EnemyDef = {
-  id: 'stagehand', name: 'Stagehand', kind: 'fluff', hp: 52, r: 21, mass: 4, speed: 58, weight: 14, contact: 0, cost: 6, loot: 3, armor: 10, thread: 'over',
+  id: 'stagehand', name: 'Stagehand', about: 'Hangs a sandbag over you on a rope. Lunge across the rope.', kind: 'fluff', hp: 52, r: 21, mass: 4, speed: 58, weight: 14, contact: 0, cost: 6, loot: 3, armor: 10, thread: 'over',
   *brain(e, w) {
     stageOf(w);
     e.armor = e.def.armor!;
@@ -1435,7 +1435,7 @@ const opinion = (h: Hazard, w: World, c: Cinch): void => {
  * unless there is a pattern in it. Show him one he has not seen and he is speechless.
  */
 export const critic: EnemyDef = {
-  id: 'critic', name: 'Critic', kind: 'steel', hp: 28, r: 18, mass: 2.4, speed: 62, weight: 12, contact: 0, cost: 5, loot: 3, thread: 'over',
+  id: 'critic', name: 'Critic', about: 'Plain work counts for half where he is looking. Draw something.', kind: 'steel', hp: 28, r: 18, mass: 2.4, speed: 62, weight: 12, contact: 0, cost: 5, loot: 3, thread: 'over',
   *brain(e, w) {
     stageOf(w);
     while (true) {

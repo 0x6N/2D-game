@@ -16,6 +16,8 @@ export const SPOT = 92;
 
 /** Nothing but light: cannot be touched, only stood in. */
 const spotlight: PropDef = { id: 'th-spotlight', r: 1, solid: false, fixed: true, weight: 0, mass: 1 };
+/** Where its label hangs: with the pool of light, lit or not. */
+const limelight: PropDef = { id: 'th-limelight', name: 'The Followspot', about: 'End a pull in the light: half as much again, and flowers.', r: 1, solid: false, fixed: true, weight: 0, mass: 1 };
 
 /**
  * Somebody up in the gods has the followspot, and goes where the show is. The more you are holding, and the longer you hold it, the nearer it comes.
@@ -36,8 +38,8 @@ const followspot = (w: World, rng: Rng): void => {
     }
     return best;
   };
-  const s0 = somewhere(w.player.x, w.player.y), lamp = w.addProp(spotlight, s0.x, s0.y);
-  lamp.yank = -1;
+  const s0 = somewhere(w.player.x, w.player.y), lamp = w.addProp(spotlight, s0.x, s0.y), sign = w.addProp(limelight, s0.x, s0.y);
+  lamp.yank = sign.yank = -1;
   let goal = somewhere(s0.x, s0.y), next = 4, vx = 0, vy = 0, shut = 0;
   const h = w.hazard({
     kind: 'th-spot', x: s0.x, y: s0.y, r: 0, dur: Infinity, dmg: 0,
@@ -63,8 +65,8 @@ const followspot = (w: World, rng: Rng): void => {
       vx = damp(vx, ((gx - me.x) / d) * v, 2.6, dt);
       vy = damp(vy, ((gy - me.y) / d) * v, 2.6, dt);
       const q = ww.arena.resolve(me.x + vx * dt, me.y + vy * dt, 40);
-      me.x = q.x;
-      me.y = q.y;
+      me.x = sign.x = sign.px = q.x;
+      me.y = sign.y = sign.py = q.y;
       // With the iris shut the lamp is pointing at the ceiling.
       lamp.x = lamp.px = me.data > 0.35 ? q.x : 1e5;
       lamp.y = lamp.py = q.y;
@@ -129,7 +131,7 @@ export const PANE = { at: 67, w: 25, h: 24 };
 const falling: PropDef = { id: 'th-flatfalling', r: 1, solid: false, fixed: true, weight: 0, mass: 1 };
 
 export const flat: PropDef = {
-  id: 'th-flat', r: 25, solid: true, fixed: true, weight: 4, mass: 1e6,
+  id: 'th-flat', name: 'Flat', about: 'Pull on it and it comes down. The safe place is the window.', r: 25, solid: true, fixed: true, weight: 4, mass: 1e6,
   onStruck: (p, w, by, power) => topple(p, w, by.y - by.py, power),
 };
 
@@ -187,7 +189,7 @@ const topple = (p: Prop, w: World, dy: number, power: number): void => {
 
 /** Finish on it and the floor gives way: whatever you caught goes under the stage, and is not in this scene any more. Takes a while to bolt again. */
 export const trapdoor: PropDef = {
-  id: 'th-trap', r: 23, solid: false, fixed: true, weight: 2, mass: 1e6,
+  id: 'th-trap', name: 'Trapdoor', about: 'End a pull on it, and whoever you caught leaves by the floor.', r: 23, solid: false, fixed: true, weight: 2, mass: 1e6,
   onStruck: (p, w, by) => {
     if (!p.yank || by.etype !== 'enemy' || (p.n['bolt'] ?? 0) > w.t) return;
     const e = w.enemies.find((q) => q.id === by.id);
@@ -207,7 +209,7 @@ export const trapdoor: PropDef = {
 
 /** Papier mache, four foot across, and hollow. Sweeps the stage on its way past. */
 export const moon: PropDef = {
-  id: 'th-moon', r: 28, solid: false, fixed: false, weight: 8, mass: 1.4,
+  id: 'th-moon', name: 'Paper Moon', about: 'Hollow, and four foot wide. Clears the stage where it lands.', r: 28, solid: false, fixed: false, weight: 8, mass: 1.4,
   onLand: (p, w, _into, power) => {
     w.emit({ e: 'slam', x: p.x, y: p.y, power: 460 });
     w.areaDamage(p.x, p.y, 104, power * 0.35, 'impact', 0, 340);
@@ -216,7 +218,7 @@ export const moon: PropDef = {
 
 /** Footlight. Unscrews if you put a needle through it; goes off where it lands. */
 export const bulb: PropDef = {
-  id: 'th-bulb', kind: 'steel', r: 10, solid: false, fixed: false, weight: 3, mass: 0.4,
+  id: 'th-bulb', name: 'Footlight', about: 'Unscrews. Goes off where it lands, and everybody sees spots.', kind: 'steel', r: 10, solid: false, fixed: false, weight: 3, mass: 0.4,
   onLand: (p, w) => {
     p.dead = true;
     w.emit({ e: 'blast', x: p.x, y: p.y, r: 62, kind: 'bulb' });
@@ -225,7 +227,7 @@ export const bulb: PropDef = {
 };
 
 /** What the rope on a rigged bag is tied to. */
-export const cleat: PropDef = { id: 'th-cleat', r: 13, solid: true, fixed: true, weight: 2, mass: 1e6 };
+export const cleat: PropDef = { id: 'th-cleat', name: 'Cleat', about: 'Holds a bag up. Lunge across the rope and it lands on the X.', r: 13, solid: true, fixed: true, weight: 2, mass: 1e6 };
 
 const footlights = (w: World, rng: Rng): void => {
   const a = w.arena, spots: { x: number; y: number }[] = [];
@@ -323,7 +325,7 @@ const LAYOUTS: Layout[] = [
 export const theatre: BiomeDef = {
   id: 'theatre', name: 'The Theatre', band: 2,
   floor: THEATRE_FLOOR, mood: THEATRE_MOOD,
-  enemies: THEATRE, props: [...Object.values(PROPS), ...THEATRE_PROPS, spotlight, flat, falling, trapdoor, moon, bulb, cleat],
+  enemies: THEATRE, props: [...Object.values(PROPS), ...THEATRE_PROPS, spotlight, limelight, flat, falling, trapdoor, moon, bulb, cleat],
   roster: [
     { id: 'sequin', weight: 3.4, from: 0, max: 6 },
     { id: 'wig', weight: 2.2, from: 0, max: 3 },

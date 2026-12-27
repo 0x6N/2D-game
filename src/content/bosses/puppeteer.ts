@@ -94,6 +94,8 @@ export class Pup {
   stay = 0;
   /** Wound up: this many more goes before it has finished its turn. */
   turn = 0;
+  /** Seconds spent up there with nothing to do. */
+  rest = 0;
   vx = 0;
   vy = 0;
   /** Which way it is looking. */
@@ -359,7 +361,7 @@ export class Stage {
     p.act('hang');
     p.z = 460;
     p.want = p.kind === 'girl' ? 0 : WINGS;
-    p.stay = p.turn = 0;
+    p.stay = p.turn = p.rest = 0;
     p.vx = p.vy = 0;
     p.dir = x > 0 ? -1 : 1;
     p.bar.x = x;
@@ -939,7 +941,18 @@ const shed = (e: Enemy, w: World, st: Stage, n: number): void => {
 
 /** One blow with the flat of the hand, `tell` seconds from now, halfway along to where she is going: strolling on is no way out of it. */
 function* blow(e: Enemy, w: World, st: Stage, tell: number, settle: boolean): Brain {
-  const p = w.player, q = w.arena.resolve(p.x + p.vx * tell * 0.5, p.y + p.vy * tell * 0.5, 46), x = q.x, y = q.y;
+  const p = w.player, o = st.other(e);
+  let X = p.x + p.vx * tell * 0.5, Y = p.y + p.vy * tell * 0.5;
+  // He does not put both of them in the same place.
+  const mark = w.chalks.find((c) => c.owner === o.id && c.kind === 'circle');
+  if (mark) {
+    const dx = X - mark.x, dy = Y - mark.y, d = Math.hypot(dx, dy), a = d > 8 ? Math.atan2(dy, dx) : w.rng.angle();
+    if (d < SLAM_R * 1.5) {
+      X = mark.x + Math.cos(a) * SLAM_R * 1.5;
+      Y = mark.y + Math.sin(a) * SLAM_R * 1.5;
+    }
+  }
+  const { x, y } = w.arena.resolve(X, Y, 46);
   w.chalkCircle(e.id, x, y, SLAM_R, tell);
   if (heightOf(e) < 100) e.setAnim('raise');
   yield* glide(e, w, x, y, HIGH + 24, tell - 0.13);
@@ -965,7 +978,7 @@ function* slam(e: Enemy, w: World, st: Stage, n: number): Brain {
     const last = i === n - 1;
     yield* blow(e, w, st, i ? [0.6, 0.56, 0.52][act]! : [0.74, 0.68, 0.62][act]!, last);
     if (last) {
-      chord(w, st, e, 8 + act * 2, 158 + act * 16);
+      chord(w, st, e, 11 + act * 2, 158 + act * 16);
       shed(e, w, st, act ? 4 : 3);
     }
     else if (st.strung(e)) break;
@@ -1220,10 +1233,10 @@ function* gallop(e: Enemy, w: World, st: Stage, q: Pup): Brain {
 }
 
 /** One note. `wave` sends it up the stave and down again; 0 goes straight. */
-const note = (w: World, from: { id: number; x: number; y: number }, a: number, id: number, i: number, wave: number, sp: number, off = 20): Shot => {
+const note = (w: World, from: { id: number; x: number; y: number }, a: number, id: number, i: number, wave: number, sp: number, weight = 2, off = 20): Shot => {
   const c = Math.cos(a), s = Math.sin(a);
   const q = w.shoot({
-    kind: 'note', x: from.x + c * off, y: from.y + s * off, vx: c * sp, vy: s * sp, r: 9, owner: from.id, life: 4.6, weight: 2,
+    kind: 'note', x: from.x + c * off, y: from.y + s * off, vx: c * sp, vy: s * sp, r: 9, owner: from.id, life: 4.6, weight,
     tick: wave === 0 ? undefined : (z) => {
       const k = Math.cos(z.age * 4.2) * wave * Math.min(1, z.age * 3);
       z.vx = c * sp - s * k;
@@ -1239,7 +1252,7 @@ const chord = (w: World, st: Stage, e: Enemy, n: number, sp: number, ph = w.rng.
   const id = st.phrase++;
   // Later on it rings twice.
   if (again) w.after(0.3, () => void (!e.dead && !st.over && !st.clap && chord(w, st, e, n, sp, ph + Math.PI / n, false)));
-  for (let i = 0; i < n; i++) note(w, { id: e.id, x: e.x, y: e.y + 8 }, ph + (i / n) * 6.2832, id, i, 0, sp, 46).n['ring'] = n;
+  for (let i = 0; i < n; i++) note(w, { id: e.id, x: e.x, y: e.y + 8 }, ph + (i / n) * 6.2832, id, i, 0, sp, 1, 46).n['ring'] = n;
 };
 
 /** "Say thank you." */
@@ -1659,8 +1672,8 @@ const pick = (e: Enemy, w: World, st: Stage): Brain => {
   const idle = (k: PupKind): Pup | undefined => (free(k)?.aloft ? free(k) : undefined);
   const tenor = idle('tenor'), horse = act >= 1 ? idle('horse') : undefined, girl = st.bowT <= 0 ? free('girl') : undefined;
   const opts: { v: number; f: () => Brain }[] = [];
-  // One hand on the boards, one hand for the company. He has only the two.
-  if (o.n['floor'] !== 1 && !st.needs(o)) {
+  // One hand on the boards, one hand for the company. He has only the two; but after a while he stops being fair about it.
+  if ((act > 0 || o.n['floor'] !== 1) && !st.needs(o)) {
     if (st.strollT <= 0) opts.push({ v: 3, f: () => job('stroll', stroll(e, w, st)) });
     opts.push({ v: 3, f: () => job('slam', slam(e, w, st, [2, 3, 3][act]! + (w.rng.chance(0.35) ? 1 : 0))) });
   }
@@ -1736,7 +1749,7 @@ export const tenor: EnemyDef = { id: 'pup-tenor', name: 'The Tenor', about: 'His
 export const horse: EnemyDef = { id: 'pup-horse', name: 'The Horse', about: 'Runs through your thread and takes the end of it along.', kind: 'fluff', hp: 46, r: 27, mass: 3, speed: 0, weight: 13, contact: 0, cost: 99, loot: 3, flying: true, thread: 'over', brain: perform(gallop), onHurt: unkillable };
 
 /** How far a finger puppet jumps. */
-const LEAP = 150;
+const LEAP = 170;
 /** Finger puppets, five to a hand. Some come on in a row, arms linked, kicking; some just come. Get too close and they mean it. */
 export const finger: EnemyDef = {
   id: 'pup-finger', name: 'Finger Puppet', about: 'Five to a hand. You may as well take the hand.', kind: 'fluff', hp: 7, r: 13, mass: 0.6, speed: 108, weight: 4, contact: 1, cost: 1, loot: 0.6,
@@ -1748,7 +1761,7 @@ export const finger: EnemyDef = {
       // Close to, the arms come unlinked.
       if (p.d < 210) e.n['row'] = -1;
       const row = stageOf(w)?.rows[e.n['row'] ?? -1];
-      if (clock(e) > cool && p.d < 160 && !e.strung && w.mayStrike(e, 0.9)) {
+      if (clock(e) > cool && p.d < 185 && !e.strung && w.mayStrike(e, 0.9)) {
         // It goes exactly where the chalk says, and not one step after you.
         const a = Math.atan2(p.y, p.x);
         stop(e);
@@ -1864,8 +1877,10 @@ const manage = (w: World, st: Stage, dt: number): void => {
     st.enter(q, x, y);
     w.emit({ e: 'sfx', id: 'reel', x, y, power: 0.4 });
   }
-  // While he has you on a string the rest of them carry on without him.
-  if (st.ropes.length) for (const q of st.pups) if (q.kind !== 'girl' && q.foe && q.state === 'up' && !q.by && !q.held && q.turn <= 0 && q.aloft && q.t > 1) {
+  // While he has you on a string the rest of them carry on without him; and later on they know the show by heart.
+  const idle = st.ropes.length ? 1 : [Infinity, 5.5, 4][st.act]!;
+  for (const q of st.pups) if (q.kind !== 'girl' && q.foe && q.state === 'up' && !q.by && !q.held && q.turn <= 0 && q.aloft && (q.rest += dt) > idle) {
+    q.rest = 0;
     q.want = 0;
     q.turn = 3;
     q.stay = 1;
@@ -1975,7 +1990,7 @@ export const PUPPETEER: BossDef | null = {
     w.hazard({ kind: 'pup-boards', x: 0, y: 0, dur: Infinity, dmg: 0 });
     for (let i = -3; i <= 3; i++) place(w, FOOTLIGHT, i * 176, 398);
     const L = w.spawn('puppeteer', -170, -60), R = w.spawn('puppeteer', 170, -60);
-    const hp = Math.round(strainAt(d) * 11);
+    const hp = Math.round(strainAt(d) * 14);
     for (const [e, s] of [[L, -1], [R, 1]] as const) {
       e.maxHp = e.hp = hp;
       e.n['side'] = s;

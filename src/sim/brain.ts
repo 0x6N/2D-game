@@ -5,6 +5,7 @@ import { TAU, angleDiff, clamp, dampAngle, len } from '../core/math.ts';
 import type { Brain } from './types.ts';
 import type { Enemy } from './ents.ts';
 import type { World } from './world.ts';
+import { toward } from './ways.ts';
 
 export const clock = (e: Enemy): number => e.n['clock'] ?? 0;
 
@@ -35,13 +36,14 @@ export function* chase(e: Enemy, w: World, sec: number, range = 0, speed = e.def
   const end = clock(e) + sec;
   const wob = w.rng.angle();
   while (clock(e) < end) {
-    const p = w.toPlayer(e);
-    if (p.d < range) {
+    const p = toward(e, w);
+    if (p.d < range && !p.round) {
       stop(e);
       return true;
     }
-    const s = Math.sin(clock(e) * 2.1 + wob) * 0.35;
-    go(e, w, p.x - p.y * s, p.y + p.x * s, speed);
+    // With a long way round to go, a bit brisker and without the dawdling.
+    const s = Math.sin(clock(e) * 2.1 + wob) * (p.round ? 0.08 : 0.35);
+    go(e, w, p.x - p.y * s, p.y + p.x * s, p.round ? speed * 1.2 : speed);
     yield;
   }
   return false;
@@ -51,9 +53,8 @@ export function* chase(e: Enemy, w: World, sec: number, range = 0, speed = e.def
 export function* orbit(e: Enemy, w: World, sec: number, dist: number, speed = e.def.speed, dir = w.rng.chance(0.5) ? 1 : -1): Brain {
   const end = clock(e) + sec;
   while (clock(e) < end) {
-    const p = w.toPlayer(e);
-    const k = clamp((p.d - dist) / 60, -1, 1);
-    go(e, w, p.x * k - p.y * dir * (1 - Math.abs(k) * 0.6), p.y * k + p.x * dir * (1 - Math.abs(k) * 0.6), speed);
+    const p = toward(e, w), k = p.round ? 1 : clamp((p.d - dist) / 60, -1, 1), side = p.round ? 0 : dir * (1 - Math.abs(k) * 0.6);
+    go(e, w, p.x * k - p.y * side, p.y * k + p.x * side, speed);
     if (e.n['wall']) dir = -dir as 1 | -1;
     yield;
   }
