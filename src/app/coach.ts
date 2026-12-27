@@ -146,7 +146,7 @@ export class Coach {
 
   /** How much of what is written in the world would be underneath, if it stood up there (or down here). */
   private hides(high: boolean, words: readonly { x: number; y: number; w: number; h: number }[]): number {
-    const W = window.innerWidth, H = window.innerHeight, [y0, y1] = high ? (this.seam ? [0.12, 0.25] : [0.47, 0.6]) : H > W ? [0.1, 0.2] : [0.73, 0.86];
+    const W = window.innerWidth, H = window.innerHeight, [y0, y1] = high ? (this.seam && W > H ? [0.12, 0.25] : [0.47, 0.6]) : H > W ? [0.1, 0.2] : [0.73, 0.86];
     let n = 0;
     for (const q of words) {
       const [ax, ay] = this.app.toScreen(q.x - q.w, q.y - q.h), [bx, by] = this.app.toScreen(q.x + q.w, q.y + q.h);
@@ -172,7 +172,7 @@ export class Coach {
     const now = LESSONS.find((l) => l.now && l !== this.cur?.l && (!this.cur?.l.now || (l.now === 'first' && this.cur.l.now !== 'first')) && may(l));
     // Not over her head: there are two places for it. It takes the free one, and gets up and goes to the other at most once, if she has come to stand in it.
     const [sx, sy] = this.app.toScreen(p.x, p.y), at = sy / window.innerHeight, high = this.el.classList.contains('high');
-    this.under = Math.abs(sx / window.innerWidth - 0.5) < 0.24 && (high ? (this.seam ? at > 0.12 && at < 0.3 : at > 0.47 && at < 0.65) : window.innerHeight > window.innerWidth ? at < 0.25 : at > 0.74) ? this.under + dt : 0;
+    this.under = Math.abs(sx / window.innerWidth - 0.5) < 0.24 && (high ? (this.seam && window.innerWidth > window.innerHeight ? at > 0.12 && at < 0.3 : at > 0.47 && at < 0.65) : window.innerHeight > window.innerWidth ? at < 0.25 : at > 0.74) ? this.under + dt : 0;
     this.still = this.cur ? this.still + dt : 9;
     // (At a seam there is somebody in the middle of the picture. Its other place there is right up under their name.)
     if (this.seam !== !!w.boss) this.el.classList.toggle('seam', (this.seam = !!w.boss));
