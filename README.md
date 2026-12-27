@@ -20,8 +20,8 @@ flies to the last thing you went through. End on a rip in the cloth, and the rip
 <p>
 <img src="docs/pictures/garden.webp" width="49%" alt="The Garden, half of it mended and in colour, half still grey. Whipstitch, it says, in red letters">
 <img src="docs/pictures/map.webp" width="49%" alt="The quilt as a map: squares of cloth with a patch on each, the hour, and a card for the square being pointed at">
-<img src="docs/pictures/theatre.webp" width="49%" alt="The Theatre, under a spotlight, with a cross stitch being drawn round a reel">
-<img src="docs/pictures/kitchen.webp" width="49%" alt="The Kitchen in winter, with the word FINE strung on a thread three times">
+<img src="docs/pictures/theatre.webp" width="49%" alt="The Theatre, under a spotlight, with a cross stitch being drawn through a sandbag, and a stagehand lowering the moon">
+<img src="docs/pictures/kitchen.webp" width="49%" alt="The Kitchen in winter: a thread with drips, a wishbone and the word FINE on it, on its way through a tear">
 <img src="docs/pictures/box.webp" width="49%" alt="The sewing box by day: a pincushion, a reel, a thimble, a tape measure, a burnt match, and a cat">
 <img src="docs/pictures/tea.webp" width="49%" alt="Tea: Pocket in a cup the size of a bath, with her boots off">
 </p>
