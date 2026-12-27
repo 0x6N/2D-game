@@ -340,7 +340,8 @@ export const LACE: PatchDef[] = [
         tally: (_w, t) => {
           // In a Nine-Patch, added up and not squared.
           const n = Math.max(1, worn);
-          if (t.shape && endTear(t.thread)?.swatch === t.shape.id) t.final *= ((1 + (c.matched ? 1 : 0.5) * c.lv * n) / 1.5) ** (1 / n);
+          const want = endTear(t.thread)?.swatch;
+          if (want && (t.shape?.id === want || t.thread.figures.has(want))) t.final *= ((1 + (c.matched ? 1 : 0.5) * c.lv * n) / 1.5) ** (1 / n);
         },
         pull: (w, p) => void (p.tear?.swatch && lit(w, 'swatch-book', p.ax, p.ay)),
       };

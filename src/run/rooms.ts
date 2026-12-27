@@ -202,7 +202,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
   if (type === 'snarl') {
     const t = tears[0]!, want = (src.figures ?? ['running', 'cross']) as readonly ShapeId[], ask: Record<ShapeId, number> = { running: 1.4, cross: 3, zigzag: 3, snowflake: 2.4, basket: 1.8, star: d > 12 ? 1.2 : 0.5 };
     if (src.elites.length) t.burst.unshift(`*${rng.pick(src.elites)}`);
-    for (const q of tears) q.swatch = undefined;
+    for (const q of tears) q.swatch = q.stubborn = undefined;
     t.swatch = want.length ? rng.weighted([...want], (q) => ask[q]) : 'cross';
     t.stubborn = 0.35;
   }

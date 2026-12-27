@@ -137,7 +137,10 @@ export const cleanCrossing = (p: Stroke, q: Stroke): { x: number; y: number } | 
 };
 
 export interface Reading {
+  /** The best figure there is. */
   shape: Shape | null;
+  /** Every figure there is. */
+  all: ReadonlySet<ShapeId>;
   crossings: Crossing[];
 }
 
@@ -161,7 +164,9 @@ export const readShape = (strokes: readonly Stroke[], levels: PatternLevels = {}
     }
   const X = (a: number, b: number): Crossing | undefined => (a < b ? at.get(a * N + b) : at.get(b * N + a));
   let best: Shape | null = null;
+  const all = new Set<ShapeId>();
   const offer = (id: ShapeId, rank: number, ks: number[], pts: readonly { x: number; y: number }[]): void => {
+    all.add(id);
     const mult = levelled(id, rank, levels);
     if (best && best.mult >= mult) return;
     let x = 0, y = 0, r = 0;
@@ -245,7 +250,7 @@ export const readShape = (strokes: readonly Stroke[], levels: PatternLevels = {}
       if (n >= 5 && xs.length >= 5) ring(5, 'star');
     }
   }
-  return { shape: best, crossings: xs };
+  return { shape: best, all, crossings: xs };
 };
 
 /**

@@ -35,7 +35,7 @@ export interface EnemyDef {
   kind?: Material;
   flying?: boolean;
   fixed?: boolean;
-  /** Has begun to watch the needle: from the middle of the quilt up it hops out of the way of it, once. See World.startle. */
+  /** Has begun to watch the needle: from the middle of the quilt up it hops out of the way of it, once. See World.startle. False: never does, whatever else is going on. */
   wary?: boolean;
   /** Flat reduction of every hit. Running Stitch ignores it. */
   armor?: number;

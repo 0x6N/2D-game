@@ -1553,7 +1553,7 @@ export const conger: EnemyDef = {
 
 /** A loop of conger. Not somebody you meet: part of somebody you have met. */
 export const hump: EnemyDef = {
-  id: 'conger-hump', name: '', species: 'conger', kind: 'fluff', hp: 8, r: 13, mass: 0.9, speed: 0, weight: 4, contact: 0, cost: 99, loot: 0.4,
+  id: 'conger-hump', name: '', species: 'conger', kind: 'fluff', hp: 8, r: 13, mass: 0.9, speed: 0, weight: 4, contact: 0, cost: 99, wary: false, loot: 0.4,
   *brain() {
     while (true) yield;
   },

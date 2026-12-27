@@ -1248,7 +1248,7 @@ export class WorldView {
       const first = !at;
       if (!at) this.ends.set(t.id, (at = { side: t.dy > 0 ? -1 : 1, x: 0, y: 0 }));
       if (away(-at.side) > away(at.side) + 70) at.side = -at.side;
-      const side = at.side, on = th.shape?.id === t.swatch, card = `${t.stubborn < 1 ? 'order' : 'swatch'}/${t.swatch}`, no = t.stubborn < 1 && !on && a?.ent === t && th.beads.length > 1;
+      const side = at.side, on = th.figures.has(t.swatch) || th.shape?.id === t.swatch, card = `${t.stubborn < 1 ? 'order' : 'swatch'}/${t.swatch}`, no = t.stubborn < 1 && !on && a?.ent === t && th.beads.length > 1;
       let x = t.x + t.dx * d * side, y = t.y + t.dy * d * side;
       const q = this.w.arena.resolve(x, y, 26);
       const k = first ? 1 : 1 - Math.exp(-9 * this.dt);

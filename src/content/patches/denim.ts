@@ -13,6 +13,7 @@ import { DT, type Ent } from '../../sim/types.ts';
 import type { Enemy, Prop, Shot, Tear } from '../../sim/ents.ts';
 import type { Cinch } from '../../sim/cinch.ts';
 import { type Tally, Thread } from '../../sim/thread.ts';
+import type { Hooks } from '../../sim/hooks.ts';
 import { materialOf } from '../../sim/world.ts';
 import { clamp, dist, segDist2 } from '../../core/math.ts';
 import { PROPS } from '../props.ts';
@@ -61,15 +62,12 @@ const hang = (w: World, s: Shot, sec: number): void => {
   });
 };
 /** Sums that have to wait until every other patch has had its say: first what one thing is worth by itself, then what was kept from before. */
-const late = new WeakMap<World, ((w: World, t: Tally) => void)[][]>();
-const atLast = (w: World, turn: 0 | 1, f: (w: World, t: Tally) => void): void => {
-  let q = late.get(w);
-  if (!q) {
-    const all: ((w: World, t: Tally) => void)[][] = (q = [[], []]);
-    late.set(w, q);
-    w.hooks.push({ tally: (v, t) => { for (const r of all) for (const g of r) g(v, t); } });
-  }
-  q[turn]!.push(f);
+const kept = new WeakSet<Hooks>();
+const atLast = (w: World, by: string, turn: 0 | 1, tally: (w: World, t: Tally) => void): void => {
+  const h: Hooks = { by, tally }, at = turn ? -1 : w.hooks.findIndex((q) => kept.has(q));
+  if (turn) kept.add(h);
+  if (at < 0) w.hooks.push(h);
+  else w.hooks.splice(at, 0, h);
 };
 /** The middle of a Nine-Patch goes on twice. Its share of being worth so much more: twice a half more is double, not two and a quarter. */
 const share = (more: number, worn: number): number => (1 + more * Math.max(1, worn)) ** (1 / Math.max(1, worn));
@@ -380,7 +378,7 @@ export const DENIM: PatchDef[] = [
       return {
         // The thing itself, and not the whole sum. When it was the pull that was worth 25 times as much, so was everything else she had
         // on, and every button in her purse if the thread was gold: one lunge shut a tear in the Kitchen.
-        roomStart: (w) => atLast(w, 0, (q, t) => {
+        roomStart: (w) => atLast(w, 'patch.hammer-loop', 0, (q, t) => {
           const b = t.beads === 1 ? t.thread.beads[0] : undefined;
           if (b) t.mult += (more * b.ent.weight * (b.how === 'pierced' ? q.stats.beadWeight : q.stats.snagWeight)) / Math.max(1, t.chips);
         }),
@@ -404,7 +402,7 @@ export const DENIM: PatchDef[] = [
       const keep = (n: number): void => void (pocket = [...pocket, n * (1 + 0.5 * c.lv)].sort((a, b) => b - a).slice(0, 3));
       return {
         // Added on at the very end, and not multiplied.
-        roomStart: (w) => atLast(w, 1, (q, t) => {
+        roomStart: (w) => atLast(w, 'patch.back-pocket', 1, (q, t) => {
           if (!pocket.length || t.thread !== q.thread || !t.beads || furniture(t.thread.anchor()?.ent)) return;
           t.final *= 1 + sum() / Math.max(1, t.chips * t.mult * t.final);
         }),

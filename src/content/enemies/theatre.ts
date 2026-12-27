@@ -1018,7 +1018,7 @@ export const horsefront: EnemyDef = {
 
 /** Has not. Follows its nose, which is in the other half. Harmless, and rather low about it. */
 export const horseback: EnemyDef = {
-  id: 'horseback', name: 'Back Half', about: 'Harmless. Goes on the same thread as a front half, if you can.', species: 'horse', kind: 'fluff', hp: 26, r: 15, mass: 1.4, speed: 76, weight: 7, contact: 0, cost: 3, loot: 1.5,
+  id: 'horseback', name: 'Back Half', about: 'Harmless. Goes on the same thread as a front half, if you can.', species: 'horse', kind: 'fluff', hp: 26, r: 15, mass: 1.4, speed: 76, weight: 7, contact: 0, cost: 3, wary: false, loot: 1.5,
   *brain(e, w) {
     stageOf(w);
     e.setAnim('dizzy');
@@ -1179,7 +1179,7 @@ const post = (e: Enemy, w: World): { x: number; y: number } => {
 
 /** In a hooded box let into the floor. Feeds the others their lines; is all ears and no armour while doing it. */
 export const prompter: EnemyDef = {
-  id: 'prompter', name: 'Prompter', about: 'Shut tight, until somebody needs a line. That is your cue.', kind: 'steel', hp: 26, r: 18, mass: 6, speed: 0, weight: 9, contact: 0, cost: 4, wary: true, loot: 2.4, thread: 'over',
+  id: 'prompter', name: 'Prompter', about: 'Shut tight, until somebody needs a line. That is your cue.', kind: 'steel', hp: 26, r: 18, mass: 6, speed: 0, weight: 9, contact: 0, cost: 4, wary: false, loot: 2.4, thread: 'over',
   guard: (e) => (e.guarding ? 'block' : 'ok'),
   *brain(e, w) {
     stageOf(w);
@@ -1320,6 +1320,8 @@ export const rope = (w: World, bag: Prop, owner: number, hand: () => { x: number
 /** He was leaning on that. */
 function* pratfall(e: Enemy, w: World, away: number): Brain {
   e.setAnim('fall');
+  // He has other things on his mind than needles.
+  e.n['went'] = 1;
   e.armor = 0;
   stop(e);
   e.kx = Math.cos(away) * 190;

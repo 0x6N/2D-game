@@ -484,7 +484,7 @@ const twins = rule('twins', 'Twins', 'Two tears share one strain. Shut one, and 
       if (v > bs) {
         bs = v;
         const strain = Math.round(((proto.strain ?? 100) + (mate.strain ?? 100)) / 2 * 0.8);
-        best = [{ ...proto, x: x + nx, y: y + ny, ang: a, eyelets, strain, swatch: null }, { ...mate, x: x - nx, y: y - ny, ang: a, eyelets, strain, swatch: null, opensAt: 0 }];
+        best = [{ ...proto, x: x + nx, y: y + ny, ang: a, eyelets, strain, swatch: spec.type === 'snarl' && k === 0 ? proto.swatch : null }, { ...mate, x: x - nx, y: y - ny, ang: a, eyelets, strain, swatch: null, opensAt: 0 }];
       }
     }
     if (!best) break;
@@ -1246,12 +1246,12 @@ const lookingGlass = rule('looking-glass', 'Looking-Glass', 'Whatever you sew on
       w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
     };
     for (const l of th.extend(sx, sy, ex, ey)) for (const e of w.enemies) if (loose(e) && pointInPolygon(e.x, e.y, l.poly)) hang(e, 'ringed', L);
+    const under = (e: { x: number; y: number; r: number }): boolean => segCircle(sx, sy, ex + c * 24, ey + s * 24, e.x, e.y, e.r + st2.pierceRadius) >= 0;
+    // It draws over there by the same rule as over here: through anything at all, caught already or not.
+    if (w.enemies.some((e) => e.strung && !e.dead && under(e)) || w.props.some((e) => e.strung && !e.dead && under(e))) z.loaded = true;
     const bodies = [...w.enemies.filter((e) => loose(e) || e.toss), ...w.props.filter((p) => !p.yank && !p.dead && !p.def.hard && !p.def.pin && !p.strung), ...w.shots.filter((q) => !q.dead && !q.solid && !q.yank && !q.strung)];
     for (const e of bodies) {
-      if (segCircle(sx, sy, ex + c * 24, ey + s * 24, e.x, e.y, e.r + st2.pierceRadius) < 0) continue;
-      // It draws over there by the same rule as over here: through anything at all, caught already or not.
-      if (e.etype !== 'shot') z.loaded = true;
-      if (e.strung) continue;
+      if (e.strung || !under(e)) continue;
       if (e.etype === 'enemy' && (e.def.guard?.(e, w, c, s) ?? 'ok') !== 'ok') continue;
       const u = (e.x - sx) * c + (e.y - sy) * s;
       th.touch(e, u, 0, 0);

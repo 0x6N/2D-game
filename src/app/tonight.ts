@@ -72,7 +72,7 @@ const whose = (app: App, run: RunState, by: string, s: Sum): Node[] => {
     const d = PATCHES.get(id), f = run.squares.find((q) => q.patch === id)?.fabric ?? d?.fabric;
     return d ? [...(f ? [patchThumb(app, id, f)] : []), t(d.name)] : [];
   }
-  return [t(kind === 'needle' ? NEEDLES.find((n) => n.id === id)?.name ?? 'The needle' : kind === 'thread' ? threadById(id).name : kind === 'strip' ? bindingById(id)?.name ?? 'The binding' : kind === 'pin' ? PIN_DEFS.find((q) => q.id === id)?.name ?? 'A pin' : kind === 'help' ? 'A gentler night' : 'This square')];
+  return [t(kind === 'needle' ? NEEDLES.find((n) => n.id === id)?.name ?? 'The needle' : kind === 'thread' ? threadById(id).name : kind === 'strip' ? bindingById(id)?.name ?? 'The binding' : kind === 'pin' ? PIN_DEFS.find((q) => q.id === id)?.name ?? 'A pin' : kind === 'notion' ? notionById(id)?.name ?? 'A notion' : kind === 'help' ? 'A gentler night' : 'This square')];
 };
 const t = (s: string): Text => document.createTextNode(s);
 /** A pull, written out: what was on the thread, everything that was added to it, and what it came to. */

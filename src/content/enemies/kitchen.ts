@@ -287,6 +287,7 @@ const stepSentence = (w: World, s: Sentence): void => {
     if (s.hold > 0.08 && near && (s.words.length >= 3 || s.t > 0.6) && !hushed(w, s.x, s.y) && smallTalk(w) && w.mayStrike(s.words[0]!, BREATH + 0.5)) {
       s.st = 'breath';
       s.t = 0;
+      for (const q of s.words) q.n['went'] = 1;
       s.dx = flat ? -Math.sign(ox) : 0;
       s.dy = flat ? 0 : oy < 0 ? 1 : -1;
       s.reach = flat ? asFar(w, s.x + s.dx * s.half, s.y, s.dx, 0, 310) : asFar(w, s.x, s.y, 0, s.dy, 285, s.half * 0.9);
@@ -1056,7 +1057,7 @@ function* half(e: Enemy, w: World): Brain {
 }
 
 export const wishbone: EnemyDef = {
-  id: 'wishbone', name: 'Wishbone', about: 'Two feet, one thread. Pull both at once and make a wish.', kind: 'wing', hp: 17, r: 12, mass: 0.9, speed: 100, weight: 6, contact: 0, cost: 5, wary: true, loot: 1.6,
+  id: 'wishbone', name: 'Wishbone', about: 'Two feet, one thread. Pull both at once and make a wish.', kind: 'wing', hp: 17, r: 12, mass: 0.9, speed: 100, weight: 6, contact: 0, cost: 5, wary: false, loot: 1.6,
   *brain(e, w) {
     if (!num(e, 'twin') && !num(e, 'lost')) {
       // Comes out folded. The other foot was behind this one.
@@ -1275,7 +1276,7 @@ export const silence: EnemyDef = {
 
 const COOL = 12, SIT = 1;
 export const supper: EnemyDef = {
-  id: 'supper', name: 'The Plate Kept Warm', about: 'Has never hurt anybody. Eat it, or string it while it is hot.', kind: 'button', hp: 14, r: 17, mass: 1.6, speed: 48, weight: 22, contact: 0, cost: 4, loot: 2,
+  id: 'supper', name: 'The Plate Kept Warm', about: 'Has never hurt anybody. Eat it, or string it while it is hot.', kind: 'button', hp: 14, r: 17, mass: 1.6, speed: 48, weight: 22, contact: 0, cost: 4, wary: false, loot: 2,
   *brain(e, w) {
     e.n['warm'] ??= 1;
     while (true) {

@@ -83,8 +83,8 @@ export const BLOOM = 900;
 /** How long a blow goes on throwing her before she hangs in the air. */
 const SHOVE = 0.08;
 
-/** What it is to a tear to be given this figure: half as much again if it is the one it asked for, and precious little if it is not and it is the stubborn kind. */
-export const asked = (t: Tear, figure: ShapeId | null): number => (t.swatch === null ? 1 : t.swatch === figure ? 1.5 : t.stubborn);
+/** What it is to a tear to be given these figures: half as much again if the one it asked for is there, best of them or not, and precious little if it is not and it is the stubborn kind. */
+export const asked = (t: Tear, given: (id: ShapeId) => boolean): number => (t.swatch === null ? 1 : given(t.swatch) ? 1.5 : t.stubborn);
 
 export class World {
   t = 0;
@@ -691,7 +691,9 @@ export class World {
   }
   /** Would this one hop, if a needle came at it now? (And there were room.) */
   dodges(e: Enemy): boolean {
-    return !!this.wary && (e.def.wary === true || (e.elite && !e.def.fixed) || (this.wary === 'all' && e.def.cost >= 3 && !e.def.fixed && !e.def.guard)) && !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss && e.emerge <= 0 && e.stun <= 0 && !e.n['hopped'] && !e.n['went'];
+    // (Not if it is fixed where it is, or is not the hopping sort; nor when it has already drawn where its own blow is going to land. What a boss brings along has its eye on the boss.)
+    if (!this.wary || e.def.wary === false || e.fixed || e.def.fixed || this.chalks.some((c) => c.owner === e.id)) return false;
+    return (e.def.wary === true || e.elite || (this.wary === 'all' && !this.boss && e.def.cost >= 3 && !e.def.guard)) && !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss && e.emerge <= 0 && e.stun <= 0 && !e.n['hopped'] && !e.n['went'];
   }
 
   /** A ring has closed. Whatever is standing in it is caught, there and then, until you pull. */
@@ -770,7 +772,7 @@ export class World {
   }
 
   /** What figure would the thread make if she lunged from here along `ang`? For the aiming line, and for bots (who say how many new things they reckon it would go through). */
-  foresee(ang: number, dist: number, hits?: number): { shape: ShapeId | null; better: boolean; x: number; y: number } {
+  foresee(ang: number, dist: number, hits?: number): { shape: ShapeId | null; better: boolean; asked: boolean; x: number; y: number } {
     const p = this.player, th = this.thread, c = Math.cos(ang), n = Math.sin(ang), L = this.leap(p.x, p.y, c, n, clamp(dist, HOP, this.stats.lungeDist));
     const x = p.x + c * L, y = p.y + n * L;
     let h = hits ?? 0, some = h > 0;
@@ -784,8 +786,10 @@ export class World {
     }
     if (!some) some = this.tears.some((t) => t.open && !t.mending && segIntersect(p.x, p.y, x + c * TIP, y + n * TIP, t.x - (t.dx * t.len) / 2, t.y - (t.dy * t.len) / 2, t.x + (t.dx * t.len) / 2, t.y + (t.dy * t.len) / 2) !== null);
     const keep = th.strokes.length >= this.stats.spool ? th.strokes.slice(th.strokes.length - this.stats.spool + 1) : th.strokes;
-    const r = some ? readShape([...keep, { x0: p.x, y0: p.y, x1: x, y1: y, hits: h, loaded: true, mid: [] }], this.levels).shape : th.shape;
-    return { shape: r?.id ?? null, better: !!r && r.mult > (th.shape?.mult ?? 0), x, y };
+    const read = some ? readShape([...keep, { x0: p.x, y0: p.y, x1: x, y1: y, hits: h, loaded: true, mid: [] }], this.levels) : null, r = read ? read.shape : th.shape;
+    // The figure a tear is asking for is worth having, whatever else is on the thread.
+    const want = read ? this.tears.find((t) => t.swatch !== null && t.open && !t.dead && !t.mending && read.all.has(t.swatch) && !th.figures.has(t.swatch))?.swatch ?? null : null;
+    return { shape: want ?? r?.id ?? null, better: want !== null || (!!r && r.mult > (th.shape?.mult ?? 0)), asked: want !== null, x, y };
   }
 
   private sweepPierce(x0: number, y0: number, x1: number, y1: number): void {
@@ -933,8 +937,9 @@ export class World {
         p.flow++;
         if (p.charges < this.stats.pins) p.charges++;
       }
-      th.strokes[th.strokes.length - 1]!.loaded = true;
     }
+    // It draws every time, whether or not it gives a pin back.
+    th.strokes[th.strokes.length - 1]!.loaded = true;
     q.wobble = 1;
     q.wobbleA = Math.atan2(p.ldy, p.ldx);
     this.emit({ e: 'pierce', ent: q, x: q.x, y: q.y, dx: p.ldx, dy: p.ldy, n: th.beads.length, again: !fresh });
@@ -1218,8 +1223,8 @@ export class World {
     if (!a || a.kind !== 'tear') return null;
     const tear = a.ent as Tear;
     if (tear.dead || tear.mending) return null;
-    const whip = t.patterns.some((q) => q.id === 'whipstitch'), swatch = tear.swatch !== null && t.shape?.id === tear.swatch;
-    const dmg = Math.round(tearDamage(t.total, th.lacedOf(tear), tear.eyelets.length) * (whip ? 1 + 0.33 * (1 + 0.5 * (this.levels.whipstitch ?? 0)) : 1) * asked(tear, t.shape?.id ?? null));
+    const whip = t.patterns.some((q) => q.id === 'whipstitch'), given = (id: ShapeId): boolean => t.shape?.id === id || th.figures.has(id), swatch = tear.swatch !== null && given(tear.swatch);
+    const dmg = Math.round(tearDamage(t.total, th.lacedOf(tear), tear.eyelets.length) * (whip ? 1 + 0.33 * (1 + 0.5 * (this.levels.whipstitch ?? 0)) : 1) * asked(tear, given));
     // While its warden is loose the tear is held open; string the warden onto the same thread and it goes in too.
     const held = tear.warden !== null && !tear.warden.dead && !th.has(tear.warden);
     const net = held || t.beads < 1 ? 0 : Math.max(0, dmg - (whip ? 0 : tear.spring(this.stats.bite)));
@@ -1631,8 +1636,8 @@ export class World {
       e.vx = e.vy = 0;
     } else {
       e.animT += dt * slow;
-      // (Whoever has just hopped out of the way has its mind made up.)
-      const keen = !e.boss && !e.n['went'] && (e.n['hopped'] ? this.t - e.n['hopped'] < 1 : this.eager > 1 && e.age < 4);
+      // (Whoever has just hopped out of the way has its mind made up. But a warning is as long as it is: once there is chalk on the cloth nobody hurries.)
+      const keen = !e.boss && !e.n['went'] && !this.chalks.some((c) => c.owner === e.id) && (e.n['hopped'] ? this.t - e.n['hopped'] < 1 : this.eager > 1 && e.age < 4);
       e.n['clock'] = (e.n['clock'] ?? 0) + dt * slow * (keen ? Math.max(this.eager, e.n['hopped'] ? 3 : 1) : 1);
       if (e.brain && e.brain.next().done) e.brain = e.def.brain(e, this);
       e.def.onTick?.(e, this, dt * slow);

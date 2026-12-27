@@ -109,12 +109,13 @@ export class Bot {
 
   /** What everything on the thread is worth right now, against whatever wants closing or beating. */
   private worth(w: World, total: number, laced: (t: Tear) => number, on: Ent | null, figure: ShapeId | null = null): number {
+    const given = (id: ShapeId): boolean => id === figure || w.thread.figures.has(id);
     let best = 0;
     for (const t of w.tears) {
       if (!t.open || t.dead || t.mending) continue;
       const held = t.warden && !t.warden.dead && !w.thread.has(t.warden) ? 0.3 : 1;
       // (What a tear asks for is there to be read, by anybody with an eye for it.)
-      const p = (total * (1 + (0.8 * laced(t)) / t.eyelets.length) * (t.swatch === null ? 1 : lerp(1, asked(t, figure), this.skill.flair))) / t.need(w.stats.bite);
+      const p = (total * (1 + (0.8 * laced(t)) / t.eyelets.length) * (t.swatch === null ? 1 : lerp(1, asked(t, given), this.skill.flair))) / t.need(w.stats.bite);
       const here = on === t ? 1 : 0.72;
       best = Math.max(best, Math.min(1.25, p) ** 1.25 * here * held);
     }
@@ -342,7 +343,7 @@ export class Bot {
       const s = w.foresee(c.ang, c.reach, Math.ceil(hits));
       if (same && !s.better) return -1;
       if (s.better) {
-        shape += (PATTERNS[s.shape!].base - shape) * sk.flair;
+        shape += (Math.max(shape, PATTERNS[s.shape!].base) - shape) * sk.flair;
         id = s.shape;
       }
     }

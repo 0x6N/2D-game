@@ -8,7 +8,7 @@
 import type { BiomeDef } from './types.ts';
 import type { Enemy, Prop, PropDef } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
-import type { RoomSpec, Roster } from '../../run/rooms.ts';
+import { PAR, type RoomSpec, type Roster } from '../../run/rooms.ts';
 import type { Layout } from '../layouts.ts';
 import type { Rng } from '../../core/rng.ts';
 import { clamp, damp, dampAngle, dist, pointInPolygon } from '../../core/math.ts';
@@ -292,7 +292,7 @@ const knees = (w: World, spec: RoomSpec, rng: Rng, d: number): void => {
   if (at) {
     const like = rng.pick(l);
     l.splice(rng.int(1, l.length), 0, { ...like, ...at, opensAt: 0.25, swatch: null, burst: rng.shuffle(like.burst.filter((id) => !id.startsWith('*'))), brood: rng.shuffle([...(like.brood ?? [])]) });
-    spec.par += 8;
+    spec.par += PAR.tear;
   }
   // The first is hardly a snag, and the last is the one that got caught on the gate.
   l.forEach((t, i) => {

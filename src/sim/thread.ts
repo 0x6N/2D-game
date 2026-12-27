@@ -3,7 +3,7 @@
 import { clamp, dist, dist2, pointInPolygon, polygonArea, segIntersect, segT } from '../core/math.ts';
 import type { Ent } from './types.ts';
 import type { Enemy, Tear } from './ents.ts';
-import { type Crossing, type Material, type PatternHit, type PatternLevels, type Shape, type Stroke, newStroke, pieces, readShape } from './patterns.ts';
+import { type Crossing, type Material, type PatternHit, type PatternLevels, type Shape, type ShapeId, type Stroke, newStroke, pieces, readShape } from './patterns.ts';
 
 export type Caught = 'pierced' | 'snagged' | 'ringed';
 
@@ -97,6 +97,8 @@ export class Thread {
   /** Clean crossings of loaded strokes: the ones that count. */
   crossings: Crossing[] = [];
   shape: Shape | null = null;
+  /** Every figure on it, not only the best. */
+  figures: ReadonlySet<ShapeId> = new Set();
   /** Figures that would have been there but for a lunge through nothing, and that have been mentioned. */
   missed = new Set<string>();
   loops: Loop[] = [];
@@ -174,6 +176,7 @@ export class Thread {
   read(levels: PatternLevels = {}): void {
     const r = readShape(this.strokes, levels);
     this.shape = r.shape;
+    this.figures = r.all;
     this.crossings = r.crossings;
   }
 

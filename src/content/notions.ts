@@ -75,7 +75,7 @@ export const NOTIONS: NotionDef[] = [
   {
     id: 'press-stud', name: 'Press Stud', price: 18, text: 'Snap. The next pull is worth double.',
     icon: (e) => { e.button(0, 0, 13, 0xc6ced9, 2, 0.3, null); e.bead(0, 0, 5, 0xe3e9f0); },
-    use: (w) => { let on = true; w.hooks.push({ tally: (_w, t) => void (on && (t.final *= 2)), pull: () => void (on = false) }); },
+    use: (w) => { let on = true; w.hooks.push({ by: 'notion.press-stud', tally: (_w, t) => void (on && (t.final *= 2)), pull: () => void (on = false) }); },
   },
   {
     id: 'pin-paper', name: 'Paper of Pins', price: 20, text: 'Three more pins for the rest of this square.',
