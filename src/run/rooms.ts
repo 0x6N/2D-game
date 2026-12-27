@@ -197,8 +197,7 @@ export function* director(w: World, spec: RoomSpec): Generator<void, void, void>
       w.addTear(spec.tears[next]!);
       next++;
       hold = next < spec.concurrency ? 1.4 : 0.9;
-    }
-    if (next >= spec.tears.length && open === 0) break;
+    } else if (next >= spec.tears.length && open === 0) break;
     yield;
   }
   w.clear();
