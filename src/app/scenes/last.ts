@@ -180,6 +180,16 @@ export abstract class LastStage extends Directed {
   /** She pulled her thread tight. */
   protected tighten(): void {
     this.w.player.pullT = 0;
+    this.letGo();
+  }
+  /** The thread is out of her hand; and if she was in the middle of a lunge, then so is that. */
+  protected letGo(): void {
+    const p = this.w.player;
+    if (p.state === 'lunge') {
+      p.state = 'free';
+      p.vx = p.ldx * 200;
+      p.vy = p.ldy * 200;
+    }
     this.w.thread = new Thread();
   }
 
@@ -340,7 +350,7 @@ export class LastSquare extends LastStage {
   protected override tighten(): void {
     const w = this.w, th = w.thread, got = th.beads.map((b) => b.ent as Prop).filter((p) => p.def === LTR && !p.n['sewn']);
     w.player.pullT = 0;
-    w.thread = new Thread();
+    this.letGo();
     for (const b of th.beads) b.ent.strung = 0;
     if (!got.length) {
       this.app.audio.sfx('dry', { gain: 0.6 });
@@ -360,7 +370,7 @@ export class LastSquare extends LastStage {
     yield* this.until(() => this.app.input.take('interact'), wait);
     this.hint('');
     this.free = false;
-    this.w.thread = new Thread();
+    this.letGo();
     this.view.sitting = true;
     this.app.audio.sfx('lunge_end', { gain: 0.5, rate: 0.8 });
     yield* this.wait(0.9);
@@ -411,7 +421,7 @@ export class LastSquare extends LastStage {
     }
     this.hint('');
     this.free = false;
-    w.thread = new Thread();
+    this.letGo();
     yield* this.wait(0.45);
     // All at once, tight.
     for (const p of ps) p.dead = true;
@@ -443,7 +453,7 @@ export class LastSquare extends LastStage {
     this.hint('');
     const got = this.chosen;
     yield* this.until(() => w.player.state === 'free', 0.6);
-    w.thread = new Thread();
+    this.letGo();
     this.app.audio.sfx('ui.ok');
     // The others come off their pins.
     yield* this.tween(0.55, (k) => ps.forEach((p, j) => {

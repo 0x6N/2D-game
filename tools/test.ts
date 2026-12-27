@@ -610,6 +610,21 @@ test('what she answered: the rooms', () => {
     if (k === 1) check(q.props.filter((p) => p.def.id === 'herpin').length >= 4, `pins in the ${biome.id} (${q.props.filter((p) => p.def.id === 'herpin').length})`);
   }
 });
+test('a thread taken away in mid-air', () => {
+  const w = bench();
+  for (const x of [40, 90, 140]) w.spawn('lint', x, 0).stun = 9;
+  w.player.x = w.player.px = -20;
+  w.player.y = w.player.py = 0;
+  w.player.charges = 3;
+  const i = { ...noInput(), ax: 1, ay: 0, lunge: true, assist: 0, reach: 230 };
+  w.step(i);
+  i.lunge = false;
+  for (let k = 0; k < 4; k++) w.step(i);
+  check(w.player.state === 'lunge', 'she is in the air');
+  w.thread = new Thread();
+  for (let k = 0; k < 60; k++) w.step(i);
+  check(w.player.state === 'free' && w.thread.strokes.length === 1 && w.thread.beads.length > 0, `and comes down with a new one (${w.thread.strokes.length}, ${w.thread.beads.length})`);
+});
 test('the wall of quilts', () => {
   const wall: { end: string; n: number }[] = [];
   // Two finished ones early on, and then sixty nights of trying.

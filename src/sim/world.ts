@@ -613,6 +613,8 @@ export class World {
 
   private stepLunge(dt: number, assist: number): void {
     const p = this.player, st = this.stats;
+    // (Somebody has had the thread off her in mid-air. Whatever is left of the lunge draws on the next one.)
+    if (this.thread.empty) this.thread.begin(p.x, p.y, this.t);
     p.lungeT += dt;
     const k = Math.min(1, p.lungeT / p.lungeDur);
     if (st.curve > 0) {
