@@ -87,7 +87,7 @@ float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2
 void main(){
   float d, along, fill; vec2 p=v_w;
   if(u_kind<.5){ vec2 a=u_a.xy,b=u_a.zw; vec2 ab=b-a; float L=length(ab); vec2 dir=ab/L; vec2 q=vec2(dot(p-a,dir),dot(p-a,vec2(-dir.y,dir.x)));
-    vec2 h=vec2(L*.5,u_b.x*.5); vec2 e=abs(q-vec2(L*.5,0.))-h; d=length(max(e,0.))+min(max(e.x,e.y),0.); along=abs(e.x)<abs(e.y)?q.x:q.y; if(e.x>e.y) along=q.y; fill=step(q.x,L*u_k); }
+    vec2 h=vec2(L*.5,u_b.x*.5); vec2 e=abs(q-vec2(L*.5,0.))-h; d=length(max(e,0.))+min(max(e.x,e.y),0.); along=e.x>e.y?q.y:q.x; fill=step(q.x,L*u_k); }
   else { vec2 q=p-u_a.xy; float r=length(q); d=r-u_a.z; along=atan(q.y,q.x)*u_a.z; fill=step(r,u_a.z*u_k);
     if(u_kind>1.5){ float da=abs(atan(sin(atan(q.y,q.x)-u_b.x),cos(atan(q.y,q.x)-u_b.x))); float dc=(da-u_b.y)*r; if(dc>d){ d=dc; along=r; } } }
   float grit=.45+.75*vn(p*.55)*vn(p*1.7+3.);
