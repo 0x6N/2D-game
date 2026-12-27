@@ -52,7 +52,7 @@ In the morning, somebody unpicks it.
 | **Getting hit** | Lose 1 stuffing (of 6) and *drop* the thread. It lies there for 1.7 s with everything still on it. Run back and pick it up. |
 | **Humming** | From the fourth bead the thread hums, and loose creatures come faster. Some beads do not hang quietly: scissors cut themselves down. |
 | **Nothing dies on the thread.** | Whatever hurts a strung creature is held over until the pull. |
-| **Bosses** | Are never beads, only anchors: you deal what you bring. One pull takes at most a third. |
+| **Bosses** | Are never beads, only anchors: you deal what you bring. One pull takes at most a third. (There is one exception, and it is the point of it: *Because I* said *so* lands on your line the second time, and goes where the line goes.) |
 | **Mended** | When the last tear shuts, the remaining Fray unravel. |
 
 ### Figures and sets (the hands)
