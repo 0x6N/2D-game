@@ -926,7 +926,7 @@ const props: PropArt[] = [
     },
     draw: (g, p, t, w) => {
       const seen = behind(g, w, p.x, p.y);
-      p.n['a'] = damp(p.n['a'] ?? 1, seen ? 0.42 : 1, 9, 1 / 60);
+      p.n['a'] = damp(p.n['a'] ?? 1, seen ? 0.42 : 1, 9, g.dt);
       const born = p.age < 0.6 ? pop(p.age, 0.55) : 1, wob = Math.sin(p.wobble * 17) * p.wobble * 0.05 + jig(t + p.id, 0.9, 0.004);
       g.b.shadow('flat/shade', g.x + 9, g.y + 3, { sx: 1, sy: 1 }, 0.4, 1.6);
       g.part(`flat/${p.n['paint'] ?? 0}`, 0, 0, wob, 1, Math.max(0.03, born), { a: p.n['a'] });

@@ -98,6 +98,8 @@ export class RoomScene implements Scene {
 
   constructor(private readonly app: App, readonly world: World, private readonly o: RoomOpts) {
     app.r.mood = { ...o.mood };
+    // The picture that will be sewn at the end, sewn already.
+    if (o.memory && defineMotif(app.r.atlas, o.memory)) app.r.atlas.warm((n) => n.startsWith(`motif/${o.memory}/`));
     this.view = new WorldView(app.r, world, o.palette, o.seed);
     const posies = o.blooms?.filter((n) => app.r.atlas.has(n));
     if (posies?.length) this.view.posies = posies;

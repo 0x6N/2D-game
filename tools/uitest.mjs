@@ -110,7 +110,9 @@ export default async (page, api) => {
       await fresh();
       await page.evaluate(() => { window.pad = { connected: true, mapping: 'standard', id: 'test', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.pad]; });
       const press = async (i) => { await page.evaluate((k) => { window.pad.buttons[k] = { pressed: true, value: 1 }; }, i); await ff(0.1); await page.evaluate((k) => { window.pad.buttons[k] = { pressed: false, value: 0 }; }, i); await ff(0.1); await wait(320); };
-      await jump('map', 1); await page.evaluate(() => window.square('tea')); await ff(0.6); await wait(400);
+      await jump('map', 1); await page.evaluate(() => window.square('tea'));
+      for (let i = 0; i < 12 && !(await page.locator('.choose').count()); i++) { await ff(0.6); await wait(100); }
+      await wait(600);
       await press(9);
       ok((await layers()).join() === 'Tea', 'Start does not open the menu over a question', await layers());
       await wait(400); await press(13); await press(13); await press(0); await ff(1.5);

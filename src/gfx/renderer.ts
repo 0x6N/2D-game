@@ -69,20 +69,21 @@ void main(){
   vec2 disp = c.yz;
   vec2 src = w - disp;
   vec2 uv = (src-u_rect.xy)/u_rect.zw;
-  // void: slow drifting depth
-  vec2 vp = w*.0016;
-  float vv = vn(vp*2.+u_time*.02)*.6+vn(vp*5.-u_time*.03)*.4;
-  vec3 vd = mix(u_v0,u_v1,vv);
+  vec3 vd = vec3(0.);
   vec4 a = vec4(0.), n = vec4(0.);
   if(uv.x>0.&&uv.y>0.&&uv.x<1.&&uv.y<1.){ a = texture(u_alb,uv); n = texture(u_nrm,uv); }
   vec2 e = u_ctexel;
   float hl = texture(u_cloth,cu-vec2(e.x,0.)).x, hr = texture(u_cloth,cu+vec2(e.x,0.)).x;
   float hu = texture(u_cloth,cu-vec2(0.,e.y)).x, hd = texture(u_cloth,cu+vec2(0.,e.y)).x;
   vec2 grad = vec2(hr-hl, hd-hu);
-  // cast shadow of the quilt's edge onto the void below
-  float edge = 0.;
-  { vec2 su = (src-vec2(14.,26.)-u_rect.xy)/u_rect.zw; if(su.x>0.&&su.y>0.&&su.x<1.&&su.y<1.) edge = textureLod(u_alb,su,4.5).a; }
-  vd *= 1.-.55*edge;
+  // (Noise is dear, and this is every pixel there is: it is only worked out where it can be seen.)
+  if(a.a<1.){
+    // void: slow drifting depth, and the shadow of the quilt's edge upon it
+    vec2 vp = w*.0016;
+    float vv = vn(vp*2.+u_time*.02)*.6+vn(vp*5.-u_time*.03)*.4, edge = 0.;
+    vec2 su = (src-vec2(14.,26.)-u_rect.xy)/u_rect.zw; if(su.x>0.&&su.y>0.&&su.x<1.&&su.y<1.) edge = textureLod(u_alb,su,4.5).a;
+    vd = mix(u_v0,u_v1,vv)*(1.-.55*edge);
+  }
   vec3 col = mix(vd, a.rgb/max(a.a,1e-3), a.a);
   vec2 nn = n.rg/max(n.a,1e-3)*2.-1.; float gl = n.b/max(n.a,1e-3);
   // memory returns in rings around every mend
@@ -91,17 +92,21 @@ void main(){
   float rim = 0.;
   for(int i=0;i<u_nb;i++){
     vec4 b = u_blooms[i]; float d = length(src-b.xy);
+    if(d<b.z-80.){ alive = max(alive,b.w); continue; }
+    if(d>b.z+72.) continue;
     float wob = (vn(src*.018+b.xy)-.5)*70. + (vn(src*.07)-.5)*22.;
     float k = smoothstep(b.z+16., b.z-34., d+wob);
     alive = max(alive, k*b.w);
     rim += smoothstep(26.,0.,abs(d+wob-b.z))*b.w*smoothstep(1400.,200.,b.z);
   }
   float g = dot(col, vec3(.299,.587,.114));
+  if(alive<1.&&a.a>0.){
   float moth = smoothstep(.62,.78,vn(src*.021+7.)*.7+vn(src*.09)*.3);
   vec3 faded = mix(vec3(g)*vec3(.60,.59,.66), vec3(.36,.35,.40), .38) * (1.-.22*moth);
   // How much of its own colour cloth keeps when it has been forgotten (the map has to be readable).
   faded = mix(faded, col*vec3(.66,.64,.72)*(1.-.16*moth), u_keep);
   col = mix(col, mix(faded, col, alive), a.a);
+  }
   // radial puckers where the cloth is gathered
   float str = length(disp);
   float fold = 0.;

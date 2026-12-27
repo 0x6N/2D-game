@@ -5,7 +5,7 @@ import { Snapshots } from '../gfx/snapshot.ts';
 import { registerArt } from '../art/registry.ts';
 import { UI, h } from '../ui/kit.ts';
 import { Input } from './input.ts';
-import { type Settings, loadSettings, saveJson } from './settings.ts';
+import { type Settings, loadSettings, saveJson, store } from './settings.ts';
 import type { RunState } from '../run/types.ts';
 import { damp } from '../core/math.ts';
 import { Audio } from '../audio/audio.ts';
@@ -22,6 +22,9 @@ export interface Scene {
   readonly tense?: boolean;
 }
 
+/** Sprites wanted in any square at all. */
+const ALWAYS = /^(doll|fx|deco|g|mat|fig|w|swatch|pick|pat|cry)\/|^pin\/spent$|^lint\/body$/;
+
 export class App {
   readonly r: Renderer;
   readonly ui: UI;
@@ -35,6 +38,7 @@ export class App {
   private fadeTo = 1;
   private fadeNow = 1;
   private onFaded: (() => void) | null = null;
+  /** What the governor makes of this machine. Remembered, or every evening would begin with ten bad seconds. */
   private autoScale = 1;
   /** Test hook: when set, the loop is driven from outside. */
   manual = false;
@@ -44,6 +48,8 @@ export class App {
 
   constructor(readonly canvas: HTMLCanvasElement, readonly host: HTMLElement) {
     this.settings = loadSettings();
+    const found = Number(store.get('scale') ?? 1);
+    if (found > 0.4 && found < 1) this.autoScale = this.pace.from = found;
     this.r = new Renderer(canvas, 2.25);
     registerArt(this.r.atlas);
     this.snaps = new Snapshots(this.r.gl, this.r.stitch);
@@ -142,7 +148,8 @@ export class App {
   warm(ids: Iterable<string>, sprites: readonly string[] = []): void {
     const names = new Set<string>(sprites);
     for (const id of ids) for (const list of [CREATURE_ART.get(id.replace('*', ''))?.recipes, PROP_ART.get(id)?.recipes]) for (const n of Object.keys(list ?? {})) names.add(n);
-    this.r.atlas.warm((n) => names.has(n) || n.startsWith('doll/') || n.startsWith('fx/') || n.startsWith('deco/'));
+    // Every figure, number and mark that a fight can call for as well. Sewing one of them in the middle of things costs a frame.
+    this.r.atlas.warm((n) => names.has(n) || ALWAYS.test(n));
   }
 
   /** What Pocket has on over the coat (art/coats.ts). Story scenes take it off again. */
@@ -156,7 +163,7 @@ export class App {
       this.scene?.dispose();
       this.scene = null;
       // Between scenes is the time to clear the sewing table.
-      if (this.r.atlas.fill > 0.42) this.r.atlas.reset();
+      if (this.r.atlas.fill > 0.66) this.r.atlas.reset();
       this.input.flush();
       dress(this.r.atlas, this.coat);
       this.scene = make();
@@ -191,7 +198,7 @@ export class App {
     requestAnimationFrame(tick);
   }
 
-  private readonly pace = { n: 0, sum: 0, was: 0, vain: 0, from: 1, done: false, good: 0, rises: 0 };
+  private readonly pace = { n: 0, sum: 0, was: 0, vain: 0, from: 1, done: false, good: 0, rises: 0, up: 99 };
   /**
    * Quietly lowers the resolution if the machine cannot keep up, a second at a time, and sees whether that helped.
    * If it never does, then the picture was not the trouble (a screen that only does thirty, a laptop saving its battery), and it is put back as it was.
@@ -208,29 +215,35 @@ export class App {
     if (++g.n < 60) return;
     const mean = g.sum / g.n;
     g.n = g.sum = 0;
+    g.up++;
     if (g.was) {
-      if (mean < g.was * 0.93) {
+      if (mean < g.was * 0.93 || mean < 0.0171) {
         g.vain = 0;
         g.from = this.autoScale;
+        store.set('scale', g.from.toFixed(3));
       } else if (++g.vain >= 3) {
         g.done = true;
         this.autoScale = g.from;
+        store.set('scale', g.from.toFixed(3));
         return this.resize();
       }
       g.was = 0;
     }
-    if (mean > 0.0222) {
+    if (mean > 0.0178) {
       g.good = 0;
       if (this.autoScale < 0.46) return;
+      // Tried it higher a moment ago, and that was too much: then this is what it can do.
+      if (g.up < 6) g.rises = 9;
       g.was = mean;
       this.autoScale *= 0.8;
       this.resize();
     } else if (mean < 0.0175 && this.autoScale < 1 && ++g.good >= 20 && g.rises < 2) {
       // Twenty quiet seconds: perhaps it was only a bad patch.
-      g.good = g.vain = 0;
+      g.good = g.vain = g.up = 0;
       g.rises++;
       this.autoScale = Math.min(1, this.autoScale * 1.25);
       g.from = this.autoScale;
+      store.set('scale', g.from.toFixed(3));
       this.resize();
     }
   }

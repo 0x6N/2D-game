@@ -30,6 +30,11 @@ export class Snapshots {
     this.vao = gl.createVertexArray()!;
   }
 
+  /** Sewn already? */
+  has(key: string, ppu: number): boolean {
+    return this.cache.has(`${key}@${ppu}::0`);
+  }
+
   /** Renders a recipe to its own canvas. `box` fixes the framing; otherwise it hugs the stitches. */
   bake(key: string, r: Recipe, ppu: number, box?: [number, number, number, number], fade = 0): HTMLCanvasElement {
     const k = `${key}@${ppu}:${box?.join(',') ?? ''}:${fade}`;

@@ -600,10 +600,23 @@ export class WorldView {
 
   // ------------------------------------------------------------------ frame
 
+  private static rehearsed = false;
+  /** One of everything, drawn where nobody can see it. The first of each kind takes the machine a while, and ought not to be the first warning of somebody's life. */
+  private rehearse(cv: readonly [number, number, number, number]): void {
+    WorldView.rehearsed = true;
+    const far = 1e6, rb = this.ribbons;
+    rb.drawTear(cv, far, far, 0, 100, 1, 1, 0, 0xffffff, 0, 0);
+    for (let i = 0; i < 2; i++) rb.drawChalk(cv, 1, [far, far, 10, 0], [0, 0], 0.5, 0, 0xffffff);
+    this.r.glow(Glow.Disc, far, far, 1, 1, 0, 0xffffff, 0.01, 0, 1, 1);
+  }
+
+  /** Length of the frame being drawn, in seconds. */
+  private dt = 1 / 60;
   /** Moves everything cosmetic forward without drawing. */
   advance(dt: number, px = this.w.player.x, py = this.w.player.y): void {
     const r = this.r, w = this.w, p = w.player;
     this.t += dt;
+    this.dt = this.rig.dt = dt;
     r.time = this.t;
     // Smoothed action envelopes.
     const lunging = p.state === 'lunge';
@@ -758,6 +771,7 @@ export class WorldView {
     this.ground?.(b, this.t, this.onCloth);
     b.flush(cv);
 
+    if (!WorldView.rehearsed) this.rehearse(cv);
     for (const t of w.tears) rb.drawTear(cv, t.x, t.y, t.ang, t.len, t.gape * (1 + this.gulp(t.id) + (t.swell > 0 ? 0.75 * (1 - t.swell / SWELL) + 0.1 * Math.sin(this.t * 40) : 0)), t.id * 7.3, this.t, 0xe8dcc0, 0x140d22, 0x5a4a8a);
     this.drawEyelets(b);
     b.flush(cv);
@@ -912,9 +926,9 @@ export class WorldView {
   private sat = 0;
   private drawPlayer(x: number, y: number): void {
     const p = this.w.player, q = this.pose;
-    this.run = damp(this.run, p.moving && p.state === 'free' ? 1 : 0, 14, 1 / 60);
-    if (p.state === 'dead' || this.asleep) this.deadT = Math.min(3, this.deadT + 1 / 60);
-    else this.deadT = Math.max(0, Math.min(0.6, this.deadT) - 1 / 24);
+    this.run = damp(this.run, p.moving && p.state === 'free' ? 1 : 0, 14, this.dt);
+    if (p.state === 'dead' || this.asleep) this.deadT = Math.min(3, this.deadT + this.dt);
+    else this.deadT = Math.max(0, Math.min(0.6, this.deadT) - 2.5 * this.dt);
     q.x = x;
     q.y = y - 4;
     q.aim = p.aim;
@@ -927,7 +941,7 @@ export class WorldView {
     q.hurt = Math.max(0, 1 - p.hurtT * 3);
     q.pull = this.pull;
     q.dead = this.deadT;
-    this.sat = damp(this.sat, this.sitting ? 1 : 0, 9, 1 / 60);
+    this.sat = damp(this.sat, this.sitting ? 1 : 0, 9, this.dt);
     q.sit = this.sat;
     if (this.sitting) q.aim = 0.9;
     if (this.leaning) q.aim = this.leaning.aim;
@@ -1051,7 +1065,7 @@ export class WorldView {
     // Pulls in flight.
     for (const y of this.yanks) {
       const c = y.c;
-      y.t += 1 / 60;
+      y.t += this.dt;
       let far = null as (typeof c.flights)[number] | null;
       for (const q of c.flights) if (!q.landed && (!far || q.len > far.len)) far = q;
       this.bn = 0;
@@ -1190,7 +1204,7 @@ export class WorldView {
       this.anchorId = id;
       this.anchorT = 1;
     }
-    this.anchorT = damp(this.anchorT, 0, 9, 1 / 60);
+    this.anchorT = damp(this.anchorT, 0, 9, this.dt);
     if (a?.ent && th.beads.length > 0) {
       const e = a.ent, lift = e.etype === 'tear' ? 0 : (e.etype === 'enemy' && (e as Enemy).def.flying ? 40 : 22) + e.r * 0.7;
       b.draw('fx/anchor', a.x, a.y - lift - this.anchorT * 10, { sx: 0.92 + this.anchorT * 0.8, rot: this.t * 1.2, glow: 0.35 });
@@ -1262,7 +1276,7 @@ export class WorldView {
       }
     }
     // The strokes that make the figure carry a gold thread alongside the red.
-    this.figT = damp(this.figT, 0, 2.6, 1 / 60);
+    this.figT = damp(this.figT, 0, 2.6, this.dt);
     const sh = th.shape;
     if (sh && sh.id !== 'running') for (const k of sh.strokes) {
       const q = th.strokes[k];

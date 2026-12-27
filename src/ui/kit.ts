@@ -108,10 +108,43 @@ export class UI {
 
   /** A baked sprite as an element. */
   icon(name: string, r: Recipe, ppu = 2, cls = 'ic'): HTMLCanvasElement {
-    const src = this.snaps.bake(name, r, ppu);
-    const c = h('canvas', { class: cls, width: src.width, height: src.height });
-    c.getContext('2d')!.drawImage(src, 0, 0);
+    const c = h('canvas', { class: cls, width: 1, height: 1 });
+    const sew = (): void => {
+      const src = this.snaps.bake(name, r, ppu);
+      c.width = src.width;
+      c.height = src.height;
+      c.getContext('2d')!.drawImage(src, 0, 0);
+    };
+    // A few are sewn on the spot. A drawer with a hundred of them in it opens at once, and they arrive from the top down.
+    if (this.sewing < 9 || this.snaps.has(name, ppu)) {
+      const t = performance.now();
+      sew();
+      this.sewing += performance.now() - t;
+    } else {
+      let waits = 0;
+      const job = (): void => {
+        if (c.isConnected) sew();
+        else if (waits++ < 4) this.later.push(job);
+      };
+      this.later.push(job);
+    }
+    this.seam();
     return c;
+  }
+  /** Milliseconds of sewing done for the interface since the last frame, and what is still to do. */
+  private sewing = 0;
+  private later: (() => void)[] = [];
+  private seaming = false;
+  private seam(): void {
+    if (this.seaming) return;
+    this.seaming = true;
+    requestAnimationFrame(() => {
+      this.seaming = false;
+      this.sewing = 0;
+      const t = performance.now(), n = this.later.length;
+      for (let i = 0; i < n && performance.now() - t < 9; i++) this.later.shift()!();
+      if (this.later.length) this.seam();
+    });
   }
 
   button(label: Child, onclick: () => void, o: { class?: string; disabled?: boolean; id?: string } = {}): HTMLButtonElement {

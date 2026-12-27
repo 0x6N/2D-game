@@ -12,6 +12,8 @@ export class Rig {
   flip = 1;
   rot = 0;
   base: DrawOpts = {};
+  /** Length of the frame being drawn, in seconds. */
+  dt = 1 / 60;
 
   at(b: Batch, x: number, y: number, s: number, flip: number, rot: number, base: DrawOpts): this {
     this.b = b;
