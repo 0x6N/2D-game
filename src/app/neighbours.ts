@@ -1,13 +1,13 @@
 // What each neighbour does for you once they have finished talking.
 import type { App } from './app.ts';
-import type { Meta } from '../run/meta.ts';
+import type { Meta, QuiltRecord } from '../run/meta.ts';
 import { h, rich } from '../ui/kit.ts';
 import { choose } from './overlays.ts';
 import { BoxScene } from './scenes/box.ts';
 import { NEEDLES } from '../content/needles.ts';
 import { THREADS } from '../content/threads.ts';
 import { PIN_DEFS } from '../content/pins.ts';
-import { BUTTON_LIST, MEMORY_LIST } from '../content/words.ts';
+import { BUTTON_LIST, MEMORY_LIST, memoryLine } from '../content/words.ts';
 import { PATTERNS, SHAPE_IDS, type ShapeId } from '../sim/patterns.ts';
 import { figure } from '../art/figures.ts';
 import { quiltPicture } from './scenes/credits.ts';
@@ -94,6 +94,19 @@ const page = (app: App, title: string, tabs: [string, () => Node[]][]): Promise<
 
 const time = (s: number): string => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)} h ` : ''}${Math.floor((s % 3600) / 60)} min`;
 
+const far = (q: QuiltRecord): string => (q.end === 'finished' ? 'all the way up' : `${q.seams} seam${q.seams === 1 ? '' : 's'}`);
+
+/** One quilt, held up to the light: the picture of it, and everything that was kept on it, bottom to top. */
+const openQuilt = (app: App, q: QuiltRecord): void => {
+  const cloths = FABRICS.map((f) => [f, q.squares.filter((s) => s.f === f && s.p).length] as const).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+  const kept = [...q.squares].sort((a, b) => a.r - b.r || a.c - b.c).map((s) => ({ id: s.m, line: memoryLine(s.m), p: s.p ? PATCHES.get(s.p)?.name : '' })).filter((s) => s.line);
+  const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'row top quiltview' }, h('div', { class: 'pic' }, quiltPicture(q, 24)),
+    h('div', { class: 'grow col' }, h('h1', null, q.name), h('p', { class: 'small' }, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. Best pull **${q.best.toLocaleString('en-GB')}**. ${cloths.map(([f, n]) => `${FABRIC[f].name} ${n}`).join(', ')}.`.split('**').map((t, i) => (i % 2 ? h('b', null, t) : t))),
+      h('div', { class: 'stitch' }), h('div', { class: 'scroll on body' }, ...kept.map((s) => h('div', { class: 'keptrow' }, MOTIFS[s.id] ? app.ui.icon(`motif.${s.id}`, MOTIFS[s.id]!, 0.9) : null, h('p', { class: 'mem' }, rich(s.line), s.p ? h('small', null, ` ${s.p}`) : null)))))),
+    h('div', { class: 'row end' }, app.ui.button('Fold it up', () => close())));
+  const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), () => close());
+};
+
 export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch keeps count', [
   ['Figures', () => {
     const t = m.totals;
@@ -160,7 +173,7 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
     const on = m.medals.includes(b.id);
     return h('div', { class: `cell beast merit ${on ? '' : 'unearned'}` }, h('div', { class: 'pic' }, app.ui.icon(`badge.${b.id}.${on}`, badge(b.id, on), 2)), h('b', null, b.name), h('small', null, b.text));
   }))]],
-  ['Quilts', () => m.gallery.length ? [h('div', { class: 'quilts' }, ...m.gallery.map((q) => h('div', { class: 'cq' }, quiltPicture(q, 13), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.squares.length} squares, ${q.end === 'finished' ? 'all the way up' : `${q.seams} seam${q.seams === 1 ? '' : 's'}`}. Best pull ${q.best.toLocaleString('en-GB')}.`))))] : [h('p', null, 'None yet.')]],
+  ['Quilts', () => m.gallery.length ? [h('div', { class: 'quilts' }, ...m.gallery.map((q) => h('button', { class: 'cq on', onclick: () => openQuilt(app, q) }, quiltPicture(q, 13), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. Best pull ${q.best.toLocaleString('en-GB')}.`))))] : [h('p', null, 'None yet.')]],
 ]);
 
 export const tin = (app: App, m: Meta): Promise<void> => page(app, 'The Button Tin', [

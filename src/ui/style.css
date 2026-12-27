@@ -181,6 +181,8 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 
 .scraps{border-top:calc(2*var(--u)) dashed rgba(90,60,50,.28);margin-top:calc(8*var(--u))} .scraps small i{font-style:normal;color:var(--red)} .panel.morning{overflow-y:auto} .morning .pic canvas{max-height:44vh}
 
+.cq{text-align:center} button.cq{transition:transform .14s} button.cq:hover,button.cq:focus-visible{transform:translateY(calc(-4*var(--u))) rotate(-1deg)} .quiltview{align-items:stretch;gap:calc(26*var(--u));min-height:0} .quiltview .pic{flex:none;transform:rotate(-1.5deg)} .quiltview .pic canvas{height:calc(470*var(--u));width:auto;filter:drop-shadow(0 calc(7*var(--u)) calc(9*var(--u)) rgba(50,25,20,.5))} .quiltview .body{max-height:calc(370*var(--u))} .keptrow{display:grid;grid-template-columns:calc(56*var(--u)) 1fr;gap:calc(12*var(--u));align-items:center;min-height:calc(34*var(--u))} .keptrow canvas{width:calc(56*var(--u));height:auto} .keptrow p{grid-column:2} .keptrow small{font-style:normal;color:#8b7a72;margin-left:.3em}
+
 /* ---- thumbs */
 .tbtn{position:absolute;display:grid;place-items:center;border-radius:50%;background:rgba(194,58,53,.82);border:calc(3*var(--u)) dashed rgba(251,233,207,.85);color:var(--cream);font-family:'Caprasimo';touch-action:none;user-select:none;-webkit-user-select:none}
 .tpull{right:calc(24px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));width:104px;height:104px;font-size:24px} .tpull:active{transform:scale(.93);filter:brightness(1.2)}
