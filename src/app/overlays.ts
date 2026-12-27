@@ -343,7 +343,7 @@ export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; o
   };
   show(o.tab ?? lastTab);
   const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'twocol' },
-    h('div', { class: 'col side' }, h('h1', null, 'Paused'), u.button('Carry on', () => close()), u.button('Settings', () => settings(app), { class: 'quiet' }), o.onAbandon ? u.button('Give up the night', () => confirm(app, 'Leave it till tomorrow?', 'The night ends here. You keep your buttons.', 'End the night', () => { close(); o.onAbandon!(); }), { class: 'quiet' }) : null, u.button('Save and stop', () => { close(); o.onQuit(); }, { class: 'quiet' })),
+    h('div', { class: 'col side' }, h('h1', null, 'Paused'), u.button('Carry on', () => close()), u.button('Settings', () => settings(app), { class: 'quiet' }), o.onAbandon ? u.button('Give up the night', () => confirm(app, 'Leave it till tomorrow?', run?.stats.mended ? 'The night ends here. You keep your buttons.' : 'Nothing has been mended yet, so it will not have been a night at all.', 'End the night', () => { close(); o.onAbandon!(); }), { class: 'quiet' }) : null, u.button('Save and stop', () => { close(); o.onQuit(); }, { class: 'quiet' })),
     h('div', { class: 'grow col' }, bar, h('div', { class: 'stitch' }), body)));
   const close = u.push(h('div', { class: 'layer veil on center' }, panel), () => close());
 };

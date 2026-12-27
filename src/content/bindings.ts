@@ -7,6 +7,8 @@ export interface BindingDef {
   id: string;
   name: string;
   text: string;
+  /** Whether it can be asked of her at all. */
+  fits?: (r: RunState) => boolean;
   take?: (r: RunState) => void;
   hooks?: () => Hooks;
 }
@@ -23,7 +25,7 @@ export const BINDINGS: BindingDef[] = [
   { id: 'french-seam', name: 'French Seam', text: 'The first hit in every square costs nothing and does not break your thread.', hooks: () => { let used = false; return { roomStart: () => void (used = false), hurt: (_w, h) => { if (!used) { used = true; h.cancel = true; } } }; } },
   { id: 'overlock', name: 'Overlocker', text: 'A pull with any figure in it is worth a third of a tear at the very least.', hooks: () => ({ tally: (w, t) => { const floor = ordinary(w) / 3, v = t.chips * t.mult * t.final; if (t.shape && v < floor && v > 0) t.final *= floor / v; } }) },
   { id: 'fringe', name: 'Gold Fringe', text: 'Half as many buttons again from everything.', hooks: () => ({ stats: (s) => void (s.buttonGain *= 1.5) }) },
-  { id: 'raw-edge', name: 'Raw Edge', text: '+1.2 multiplier on every pull. You have 2 less stuffing.', take: (r) => { r.hpMax = Math.max(2, r.hpMax - 2); r.hp = Math.min(r.hp, r.hpMax); }, hooks: () => ({ stats: (s) => void (s.mult += 1.2) }) },
+  { id: 'raw-edge', name: 'Raw Edge', text: '+1.2 multiplier on every pull. You have 2 less stuffing.', fits: (r) => r.hpMax > 2, take: (r) => { r.hpMax -= 2; r.hp = Math.min(r.hp, r.hpMax); }, hooks: () => ({ stats: (s) => void (s.mult += 1.2) }) },
   { id: 'gathers', name: 'Gathers', text: 'When you pull, everything in the room stumbles toward the knot.', hooks: () => ({ stats: (s) => void (s.gather = 900) }) },
   { id: 'smocking', name: 'Smocking', text: 'Figures count twice.', hooks: () => ({ tally: (_w, t) => void (t.shape && (t.mult += t.shape.mult)) }) },
   { id: 'lockstitch', name: 'Lockstitch', text: 'Tears do not spring back. Nothing you take off them is lost.', hooks: () => ({ stats: (s) => void (s.bite = 0) }) },

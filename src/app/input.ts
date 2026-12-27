@@ -212,7 +212,7 @@ export class Input {
 
   private uiKey(code: string, repeat: boolean): void {
     const f = this.onUi;
-    if (!f || (this.shared && /^Key[WASDEQ]$/.test(code))) return;
+    if (!f || (this.shared && /^(Key[WASDEQ]|Space)$/.test(code))) return;
     const m: Record<string, UiAction> = {
       ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
       Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', KeyE: 'ok', Escape: 'back', Backspace: 'back', KeyQ: 'alt', Tab: 'tabR', BracketLeft: 'tabL', BracketRight: 'tabR',
@@ -235,12 +235,11 @@ export class Input {
   }
   private padless = false;
   private padAt = -1;
-  /** The one in somebody's hands: whichever was last touched, until another one is. */
+  /** The one in somebody's hands: whichever was last touched, until another one is. (Wheels, pedals and things that only think they are pads are asked last: some of them are never still.) */
   private whose(): Gamepad | null {
-    const all = this.pads(), busy = (p: Gamepad): boolean => p.buttons.some((b) => b.pressed || b.value > 0.5) || Math.hypot(p.axes[0] ?? 0, p.axes[1] ?? 0) > 0.55;
-    const now = all.find((p) => p.index === this.padAt);
-    if (now && busy(now)) return now;
-    const next = all.find((p) => p.mapping === 'standard' && busy(p)) ?? all.find(busy) ?? now ?? all.find((p) => p.mapping === 'standard') ?? all[0] ?? null;
+    const every = this.pads(), std = every.filter((p) => p.mapping === 'standard'), all = std.length ? std : every;
+    const busy = (p: Gamepad): boolean => p.buttons.some((b) => b.pressed || b.value > 0.5) || Math.hypot(p.axes[0] ?? 0, p.axes[1] ?? 0) > 0.55;
+    const now = all.find((p) => p.index === this.padAt), next = now && busy(now) ? now : all.find(busy) ?? now ?? all[0] ?? null;
     if (next && next.index !== this.padAt) {
       this.padAt = next.index;
       this.padPrev = [];

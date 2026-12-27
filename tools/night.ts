@@ -1,6 +1,7 @@
 // Plays whole nights with bots, map and all, and says how far they get, what stops them and how rooms pace out.
 // node tools/run.mjs tools/night.ts [nights=8] [skills=novice,average,skilled] [first seed=0] [loose threads=0]
 // Run several copies with different first seeds to use more cores; each prints its own totals.
+import { DT } from '../src/sim/types.ts';
 import { BOTS, Bot } from '../src/sim/bot.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
 import { MERCY, STALL, stallPrice, mercy, crossSeam, depthAt, mendSquare, newRun, patchSource, seamDepth } from '../src/run/run.ts';
@@ -59,6 +60,8 @@ for (const name of skills) {
       // A notion is for when things are going badly.
       if (run.notions.length && w.player.hp <= 2 && i % 240 === 0) inp.notion = true;
       w.step(inp);
+      // Seconds as they pass for somebody sitting there, with every freeze and slow moment in them: that is what quick work goes by.
+      w.n['real'] = (w.n['real'] ?? 0) + DT;
       for (const e of w.events) {
         if (e.e === 'pull') {
           tot.pulls++;
@@ -110,7 +113,7 @@ for (const name of skills) {
           equip(w, activePatches(run, PATCHES), kit(run));
           fight(w, run, s * 7 + 1, bosses[run.seams]!, 300);
           if (run.over) break;
-          const c = rng.pick(BINDINGS.filter((q) => !run.bindings.includes(q.id)));
+          const c = rng.pick(BINDINGS.filter((q) => !run.bindings.includes(q.id) && (q.fits?.(run) ?? true)));
           run.bindings.push(c.id);
           c.take?.(run);
         }
@@ -152,9 +155,9 @@ for (const name of skills) {
       }
       if (run.over) break;
       if (q.type === 'snarl' && run.notions.length < 2) run.notions.push(rng.pick(NOTIONS).id);
-      if (w.t < spec.par) quick++;
+      if ((w.n['real'] ?? 0) < spec.par) quick++;
       fought++;
-      const four = mendSquare(run, q, w.t < spec.par).four;
+      const four = mendSquare(run, q, (w.n['real'] ?? 0) < spec.par).four;
       if (four) {
         for (const z of four) z.block = true;
         const z = four.find((o) => o.patch && o.level < 2);

@@ -1,6 +1,7 @@
 // The outer loop: title, sewing box, night, morning, sewing box.
 import type { App } from './app.ts';
 import { TitleScene } from './scenes/title.ts';
+import { MapScene } from './scenes/map.ts';
 import { BoxScene } from './scenes/box.ts';
 import { Night } from './night.ts';
 import { notice, award, pause, settings, talk, choose, morningCard, type ChoiceOpt, type PauseTab } from './overlays.ts';
@@ -114,24 +115,47 @@ export class Game {
   private readonly shelf = new Shelf();
   private asked = false;
   private told = false;
+  private anything(): boolean {
+    return this.meta.nights > 0 || this.meta.learned.length > 0 || store.get('run') !== null;
+  }
+  /** A moment when nobody is in the middle of anything. */
+  private lull(): Promise<void> {
+    return new Promise((done) => {
+      const look = (): void => {
+        const s = this.app.scene;
+        if (!this.app.busy && !this.app.ui.modal && (s instanceof TitleScene || s instanceof BoxScene || s instanceof MapScene)) done();
+        else setTimeout(look, 400);
+      };
+      look();
+    });
+  }
   /** Is there a box of theirs on the other shelf, and is it further on than this one? Asked once, while the title is up. */
   private async reachUp(): Promise<void> {
     if (this.asked) return;
     this.asked = true;
-    const f = await this.shelf.open();
+    // It can take its time answering. What counts is how things stood when the page was opened: a first evening begun in the meantime does not make this the newer box.
+    const at = store.at(), had = this.anything(), f = await this.shelf.open();
     if (!this.shelf.ready) return this.nowhere();
-    const m = this.meta, here = m.nights > 0 || m.learned.length > 0 || store.get('run') !== null;
-    if (!f || f.text === packed() || (here && store.at() >= f.at)) return void (here && this.shelf.touch());
-    if (here || !(this.app.scene instanceof TitleScene)) {
+    const mine = (soon = false): void => {
+      this.shelf.held = false;
+      if (this.anything()) this.shelf.touch(soon);
+    };
+    if (!f || f.text === packed() || (had && at >= f.at)) return mine();
+    if (this.anything() || !(this.app.scene instanceof TitleScene)) {
+      await this.lull();
       const day = new Date(f.at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }), n = (k: number, w: string): string => `${k} ${w}${k === 1 ? '' : 's'}`;
       const i = await choose(this.app, {
-        title: 'You have another box', text: `It was last shut on ${day}, after ${n(f.nights, 'night')}${f.words ? ` and ${n(f.words, 'word')}` : ''}. This one has seen ${n(m.nights, 'night')}. There is only room for one of them.`,
+        title: 'You have another box', text: `It was last shut on ${day}, after ${n(f.nights, 'night')}${f.words ? ` and ${n(f.words, 'word')}` : ''}. This one has seen ${n(this.meta.nights, 'night')}. There is only room for one of them.`,
         options: [{ label: 'Open that one', note: 'This one is thrown away.' }, { label: 'Keep this one', note: 'That one is thrown away.' }],
       });
-      if (i === 1) return this.shelf.touch(true);
+      if (i === 1) return mine(true);
     }
+    // Whatever was going on here is over, and has nothing more to write down.
+    if (this.night) this.night.gone = true;
+    this.app.ui.clear();
     takeIn(unpack(f.text)!);
     store.set('at', String(f.at));
+    this.shelf.held = false;
     this.app.settings = loadSettings();
     this.app.apply();
     this.app.resize();

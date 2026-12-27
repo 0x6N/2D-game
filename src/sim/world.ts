@@ -763,7 +763,8 @@ export class World {
     const th = this.thread, n = th.strokes.length;
     if (n < 3 || th.strokes.every((s) => s.loaded)) return;
     const r = readShape(th.strokes.map((s) => ({ ...s, loaded: true })), this.levels).shape;
-    if (!r || r.id === 'cross' || r.id === 'running' || r.mult <= (th.shape?.mult ?? 0) || !r.strokes.includes(n - 1) || th.missed.has(r.id)) return;
+    // (All of it but one lunge; two, of a star. Four dodges in a row are not nearly a zigzag.)
+    if (!r || r.strokes.filter((k) => !th.strokes[k]!.loaded).length > (r.id === 'star' ? 2 : 1) || r.id === 'cross' || r.id === 'running' || r.mult <= (th.shape?.mult ?? 0) || !r.strokes.includes(n - 1) || th.missed.has(r.id)) return;
     th.missed.add(r.id);
     this.emit({ e: 'nearly', id: r.id, x: r.x, y: r.y, strokes: r.strokes.filter((k) => !th.strokes[k]!.loaded) });
   }
@@ -1304,6 +1305,7 @@ export class World {
     if (c.tear) {
       const { tear, dmg, swatch } = c.tear;
       sum.tear = { laced: th.lacedOf(tear), of: tear.eyelets.length, whip: forms.whipstitch !== undefined, swatch, times: dmg / Math.max(1, tally.total), felt: dmg };
+      if (tear.swatch !== null && !swatch && tear.stubborn < 1) sum.tear.wanted = { figure: tear.swatch, felt: tear.stubborn };
       if (c.tear.closes) tear.mending = true;
     }
     // Lay out what flies.

@@ -1248,7 +1248,10 @@ const lookingGlass = rule('looking-glass', 'Looking-Glass', 'Whatever you sew on
     for (const l of th.extend(sx, sy, ex, ey)) for (const e of w.enemies) if (loose(e) && pointInPolygon(e.x, e.y, l.poly)) hang(e, 'ringed', L);
     const bodies = [...w.enemies.filter((e) => loose(e) || e.toss), ...w.props.filter((p) => !p.yank && !p.dead && !p.def.hard && !p.def.pin && !p.strung), ...w.shots.filter((q) => !q.dead && !q.solid && !q.yank && !q.strung)];
     for (const e of bodies) {
-      if (e.strung || segCircle(sx, sy, ex + c * 24, ey + s * 24, e.x, e.y, e.r + st2.pierceRadius) < 0) continue;
+      if (segCircle(sx, sy, ex + c * 24, ey + s * 24, e.x, e.y, e.r + st2.pierceRadius) < 0) continue;
+      // It draws over there by the same rule as over here: through anything at all, caught already or not.
+      if (e.etype !== 'shot') z.loaded = true;
+      if (e.strung) continue;
       if (e.etype === 'enemy' && (e.def.guard?.(e, w, c, s) ?? 'ok') !== 'ok') continue;
       const u = (e.x - sx) * c + (e.y - sy) * s;
       th.touch(e, u, 0, 0);
@@ -1264,6 +1267,7 @@ const lookingGlass = rule('looking-glass', 'Looking-Glass', 'Whatever you sew on
       if (!t.open || t.dead || t.mending) continue;
       const hx = t.dx * (t.len / 2 + 6), hy = t.dy * (t.len / 2 + 6), h = segIntersect(sx, sy, ex + c * 24, ey + s * 24, t.x - hx, t.y - hy, t.x + hx, t.y + hy);
       if (!h) continue;
+      z.loaded = true;
       const x = sx + (ex + c * 24 - sx) * h.t, y = sy + (ey + s * 24 - sy) * h.t;
       let bi = -1, bd = 40 * 40;
       for (let i = 0; i < t.eyelets.length; i++) {

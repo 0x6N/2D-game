@@ -124,7 +124,9 @@ export class TitleScene implements Scene {
     this.corner?.remove();
     this.close?.();
   }
-  pause(): void {
+  pause(away = false): void {
+    // Looking away from the front door is not asking for anything.
+    if (away) return;
     this.o.onSettings();
   }
 
@@ -155,6 +157,8 @@ export class TitleScene implements Scene {
       this.cornerFor = app.input.hands;
       this.corner.replaceChildren(...rich(app.input.device === 'touch' ? 'Settings' : `Settings [[${app.input.label('pause')}]]`));
     }
+    // With a card up the letters of the keyboard are for the card.
+    app.input.shared = this.menu !== null && !app.ui.modal;
     if (!app.ui.modal) {
       app.hands(this.inp, w);
       // What presses a button does not pull a thread as well.

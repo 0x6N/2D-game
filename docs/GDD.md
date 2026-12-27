@@ -193,7 +193,7 @@ night with a thing they once said: say it over with the weight somewhere else, t
 
 ### What keeps, and what buttons are for
 
-* **The ragbag.** A new box can only deal the plain patches and a couple of fine ones. Two or three more join every morning (`src/run/ragbag.ts`).
+* **The ragbag.** A new box can only deal the plain patches and a couple of fine ones. Up to three more join of a morning, by how far she got (`src/run/ragbag.ts`).
 * **Needles, threads, pins on loan.** The first is affordable after the first night, the last after about ten good ones.
 * **Over the coat** (`src/content/coats.ts`): seventeen things to wear, cut from customers' off-cuts, for looks only. Every one is cut to leave the heart showing, and she goes back to
   just the coat for the last square, the mornings and the ending. This is where buttons go once everything useful is bought.

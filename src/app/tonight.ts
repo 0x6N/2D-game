@@ -35,7 +35,7 @@ export const sofar = (run: RunState, q: RunState['squares'][number], d: PatchDef
 export const doing = (run: RunState, id: string): string => {
   const d = run.stats.did?.[id], k = d && d[1] >= 4 ? d[0] / d[1] : 0;
   const of = ([[0.45, 'Half'], [0.3, 'A third'], [0.225, 'A quarter'], [0.175, 'A fifth'], [0.11, 'An eighth'], [0.07, 'A tenth'], [0.035, 'A twentieth']] as const).find(([n]) => k >= n);
-  return of ? `${of[1]} of every pull, so far.` : '';
+  return of ? `${of[1]} of every pull.` : '';
 };
 
 /** The patches at work, gathered by cloth. */
@@ -83,7 +83,7 @@ const sumList = (app: App, run: RunState, title: string, s: Sum): HTMLElement =>
   for (const p of by((q) => q.chips)) rows.push(line(whose(app, run, p.by, s), `${p.by === 'things' ? '' : p.chips > 0 ? '+' : '−'}${Math.round(Math.abs(p.chips))}`, true));
   for (const p of by((q) => q.mult)) rows.push(line(whose(app, run, p.by, s), `${p.mult > 0 ? '+' : '−'}${times(Math.abs(p.mult))}`));
   for (const p of by((q) => q.times - 1)) rows.push(line(whose(app, run, p.by, s), `×${p.times.toFixed(2).replace(/0$/, '').replace(/\.0?$/, '')}`));
-  const e = s.tear, why = e ? [e.laced ? `laced through ${e.laced} of ${e.of}` : '', e.whip ? 'whipstitched' : '', e.swatch ? 'and just what it asked for' : ''].filter(Boolean).join(', ') : '';
+  const e = s.tear, why = e ? [e.laced ? `laced through ${e.laced} of ${e.of}` : '', e.whip ? 'whipstitched' : '', e.swatch ? 'and just what it asked for' : '', e.wanted ? `and only ${e.wanted.felt < 0.4 ? 'a third' : 'half'} of it, because it wanted a ${PATTERNS[e.wanted.figure as PatternId]?.name ?? 'different figure'}` : ''].filter(Boolean).join(', ') : '';
   return h('div', null, h('h2', null, title), ...rows, h('div', { class: 'hand all' }, h('b', null, `${Math.round(s.chips)} × ${times(s.mult)}`), h('span', { class: 'mult' }, s.total.toLocaleString('en-GB')), ...(e && why ? [h('p', null, `The tear felt ${e.felt.toLocaleString('en-GB')}: ${why}.`)] : [])));
 };
 export const sums = (app: App, run: RunState): Node[] => {

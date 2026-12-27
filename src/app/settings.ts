@@ -65,11 +65,6 @@ export const store = {
   },
   /** A saved game was found that could not be read. Said once. */
   torn: false,
-  /** Forget what was written this time, and read the shelf again. */
-  reread(): void {
-    mem.clear();
-    store.frozen = false;
-  },
   set(k: string, v: string): void {
     const news = store.get(k) !== v;
     mem.set(k, v);

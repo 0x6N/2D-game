@@ -130,7 +130,7 @@ export default async (page, api) => {
         if (!host.on) { host.on = true; await page.addInitScript(() => {
           if (sessionStorage.getItem('refuse')) Storage.prototype.setItem = function (k, v) { if (this === window.localStorage) throw new DOMException('no', 'QuotaExceededError'); Object.getPrototypeOf(this); };
           if (!sessionStorage.getItem('host')) return;
-          const ref = { get: async () => { const s = sessionStorage.getItem('doc'); return { exists: !!s, data: () => (s ? JSON.parse(s) : undefined), metadata: { fromCache: false } }; }, set: async (d) => sessionStorage.setItem('doc', JSON.stringify(d)) };
+          const ref = { get: async () => { const late = Number(sessionStorage.getItem('late') ?? 0); if (late) await new Promise((r) => setTimeout(r, late)); const s = sessionStorage.getItem('doc'); return { exists: !!s, data: () => (s ? JSON.parse(s) : undefined), metadata: { fromCache: false } }; }, set: async (d) => sessionStorage.setItem('doc', JSON.stringify(d)) };
           window.claude = { use: async (n) => (n === 'db' ? { doc: (p) => (p === 'data/users/u_test/box' ? ref : null) } : n === 'user' ? { id: async () => 'u_test' } : null) };
         }); }
       };
@@ -150,6 +150,16 @@ export default async (page, api) => {
       await page.evaluate((d) => sessionStorage.setItem('doc', d), kept.replace(/"at":\d+/, '"at":7'));
       await fresh({ meta: JSON.stringify({ v: 1, nights: 9 }), at: '4102444800000' }); await wait(900);
       ok((await layers()).length === 0 && (await nights()) === 9, 'an older one is not mentioned', [await layers(), await nights()]);
+      // It can take its time. A first evening begun while it does is not the newer box, and hiding the page while the question is up answers nothing.
+      const far = kept.replace(/"at":\d+/, '"at":4102444800000');
+      await page.evaluate((d) => { sessionStorage.setItem('doc', d); sessionStorage.setItem('late', '2500'); }, far);
+      await fresh(); await page.evaluate(() => window.game.setOut(true)); await ff(2.6); await wait(3300); await ff(0.5); await wait(900);
+      ok((await doc()) === far, 'a night begun before the shelf has answered writes nothing over it');
+      ok((await layers()).includes('You have another box'), 'and somebody is asked, once she is out of the fight', await layers());
+      await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); await wait(300);
+      ok((await doc()) === far, 'looking away is not an answer');
+      await click('Open that one'); await ff(2);
+      ok((await nights()) === 3 && (await scene()) === 'TitleScene' && (await layers()).length === 0, 'then it is that one, and the evening that was begun is gone', [await nights(), await scene(), await layers()]);
       await page.evaluate(() => { sessionStorage.clear(); sessionStorage.setItem('refuse', '1'); });
       await page.reload(); await page.waitForFunction(() => window.app?.scene, null, { timeout: 60000 }); await api.manual(); await ff(1.2); await wait(400);
       ok((await layers()).includes('Nowhere to put things'), 'where nothing can be kept, somebody says so', await layers());

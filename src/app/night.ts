@@ -293,8 +293,8 @@ export class Night {
         m.foes[id] = (m.foes[id] ?? 0) + 1;
       } else if (e.e === 'hurt') {
         this.roomHurt += e.amount;
-        f['band'] = (f['band'] ?? 0) + e.amount;
-        s.hurt += e.amount;
+        f['band'] = (f['band'] ?? 0) + e.took;
+        s.hurt += e.took;
         // Whoever has cost her the most in this square is who gets the blame for it.
         const by = this.culprit(e.sx, e.sy, w);
         this.toll.set(by, (this.toll.get(by) ?? 0) + e.amount);
@@ -397,9 +397,10 @@ export class Night {
   /** A single thread, a still life, and a number. */
   private onePull(q: Square): void {
     const run = this.run, m = this.meta, rng = new Rng(q.seed), tier = Math.min(4, bandOf(q.r) + (rng.chance(0.3) ? 1 : 0));
-    const p = pickPuzzle(rng, tier, [...run.seen, ...Object.keys(m.trials)]), biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
-    run.seen.push(p.id);
+    const p = pickPuzzle(rng, tier, run.mode === 'daily' ? run.seen : [...run.seen, ...Object.keys(m.trials)]), biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
     this.puzzle(p, biome.floor, { ...biome.mood }, memoryLine(q.memory), (solved, tries) => {
+      // (Only now. Stopping half way and coming back is not a way of being asked something easier.)
+      run.seen.push(p.id);
       if (!m.memories.includes(q.memory)) m.memories.push(q.memory);
       if (solved && !(m.trials[p.id]! <= tries)) m.trials[p.id] = tries;
       this.mended(q, solved && tries <= 1);
@@ -633,11 +634,15 @@ export class Night {
     }
     const alive = run.hp > 0;
     if (alive) this.settled(q);
+    else {
+      // It cost her everything she had. That is so from now on, whatever is still to be seen of it.
+      run.over = 'fell';
+      this.by = 'keepsake';
+      this.save();
+    }
     await notice(this.app, '', `${c.result}${notes.length ? `\n\n*${notes.join(' ')}*` : ''}`, 'Go on', 'linen', undefined, true);
     await seen;
     if (alive) return this.map(idx(q.c, q.r));
-    run.over = 'fell';
-    this.by = 'keepsake';
     this.done(q);
   }
 
@@ -707,7 +712,7 @@ export class Night {
       crossSeam(run);
       run.hp = Math.min(run.hpMax, run.hp + mercy(run).seam);
       // Nobody needs a strip of binding for a quilt that is finished, unless there is somebody waiting at the top.
-      if (!run.over || (run.over === 'finished' && (run.mode === 'sleepless' || (!this.meta.done && this.meta.words.length >= SLOTS.length)))) (run.owe ??= {}).binding = true;
+      if (!run.over || (run.over === 'finished' && (run.mode === 'sleepless' || (run.mode === 'night' && !this.meta.done && this.meta.words.length >= SLOTS.length)))) (run.owe ??= {}).binding = true;
       this.save();
     };
     if (!b) {
@@ -765,7 +770,7 @@ export class Night {
 
   private async binding(): Promise<void> {
     const run = this.run, rng = this.rng('binding');
-    const three = rng.shuffle(BINDINGS.filter((b) => !run.bindings.includes(b.id))).slice(0, 3);
+    const three = rng.shuffle(BINDINGS.filter((b) => !run.bindings.includes(b.id) && (b.fits?.(run) ?? true))).slice(0, 3);
     if (!three.length) return;
     const i = await choose(this.app, { title: 'The seam holds', text: mercy(run).seam ? `${words(mercy(run).seam)} stuffing back, and enough binding left over for one good strip of it.` : 'Nothing to spare for you, this time, but there is enough binding left over for one good strip of it.', options: three.map((b) => ({ label: b.name, note: b.text, icon: this.app.ui.icon(`binding.${b.id}`, bindingIcon(b.id)) })) });
     const b = three[i]!;

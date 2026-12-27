@@ -210,6 +210,7 @@ export class App {
   /** Something that cannot be got into, or cannot go on. Better to be put back at the front door than left in the dark. */
   onStuck: (() => void) | null = null;
   private falls = 0;
+  private steady = 0;
   private stuck(e: unknown): void {
     console.error(e);
     // Not even the front door.
@@ -341,6 +342,8 @@ export class App {
     try {
       this.scene?.update(dt);
       this.trips = 0;
+      // Ten good seconds, and whatever it was is forgotten.
+      if (this.falls && ++this.steady > 600) this.falls = this.steady = 0;
     } catch (e) {
       if (++this.trips < 20) throw e;
       this.stuck(e);

@@ -43,6 +43,8 @@ export class Shelf {
   private due = 0;
   /** Things put here will still be here tomorrow. */
   ready = false;
+  /** Until it is settled whose box is whose, nothing is taken across. */
+  held = true;
 
   /** Looks for it, and at what is on it. Null: nothing there, or no such shelf. */
   async open(): Promise<Found | null> {
@@ -72,14 +74,14 @@ export class Shelf {
 
   /** Something has been written down here. It is taken across in a little while, or at once if everybody is leaving. */
   touch(soon = false): void {
-    if (!this.ready || store.frozen) return;
+    if (!this.ready || this.held || store.frozen) return;
     clearTimeout(this.due);
     if (soon) void this.carry();
     else this.due = window.setTimeout(() => void this.carry(), 4000);
   }
 
   private async carry(): Promise<void> {
-    if (!this.ref || store.frozen) return;
+    if (!this.ref || this.held || store.frozen) return;
     if (this.busy) return this.touch();
     const text = packed();
     if (text === this.put) return;

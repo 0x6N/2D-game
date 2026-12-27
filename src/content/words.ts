@@ -24,7 +24,10 @@ export const memoryLine = (id: string): string => byId.get(id)?.line ?? '';
 export const memorySource = (known: readonly string[] = []): ((rng: Rng, band: number) => string) => {
   const used = new Set<string>();
   return (rng, band) => {
-    const pool = MEMORY_LIST.filter((m) => m.band === band && !used.has(m.id));
+    const all = MEMORY_LIST.filter((m) => m.band === band);
+    let pool = all.filter((m) => !used.has(m.id));
+    // A night that does not end runs out of them. Then round again.
+    if (!pool.length) for (const m of (pool = all)) used.delete(m.id);
     if (!pool.length) return '';
     const m = rng.weighted(pool, (q) => (known.includes(q.id) ? 1 : 3));
     used.add(m.id);

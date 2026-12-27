@@ -250,11 +250,12 @@ export abstract class LastStage extends Directed {
   }
 
   protected *zoom(x: number, y: number, z: number, sec: number): Beat {
-    const a = { ...this.cam };
+    const a = { ...this.cam }, was = this.shape;
     yield* this.tween(sec, (k) => {
       this.cam.x = lerp(a.x, x, k);
       this.cam.y = lerp(a.y, y, k);
-      this.cam.zoom = lerp(a.zoom, z, k);
+      // (In whatever shape the window has turned into on the way.)
+      this.cam.zoom = (lerp(a.zoom, z, k) * this.shape) / was;
     });
   }
   protected *reach(x: number, y: number, sec: number): Beat {

@@ -248,6 +248,8 @@ export class RoomScene implements Scene {
       const a = this.world.arena, k = 1 / Math.max(a.w, a.h);
       this.won = this.pts.map((v) => Math.round((v * k + 0.5) * 1000) / 1000);
     } else if (e.e === 'clear') {
+      // Something that was still in the air when she came apart has shut the last of them. It does not make it any better.
+      if (this.deadT >= 0) return;
       this.endT = 0;
       // A puzzle has no tear to shut, but the colour comes back all the same.
       if (this.o.puzzle) {
