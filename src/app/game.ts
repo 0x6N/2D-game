@@ -42,7 +42,7 @@ import { newScraps } from '../run/ragbag.ts';
 import { say } from '../run/say.ts';
 import { said } from '../content/meant.ts';
 import { REEL, UNWIN } from '../art/box.ts';
-import { quiltText } from '../run/share.ts';
+import { nth, quiltText, terms } from '../run/share.ts';
 import { patchThumb } from './tonight.ts';
 import type { PatchDef } from '../run/types.ts';
 import { MEMORY_LIST } from '../content/words.ts';
@@ -358,7 +358,7 @@ export class Game {
   private async nightShift(): Promise<void> {
     const m = this.meta, day = new Date().toISOString().slice(0, 10), best = m.daily[day];
     const i = await choose(this.app, { title: 'Other nights', text: 'Wick has been round the lamp a few times and has picked things up.', options: [
-      { label: 'Tonight\'s Post', note: `The same quilt for everybody, today only. The Sharp, red cotton, nothing on loan, two threads left hanging (which only means that it is a little harder), and whatever you find.${best ? ` Your best today: **${best.toLocaleString('en-GB')}**.` : ''}` },
+      { label: 'Tonight\'s Post', note: `The same quilt for everybody, today only. The Sharp, red cotton, nothing on loan, two threads left hanging (which only means that it is a little harder), and whatever you find.${best ? ` Your best today: **${best.toLocaleString('en-GB')}**. This would be your ${nth((m.goes[day] ?? 0) + 1)} go.` : ''}` },
       { label: 'Sleepless', note: `It does not get light. When you finish a quilt there is another one underneath.${m.sleepless ? ` You have managed **${m.sleepless}** squares.` : ''}` },
       { label: 'Just an ordinary night, thank you' },
     ] });
@@ -367,7 +367,11 @@ export class Game {
       if (k === 0) return this.resume();
       if (k === 2) return;
     }
-    if (i === 0) this.start(new Night(this.app, m, { seed: hashString(`post:${day}`), night: m.nights + 1, mode: 'daily', looseThreads: 2, day }));
+    if (i === 0) {
+      const go = (m.goes[day] ?? 0) + 1;
+      m.goes = { [day]: go };
+      this.start(new Night(this.app, m, { seed: hashString(`post:${day}`), night: m.nights + 1, mode: 'daily', looseThreads: 2, day, go }));
+    }
     else if (i === 1) this.start(new Night(this.app, m, { seed: Math.floor(this.rng('sleepless').next() * 2e9), night: m.nights + 1, mode: 'sleepless', needle: m.needle, thread: m.thread, pins: this.pinned(), hanging: null }));
   }
 
@@ -562,7 +566,7 @@ export class Game {
     const s = run.stats, rec = this.meta.gallery[0]!, rows: [string, string][] = [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]];
     const most = Object.entries(s.did ?? {}).sort((a, b) => b[1][0] - a[1][0])[0];
     if (most && most[1][0] > 1 && PATCHES.has(most[0])) rows.splice(3, 0, ['What did the most', PATCHES.get(most[0])!.name]);
-    if (run.mode === 'daily') rows.unshift([`Tonight's Post, ${run.day ?? new Date().toISOString().slice(0, 10)}`, score(run).toLocaleString('en-GB')]);
+    if (run.mode === 'daily') rows.unshift([`Tonight's Post, ${run.day ?? new Date().toISOString().slice(0, 10)} (${terms(run)})`, score(run).toLocaleString('en-GB')]);
     void (run.over === 'finished' ? this.app.audio.sting('sting_win', 0.04, 5.2) : this.app.audio.sting('sting_fall', 0.15, 3));
     this.app.audio.play('dawn');
     const quilt = turnable(this.app, rec, 0.8);

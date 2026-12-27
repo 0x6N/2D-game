@@ -95,8 +95,10 @@ export interface RunState {
   looseThreads: number;
   /** Won and written down, but not handed over yet: something found, four corners to reinforce, a strip of binding to choose. */
   owe?: { found?: string; slip?: PatternId; four?: number[]; binding?: true };
-  /** Whose post this is: the day it was begun. */
+  /** Whose post this is: the day it was begun. And which go at it. */
   day?: string;
+  go?: number;
+  /** The most help there has been from Settings at any time tonight. 0 for none. */
   gentle: number;
   stats: RunStats;
   /** What was holding the seams that have been crossed tonight. */

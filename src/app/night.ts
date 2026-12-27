@@ -251,6 +251,7 @@ export class Night {
     w.hooks.push(...this.lastly());
     w.player.hp = Math.min(run.hp, w.stats.maxHp);
     this.inside = { w, hp: w.player.hp, run: run.hp };
+    this.helped();
     w.notion = () => {
       const id = run.notions[0], d = id ? notionById(id) : undefined;
       if (!d) return false;
@@ -259,6 +260,12 @@ export class Night {
       return true;
     };
     loosen(w, run.looseThreads, w.boss !== null);
+  }
+
+  /** Whether anybody has asked Settings to make it easier, at any time tonight. */
+  private helped(): void {
+    const s = this.app.settings;
+    this.run.gentle = Math.max(this.run.gentle, s.gentle, s.strongThread || s.speed < 1 ? 1 : 0);
   }
 
   /** Badges earned by what just happened. */
@@ -359,6 +366,7 @@ export class Night {
   /** Into the pocket. Safe to do twice: what is picked up after the last knot is counted then. */
   private bank(r: RoomResult): void {
     this.door = null;
+    this.helped();
     const run = this.run, n = r.world.n, hp = r.world.player.hp, b = (n['buttons'] ?? 0) - (n['banked'] ?? 0);
     n['banked'] = n['buttons'] ?? 0;
     run.buttons += b;

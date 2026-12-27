@@ -69,6 +69,8 @@ export interface Meta {
   /** Where she fell, and the thread still hanging there. */
   hanging: { band: number; path: number[]; beads: number } | null;
   daily: Record<string, number>;
+  /** How often the post of a day has been begun. */
+  goes: Record<string, number>;
   sleepless: number;
   seed: number;
 }
@@ -111,7 +113,7 @@ export interface QuiltRecord {
 export const newMeta = (): Meta => ({
   v: 1, nights: 0, full: 0, words: [], best: 0, done: false, doneOn: 0, buttons: 0, heard: {}, talked: {}, said: {}, tin: [], memories: [], patterns: {}, book: {}, patches: [], rag: [], foes: {},
   needles: ['sharp'], threads: ['cotton'], pins: [], worn: [], held: 0, coats: [], coat: '', needle: 'sharp', thread: 'cotton', pack: null, looseThreads: 0, maxLoose: 0, trials: {}, medals: [], learned: [], met: [], leant: {}, petted: 0, last: null,
-  bestPull: 0, bestHand: '', totals: { kills: 0, pulls: 0, beads: 0, hurt: 0, mended: 0, time: 0, sewn: 0, buttons: 0 }, gallery: [], chart: {}, kept: {}, hanging: null, daily: {}, sleepless: 0, seed: 1 + Math.floor(Math.random() * 2e9),
+  bestPull: 0, bestHand: '', totals: { kills: 0, pulls: 0, beads: 0, hurt: 0, mended: 0, time: 0, sewn: 0, buttons: 0 }, gallery: [], chart: {}, kept: {}, hanging: null, daily: {}, goes: {}, sleepless: 0, seed: 1 + Math.floor(Math.random() * 2e9),
 });
 
 const ADJ = ['Patient', 'Lopsided', 'Stubborn', 'Moonlit', 'Unlikely', 'Second-Best', 'Borrowed', 'Rainy', 'Upstairs', 'Quarrelsome', 'Buttoned', 'Mended', 'Sleepless', 'Small Hours', 'Crooked', 'Brave', 'Threadbare', 'Sunday', 'Long-Promised', 'Homemade', 'Left-Handed', 'Draughty', 'Slightly Singed', 'Two-Kettle'];

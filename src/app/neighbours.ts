@@ -272,12 +272,30 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
       }
     };
     const own = (kind: 'needle' | 'thread', id: string): boolean => (kind === 'needle' ? m.needles : m.threads).includes(id);
-    return [h('p', { class: 'small lead' }, ...rich(n ? `One cross for every needle and thread that have gone **all the way up** together. The more was left hanging, the closer it is worked. ${n} of ${NEEDLES.length * THREADS.length}.` : 'One cross for every needle and thread that go **all the way up** together. There is nothing on it yet. He has sharpened a pencil.')),
+    // What she has both of can be pressed, and is in her hands tonight: one need not walk over to Reel and remember which.
+    const cells: HTMLElement[] = [], tonight = h('span', null), now = (): void => {
+      for (const c of cells) c.classList.toggle('now', c.dataset['pair'] === `${m.needle}/${m.thread}`);
+      tonight.replaceChildren(...rich(`In hand tonight: **${NEEDLES.find((q) => q.id === m.needle)?.name}** and **${THREADS.find((q) => q.id === m.thread)?.name}**.${m.needles.length * m.threads.length > 1 ? ' Press another square to change them.' : ''}`));
+    };
+    const out: HTMLElement[] = [h('p', { class: 'small lead' }, ...rich(n ? `One cross for every needle and thread that have gone **all the way up** together. The more was left hanging, the closer it is worked. ${n} of ${NEEDLES.length * THREADS.length}.` : 'One cross for every needle and thread that go **all the way up** together. There is nothing on it yet. He has sharpened a pencil.')),
       h('div', { class: 'chart', style: `--n:${THREADS.length}` }, h('span', null), ...THREADS.map((t) => h('small', { class: own('thread', t.id) ? '' : 'not' }, t.name)),
         ...NEEDLES.flatMap((q) => [h('small', { class: `side ${own('needle', q.id) ? '' : 'not'}` }, q.name), ...THREADS.map((t) => {
           const up = (m.chart[`${q.id}/${t.id}`] ?? 0) - 1, c = app.ui.icon(`chart.${up < 0 ? 'no' : t.id}.${up < 0 ? 0 : Math.min(3, Math.ceil(up / 3))}`, cross(t.color, up), 1.5);
-          return h('div', { class: `sq ${last && last.needle === q.id && last.thread === t.id ? 'last' : ''}`, title: `${q.name}, ${t.name}: ${up < 0 ? 'not yet' : up ? `all the way up, with ${up} left hanging` : 'all the way up'}` }, c, up > 0 ? h('b', null, String(up)) : null);
+          const cls = `sq ${last && last.needle === q.id && last.thread === t.id ? 'last' : ''}`, title = `${q.name}, ${t.name}: ${up < 0 ? 'not yet' : up ? `all the way up, with ${up} left hanging` : 'all the way up'}`, inside = [c, up > 0 ? h('b', null, String(up)) : null];
+          if (!own('needle', q.id) || !own('thread', t.id)) return h('div', { class: cls, title }, ...inside);
+          const b = h('button', { class: `${cls} on`, title, onclick: () => {
+            m.needle = q.id;
+            m.thread = t.id;
+            app.audio.sfx('ui.ok', { bus: 'ui' });
+            now();
+          } }, ...inside);
+          b.dataset['pair'] = `${q.id}/${t.id}`;
+          cells.push(b);
+          return b;
         })]))];
+    out[0]!.append(' ', tonight);
+    now();
+    return out;
   }],
   ['Quilts', () => m.gallery.length ? [h('div', { class: 'quilts' }, ...m.gallery.map((q) => h('button', { class: 'cq on', onclick: () => openQuilt(app, q) }, sewnQuilt(app, q, 0.32), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. Best pull ${q.best.toLocaleString('en-GB')}.`))))] : [h('p', null, 'None yet.')]],
 ]);

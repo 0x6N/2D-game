@@ -17,6 +17,7 @@ import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSou
 import { buildBoss, buildWorld, makeRoom, strainAt } from '../src/run/rooms.ts';
 import { clothsOf, crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource } from '../src/run/run.ts';
 import { activePatches, equip, signed } from '../src/run/build.ts';
+import { nth, quiltText } from '../src/run/share.ts';
 import { bandOf, currentBand, fourPatch, linkOf, makeSquares, reachable, seamOpen, spreadFray } from '../src/run/quilt.ts';
 import { NEEDLES } from '../src/content/needles.ts';
 import { THREADS } from '../src/content/threads.ts';
@@ -502,6 +503,13 @@ test('a telephone held upright', () => {
     }
   }
   check(stood > 12, `and most of them did stand up (${stood} of 24)`);
+});
+test('the post says on what terms', () => {
+  const src = { patch: () => 'x', memory: () => '', rule: () => '' }, r = newRun({ seed: 5, night: 3, mode: 'daily', day: '2026-12-27', go: 2 }, src);
+  check(/27 December: [\d,]+ \(second go\)/.test(quiltText(r, 'x')), `which go it was (${quiltText(r, 'x').split('\n')[0]})`);
+  r.gentle = 2;
+  check(quiltText(r, 'x').includes('(second go, with some help)'), 'and whether there was help');
+  check([1, 6, 7, 11, 12, 13, 21, 22, 23, 111].map(nth).join() === 'first,sixth,7th,11th,12th,13th,21st,22nd,23rd,111th', 'and can count');
 });
 test('it is only rot', () => {
   const src = { patch: () => 'x', memory: () => '', rule: () => '' };

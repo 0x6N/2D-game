@@ -2152,7 +2152,7 @@ function* snatch(e: Enemy, w: World, st: Stage): Brain {
 const beat = (w: World): number => (w.hushT > 0 ? w.dt * 0.55 : w.dt);
 /** Up, over, and down, every one of them at once. `last`: and he lets go. */
 function* stamp(w: World, st: Stage, b: Batten, last = false): Brain {
-  const p = w.player, T = [1.2, 1, 0.85][st.act]!, up = b.up, x0 = b.x, y0 = b.y, z0 = b.z, on = BILL[b.cast.indexOf(w.rng.pick(up))]![3];
+  const p = w.player, T = [1.08, 0.86, 0.72][st.act]!, up = b.up, x0 = b.x, y0 = b.y, z0 = b.z, on = BILL[b.cast.indexOf(w.rng.pick(up))]![3];
   const X = clamp(p.x + p.vx * T * 0.4 - on, -400, 400), Y = clamp(p.y + p.vy * T * 0.4, st.act === 2 ? 70 : -110, 290);
   b.x = X;
   b.y = Y;
@@ -2404,7 +2404,7 @@ function* haul(e: Enemy, w: World, st: Stage, m: Mark, again: number): Brain {
 }
 /** "Not there." And when she is where he wants her: "And now stay there." The other one sees to both. */
 function* pat(e: Enemy, w: World, st: Stage, m: Mark, move: boolean): Brain {
-  const p = w.player, act = st.act, tell = [0.88, 0.78, 0.7][act]!;
+  const p = w.player, act = st.act, tell = [0.8, 0.68, 0.6][act]!;
   busy(e, 2);
   e.setAnim('raise');
   // Wherever it is that she is standing now, it is not that.
