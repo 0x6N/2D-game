@@ -13,7 +13,7 @@ import { looseHooks, loosen, raised } from '../src/run/loose.ts';
 import { NEEDLES } from '../src/content/needles.ts';
 import { threadById } from '../src/content/threads.ts';
 import { NOTIONS, notionById } from '../src/content/notions.ts';
-import type { RunState } from '../src/run/types.ts';
+import { FABRICS, type RunState } from '../src/run/types.ts';
 import type { World } from '../src/sim/world.ts';
 import type { Hooks } from '../src/sim/hooks.ts';
 import { Rng } from '../src/core/rng.ts';
@@ -99,7 +99,7 @@ for (const name of skills) {
   };
 
   for (let s = S0; s < S0 + N; s++) {
-    const run = newRun({ seed: 9000 + s * 77, night: 1, looseThreads: loose }, src), rng = new Rng(s + 5);
+    const run = newRun({ seed: 9000 + s * 77, night: 1, looseThreads: loose, ...(process.env['PACK'] ? { pack: FABRICS[s % FABRICS.length] } : {}) }, src), rng = new Rng(s + 5);
     let guard = 0;
     while (!run.over && guard++ < 80) {
       const b = currentBand(run), opts = reachable(run), inBand = run.squares.filter((o) => o.state === 'mended' && bandOf(o.r) === b);
