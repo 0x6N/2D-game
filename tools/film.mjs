@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 const a = Object.fromEntries(process.argv.slice(2).map((s) => s.split('=')));
 const o = { kind: 'room', id: 'garden', seed: 3, d: 2, skill: 'skilled', warm: 3, frames: 9, every: 5, cols: 3, zoom: 1, w: 1280, h: 720, tag: 'film', needle: 'sharp', thread: 'cotton', patches: '', mended: 0, hp: 0, ...a };
 for (const k of ['seed', 'd', 'warm', 'frames', 'every', 'cols', 'zoom', 'w', 'h', 'mended', 'hp']) o[k] = Number(o[k]);
-const base = process.env.FILM_DIR ?? '/tmp/claude-0/s/388758625760/scratchpad';
+const base = process.env.FILM_DIR ?? 'shots';
 const out = `${base}/${o.tag}`;
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const r = await build({ entryPoints: ['src/dev/harness.ts'], bundle: true, write: false, format: 'iife', target: 'es2022', loader: { '.json': 'json', '.css': 'empty', '.woff2': 'empty' } });

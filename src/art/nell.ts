@@ -1040,6 +1040,13 @@ const hand = (name: NellPose): Hand => {
   return q;
 };
 
+/** Works out the next way of holding that hand, if there is one still to do. A quarter of a second each: for doing beforehand, while nobody is looking. */
+export const thinkOfNell = (): boolean => {
+  const next = (Object.keys(HOLDS) as NellPose[]).find((n) => !hands.has(n));
+  if (next) hand(next);
+  return !!next;
+};
+
 const LINEN = { color: 0xd9ae90, weave: Weave.Linen, lift: 0.7, shadow: 0.6, pitch: 1.9 };
 const details = (e: Emb, h: Hand, id: number, over?: (e: Emb, h: Hand) => void): void => {
   if (id < 5) {

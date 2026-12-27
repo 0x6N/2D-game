@@ -122,6 +122,7 @@ export class RoomScene implements Scene {
     if (o.patches) {
       this.hud.wear(o.patches.map((p) => ({ id: p.id, on: p.on, el: patchThumb(app, p.id, p.fabric) })));
       for (const p of o.patches) app.r.atlas.define(`pat/${p.id}`, (e) => patchFace(e, p.id, p.fabric, 0.5), 1.5);
+      app.r.atlas.warm((n) => n.startsWith('pat/'));
     }
     if (o.puzzle) this.hud.el.style.display = 'none';
     this.hud.notions = o.notions ?? null;

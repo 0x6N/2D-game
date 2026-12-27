@@ -29,7 +29,8 @@ Real input works: `page.mouse.move/down/up/click`, `page.keyboard.press`. `windo
 | `window.autopilot('player')` | A bot plays every fight: novice, average, skilled, expert, newcomer, player, veteran, careless; `''` to stop |
 | `window.game.meta`, `window.app.run`, `window.app.scene` | What the box remembers, tonight, and what is on |
 
-A fresh browser context is a first-time player. `tools/playthrough.mjs` is an example that plays several squares.
+A fresh browser context is a first-time player. `tools/uitest.mjs` presses every kind of button there is (`ONLY=pad,help` for some of it), and `tools/campaign.mjs` plays the whole story from the title to
+the epilogue by itself, looking for anything that is stuck, empty or cut off.
 
 ## Pictures of one thing
 
@@ -44,6 +45,7 @@ A fresh browser context is a first-time player. `tools/playthrough.mjs` is an ex
     node tools/run.mjs tools/gates.ts 3,9 6 average       # rooms, with exploit bots (masher, poker, pinger)
     node tools/run.mjs tools/boss.ts smother 10           # one boss
     node tools/run.mjs tools/patches.ts denim 6 6         # what patches are worth inside real builds
+    node tools/run.mjs tools/builds.ts                    # the same at three depths, in the builds people really end up with
     node tools/run.mjs tools/solve.ts check all           # proves the One Pull puzzles can be done, and how hard they are to stumble on
 
 `newcomer`, `player` and `veteran` have a person's attention (they miss things); the others never miss a threat and flatter the game.

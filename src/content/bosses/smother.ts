@@ -334,8 +334,8 @@ const stepHug = (w: World, s: Smother, dt: number): void => {
   p.x = q.x;
   p.y = q.y;
   w.n['smother.squeeze'] = 1;
-  // The last of them is the smallest, and holds on much the hardest.
-  w.hurt(s.ph === 2 ? 2 : 1, e.x, e.y);
+  // The last of them is the smallest, and holds on much the hardest. (Not so hard as to finish anybody who had two left.)
+  w.hurt(s.ph === 2 && p.hp !== 2 ? 2 : 1, e.x, e.y);
   w.n['smother.squeeze'] = 0;
   s.grace = 2;
   interrupt(w, s, 'content', 0.95);

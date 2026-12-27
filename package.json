@@ -1,6 +1,6 @@
 {
   "name": "whipstitch",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "WHIPSTITCH - string them up, pull it tight. A complete 2D action roguelite set inside a quilt.",

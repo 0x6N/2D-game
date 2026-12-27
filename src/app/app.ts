@@ -155,6 +155,9 @@ export class App {
   /** What Pocket has on over the coat (art/coats.ts). Story scenes take it off again. */
   coat = '';
 
+  /** Something slow to get out of the way the next time the lights are down. */
+  meanwhile: (() => void) | null = null;
+
   /** Fade out, swap, fade in. */
   go(make: () => Scene, speed = 1): void {
     this.fadeTo = 1;
@@ -166,6 +169,8 @@ export class App {
       if (this.r.atlas.fill > 0.66) this.r.atlas.reset();
       this.input.flush();
       dress(this.r.atlas, this.coat);
+      this.meanwhile?.();
+      this.meanwhile = null;
       this.scene = make();
       this.fadeTo = 0;
       if (!this.looked && !this.manual && !this.autopilot) {
@@ -198,10 +203,11 @@ export class App {
     requestAnimationFrame(tick);
   }
 
-  private readonly pace = { n: 0, sum: 0, was: 0, vain: 0, from: 1, done: false, good: 0, rises: 0, up: 99 };
+  private readonly pace = { n: 0, sum: 0, slow: 0, was: 0, vain: 0, from: 1, done: false, good: 0, cap: 1, age: 99 };
   /**
    * Quietly lowers the resolution if the machine cannot keep up, a second at a time, and sees whether that helped.
    * If it never does, then the picture was not the trouble (a screen that only does thirty, a laptop saving its battery), and it is put back as it was.
+   * One bad second is a hiccup, and says nothing: three together are the machine. A size that turned out too much the moment it was tried again is not tried a third time.
    */
   private govern(dt: number): void {
     const g = this.pace;
@@ -215,37 +221,37 @@ export class App {
     if (++g.n < 60) return;
     const mean = g.sum / g.n;
     g.n = g.sum = 0;
-    g.up++;
+    g.age++;
     if (g.was) {
       if (mean < g.was * 0.93 || mean < 0.0171) {
         g.vain = 0;
         g.from = this.autoScale;
-        store.set('scale', g.from.toFixed(3));
       } else if (++g.vain >= 3) {
         g.done = true;
         this.autoScale = g.from;
-        store.set('scale', g.from.toFixed(3));
         return this.resize();
       }
       g.was = 0;
     }
     if (mean > 0.0178) {
       g.good = 0;
-      if (this.autoScale < 0.46) return;
-      // Tried it higher a moment ago, and that was too much: then this is what it can do.
-      if (g.up < 6) g.rises = 9;
+      if (++g.slow < (mean > 0.03 ? 1 : 3) || this.autoScale < 0.46) return;
+      if (g.age <= 6) g.cap = this.autoScale * 0.8;
+      g.slow = 0;
       g.was = mean;
       this.autoScale *= 0.8;
-      this.resize();
-    } else if (mean < 0.0175 && this.autoScale < 1 && ++g.good >= 20 && g.rises < 2) {
-      // Twenty quiet seconds: perhaps it was only a bad patch.
-      g.good = g.vain = g.up = 0;
-      g.rises++;
-      this.autoScale = Math.min(1, this.autoScale * 1.25);
-      g.from = this.autoScale;
-      store.set('scale', g.from.toFixed(3));
-      this.resize();
+      return this.resize();
     }
+    g.slow = 0;
+    if (mean > 0.0175 || ++g.good < 20) return;
+    // Twenty quiet seconds. This is what the machine can do, for next time; and perhaps it can do more than it could.
+    g.good = 0;
+    store.set('scale', this.autoScale.toFixed(3));
+    if (this.autoScale >= Math.min(1, g.cap * 0.999)) return;
+    g.vain = g.age = 0;
+    this.autoScale = Math.min(1, this.autoScale * 1.25);
+    g.from = this.autoScale;
+    this.resize();
   }
 
   frame(dt: number): void {

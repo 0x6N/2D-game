@@ -27,6 +27,7 @@ import type { Meta } from '../run/meta.ts';
 import { Rng, hashString } from '../core/rng.ts';
 import { KEEPSAKE_LIST, memoryLine, memorySource } from '../content/words.ts';
 import { FABRIC } from '../art/fabrics.ts';
+import { thinkOfNell } from '../art/nell.ts';
 import type { SimEvent } from '../sim/events.ts';
 import type { Enemy } from '../sim/ents.ts';
 import { patchIcon } from '../art/icons.ts';
@@ -116,6 +117,8 @@ export class Night {
     this.app.audio.play('map');
     this.app.audio.mix({ main: 1, lift: 0.4 });
     this.app.audio.prepare(BIOMES[BAND_ORDER[Math.min(3, run.seams)]!].music);
+    // She is coming, some night or other, and her hand takes some working out: one way of holding it each time the lights are down.
+    if (!this.meta.done && run.seams >= 1) this.app.meanwhile = thinkOfNell;
     this.app.go(() => new MapScene(this.app, run, {
       patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.saying(b)),
       memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, learned: this.meta.learned, intro: this.meta.nights === 0 && !run.seams ? STAKES : undefined,
