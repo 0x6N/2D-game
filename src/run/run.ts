@@ -24,8 +24,11 @@ export const clothsOf = (seed: number, pack?: Fabric): Fabric[] => {
   return pack ? [pack, ...rest.slice(0, 3)] : rest.slice(0, 4);
 };
 
+/** How much stuffing there is in a night: what she sets out with, and what comes back at a seam, over tea and for buttons. */
+export const MERCY = { hp: 6, seam: 2, tea: 3, mushroom: 2 };
+
 export const newRun = (o: NewRun, src: QuiltSource): RunState => ({
-  v: 1, seed: o.seed, night: o.night, mode: o.mode ?? 'night', clock: 0, hp: o.hp ?? 6, hpMax: o.hp ?? 6, buttons: 0, bindings: [],
+  v: 1, seed: o.seed, night: o.night, mode: o.mode ?? 'night', clock: 0, hp: o.hp ?? MERCY.hp, hpMax: o.hp ?? MERCY.hp, buttons: 0, bindings: [],
   cloths: clothsOf(o.seed, o.pack), squares: makeSquares(o.seed, src, clothsOf(o.seed, o.pack)), at: -1, seams: 0, bosses: [], biomes: [],
   needle: o.needle ?? 'sharp', thread: o.thread ?? 'cotton', notions: [], slips: {}, mem: {}, sewn: [], pins: o.pins ?? [],
   looseThreads: o.looseThreads ?? 0, gentle: o.gentle ?? 0,

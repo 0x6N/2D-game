@@ -3,7 +3,7 @@
 // Run several copies with different first seeds to use more cores; each prints its own totals.
 import { BOTS, Bot } from '../src/sim/bot.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
-import { crossSeam, depthAt, mendSquare, newRun, patchSource, seamDepth } from '../src/run/run.ts';
+import { MERCY, crossSeam, depthAt, mendSquare, newRun, patchSource, seamDepth } from '../src/run/run.ts';
 import { activePatches, equip, isHeirloom } from '../src/run/build.ts';
 import { PRESS, STRAIN, buildBoss, buildWorld, makeRoom } from '../src/run/rooms.ts';
 import { NIGHT, SEAM_COST, bandOf, currentBand, previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
@@ -17,10 +17,10 @@ import type { Hooks } from '../src/sim/hooks.ts';
 import { Rng } from '../src/core/rng.ts';
 
 const N = Number(process.argv[2] ?? 8), skills = (process.argv[3] ?? 'novice,average,skilled').split(','), S0 = Number(process.argv[4] ?? 0), loose = Number(process.argv[5] ?? 0);
-// Try other settings without editing anything: HP=5 PRESS='{"breath":100}' STRAIN='{"grow":1.17}' node tools/run.mjs tools/night.ts ...
+// Try other settings without editing anything: MERCY='{"seam":1}' PRESS='{"breath":100}' STRAIN='{"grow":1.17}' node tools/run.mjs tools/night.ts ...
 Object.assign(PRESS, JSON.parse(process.env['PRESS'] ?? '{}'));
 Object.assign(STRAIN, JSON.parse(process.env['STRAIN'] ?? '{}'));
-const HP = Number(process.env['HP'] ?? 6);
+Object.assign(MERCY, JSON.parse(process.env['MERCY'] ?? '{}'));
 const ruleOf = (rng: Rng, band: number, type: string): string => {
   const pool = [...RULES.values()].filter((r) => r.bands.includes(band));
   return (type !== 'patch' && type !== 'snarl') || !pool.length || !rng.chance(type === 'snarl' ? 0.35 : 0.2) ? '' : rng.weighted(pool, (r) => r.weight).id;
@@ -94,7 +94,7 @@ for (const name of skills) {
   };
 
   for (let s = S0; s < S0 + N; s++) {
-    const run = newRun({ seed: 9000 + s * 77, night: 1, looseThreads: loose, hp: HP }, src), rng = new Rng(s + 5);
+    const run = newRun({ seed: 9000 + s * 77, night: 1, looseThreads: loose }, src), rng = new Rng(s + 5);
     let guard = 0;
     while (!run.over && guard++ < 80) {
       const b = currentBand(run), opts = reachable(run), inBand = run.squares.filter((o) => o.state === 'mended' && bandOf(o.r) === b);
@@ -108,7 +108,7 @@ for (const name of skills) {
           equip(w, activePatches(run, PATCHES), kit(run));
           fight(w, run, s * 7 + 1, bosses[run.seams]!, 300);
           if (run.over) break;
-          run.hp = Math.min(run.hpMax, run.hp + 2);
+          run.hp = Math.min(run.hpMax, run.hp + MERCY.seam);
           const c = rng.pick(BINDINGS.filter((q) => !run.bindings.includes(q.id)));
           run.bindings.push(c.id);
           c.take?.(run);
@@ -120,9 +120,9 @@ for (const name of skills) {
       const top = Math.max(-1, ...inBand.map((q) => q.r % 3)), climb = want - inBand.length <= 2 - top;
       const q = opts.filter((o) => bandOf(o.r) === b || run.hp <= 2).map((o) => ({ o, s: (o.patch ? 1 : 0) + (o.patch && previewLink(run, o, wild).matched ? 1.4 : 0) + (climb && o.r % 3 > top ? 5 : 0) + (o.type === 'snarl' ? 0.2 : 0) + (o.type === 'tea' ? (run.hp <= 3 ? 4 : -1) : 0) + (o.type === 'stall' ? (run.buttons > 40 ? 0.8 : -0.6) : 0) + rng.next() * 0.8 })).sort((x, y) => y.s - x.s)[0]?.o ?? opts[0]!;
       if (q.type === 'tea' || q.type === 'stall' || q.type === 'keepsake' || q.type === 'onepull') {
-        if (q.type === 'tea') run.hp = Math.min(run.hpMax, run.hp + 3);
+        if (q.type === 'tea') run.hp = Math.min(run.hpMax, run.hp + MERCY.tea);
         else if (q.type === 'stall') {
-          if (run.buttons >= 18 && run.hp < run.hpMax) (run.buttons -= 18), (run.hp = Math.min(run.hpMax, run.hp + 2));
+          if (run.buttons >= 18 && run.hp < run.hpMax) (run.buttons -= 18), (run.hp = Math.min(run.hpMax, run.hp + MERCY.mushroom));
           if (run.buttons >= 18 && run.notions.length < 2) (run.buttons -= 18), run.notions.push(rng.pick(NOTIONS).id);
         }
         const four = mendSquare(run, q, q.type === 'onepull').four;
