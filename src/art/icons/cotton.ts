@@ -135,17 +135,20 @@ export const COTTON_ICONS: Record<string, Icon> = {
     p.fluff(-15.6, -11.4, 6.2, 0.4);
     p.bead(-7.4, -19.6, 1.4, 0xe9e2f0).bead(-19.6, -1.4, 1.3, 0xe9e2f0).bead(-13.4, 2.4, 1, 0xe9e2f0);
   }),
-  // The long hand is a needle, and threaded.
-  'stitch-in-time': icon((p) => {
-    const rim = S.ellipse(0, 4, 18.6, 18.6, 0, 36), face = S.ellipse(0, 4, 14.2, 14.2, 0, 32), bow = S.arc(0, -18.6, 4.6, 4, 0, Math.PI * 2);
-    p.line(bow, INK, 4.8).line(bow, HONEY, 2.4);
-    p.under(rim).body(rim, HONEY, 4, Weave.Silk, 1).body(face, IVORY, 2, Weave.Linen);
-    for (let i = 0; i < 4; i++) p.line(S.pts(Math.cos(i * 1.571) * 9.8, 4 + Math.sin(i * 1.571) * 9.8, Math.cos(i * 1.571) * 13, 4 + Math.sin(i * 1.571) * 13), INK, 2.3, 0);
-    p.line(S.pts(0, 4, -7, -0.6), INK, 3.4);
-    // It would not fit in the case.
-    p.line(S.curve(S.pts(-9.4, 19.6, -15, 23.5, -21, 21, -22, 14)), RED, 2);
-    p.line(S.pts(-10.4, 21.4, 13.6, -19), INK, 5.4).line(S.pts(-10, 20.8, 13, -18), STEEL, 3).line(S.pts(-8.8, 18.8, -7, 15.8), INK, 1.2, 0);
-    p.bead(0, 4, 2.6, HONEY);
+  // Half undone, and off.
+  'on-the-fly': icon((p) => {
+    for (const k of [-1, 1]) {
+      const wing = S.pts(k * 4, -3, k * 10.5, -14, k * 22.4, -18, k * 20.6, -10.4, k * 22, -6.6, k * 17.6, -1.6, k * 17.4, 2.6, k * 11, 5.4, k * 4, 6);
+      p.under(wing).body(wing, IVORY, 6);
+      p.line(S.pts(k * 8, -3.4, k * 18.4, -12.6), 0xc9bda6, 1.7, 0.1).line(S.pts(k * 8, 0.6, k * 17.4, -5), 0xc9bda6, 1.7, 0.1);
+    }
+    const side = (k: number): number[] => S.pts(k * 10.6, -22, k * 5.4, -22, k * 0.4, -1, k * 0.4, 22, k * 5.4, 22, k * 5.4, 0.6);
+    for (const k of [-1, 1]) p.under(side(k), 1.6);
+    for (const k of [-1, 1]) p.body(side(k), DUCK, 3);
+    for (let y = 7; y < 21.5; y += 3.1) p.line(S.pts(-2.7, y, 2.7, y), STEEL, 2, 0.1);
+    for (let i = 0; i < 6; i++) for (const k of [-1, 1]) p.line(S.pts(k * (5.2 - i * 0.84), -20 + i * 3.5, k * (2.9 - i * 0.84), -20.4 + i * 3.5), STEEL, 1.9, 0.1);
+    const slide = S.rect(-4.4, -2.4, 8.8, 7.4, 2), pull = S.rect(-2.2, 5, 4.4, 10.4, 1.6);
+    p.under(slide, 1.4).under(pull, 1.4).body(pull, HONEY, 3, Weave.Silk, 1).body(slide, HONEY, 4, Weave.Silk, 1);
   }),
   // It was somebody else's first, and it has been mended.
   'hand-me-down': icon((p) => {

@@ -74,7 +74,7 @@ export const VELVET: PatchDef[] = [
     // BIG, living dangerously: do not drink the tea.
     // Weight: Bots start every bench with plenty of stuffing, so unmatched it weighs 0. It is half as much again whenever it is on.
     id: 'stage-fright', name: 'Stage Fright', fabric: 'velvet', rarity: 'plain',
-    text: 'While you have 2 stuffing or less, pulls are worth half as much again.', matched: 'At 3 or less.',
+    text: 'While you have 2 stuffing or less, pulls are worth {half as much again|twice as much}.', matched: 'At 3 or less.',
     make: (c) => {
       const on = (w: World): boolean => w.player.hp <= (c.matched ? 3 : 2);
       let was = false, worn = 0;
@@ -94,7 +94,7 @@ export const VELVET: PatchDef[] = [
     // FIGURES, BIG: the figure first, then the biggest thing in the room. Every better figure is another go.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +12/+12%, +10/+10%, +7/+7%. tools/patches.ts does not see the figure being finished.
     id: 'loud-shirt', name: 'Loud Shirt', fabric: 'velvet', rarity: 'plain',
-    text: 'Finish a figure, and the next thing you string counts double.', matched: 'And everything loose nearby stops to stare.',
+    text: 'Finish a figure, and the next {thing you string counts|2 things you string count} double.', matched: 'And everything loose nearby stops to stare.',
     make: (c) => {
       const star = new WeakMap<Ent, Thread>();
       let due = 0, at = -1;
@@ -156,14 +156,14 @@ export const VELVET: PatchDef[] = [
     // COMFORT, FIGURES: a figure on the thread is a shield in the hand. Pull it when it is worth most, or when something is about to
     // land on you?
     id: 'swagger-coat', name: 'Swagger Coat', fabric: 'velvet', rarity: 'plain',
-    text: 'Nothing can touch you for 1 second after you pull a figure.', matched: 'For 2 seconds.',
+    text: 'Nothing can touch you for {1 second|2 seconds} after you pull a figure.', matched: 'For {1.5} seconds.',
     make: (c) => {
       let until = -1, on = false, beat = 0, layers = 0;
       return {
         roomStart: () => void layers++,
         pull: (w, q, th) => {
           if (th !== w.thread || !q.tally.shape) return;
-          until = w.t + (c.matched ? 2 : 1) * c.lv * Math.max(1, layers);
+          until = w.t + (c.matched ? 1.5 : 1) * c.lv * Math.max(1, layers);
           if (!on) flash(w, 'swagger-coat', w.player.x, w.player.y);
           on = true;
         },
@@ -192,7 +192,7 @@ export const VELVET: PatchDef[] = [
     // FIGURES, QUICK: never the same thing twice, until there is nothing left to wear.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +9/+17%, +9/+17%, +5/+10%. tools/patches.ts has nothing left on its rail.
     id: 'quick-change', name: 'Quick Change', fabric: 'velvet', rarity: 'plain',
-    text: 'Each figure counts double the first time you pull it in a square.', matched: 'Three times over.',
+    text: 'Each figure counts {double|three times over} the first time you pull it in a square.', matched: '{Three|Five} times over.',
     make: (c) => {
       // Everything clean and on its hanger. What has been worn goes in the basket.
       const rail = new Set<ShapeId>();
@@ -212,7 +212,7 @@ export const VELVET: PatchDef[] = [
     // QUICK, living dangerously: go at whatever is coming at you.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +7/+11%, +10/+15%, +2/+3%. Bots only lunge into a blow by accident.
     id: 'third-musketeer', name: 'Third Musketeer', fabric: 'velvet', rarity: 'plain',
-    text: 'Anything you lunge through while it is winding up to strike adds +0.8 multiplier to the pull.', matched: '+1.2 each.',
+    text: 'Anything you lunge through while it is winding up to strike adds {+0.8} multiplier to the pull.', matched: '{+1.2} each.',
     make: (c) => {
       const caught = new WeakSet<Ent>();
       return {
@@ -235,7 +235,7 @@ export const VELVET: PatchDef[] = [
   {
     // BUTTONS, COMFORT: the hardest thing to do in a fight is nothing.
     id: 'take-a-bow', name: 'Take a Bow', fabric: 'velvet', rarity: 'plain',
-    text: 'Stand still for 1 second after shutting a tear and 5 buttons are thrown to you.', matched: 'And nothing can touch you while you do.',
+    text: 'Stand still for 1 second after shutting a tear and {5} buttons are thrown to you.', matched: 'And nothing can touch you while you do.',
     make: (c) => {
       let due = 0, by = 0, held = 0, at = -1, beat = 0;
       const bowing = (w: World): boolean => w.player.state === 'free' && !w.player.moving && w.player.hurtT > 0.25;
@@ -274,7 +274,7 @@ export const VELVET: PatchDef[] = [
   {
     // SETS: four of a kind, and then stop at one that is not.
     id: 'odd-sock', name: 'Odd Sock', fabric: 'velvet', rarity: 'plain',
-    text: 'A Matched set with exactly one odd one out in it counts three times over.', matched: 'Four times over.',
+    text: 'A Matched set with exactly one odd one out in it counts {three|five} times over.', matched: '{Four|Seven} times over.',
     make: (c) => {
       const odd = (t: Tally): boolean => {
         const k = MATERIALS.map((m) => t.kinds[m]);
@@ -290,7 +290,7 @@ export const VELVET: PatchDef[] = [
   {
     // FIGURES, SETS: both hands at once.
     id: 'curtain-call', name: 'Curtain Call', fabric: 'velvet', rarity: 'fine',
-    text: 'A pull with both a figure and a set in it is worth half as much again.', matched: 'Twice as much.',
+    text: 'A pull with both a figure and a set in it is worth {half as much again|twice as much}.', matched: '{Twice|Three times} as much.',
     make: (c) => {
       const both = (t: Tally): boolean => t.shape !== null && t.set !== null;
       let worn = 0;
@@ -308,7 +308,7 @@ export const VELVET: PatchDef[] = [
   {
     // BUTTONS, ANCHORS: where you end is where the money falls, and then you have to not walk on it.
     id: 'costume-jewellery', name: 'Costume Jewellery', fabric: 'velvet', rarity: 'fine',
-    text: 'Buttons stay where they fall, and each one left lying adds +0.08 multiplier to pulls, up to +4.', matched: '+0.15 each, up to +6.',
+    text: 'Buttons stay where they fall, and each one left lying adds {+0.08} multiplier to pulls, up to {+4}.', matched: '{+0.15} each, up to {+6}.',
     make: (c) => {
       const turn = calls(), lying = (w: World): number => w.pickups.reduce((n, k) => n + (k.kind === 'button' && !k.dead ? k.value : 0), 0);
       let reach = 0;
@@ -343,7 +343,7 @@ export const VELVET: PatchDef[] = [
     // DROPPED THREAD, BIG, living dangerously: go down where there are plenty of them to see it, then get up and thank them all for coming.
     // Weight: Only for a thread that has been dropped: that one pull is worth twice as much, matched three times. Weighs 0 for whoever is never hit.
     id: 'fainting-couch', name: 'Fainting Couch', fabric: 'velvet', rarity: 'fine',
-    text: 'A thread knocked out of your hand strings every creature in the room as it falls.', matched: 'And each of them counts double.',
+    text: 'A thread knocked out of your hand strings every creature in the room as it falls{|, and each of them counts double}.', matched: 'And each of them counts {double|three times over}.',
     make: (c) => {
       let seen: World['fallen'] = null, layers = 0;
       /** Who has come running, and where there is room for them to stand. */
@@ -396,9 +396,10 @@ export const VELVET: PatchDef[] = [
     // FIGURES, LOOPS: a cross under a snowflake under a star.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +8/+24%, +6/+18%, +6/+17%. Bots draw one figure at a time.
     id: 'petticoats', name: 'Petticoats', fabric: 'velvet', rarity: 'fine',
-    text: 'Every figure on your thread counts, not only the best one.', matched: 'And the lesser ones count {three|six} times over.',
+    text: 'Every figure on your thread counts, not only the best one{|, and the lesser ones count double}.', matched: 'And the lesser ones count {three|six} times over.',
     make: (c) => {
       const under = (w: World, t: Tally): PatternHit[] => (t.shape ? figures(w, t.thread).filter((q) => q.id !== t.shape!.id) : []);
+      let told: Cinch | null = null;
       return {
         tally: (w, t) => {
           for (const q of under(w, t)) {
@@ -407,7 +408,14 @@ export const VELVET: PatchDef[] = [
             if (!t.patterns.some((o) => o.id === q.id)) t.patterns.push({ ...q, mult: n });
           }
         },
-        pull: (w, q) => void (q.tally.patterns.filter((o) => PATTERNS[o.id].kind === 'shape').length > 1 && flash(w, 'petticoats', q.ax, q.ay)),
+        // The label names only the best of them. The rest are called out below it, one after another.
+        pull: (w, q) => {
+          const rest = SHAPE_IDS.filter((id) => id !== q.tally.shape?.id && q.tally.patterns.some((o) => o.id === id));
+          if (!rest.length || told === q) return;
+          told = q;
+          flash(w, 'petticoats', q.ax, q.ay);
+          rest.forEach((id, i) => w.after(0.12 + i * 0.35, () => w.emit({ e: 'shape', id, x: q.ax, y: q.ay + 40, r: 46, strokes: [] })));
+        },
       };
     },
   },
@@ -415,7 +423,7 @@ export const VELVET: PatchDef[] = [
     // FIGURES, QUICK, GROWTH: everybody's uncle has one.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +10/+17%, +6/+10%, +6/+10%. Bots only repeat a figure by accident.
     id: 'party-piece', name: 'Party Piece', fabric: 'velvet', rarity: 'fine',
-    text: 'Pull the same figure again and again and it gains +0.6 multiplier a time, up to +3, until you pull another.', matched: '+1 a time, up to +5.',
+    text: 'Pull the same figure again and again and it gains {+0.6} multiplier a time, up to {+3}, until you pull another.', matched: '{+1} a time, up to {+5}.',
     make: (c) => {
       const no = (id: ShapeId): number => SHAPE_IDS.indexOf(id) + 1;
       let done: Cinch | null = null;
@@ -441,7 +449,7 @@ export const VELVET: PatchDef[] = [
     // BIG, GROWTH: gold is enough. Do not stop at enough.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +3/+7%, +8/+17%, +11/+22%. tools/patches.ts starts from nothing, and bots stop at enough.
     id: 'overdressed', name: 'Overdressed', fabric: 'velvet', rarity: 'fine',
-    text: 'Shut a tear with twice what it needed and your pulls gain +0.1 multiplier until morning.', matched: '+0.2 each time.',
+    text: 'Shut a tear with twice what it needed and your pulls gain {+0.1} multiplier until morning.', matched: '{+0.2} each time.',
     make: (c) => {
       const grand = new WeakSet<Cinch>();
       let told: Thread | null = null;

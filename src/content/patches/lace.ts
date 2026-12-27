@@ -46,7 +46,7 @@ export const LACE: PatchDef[] = [
   {
     // Go through them, not round them; and matched, let them fill the air first. (SETS, BIG, living dangerously)
     id: 'openwork', name: 'Openwork', fabric: 'lace', rarity: 'plain',
-    text: 'Shots and winged things you string are worth 2 more each.', matched: 'And 2 for every one still in the air when you pull.',
+    text: 'Shots and winged things you string are worth {2} more each.', matched: 'And {2} for every one still in the air when you pull.',
     make: (c) => {
       const on = (th: Thread): number => th.beads.reduce((n, b) => n + (airy(b.ent) ? 1 : 0), 0), up = (w: World): Enemy[] => w.enemies.filter((e) => loose(e) && e.emerge <= 0 && airy(e));
       return {
@@ -70,7 +70,7 @@ export const LACE: PatchDef[] = [
     // A net with a doll in it. Fill your hands, and then go and stand where things are going to land. (BIG, SETS, COMFORT, living dangerously)
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +10/+14%, +11/+16%, +7/+10%. tools/patches.ts cannot see what it puts on the thread.
     id: 'string-vest', name: 'String Vest', fabric: 'lace', rarity: 'plain',
-    text: 'With 4 or more things strung, anything that flies near you is strung too.', matched: 'With 2 or more.',
+    text: 'With {4|2} or more things strung, anything that flies near you is strung too.', matched: 'With {2 or more|even 1}.',
     make: (c) => {
       const NEAR = 50, on = layers(c), need = (): number => Math.max(1, Math.round((c.matched ? 2 : 4) / on.n()));
       /** Shots, anything with wings, and whatever a tear is throwing across the room. */
@@ -101,7 +101,7 @@ export const LACE: PatchDef[] = [
   {
     // One eyelet is next to nothing. All of them is a Cross-Stitch. (LACING, BIG; matched, QUICK)
     id: 'picot', name: 'Picot Edge', fabric: 'lace', rarity: 'plain',
-    text: 'Each eyelet you lace in a tear adds more multiplier than the last: +0.2, +0.3, +0.4 and so on.', matched: 'And the last one of a tear adds +1.5.',
+    text: 'Each eyelet you lace in a tear adds more multiplier than the last: {+0.2}, {+0.3}, {+0.4} and so on.', matched: 'And the last one of a tear adds {+1.5}.',
     make: (c) => ({
       tally: (_w, t) => {
         for (const z of new Set(t.thread.laces.map((l) => l.tear))) {
@@ -122,7 +122,7 @@ export const LACE: PatchDef[] = [
     // Sewing brings its own things to sew. (LACING, SETS, BIG)
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +15/+14%, +12/+20%, +19/+30%. tools/patches.ts cannot see what it puts on the thread.
     id: 'hook-and-eye', name: 'Hook and Eye', fabric: 'lace', rarity: 'plain',
-    text: 'Lace an eyelet and a loose creature close by is hooked onto your thread.', matched: '2 of them.',
+    text: 'Lace an eyelet and {a loose creature close by is|2 loose creatures close by are} hooked onto your thread.', matched: '{2} of them.',
     make: (c) => ({
       pierce: (w, p) => {
         const l = w.thread.laces[w.thread.laces.length - 1];
@@ -145,7 +145,7 @@ export const LACE: PatchDef[] = [
     // Nobody has undone these since September. Keep coming back to the same tear, and little pulls add up. (QUICK, LACING)
     // Weight: Works on the tear (lacing is worth up to four fifths more there) and not on the sum. Look at tears a minute.
     id: 'school-shoes', name: 'School Shoes', fabric: 'lace', rarity: 'fine',
-    text: 'Eyelets stay laced after you pull, until the tear is shut.', matched: 'And every tear opens with 2 laced already.',
+    text: 'Eyelets stay laced after you pull{|, and 1 more is done up}, until the tear is shut.', matched: 'And every tear opens with {2} laced already.',
     make: (c) => {
       const left = new Map<Tear, Set<number>>(), met = new Set<Tear>(), more = layers(c);
       let last = 0;
@@ -208,7 +208,7 @@ export const LACE: PatchDef[] = [
     // Round them, not through them. (LOOPS, BIG; matched, BUTTONS)
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +3/+3%, +3/+3%, +3/+3%. Bots only make loops by accident; four things in one are worth half as much again.
     id: 'drawstring', name: 'Drawstring', fabric: 'lace', rarity: 'plain',
-    text: 'Things you catch by closing a loop round them count double.', matched: 'And each one sewn into a tear pays 2 buttons.',
+    text: 'Things you catch by closing a loop round them count {double|three times over}.', matched: 'And each one sewn into a tear pays {2} buttons.',
     make: (c) => ({
       loop: (w, l) => void (l.n > 0 && lit(w, 'drawstring', l.x, l.y)),
       tally: (w, t) => {
@@ -224,7 +224,7 @@ export const LACE: PatchDef[] = [
   {
     // Make yourself somewhere to stand. (LOOPS, COMFORT)
     id: 'antimacassar', name: 'Antimacassar', fabric: 'lace', rarity: 'plain',
-    text: 'Catch something in a loop and it leaves a mat that shots and walkers cannot cross for 6 seconds.', matched: '12 seconds.',
+    text: 'Catch something in a loop and it leaves a mat that shots and walkers cannot cross for {6} seconds.', matched: '{12} seconds.',
     make: (c) => {
       const on = layers(c);
       let last: Loop | null = null;
@@ -249,7 +249,7 @@ export const LACE: PatchDef[] = [
   {
     // They come in pairs: wear both down, then shut both before the clock stops. (COMFORT, LACING; matched, QUICK)
     id: 'lace-cuffs', name: 'Lace Cuffs', fabric: 'lace', rarity: 'plain',
-    text: 'Get 1 stuffing back for shutting 2 tears within 4 seconds of each other.', matched: 'And the strain you take off a tear stays off.',
+    text: 'Get {1} stuffing back for shutting 2 tears within 4 seconds of each other.', matched: 'And the strain you take off a tear stays off.',
     make: (c) => {
       const worn = new Map<Tear, number>();
       let odd: Tear | null = null, pair: Tear | null = null, until = 0, tock = 0;
@@ -293,7 +293,7 @@ export const LACE: PatchDef[] = [
     // There is no such thing as too much any more. (BIG, LACING)
     // Weight: Works on the next tear and not on the sum. Look at tears a minute.
     id: 'laddered-tights', name: 'Laddered Tights', fabric: 'lace', rarity: 'plain',
-    text: 'Shut a tear with more than it needed and all the rest runs on into the next one.', matched: 'And can shut that one too.',
+    text: 'Shut a tear with more than it needed and all the rest runs on into the next one{|, twice over}.', matched: 'And can shut that one too.',
     make: (c) => ({
       knot: (w, k) => {
         if (!k.tear?.closes) return;
@@ -319,7 +319,7 @@ export const LACE: PatchDef[] = [
     // Every tear is a different question. (FIGURES, BUTTONS)
     // Weight: Works on the tear and not on the sum. Look at tears a minute.
     id: 'swatch-book', name: 'Swatch Book', fabric: 'lace', rarity: 'fine',
-    text: 'Every tear has a figure pinned beside it, not just one in each square.', matched: 'And drawing it counts double, not half as much again.',
+    text: 'Every tear has a figure pinned beside it, not just one in each square{|, and drawing it counts double}.', matched: 'And drawing it counts {double, not half as much again|three times over}.',
     make: (c) => {
       const ease: Record<ShapeId, number> = { running: 3, cross: 3, zigzag: 2, snowflake: 1.2, basket: 0.6, star: 0.3 }, seen = new Set<Tear>();
       let last: ShapeId | null = null, worn = 0;
@@ -349,7 +349,7 @@ export const LACE: PatchDef[] = [
     // One thread, two tears: the way there matters as much as the end of it. (LACING, BIG)
     // Weight: Works on the other tears and not on the sum. Look at tears a minute.
     id: 'bell-pull', name: 'Bell Pull', fabric: 'lace', rarity: 'fine',
-    text: 'End on one tear, and every other tear your thread is laced through takes half the pull too.', matched: 'All of it.',
+    text: 'End on one tear, and every other tear your thread is laced through takes {half|all} the pull too.', matched: 'All of it{|, twice}.',
     make: (c) => {
       const due = new Map<number, [Tear, number][]>();
       return {
@@ -378,7 +378,7 @@ export const LACE: PatchDef[] = [
     // Put your thread across the hole and dare to wait. (LACING, SETS, living dangerously)
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +11/+26%, +17/+28%, +21/+33%. tools/patches.ts cannot see what it puts on the thread.
     id: 'tea-strainer', name: 'Tea Strainer', fabric: 'lace', rarity: 'fine',
-    text: 'Whatever a tear breathes out while your thread is through it is caught.', matched: 'And counts double.',
+    text: 'Whatever a tear breathes out while your thread is through it is caught{|, and counts in full}.', matched: 'And counts {double|four times over}.',
     make: (c) => {
       const got = new Set<number>(), full = (c.matched ? 2 : 0.5) * c.lv;
       return {
@@ -408,7 +408,7 @@ export const LACE: PatchDef[] = [
   {
     // Holes are holes. (COMFORT, living dangerously; matched, LACING)
     id: 'cat-flap', name: 'Cat Flap', fabric: 'lace', rarity: 'fine',
-    text: 'Once between pulls, walk into a tear and you come out of another, safe for 1 second.', matched: 'And your thread is laced through both.',
+    text: 'Once between pulls, walk into a tear and you come out of another, safe for {1 second|2 seconds}.', matched: 'And your thread is laced through both.',
     make: (c) => {
       // Once between pulls, or she could stand in a doorway all night and never be touched. And she has to have stepped clear of every
       // tear since the last trip, or she would swing straight back.

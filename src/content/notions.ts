@@ -21,7 +21,7 @@ export const NOTIONS: NotionDef[] = [
     use: (w) => { w.player.charges = w.stats.pins; w.player.iframes = Math.max(w.player.iframes, 2); w.emit({ e: 'charge', n: w.stats.pins }); },
   },
   {
-    id: 'spare-spool', name: 'Spare Bobbin', price: 16, text: 'Six more strokes of thread for the rest of this square.',
+    id: 'spare-spool', name: 'Spare Bobbin', price: 16, text: 'Your thread holds 6 more lunges for the rest of this square.',
     icon: (e) => { e.fabric(S.ellipse(0, 0, 14, 14), { color: 0xc6ced9, weave: Weave.Silk, puff: 5, gloss: 1 }); e.satinPath(S.ellipse(0, 0, 8, 8), 6, 0xd2332e, { w: 1.5, closed: true }); e.knot(0, 0, 3, 0x3a3148); },
     use: (w) => void (w.stats.spool += 6),
   },

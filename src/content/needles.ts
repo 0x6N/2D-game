@@ -30,7 +30,7 @@ export const NEEDLES: NeedleDef[] = [
     hooks: { stats: (s) => { s.steps = 3; s.lungeDist *= 1.24; s.lungeTime *= 1.3; s.spool -= 1; } },
   },
   {
-    id: 'bodkin', name: 'The Bodkin', cost: 480, text: 'Blunt, heavy, for threading elastic through a waistband.', how: 'Wide, slow lunges that shove what they catch. Everything pierced weighs a fifth more. Six strokes.',
+    id: 'bodkin', name: 'The Bodkin', cost: 480, text: 'Blunt, heavy, for threading elastic through a waistband.', how: 'Wide, slow lunges that shove what they catch. Everything pierced weighs a fifth more. Its thread holds 6 lunges.',
     hooks: { stats: (s) => { s.pierceRadius = 20; s.shove = 430; s.beadWeight *= 1.2; s.lungeTime *= 1.2; s.lungeDist *= 0.9; s.spool -= 1; } },
   },
   {

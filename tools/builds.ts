@@ -35,7 +35,7 @@ const SIZES = [{ n: 4, d: 3 }, { n: 10, d: 9 }, { n: 18, d: 16 }], WHO = ['playe
 const PATHS: Record<string, string> = {
   BIG: 'tacky apron quilting-bee dust-bunnies knot-in-the-end lint-trap cobwebs double-knee rivets back-pocket button-press slip pucker blind-stitch by-a-thread pin-money stage-fright loud-shirt best-foot odd-sock fainting-couch overdressed counting-sheep airing-cupboard bolster mitten-string picot laddered-tights bell-pull bottom-drawer',
   QUICK: 'one-size-up hand-me-down knuckles bar-tack turn-ups hammer-loop nimble casting-on hot-iron featherstitch flying-geese quick-change third-musketeer party-piece cold-hands school-shoes fifth-fitting second-prize',
-  FIGURES: 'extra-thread stitch-in-time bootstraps slip casting-on rolled-hem eye-of-the-needle tartan-trews pucker blind-stitch loud-shirt swagger-coat quick-change curtain-call petticoats party-piece cold-hands counting-sheep swatch-book prince-tights second-prize',
+  FIGURES: 'extra-thread on-the-fly bootstraps slip casting-on rolled-hem eye-of-the-needle tartan-trews pucker blind-stitch loud-shirt swagger-coat quick-change curtain-call petticoats party-piece cold-hands counting-sheep swatch-book prince-tights second-prize',
   SETS: 'carpet-beater pocket-fluff dust-bunnies lint-trap magnet tray rivets loose-button button-press openwork string-vest tacky eye-of-the-needle odd-sock curtain-call static-cling hook-and-eye tea-strainer home-sweet-ho',
   LOOPS: 'playpen cobwebs rolled-hem tartan-trews pucker blanket-fort drawstring antimacassar fifty-four-loops exit-pursued',
   ANCHORS: 'apron knuckles loose-button bar-tack gong button-press hammer-loop back-pocket bootstraps notches best-foot costume-jewellery bell-pull usherettes-torch fifth-fitting',
@@ -76,7 +76,7 @@ const cloths4 = (rng: Rng, must: readonly Fabric[] = []): Fabric[] => [...must, 
 /** Which hooks only write things down, by patch. The rest are left alone: they move creatures about. */
 const BOOKS: Record<string, (keyof Hooks)[]> = {
   'one-size-up': ['pull'], 'quick-change': ['roomStart', 'pull'], 'best-foot': ['roomStart', 'pull'], 'bar-tack': ['roomStart', 'pull'], 'hot-iron': ['strung'], 'loud-shirt': ['shape', 'strung'], 'third-musketeer': ['strung'],
-  nimble: ['roomStart', 'tick', 'pull'], 'flying-geese': ['lungeEnd', 'pull', 'tick'], 'party-piece': ['pull'], 'second-prize': ['roomStart', 'pull'], 'double-knee': ['tick'], 'stitch-in-time': ['strung'], cobwebs: ['strung'],
+  nimble: ['roomStart', 'tick', 'pull'], 'flying-geese': ['lungeEnd', 'pull', 'tick'], 'party-piece': ['pull'], 'second-prize': ['roomStart', 'pull'], 'double-knee': ['tick'], 'on-the-fly': ['strung'], cobwebs: ['strung'],
   'knot-in-the-end': ['roomStart'], 'fainting-couch': ['roomStart'],
 };
 const nothing = (): void => undefined;

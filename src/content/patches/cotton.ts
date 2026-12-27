@@ -3,7 +3,7 @@
 // What each one asks you to do, so that nobody adds the same thing twice:
 //   Extra Thread      go once more before the far end slips     Tacky Fingers      lay lines where a crowd will walk
 //   Bookends          save the best till last                   Quilting Bee       let the room fill up, then pull
-//   Carpet Beater     go to a tear to be fed by it              A Stitch in Time   be there when it breathes, take them in the air
+//   Carpet Beater     go to a tear to be fed by it              On the Fly         be there when it breathes, take them in the air
 //   One Size Up       start small, and go up every time         Pocket Fluff       lunge where you like: nothing is a miss
 //   Hand-Me-Down      keep a pet                                Knot in the End    never stop stringing
 //   Playpen           draw the pen first and let them walk in   Dust Bunnies       leave some for later
@@ -91,7 +91,7 @@ export const COTTON: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +7/+10%, +15/+9%, +10/+12%. tools/patches.ts cannot see what it puts on the thread.
     id: 'tacky', name: 'Tacky Fingers', fabric: 'cotton', rarity: 'plain',
-    text: 'Whatever blunders into your thread drags its 2 nearest neighbours in with it.', matched: 'All of them count in full.',
+    text: 'Whatever blunders into your thread drags its {2} nearest neighbours in with it.', matched: 'All of them count in full.',
     make: (c) => {
       let busy = false;
       const pair = new WeakMap<Bead, { to: Bead; x: number; y: number }>();
@@ -130,7 +130,7 @@ export const COTTON: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +11/+22%, +9/+19%, +8/+17%. tools/patches.ts reads high: it only plays in the Garden, where one good catch is a third of the thread.
     id: 'apron', name: 'Bookends', fabric: 'cotton', rarity: 'plain',
-    text: 'The last thing you string before a pull counts double.', matched: 'So does the first.',
+    text: 'The last thing you string before a pull counts {double|three times over}.', matched: 'So does the first.',
     make: (c) => {
       const ends = (th: Thread): Bead[] => {
         const z = last(th), a = c.matched ? first(th) : null;
@@ -152,7 +152,7 @@ export const COTTON: PatchDef[] = [
   },
   {
     id: 'quilting-bee', name: 'Quilting Bee', fabric: 'cotton', rarity: 'plain',
-    text: 'Pulls gain +0.25 multiplier for every 5 creatures in the room.', matched: 'For every 3.',
+    text: 'Pulls gain {+0.25} multiplier for every 5 creatures in the room.', matched: 'For every 3.',
     make: (c) => {
       const here = (w: World): number => w.enemies.reduce((n, e) => n + (e.dead || e.hidden || e.boss ? 0 : 1), 0), per = c.matched ? 3 : 5;
       return {
@@ -170,7 +170,7 @@ export const COTTON: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +14/+17%, +12/+14%, +11/+12%. tools/patches.ts cannot see what it puts on the thread.
     id: 'carpet-beater', name: 'Carpet Beater', fabric: 'cotton', rarity: 'plain',
-    text: 'Every time you go through a tear it coughs up a bit of lint.', matched: 'A big bit, worth half as much again.',
+    text: 'Every time you go through a tear it coughs up {a bit|2 bits} of lint.', matched: '{A big bit|Big bits}, worth half as much again.',
     make: (c) => {
       let tickled: Tear[] = [];
       return {
@@ -195,8 +195,8 @@ export const COTTON: PatchDef[] = [
     },
   },
   {
-    id: 'stitch-in-time', name: 'A Stitch in Time', fabric: 'cotton', rarity: 'plain',
-    text: 'String 3 things still flying out of a tear in one lunge, and the pull gains +1.5 multiplier.', matched: '2 will do.',
+    id: 'on-the-fly', name: 'On the Fly', fabric: 'cotton', rarity: 'plain',
+    text: 'String 3 things still flying out of a tear in one lunge, and the pull gains {+1.5} multiplier.', matched: '2 will do.',
     make: (c) => {
       // Known for certain if it was caught while we watched; otherwise worked out from its age.
       const seen = new WeakMap<Bead, boolean>(), need = c.matched ? 2 : 3;
@@ -208,7 +208,7 @@ export const COTTON: PatchDef[] = [
           if (!early(w, b) || w.thread.beads.filter((q) => q.k === b.k && early(w, q)).length !== need) return;
           w.emit({ e: 'darn', x: b.ent.x, y: b.ent.y, r: 60 });
           w.emit({ e: 'sfx', id: 'stitch', x: b.ent.x, y: b.ent.y, power: 1.1 });
-          fire(w, 'stitch-in-time', b.ent.x, b.ent.y);
+          fire(w, 'on-the-fly', b.ent.x, b.ent.y);
         },
         tally: (w, t) => {
           const n = new Map<number, number>();
@@ -221,7 +221,7 @@ export const COTTON: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +13/+21%, +15/+25%, +14/+23%. tools/patches.ts forgets what the last pull had, and pays it every time.
     id: 'one-size-up', name: 'One Size Up', fabric: 'cotton', rarity: 'plain',
-    text: 'A pull with more on it than the last one had is worth a fifth as much again.', matched: 'A third.',
+    text: 'A pull with more on it than the last one had is worth {a fifth|two fifths} as much again.', matched: '{A third.|Two thirds.}',
     make: (c) => {
       let was = 0, worn = 0;
       return {
@@ -239,7 +239,7 @@ export const COTTON: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +2/+4%, +3/+5%, +1/+3%. Bots never miss on purpose, and somebody who does gets a tenth more for every miss.
     id: 'pocket-fluff', name: 'Pocket Fluff', fabric: 'cotton', rarity: 'plain',
-    text: 'A lunge that goes through nothing leaves a bit of fluff from your pocket on the thread.', matched: 'And each is worth 1 more than the last, up to 15.',
+    text: 'A lunge that goes through nothing leaves {a bit|2 bits} of fluff from your pocket on the thread.', matched: 'And each is worth 1 more than the last, up to 15.',
     make: (c) => ({
       lungeEnd: (w, hits) => {
         const th = w.thread, k = th.strokes.length - 1, s = th.strokes[k];
@@ -265,7 +265,7 @@ export const COTTON: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +16/+28%, +17/+23%, +10/+18%. tools/patches.ts cannot see what it puts on the thread.
     id: 'hand-me-down', name: 'Hand-Me-Down', fabric: 'cotton', rarity: 'fine',
-    text: 'Pull 2 or more things and the first of them stays in your hand, to start the next thread.', matched: 'And is worth 2 more every time, up to 20.',
+    text: 'Pull 2 or more things and the {first of them stays|first 2 of them stay} in your hand, to start the next thread.', matched: '{And is|And are} worth 2 more every time, up to 20.',
     make: (c) => {
       let kept: (Enemy | Prop)[] = [];
       const grow = (e: Enemy | Prop): void => {
@@ -330,7 +330,7 @@ export const COTTON: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +16/+26%, +3/+11%, +6/+12%. tools/patches.ts cannot see what it puts on the thread.
     id: 'dust-bunnies', name: 'Dust Bunnies', fabric: 'cotton', rarity: 'fine',
-    text: 'Leave a small bit of fluff alone for 2 seconds and it becomes 2.', matched: '1 second.',
+    text: 'Leave a small bit of fluff alone for 2 seconds and it becomes {2|3}.', matched: '1 second.',
     make: (c) => {
       const left = new WeakMap<Enemy, number>(), due = c.matched ? 1 : 2, SWELL = 0.7;
       const settle = (e: Enemy): void => {
@@ -373,7 +373,7 @@ export const COTTON: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +10/+10%, +8/+7%, +2/+2%. Bots seldom run past the end of their thread.
     id: 'knot-in-the-end', name: 'Knot in the End', fabric: 'cotton', rarity: 'fine',
-    text: 'Creatures no longer slip off the far end of your thread: they bunch up there, and each adds +0.2 multiplier.', matched: '+0.35 each.',
+    text: 'Creatures no longer slip off the far end of your thread: they bunch up there, and each adds {+0.2} multiplier.', matched: '{+0.35} each.',
     make: (c) => {
       const slid = new WeakSet<Bead>();
       let worn = 0;
@@ -414,7 +414,7 @@ export const COTTON: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +1/+14%, +3/+15%, +3/+13%. Bots only make loops by accident.
     id: 'playpen', name: 'Playpen', fabric: 'cotton', rarity: 'fine',
-    text: 'A closed loop goes on catching: whatever sets foot in it is caught.', matched: 'And closing it drags in what is just outside.',
+    text: 'A closed loop goes on catching: whatever sets foot in it is caught{|, and closing it drags in what is just outside}.', matched: 'And closing it drags in what is {just|well} outside.',
     make: (c) => {
       let worn = 0;
       return {
@@ -456,7 +456,7 @@ export const COTTON: PatchDef[] = [
   },
   {
     id: 'lint-trap', name: 'Lint Trap', fabric: 'cotton', rarity: 'fine',
-    text: 'From the 4th bit of fluff on your thread, each is worth 1 more than the last, up to 8 more.', matched: 'From the 2nd.',
+    text: 'From the 4th bit of fluff on your thread, each is worth {1} more than the last, up to {8} more.', matched: 'From the 2nd.',
     make: (c) => {
       // Up to 8: thirty bits of lint on a Knot in the End would otherwise have been worth nine tears.
       const from = c.matched ? 1 : 3, sum = (n: number): number => { const k = Math.max(0, n - from), up = Math.min(k, 8); return (up * (up + 1)) / 2 + (k - up) * 8; };
@@ -477,7 +477,7 @@ export const COTTON: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +12/+20%, +16/+28%, +21/+35%. Bots go through things rather than wait for them.
     id: 'cobwebs', name: 'Cobwebs', fabric: 'cotton', rarity: 'fine',
-    text: 'Everything your thread catches without the needle adds +0.7 multiplier.', matched: '+1.2 each.',
+    text: 'Everything your thread catches without the needle adds {+0.7} multiplier.', matched: '{+1.2} each.',
     make: (c) => {
       // What went on by hand went on by hand, wherever it has slid to since.
       const byHand = new WeakMap<Bead, boolean>(), itself = (b: Bead): boolean => !(byHand.get(b) ?? b.how === 'pierced');

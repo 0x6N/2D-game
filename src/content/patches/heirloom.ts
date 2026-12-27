@@ -70,7 +70,7 @@ export const HEIRLOOM: PatchDef[] = [
   // (FIGURES, because there is time to draw one; COMFORT.)
   {
     id: 'prince-tights', name: 'The Prince\'s Tights', fabric: 'silk', rarity: 'heirloom',
-    text: 'While you stand still, so does everything else.', matched: 'And your pins come back while you do.',
+    text: 'While you stand still, so does everything else{|, and your pins come back}.', matched: 'And your pins come back while you do{|, twice as fast}.',
     make: (c) => {
       let held = 0;
       const posing = (w: World): boolean => {
@@ -95,7 +95,7 @@ export const HEIRLOOM: PatchDef[] = [
           held = 0;
           w.slow = 1;
           w.slowT = 0;
-          if (k.n >= 7 || (k.tear?.closes && k.n >= 3)) w.slowmo(0.45, 0.12 + Math.min(0.08, k.n * 0.008));
+          if (k.heft > 0.5 || (k.tear?.closes && k.n >= 3)) w.slowmo(0.48 - k.heft * 0.16, 0.1 + k.heft * 0.17, false);
         },
       };
     },
@@ -104,7 +104,7 @@ export const HEIRLOOM: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +26/+29%, +17/+21%, +15/+17%. tools/patches.ts never has a rosette on.
     id: 'second-prize', name: 'Second Prize', fabric: 'cotton', rarity: 'heirloom',
-    text: 'The best figure you sew in a square counts again on every pull you make there afterwards.', matched: 'And you wear it into the next one.',
+    text: 'The best figure you sew in a square counts again{|, and again,} on every pull you make there afterwards.', matched: 'And you wear it into the next one.',
     make: (c) => {
       let worn: { id: ShapeId; mult: number } | null = null, shown = 0;
       return {
@@ -135,7 +135,7 @@ export const HEIRLOOM: PatchDef[] = [
   // The end comes first: light up the tear, then go and fetch whatever you want to throw at it. (ANCHORS, LACING, BIG)
   {
     id: 'usherettes-torch', name: 'The Usherette\'s Torch', fabric: 'velvet', rarity: 'heirloom',
-    text: 'Once your thread has been through a tear it ends there, whatever you go through afterwards.', matched: 'Things strung after that are worth 3 more each.',
+    text: 'Once your thread has been through a tear it ends there, whatever you go through afterwards{|, and that is worth 3 more each}.', matched: 'Things strung after that are worth {3} more each.',
     make: (c) => {
       /** For each thread: the tear it last went through, the newest eyelet on it, and since when. */
       const lit = new WeakMap<Thread, { tear: Tear; at: Lace; t: number }>();
@@ -195,7 +195,7 @@ export const HEIRLOOM: PatchDef[] = [
   // Instead of going across a tear at every eyelet, go once round the lot. (LOOPS, LACING)
   {
     id: 'fifty-four-loops', name: 'Fifty-Four Loops', fabric: 'lace', rarity: 'heirloom',
-    text: 'Close a loop round a tear and it is laced all the way along, and your thread ends on it.', matched: 'And a quarter of its strain comes off.',
+    text: 'Close a loop round a tear and it is laced all the way along, and your thread ends on it{|, and a quarter of its strain comes off}.', matched: 'And {a quarter|half} of its strain comes off.',
     make: (c) => {
       const done = new Map<Tear, { th: Thread; l: Loop }>();
       return { loop: (w, l) => {
@@ -226,23 +226,35 @@ export const HEIRLOOM: PatchDef[] = [
   // What it costs you now is thread: lunge about too freely and the far end slips off with your catch. (QUICK, FIGURES)
   {
     id: 'nells-pinny', name: 'Nell\'s Pinny', fabric: 'cotton', rarity: 'heirloom',
-    text: 'Lunge as often as you like: you never run out of pins.', matched: 'And each lunge on your thread adds +0.2 multiplier.',
-    make: (c) => ({
-      stats: (s) => void (s.whiff = Math.min(s.whiff, s.landing)),
-      tally: (_w, t) => void (t.beads > 0 && (t.mult += t.thread.strokes.length * 0.2 * bold(c))),
-      tick: (w) => {
-        const p = w.player;
-        if (p.charges >= w.stats.pins) return;
-        // It only makes a point of it when it was the last one.
-        if (p.charges <= 0) fires(w, 'nells-pinny', p.x, p.y);
-        p.charges = w.stats.pins;
-      },
-    }),
+    text: 'Lunge as often as you like: you never run out of pins{|, and each lunge on your thread adds +0.2 multiplier}.', matched: 'And each lunge on your thread adds {+0.2} multiplier.',
+    make: (c) => {
+      /** What there would be on her wrist without it. */
+      let left = 0, at = -1;
+      return {
+        roomStart: (w) => void (left = w.stats.pins),
+        stats: (s) => void (s.whiff = Math.min(s.whiff, s.landing)),
+        tally: (_w, t) => void (t.beads > 0 && (t.mult += t.thread.strokes.length * 0.2 * bold(c))),
+        lunge: (w) => {
+          if (at === w.ticks) return;
+          at = w.ticks;
+          if (left >= 1) return void left--;
+          // It only makes a point of the ones she could not have had.
+          fires(w, 'nells-pinny', w.player.x, w.player.y);
+          w.emit({ e: 'darn', x: w.player.x, y: w.player.y, r: 40 });
+        },
+        lungeEnd: (w) => void (w.player.refunded && (left = Math.min(w.stats.pins, left + 1))),
+        tick: (w, dt) => {
+          const p = w.player;
+          if (p.state !== 'lunge') left = Math.min(w.stats.pins, left + dt / w.stats.pinRegen);
+          p.charges = Math.max(p.charges, w.stats.pins);
+        },
+      };
+    },
   },
   // For one night only, she is the bear. The thing to do is lay a line and drive them on to it. (LOOPS, COMFORT)
   {
     id: 'exit-pursued', name: 'Exit, Pursued', fabric: 'velvet', rarity: 'heirloom',
-    text: 'Small creatures run away from you instead of at you.', matched: 'Chased into your thread, they count double.',
+    text: 'Small creatures run away from you instead of at you{|, and count double if they run into your thread}.', matched: 'Chased into your thread, they count {double|four times over}.',
     make: (c) => {
       let said = -9;
       return {
@@ -283,7 +295,12 @@ export const HEIRLOOM: PatchDef[] = [
           const e = d.ent as unknown as Enemy, stiff = e.n['stiff'] ?? 0, blow = d.pierce || e.armor <= 0 ? d.amount : Math.max(1, d.amount - e.armor);
           if ((d.src !== 'cinch' && d.src !== 'impact' && d.src !== 'knot') || e.tough || stiff >= c.lv + deep.more() || Math.round(blow) < Math.max(1, e.hp)) return;
           e.n['stiff'] = stiff + 1;
-          if (c.matched) e.weight *= 1.5;
+          if (c.matched) {
+            // Whatever has been fattened up puts its fat back on top of anything it is told, so tell it that much less.
+            const to = e.weight * 1.5;
+            e.weight = to;
+            e.weight = to * 2 - e.weight;
+          }
           d.amount = 0;
           e.hp = 1;
           e.armor = 0;
@@ -305,7 +322,7 @@ export const HEIRLOOM: PatchDef[] = [
   // (COMFORT, and anything that likes you to be short of stuffing.)
   {
     id: 'landing-curtain', name: 'The Landing Curtain', fabric: 'silk', rarity: 'heirloom',
-    text: 'However you left the last square, you start the next one with at least 4 stuffing.', matched: 'At least 5.',
+    text: 'However you left the last square, you start the next one with at least {4|5} stuffing.', matched: 'At least {5|6}.',
     make: (c) => {
       const deep = layers();
       let done = false;
@@ -323,7 +340,7 @@ export const HEIRLOOM: PatchDef[] = [
   // (SETS, BIG)
   {
     id: 'home-sweet-ho', name: 'Home Sweet Ho', fabric: 'lace', rarity: 'heirloom',
-    text: 'Any 3 of fluff, steel, wing and button make a Sampler.', matched: 'And sets of either kind count double.',
+    text: 'Any 3 of fluff, steel, wing and button make a Sampler{|, and sets count double}.', matched: 'And sets of either kind count {double|three times over}.',
     make: (c) => ({
       tally: (w, t) => {
         // Count it as if the last thing it needs were there, in the space where Linnet ran out of room.
@@ -348,7 +365,7 @@ export const HEIRLOOM: PatchDef[] = [
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +20/+30%, +39/+61%, +8/+13%. tools/patches.ts cannot see what it puts on the thread.
     id: 'nine-feet', name: 'Nine Feet of Scarf', fabric: 'wool', rarity: 'heirloom',
-    text: 'It trails behind you wherever you go, and whatever touches it is strung.', matched: 'And counts double.',
+    text: 'It trails behind you wherever you go{|, twice as long}, and whatever touches it is strung.', matched: 'And counts {double|four times over}.',
     make: (c) => {
       const scarf = new Thread(), ghost = { th: scarf, t: Infinity, kind: 'scarf' }, on = new WeakMap<Bead, number>(), long = 9 * 66 * c.lv;
       /** The way she came, newest first: x, y, x, y... */
@@ -457,7 +474,7 @@ export const HEIRLOOM: PatchDef[] = [
   // Addressed to her, and nothing in the house can stop it arriving. (DROPPED THREAD, COMFORT)
   {
     id: 'coat-came-back', name: 'The Coat Came Back', fabric: 'denim', rarity: 'heirloom',
-    text: 'A thread knocked out of your hand comes after you, stringing whatever it meets on the way.', matched: 'Once a square, it brings the stuffing back too.',
+    text: 'A thread knocked out of your hand comes after you{|, twice as fast}, stringing whatever it meets on the way.', matched: '{Once|Twice} a square, it brings the stuffing back too.',
     make: (c) => {
       let on: World['fallen'] = null, tail = newStroke(0, 0), owed = c.lv - 1, paid = -1;
       return {
@@ -490,7 +507,8 @@ export const HEIRLOOM: PatchDef[] = [
             e.stun = Math.max(e.stun, 0.6);
             w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
           }
-          if (dist(p.x, p.y, f.x, f.y) > 40) return;
+          // Exactly as near as the hand that is about to close on it: a little less, and it was usually taken before this had its say.
+          if (dist(p.x, p.y, f.x, f.y) > 42) return;
           // Wound in: what it met hangs from the last real stroke, so nothing slips off the far end to make room.
           const z = th.strokes[k - 1];
           if (z) for (const b of th.beads) if (b.k === k) {

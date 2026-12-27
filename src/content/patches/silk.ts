@@ -176,7 +176,7 @@ export const SILK: PatchDef[] = [
     // BUTTONS, QUICK. Shut something, run over whatever falls out of it, and throw the next one while your pockets are still ringing.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +16/+23%, +8/+12%, +8/+11%. tools/patches.ts never picks up a button.
     id: 'nimble', name: 'Pearly Queen', fabric: 'silk', rarity: 'plain',
-    text: 'Buttons you pick up add +0.2 multiplier each to your next pull.', matched: '+0.3 each.',
+    text: 'Buttons you pick up add {+0.2} multiplier each to your next pull, up to {+4}.', matched: '{+0.3} each, up to {+6}.',
     make: (c) => {
       let had = 0, got = 0, rang = -9;
       return {
@@ -185,7 +185,8 @@ export const SILK: PatchDef[] = [
           const now = w.n['buttons'] ?? 0, n = now - had, p = w.player;
           had = now;
           if (n <= 0 || w.cleared) return;
-          got += n;
+          // 20 is a handful. A Duffel Coat throws down 50, and picking those up again was worth +15.
+          got = Math.min(20, got + n);
           // They come in by the handful: one ring for each handful, a little wider every time.
           if (w.t - rang < 0.2) return;
           rang = w.t;
@@ -238,7 +239,7 @@ export const SILK: PatchDef[] = [
     // LOOPS, FIGURES. Aim off the cloth and it comes back at you.
     // Weight: Reach, not worth: bots do not aim off the edge.
     id: 'rolled-hem', name: 'Rolled Hem', fabric: 'silk', rarity: 'plain',
-    text: 'Lunges bounce off the edge of the cloth and carry on.', matched: 'And what they string after the bounce counts {double|three times over}.',
+    text: 'Lunges bounce off the edge of the cloth and carry on{|, half as far again}.', matched: 'And what they string after the bounce counts {double|three times over}.',
     make: (c) => {
       const m = might(c), book = ledger();
       let banked = false, want = 0, fresh = false, out: { at: number; dx: number; dy: number; rx: number; ry: number; far: number } | null = null;
@@ -337,7 +338,7 @@ export const SILK: PatchDef[] = [
     // BETWEEN. FIGURES, QUICK, SETS. Down the aisle, and both sides come too.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +8/+7%, +23/+29%, +17/+15%. tools/patches.ts cannot see what it puts on the thread.
     id: 'eye-of-the-needle', name: 'Eye of the Needle', fabric: 'silk', rarity: 'plain',
-    text: 'Lunge through the gap between 2 creatures and both are caught.', matched: 'And count in full.',
+    text: 'Lunge through the gap between 2 creatures{|, even a wide one,} and both are caught.', matched: 'And count in full.',
     make: (c) => {
       const m = might(c), wide = (): number => GAP * (1 + 0.35 * (m.n() - 1));
       let said = -1;
@@ -378,7 +379,7 @@ export const SILK: PatchDef[] = [
   {
     // QUICK, LACING. Greed against the clock, and the clock is written on the needle.
     id: 'hot-iron', name: 'Hot Iron', fabric: 'silk', rarity: 'plain',
-    text: 'A new thread is hot: +1.2 multiplier, cooling to nothing in 4 seconds.', matched: '+2 to begin with.',
+    text: 'A new thread is hot: {+1.2} multiplier, cooling to nothing in 4 seconds.', matched: '{+2} to begin with.',
     make: (c) => {
       let lit: { th: Thread; t: number } | null = null;
       const glow = new Map<Stroke, Hazard>();
@@ -412,7 +413,7 @@ export const SILK: PatchDef[] = [
     // ACROSS, and across, and across. FIGURES, LOOPS. Five crossings is a whole Star, and about as far as it goes,
     // or somebody with enough pins could scribble on one spot for ever.
     id: 'tartan-trews', name: 'Tartan Trews', fabric: 'silk', rarity: 'plain',
-    text: 'Every place your thread crosses itself adds +0.8 multiplier, up to +4.', matched: '+1.5 instead, up to +8.',
+    text: 'Every place your thread crosses itself adds {+0.8} multiplier, up to {+4}.', matched: '{+1.5} instead, up to {+8}.',
     make: (c) => ({
       tally: (_w, t) => void (t.mult += (c.matched ? Math.min(8, t.crossings.length * 1.5) : Math.min(4, t.crossings.length * 0.8)) * c.lv),
       // Each one is ringed as it is made, for as long as they still count.
@@ -430,7 +431,7 @@ export const SILK: PatchDef[] = [
     // FIGURES, LOOPS, BIG. Cross beside a crowd and it becomes a heap; go through the heap and it is a Running Stitch.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +3/+4%, +5/+8%, +4/+8%. Bots only cross by accident.
     id: 'pucker', name: 'Pucker', fabric: 'silk', rarity: 'plain',
-    text: 'Cross your own thread and everything loose nearby is dragged to the spot and strung.', matched: 'From half as far away again.',
+    text: 'Cross your own thread and everything loose nearby{|, and a good way off,} is dragged to the spot and strung.', matched: 'From half as far away again.',
     make: (c) => {
       const m = might(c);
       return {
@@ -453,7 +454,7 @@ export const SILK: PatchDef[] = [
   {
     // QUICK, LACING, living dangerously: she can only dodge by going through something.
     id: 'featherstitch', name: 'Featherstitch', fabric: 'silk', rarity: 'fine',
-    text: 'Each lunge in a row that catches something adds +0.1 multiplier to pulls, up to +1, until you miss or are hurt.', matched: '+0.17 each, up to +1.7.',
+    text: 'Each lunge in a row that catches something adds {+0.1} multiplier to pulls, up to {+1}, until you miss or are hurt.', matched: '{+0.17} each, up to {+1.7}.',
     make: (c) => {
       let was = 0;
       return {
@@ -473,7 +474,7 @@ export const SILK: PatchDef[] = [
     // WITH NOTHING ON IT. FIGURES, BIG. Fill the thread first and draw on it afterwards: pins become ink.
     // Weight: Bots do not draw with nothing on the needle, so it weighs 0. A Star on a full thread is +7.
     id: 'blind-stitch', name: 'Blind Stitch', fabric: 'silk', rarity: 'fine',
-    text: 'Lunges that catch nothing still count towards figures.', matched: 'And the first 5 use up no thread.',
+    text: 'Lunges that catch nothing still count towards figures{|, and the first 5 use up no thread}.', matched: 'And the first {5|10} use up no thread{|, and 2 no pins}.',
     make: (c) => {
       const m = might(c), kind = (): number => (c.matched ? 1 : 0) + m.n() - 1, blind = new Set<Stroke>();
       // Reinforced and matched, two on each thread cost no pin either; afresh only after a pull with something on it, or an
@@ -551,7 +552,7 @@ export const SILK: PatchDef[] = [
     // OUT OF. Living dangerously, BIG, COMFORT. Stand in it. Stand in it. A tear is drawing breath and they are all coming in. Now.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +2/+2%, +6/+3%, +1/+2%. Bots do not wait for the last moment.
     id: 'by-a-thread', name: 'By a Thread', fabric: 'silk', rarity: 'fine',
-    text: 'Lunge out of chalk at the last moment and whoever drew it, or is left in it, is caught and counts double.', matched: 'Three times over.',
+    text: 'Lunge out of chalk at the last moment and whoever drew it, or is left in it, is caught and counts {double|three times over}.', matched: '{Three|Five} times over.',
     make: (c) => {
       const book = ledger();
       let from: Chalk[] = [], run = 0;
@@ -590,7 +591,7 @@ export const SILK: PatchDef[] = [
   {
     // BIG, living dangerously, SETS (a Sampler gives every pin back again).
     id: 'pin-money', name: 'Pin Money', fabric: 'silk', rarity: 'fine',
-    text: 'A pull spends all your pins but 1, for +0.5 multiplier each.', matched: '+0.8 instead.',
+    text: 'A pull spends all your pins but 1, for {+0.5} multiplier each.', matched: '{+0.8} instead.',
     make: (c) => ({
       tally: (w, t) => void (t.thread === w.thread && (t.mult += Math.max(0, w.player.charges - 1) * (c.matched ? 0.8 : 0.5) * c.lv)),
       pull: (w, k, th) => {

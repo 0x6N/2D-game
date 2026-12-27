@@ -34,9 +34,9 @@ const GOLD: Record<string, number> = { running: 1, cross: 1, zigzag: 2, snowflak
 export const THREADS: ThreadDef[] = [
   { id: 'cotton', name: 'Red Cotton', cost: 0, color: 0xd2332e, glow: 0, text: 'Workroom red, off the end of your own hair. It has not run out yet.', how: 'Holds. Knocked out of your hand, it waits twice as long to be picked up.', hooks: () => ({ stats: (s) => void (s.dropTime *= 2) }) },
   {
-    id: 'fuse', name: 'Fuse Cord', cost: 50, color: 0xf08a3c, glow: 0.2, text: 'Off a firework that was never let off.', how: 'The longer the thread, the bigger the bang: +7% for every hundred paces of it. Tears and tough things along the line are scorched.',
+    id: 'fuse', name: 'Fuse Cord', cost: 50, color: 0xf08a3c, glow: 0.2, text: 'Off a firework that was never let off.', how: 'The longer the thread, the bigger the bang: +0.25 multiplier for every full lunge of it. Tears and tough things along the line are scorched.',
     hooks: () => ({
-      tally: (_w, t) => void (t.final *= 1 + (lengthOf(t.thread) / 100) * 0.07),
+      tally: (_w, t) => void (t.mult += (lengthOf(t.thread) / 236) * 0.25),
       pull: (w, c, th) => {
         const hot = c.total * 0.3;
         for (const t of w.tears) if (t.open && !t.dead && !t.mending && c.anchor.ent !== t && th.touching(t.x, t.y, t.len * 0.5 + 10, w.t + 9, 0)) w.strain(t, Math.round(Math.min(t.strain - 1, hot)));
@@ -106,9 +106,9 @@ export const THREADS: ThreadDef[] = [
     }),
   },
   {
-    id: 'gold', name: 'Gold Thread', cost: 450, color: 0xf2c451, glow: 0.16, text: 'Theatre gold. Which is to say, not gold.', how: 'Figures pay: one button for the plain ones, eight for a Star. Every 12 buttons in your pocket make each pull worth 1 more.',
+    id: 'gold', name: 'Gold Thread', cost: 450, color: 0xf2c451, glow: 0.16, text: 'Theatre gold. Which is to say, not gold.', how: 'Figures pay: one button for the plain ones, eight for a Star. Every 12 buttons in your pocket add 1 to what is on the thread, up to 15.',
     hooks: () => ({
-      tally: (w, t) => void (t.chips += Math.floor((w.purse + (w.n['buttons'] ?? 0)) / 12)),
+      tally: (w, t) => void (t.chips += Math.min(15, Math.floor((w.purse + (w.n['buttons'] ?? 0)) / 12))),
       pull: (w, c) => void (c.tally.shape && c.n >= 2 && w.dropButtons(c.ax, c.ay, GOLD[c.tally.shape.id] ?? 1)),
     }),
   },

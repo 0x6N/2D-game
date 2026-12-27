@@ -129,7 +129,7 @@ export const WOOL: PatchDef[] = [
   {
     // One mistake, already paid for. Matched, a tidy night has her as wide as she is tall. (COMFORT, GROWTH)
     id: 'lining', name: 'Warm Lining', fabric: 'wool', rarity: 'plain',
-    text: 'Start every square with 1 layer of padding, which soaks up a hit.', matched: 'And wear any that is left into the next one.',
+    text: 'Start every square with {1 layer of padding, which takes|2 layers of padding, which each take} a hit instead of your stuffing.', matched: 'And wear any that is left into the next one.',
     make: (c) => ({
       roomStart: (w) => {
         const p = w.player;
@@ -158,7 +158,7 @@ export const WOOL: PatchDef[] = [
   {
     // Being hit is not the mistake. Leaving it there is. (DROPPED THREAD, COMFORT)
     id: 'darned-elbow', name: 'Darned Elbow', fabric: 'wool', rarity: 'plain',
-    text: 'Pick up the first thread you drop in a square and the stuffing you lost comes back with it.', matched: 'And 1 layer of padding on top.',
+    text: 'Pick up the first thread you drop in a square and the stuffing you lost comes back with it{|, and 1 layer of padding}.', matched: 'And {1 layer|2 layers} of padding on top.',
     make: (c) => {
       const on = layers(c);
       let was = 0, fell: World['fallen'] = null, owed = 0, done = false;
@@ -192,7 +192,7 @@ export const WOOL: PatchDef[] = [
   {
     // It is going round. Follow it through the crowd, and mind you do not leave a gap. (QUICK, FIGURES, COMFORT)
     id: 'cold-hands', name: 'Cold Hands', fabric: 'wool', rarity: 'plain',
-    text: 'Lunge through something and whatever is near it freezes for 1.5 seconds.', matched: 'Things caught cold are worth 2 more.',
+    text: 'Lunge through something and whatever is near it freezes for {1.5} seconds.', matched: 'Things caught cold are worth {2} more.',
     make: (c) => {
       const R = 100, cold = new Map<Ent, number>(), time = keepTime(), on = layers(c);
       let rang = -1;
@@ -229,17 +229,19 @@ export const WOOL: PatchDef[] = [
   {
     // One, two, three. Get to five, and then take your time. (BIG, FIGURES, LACING, COMFORT)
     id: 'counting-sheep', name: 'Counting Sheep', fabric: 'wool', rarity: 'plain',
-    text: 'The 5th thing on your thread puts the rest of the room to sleep for 3 seconds.', matched: 'So does the 10th.',
+    text: 'Once every 10 seconds, 5 things on your thread put the rest of the room to sleep for {3}.', matched: 'For {5|7}.',
     make: (c) => {
-      const time = keepTime(), on = layers(c), said = new WeakMap<Thread, number>();
+      const time = keepTime(), on = layers(c);
+      let next = 0;
       return {
         roomStart: on.on,
         tick: time,
         strung: (w) => {
-          const th = w.thread, n = said.get(th) ?? 0, p = w.player;
-          if (n > (c.matched ? 1 : 0) || th.beads.length < 5 * (n + 1)) return;
-          said.set(th, n + 1);
-          for (const e of w.enemies) halt(e, 3 * on.n());
+          const p = w.player;
+          if (w.t < next || w.thread.beads.length < 5) return;
+          // Every thread gets to 5: when each of them did it, the room was asleep three quarters of the night. Never more than 7 in every 10.
+          next = w.t + 10;
+          for (const e of w.enemies) halt(e, Math.min(7, (c.matched ? 5 : 3) * on.n()));
           w.emit({ e: 'darn', x: p.x, y: p.y, r: 360 });
           w.emit({ e: 'darn', x: p.x, y: p.y, r: 230 });
           w.emit({ e: 'sfx', id: 'hush', x: p.x, y: p.y, power: 0.9 });
@@ -252,7 +254,7 @@ export const WOOL: PatchDef[] = [
     // Straight out of the dryer, and through a crowd of lint, on foot. (SETS, BIG, COMFORT)
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +1/+2%, +3/+8%, +1/+3%. Bots do not walk into things on purpose.
     id: 'static-cling', name: 'Static Cling', fabric: 'wool', rarity: 'plain',
-    text: 'Small creatures you walk into cling to you, and your next lunge strings them.', matched: 'And anything small next to them comes too.',
+    text: 'Small creatures you walk into cling to you, and your next lunge strings them{|, and they count twice}.', matched: 'And anything small next to them comes too.',
     make: (c) => {
       /** Who is on her, whereabouts round the skirt, and since when. */
       const on = new Map<Enemy, { a: number; t: number }>(), more = layers(c), mine = new WeakSet<Bead>();
@@ -332,7 +334,7 @@ export const WOOL: PatchDef[] = [
   {
     // The thread is humming, they are all coming, and she has got her needles out. (COMFORT, BIG)
     id: 'knit-one', name: 'Knit One, Purl One', fabric: 'wool', rarity: 'plain',
-    text: 'Stand still for 2 seconds with 4 or more on your thread to knit 1 layer of padding, up to 3.', matched: 'Each layer you wear adds +0.4 multiplier to pulls.',
+    text: 'Stand still for 2 seconds with 4 or more on your thread to knit {1 layer|2 layers} of padding, up to {3}.', matched: 'Each layer you wear adds {+0.4} multiplier to pulls.',
     make: (c) => {
       let t = 0, row = 0;
       return {
@@ -359,7 +361,7 @@ export const WOOL: PatchDef[] = [
   {
     // Find out about the scissors once, and then walk straight at them. (COMFORT, living dangerously, GROWTH)
     id: 'hard-wearing', name: 'Hard-Wearing', fabric: 'wool', rarity: 'plain',
-    text: 'Once anything but a boss has hurt you, nothing of its kind can again for the rest of the square.', matched: 'Until morning.',
+    text: 'Once anything but a boss has hurt you, nothing of its kind can again for the rest of the square{|, and you get 1 layer of padding}.', matched: 'Until morning.',
     make: (c) => {
       const worn = new Set<string>(), eyes = witness(), hit = struck(), on = layers(c), known = new WeakSet<Ent>();
       const over = (e: Ent): boolean => worn.has(e.species) || (c.matched && c.mem[`by ${e.species}`] === 1);
@@ -404,7 +406,7 @@ export const WOOL: PatchDef[] = [
   {
     // A good deal of what goes into a tear is perfectly good stuffing. (BIG, COMFORT)
     id: 'bolster', name: 'Bolster', fabric: 'wool', rarity: 'plain',
-    text: 'Once a square, sew 12 or more creatures into a tear in one pull and 1 stuffing comes back.', matched: 'If you are full, it becomes padding.',
+    text: 'Once a square, sew 12 or more creatures into a tear in one pull and {1} stuffing comes back.', matched: 'If you are full, it becomes padding.',
     make: (c) => {
       // Once: or by the Kitchen, where crowds are easily come by, she would never be short of any.
       let left = 0;
@@ -428,7 +430,7 @@ export const WOOL: PatchDef[] = [
   {
     // Hang on. No, hang on. (BIG, living dangerously)
     id: 'airing-cupboard', name: 'Airing Cupboard', fabric: 'wool', rarity: 'fine',
-    text: 'Whatever has hung on your thread for 3 seconds is worth double.', matched: '2 seconds is enough.',
+    text: 'Whatever has hung on your thread for 3 seconds is worth {double|three times as much}.', matched: '2 seconds is enough.',
     make: (c) => {
       const need = c.matched ? 2 : 3, aired = new WeakSet<Bead>();
       return {
@@ -451,7 +453,7 @@ export const WOOL: PatchDef[] = [
     // Knocked out of her hand, and still up her sleeve. (DROPPED THREAD, BIG, living dangerously)
     // Weight: Only for a thread that has been dropped, so it weighs 0 for whoever is never hit.
     id: 'mitten-string', name: 'Mittens on a String', fabric: 'wool', rarity: 'fine',
-    text: 'A thread knocked out of your hand can still be pulled from wherever you are, for twice as much.', matched: 'Left alone, it pulls itself.',
+    text: 'A thread knocked out of your hand can still be pulled from wherever you are, for {twice|three times} as much.', matched: 'Left alone, it pulls itself.',
     make: (c) => {
       let floor: Thread | null = null, worn = 0;
       return {
@@ -478,7 +480,7 @@ export const WOOL: PatchDef[] = [
   {
     // Draw the ring first and the crowd second, and do your sewing from indoors. (LOOPS, COMFORT)
     id: 'blanket-fort', name: 'Blanket Fort', fabric: 'wool', rarity: 'fine',
-    text: 'Inside a loop of your own thread, a hit undoes the loop instead of you.', matched: 'And whatever did it is caught.',
+    text: 'Inside a loop of your own thread, {a hit undoes the loop instead of you|the loop takes 2 hits for you before it comes undone}.', matched: 'And whatever did it is caught.',
     make: (c) => {
       const worn = new WeakMap<Loop, number>(), on = layers(c), eyes = witness(), round = (w: World): Loop | undefined => w.thread.loops.find((l) => pointInPolygon(w.player.x, w.player.y, l.poly));
       let home = false, bell = 0;
@@ -519,7 +521,7 @@ export const WOOL: PatchDef[] = [
     // Nobody ever threw out a jumper for having been mended. (GROWTH, DROPPED THREAD)
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +3/+5%, +9/+13%, +10/+15%. tools/patches.ts starts from nothing, bots are hit once in four squares.
     id: 'visible-mending', name: 'Visible Mending', fabric: 'wool', rarity: 'fine',
-    text: 'Each dropped thread you pick back up is worth +0.2 multiplier until morning, up to twice a square.', matched: '+0.3 each time.',
+    text: 'Each dropped thread you pick back up is worth {+0.2} multiplier until morning, up to twice a square.', matched: '{+0.3} each time.',
     make: (c) => {
       let at = -1, done = 0;
       return {
@@ -541,7 +543,7 @@ export const WOOL: PatchDef[] = [
   {
     // One stuffing left and never empty-handed. It is the moment after a pull that wants watching. (living dangerously, DROPPED THREAD)
     id: 'long-johns', name: 'Long Johns', fabric: 'wool', rarity: 'fine',
-    text: 'While 3 or more things are on your thread, no hit can finish you.', matched: 'Even 1 will do.',
+    text: 'While {3|2} or more things are on your thread, no hit can {finish you|take you below 2 stuffing}.', matched: 'Even 1 will do.',
     make: (c) => {
       const on = layers(c);
       return {
@@ -561,7 +563,7 @@ export const WOOL: PatchDef[] = [
   {
     // Big pockets, badly sewn. (BUTTONS, COMFORT)
     id: 'duffel-coat', name: 'Duffel Coat', fabric: 'wool', rarity: 'fine',
-    text: 'With 50 buttons in your pockets, a hit sends them flying instead of 1 stuffing: catch what you can.', matched: 'And everything near you slips over on them.',
+    text: 'With {50|25} buttons in your pockets, a hit sends them flying instead of 1 stuffing: catch what you can.', matched: 'And everything near you slips over on them.',
     make: (c) => {
       const hit = struck(), on = layers(c), price = (): number => Math.ceil(50 / on.n());
       let owed = 0, flung: { k: Pickup; end: number }[] = [];
