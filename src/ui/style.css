@@ -144,7 +144,7 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .strip{position:absolute;left:50%;bottom:calc(11*var(--u) + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:calc(4*var(--u));justify-content:center;max-width:calc(100vw - 420*var(--u))}
 .strip canvas{height:calc(27*var(--u));width:auto;min-width:0;flex:0 1 auto;opacity:.42;transition:opacity .5s} .strip canvas.matched{opacity:.72} .strip canvas.fire{animation:fire .62s cubic-bezier(.2,1.4,.4,1)}
 @keyframes fire{0%{opacity:1;transform:translateY(0) scale(1)}22%{opacity:1;transform:translateY(-32%) scale(1.62);filter:brightness(1.35) drop-shadow(0 0 calc(5*var(--u)) rgba(255,214,130,.9))}100%{transform:none}}
-.pocket{display:flex;gap:calc(8*var(--u));align-items:flex-end} .notion canvas{height:calc(38*var(--u));width:auto;opacity:.7} .notion.first canvas{height:calc(50*var(--u));opacity:1}
+.pocket{display:flex;gap:calc(8*var(--u));align-items:flex-end} .pocket .key{align-self:center;font-size:calc(15*var(--u)*var(--text));opacity:.85} .notion canvas{height:calc(38*var(--u));width:auto;opacity:.7} .notion.first canvas{height:calc(50*var(--u));opacity:1}
 .runclock{font-size:calc(20*var(--u));opacity:.75;font-variant-numeric:tabular-nums}
 .bossbar{margin-top:calc(6*var(--u));width:min(calc(560*var(--u)),70vw)} .bname{font-size:calc(25*var(--u));text-shadow:0 calc(2*var(--u)) 0 #1b1326,0 0 calc(10*var(--u)) rgba(10,5,20,.9);margin-bottom:calc(5*var(--u))}
 .btrack{position:relative;height:calc(15*var(--u));border-radius:99px;background:#1d1528;border:calc(2.5*var(--u)) solid #6b5a7d;overflow:hidden} .btrack i,.btrack b{position:absolute;left:0;top:0;bottom:0;display:block}

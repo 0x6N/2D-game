@@ -24,6 +24,8 @@ export class Hud {
   private bossShown = -1;
   notions: (() => { id: string; name: string; icon: (e: import('../art/emb.ts').Emb) => void }[]) | null = null;
   timer = false;
+  /** What gets the first thing out of the pocket. Empty where there is a button for it on the glass. */
+  notionKey = '';
 
   constructor(private readonly ui: UI, buttons: number) {
     this.baseButtons = buttons;
@@ -71,10 +73,10 @@ export class Hud {
 
   update(w: World, time = 0, night = 0): void {
     const p = w.player, l = this.last, max = w.stats.maxHp;
-    const nn = this.notions?.() ?? [], key = nn.map((n) => n.id).join(',');
+    const nn = this.notions?.() ?? [], key = `${nn.map((n) => n.id).join(',')}|${this.notionKey}`;
     if (key !== this.lastPocket) {
       this.lastPocket = key;
-      this.pocket.replaceChildren(...nn.map((n, i) => h('div', { class: `notion ${i === 0 ? 'first' : ''}`, title: n.name }, this.ui.icon(`notion.${n.id}`, n.icon))));
+      this.pocket.replaceChildren(...nn.map((n, i) => h('div', { class: `notion ${i === 0 ? 'first' : ''}`, title: n.name }, this.ui.icon(`notion.${n.id}`, n.icon))), ...(nn.length && this.notionKey ? [h('span', { class: 'key' }, this.notionKey)] : []));
     }
     const clock = this.timer ? `${mmss(time)}   ${mmss(night)}` : '';
     if (clock !== this.lastClock) this.clock.textContent = this.lastClock = clock;

@@ -168,6 +168,7 @@ export class RoomScene implements Scene {
     const w = this.world, app = this.app, live = !this.paused && !app.ui.modal;
     // Settings can change in the middle of a fight.
     this.tune();
+    this.hud.notionKey = app.input.device === 'touch' ? '' : app.input.label('notion');
     this.hud.timer = app.settings.showTimer;
     this.hud.showStrip = app.settings.strip;
     if (live && app.input.take('quilt') && !this.done && w.player.state !== 'dead') this.o.onPatches?.();
