@@ -38,6 +38,7 @@ export const LESSONS: Lesson[] = [
   { id: 'pull', from: 0, now: true, when: (w) => w.thread.beads.length >= 3, text: (k) => `${k('pull').startsWith('press ') ? big(k('pull')) : `${k('pull')} to pull`}. Everything flies to the last thing you went through`, done: (e) => e.e === 'pull' && e.n >= 2 },
   // (The moment there is a hole in the floor with a number on it. Not after she has pulled at nothing beside it.)
   { id: 'lace', from: 0, when: (w, c) => c.knows('pull') && w.tears.some((t) => t.open && !t.dead && t.gape > 0.4 && inSight(w, t)) && w.thread.laces.length === 0, text: () => 'That number is the tear\'s **strain**. Fill your thread, then finish *across the tear*', done: (e) => e.e === 'stitch' },
+  { id: 'swipe', from: 1, said: true, when: (w, c) => c.taps && c.knows('pull') && w.thread.beads.length < 3, text: () => 'Or **swipe**, anywhere on the cloth: she goes that way, as far as she can', done: () => false, max: 5 },
   { id: 'beside', from: 0, now: true, when: (_w, c) => c.beside > 0 && !c.knows('mend'), text: () => 'That would have shut it. Finish *across the tear*, and not beside it', done: () => false, max: 5 },
   { id: 'mend', from: 0, when: (w) => w.thread.laces.length > 0 && w.thread.beads.length > 0, text: (k) => `The number at your needle has to beat the tear\'s. When it turns gold, ${k('pull')}`, done: (e) => e.e === 'mend', max: 16 },
   { id: 'greed', from: 0, when: (w, c) => c.knows('mend') && w.thread.beads.length >= 1 && w.thread.beads.length < 4, text: () => 'Five on one thread are worth far more than five pulls of one', done: (e) => e.e === 'pull' && e.n >= 5, max: 9 },
@@ -87,6 +88,10 @@ export class Coach {
   held = 0;
   /** She has just made a pull that would have shut a tear, if it had ended on one. */
   beside = 0;
+  /** Somebody with thumbs, who has only ever tapped. */
+  get taps(): boolean {
+    return this.app.input.device === 'touch' && !this.app.input.swiped;
+  }
   /** `read`: how long anybody needs to have got the gist of it. Until then it stays, and nobody is taken to have understood it. */
   private cur: { l: Lesson; t: number; read: number; hands: string } | null = null;
   private last = { id: '', t: 0 };

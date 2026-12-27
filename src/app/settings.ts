@@ -37,12 +37,14 @@ export interface Settings {
   lefty: boolean;
   /** And how large those buttons are. */
   thumbs: number;
+  /** A finger that stays on the cloth goes on lunging. */
+  holdThumb: boolean;
 }
 
 export const defaultSettings = (): Settings => ({
   master: 0.8, music: 0.75, sfx: 0.9, shake: 1, flash: 1, textScale: 1, assist: 0.5, aimMode: 'cursor', holdRepeat: true, quality: 'auto',
   calm: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, rumble: true, gentle: 0, strongThread: false, aimLine: true, speed: 1, showTimer: false, outline: false, strip: true,
-  binds: structuredClone(DEFAULT_BINDS), pad: structuredClone(PAD_BINDS), swapSticks: false, lefty: false, thumbs: 1,
+  binds: structuredClone(DEFAULT_BINDS), pad: structuredClone(PAD_BINDS), swapSticks: false, lefty: false, thumbs: 1, holdThumb: false,
 });
 
 const mem = new Map<string, string>();

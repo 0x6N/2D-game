@@ -257,7 +257,7 @@ thread that is lying about, or a loop closing round them. Everything up there al
 Nobody can plan what they cannot see. The camera leans a little toward every open tear, and steps back for as long as one of them would be out of the picture, down to three quarters of its usual size and no further than that helps. In small squares it stays close. With *Calm motion* it keeps one distance for the whole square.
 
 ### Thumbs
-A quilt has no top. Held upright, long squares stand on end and fill the glass; the camera keeps the cloth clear of the thumbs, and the buttons go sheer when somebody is behind one. A tap is a lunge wherever it lands, a finger that stays down goes on lunging, a swipe is a lunge that way, and a finger that is pointing at something for sale is only pointing until it does it again. Turning the telephone round stops the clock.
+A quilt has no top. Held upright, long squares stand on end and fill the glass; the camera keeps the cloth clear of the thumbs, and the buttons go sheer when somebody is behind one. A tap on the cloth is a lunge wherever it lands, and so is a finger that is put down and stays there (once; it goes on only if *Settings* says so, or a thumb that is resting would spend every pin); a swipe is a lunge that way; what lands on the dark beside the buttons, or where the stick was a moment ago, is nothing; and a finger that is pointing at something for sale is only pointing until it does it again. Turning the telephone round stops the clock.
 
 ## 8. Audio
 

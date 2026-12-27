@@ -383,7 +383,11 @@ export default async (page, api) => {
       }
       await calm(); await ff(0.6); a = await at(); await press(40, 600, 700); await ff(0.4);
       ok(Math.hypot((await at()).x - a.x, (await at()).y - a.y) < 5, 'a thumb resting on the left is only resting');
-      await calm(); await ff(0.6); await press(300, 300, 1500); ok((await page.evaluate(() => window.app.scene.world.thread.strokes.length)) > 1, 'a finger that stays down goes on lunging');
+      const drawn = () => page.evaluate(() => window.app.scene.world.thread.strokes.length);
+      await calm(); await ff(0.6); await press(290, 300, 1500); ok((await drawn()) === 1, 'a finger that stays down is one lunge, and then it is resting', await drawn());
+      await page.evaluate(() => { window.app.settings.holdThumb = true; window.app.apply(); }); await calm(); await ff(0.6); await press(290, 300, 1500); ok((await drawn()) > 1, 'unless it has been asked to go on', await drawn());
+      await page.evaluate(() => { window.app.settings.holdThumb = false; window.app.apply(); }); await calm(); await page.evaluate(() => { const w = window.app.scene.world, p = w.player; p.y = p.py = w.arena.h / 2 - 60; }); await ff(2);
+      const foot = await page.evaluate(() => { const r = document.querySelector('.tpull').getBoundingClientRect(); return [r.right + 10, r.bottom - 6]; }); await press(foot[0], foot[1], 80); ok((await drawn()) === 0, 'and the dark beside the button is not cloth', await drawn());
       const tap = async (text) => { await settled(); const b = await button(text); if (!b) return ok(false, `no button "${text}"`); await t('touchStart', b[0], b[1]); await t('touchEnd'); await wait(400); await ff(0.1); };
       await page.evaluate(() => window.app.scene.pause?.()); await wait(300); await ff(0.1); await tap('Settings'); await tap('Controls');
       ok((await page.locator('.glass').count()) === 1 && (await page.locator('.key').count()) === 0, 'Settings talks about thumbs, and not about keys');

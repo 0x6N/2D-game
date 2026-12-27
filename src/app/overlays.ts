@@ -201,7 +201,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
     ['Controls', () => app.input.device === 'touch' && !keyed ? [
       h('div', { class: 'glass', 'aria-hidden': 'true' }, h('span', { class: 'walk' }, 'Slide here to walk'), h('span', { class: 'cloth' }, h('span', null, ...rich('**Tap** to lunge there,\nor swipe to go that way'))), h('b', null, 'Pull')),
       choice(app, 'Pull with', [[false, 'the right thumb'], [true, 'the left thumb']] as const, () => s.lefty, (v) => (s.lefty = v)),
-      choice(app, 'Leave a finger down to keep lunging', ONOFF, () => s.holdRepeat, (v) => (s.holdRepeat = v)),
+      choice(app, 'Leave a finger down to keep lunging', ONOFF, () => s.holdThumb, (v) => (s.holdThumb = v)),
       choice(app, 'Buttons', [[0.85, 'Small'], [1, 'Normal'], [1.25, 'Large']] as const, () => s.thumbs, (v) => (s.thumbs = v)),
       h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Keys and pads', h('small', null, 'If you have put one beside it')), app.ui.button('Show', () => {
         keyed = true;

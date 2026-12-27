@@ -75,6 +75,12 @@ export class Input {
   thumbs = 1;
   /** A finger that stays where it was put is a lunge as well, and another when that one is done. (In a fight. Elsewhere, resting a finger on the glass means something else.) */
   lean = false;
+  /** And goes on lunging for as long as it is there. (Off, unless asked for: a thumb that is only resting would spend everything.) */
+  leanOn = false;
+  /** Is there anything there to lunge at? Asked in a fight, where the dark round the cloth is where thumbs come to rest. */
+  cloth: ((x: number, y: number) => boolean) | null = null;
+  /** She has been sent somewhere with a stroke of the thumb. */
+  swiped = false;
   touches: TouchZone[] = [];
   onDevice: ((d: Device) => void) | null = null;
   /** `card`: what it is to a card, if there is one up. Only for a button that has been told to do something else can that be another thing. */
@@ -327,8 +333,8 @@ export class Input {
         const dx = m.x - m.x0, dy = m.y - m.y0, l = len(dx, dy), k = Math.min(1, l / 46);
         if (l > 7) [mx, my] = [(dx / l) * k, (dy / l) * k];
       }
-      const still = this.lean ? this.touches.find((t) => t.role === 'swipe' && !t.fired && performance.now() - t.t > LEAN) : undefined;
-      if (still && (!still.leaned || this.holdToRepeat) && len(still.x - px, still.y - py) > 34) {
+      const still = this.lean ? this.touches.find((t) => t.role === 'swipe' && !t.fired && performance.now() - t.t > LEAN && (this.cloth?.(t.x, t.y) ?? true)) : undefined;
+      if (still && (!still.leaned || this.leanOn) && len(still.x - px, still.y - py) > 34) {
         still.leaned = true;
         this.tapAt = [still.x, still.y];
       }
@@ -393,6 +399,7 @@ export class Input {
           if (len(dx, dy) > 30) {
             // Each fresh stroke is a lunge: a zigzag of the thumb is a zigzag of the needle.
             this.swipe = [dx, dy];
+            this.swiped = true;
             q.sx = q.x;
             q.sy = q.y;
             q.fired = true;
@@ -408,12 +415,18 @@ export class Input {
         // (By when the finger was lifted, and not by when somebody got round to hearing about it.)
         // A tap is a tap wherever it lands. (On the left it might have been a thumb coming down to walk, but then it would have gone somewhere.)
         const long = Math.min(performance.now() - q.t, e.timeStamp - q.at);
-        if (!q.fired && !q.leaned && long < (this.lean && q.role === 'move' ? 320 : 500)) this.tapAt = [q.x, q.y];
+        // In a fight, not every touch is meant: a thumb that is put back on the stick, or that has just missed a button, comes down on the dark, and there is nothing there to lunge at.
+        const dark = this.lean && !!this.cloth && !this.cloth(q.x, q.y) && (q.role === 'move' || q.y > window.innerHeight - 64 - 104 * this.thumbs);
+        if (!q.fired && !q.leaned && !dark && long < (this.lean && q.role === 'move' ? 320 : 500)) this.tapAt = [q.x, q.y];
         this.touches = this.touches.filter((z) => z !== q);
       }
     };
     el.addEventListener('touchend', end, { passive: false });
-    el.addEventListener('touchcancel', end, { passive: false });
+    // (Taken away by the telephone, for a call or for something being pulled down over it. That was not a tap.)
+    el.addEventListener('touchcancel', (e) => {
+      const gone = new Set(Array.from(e.changedTouches).map((t) => t.identifier));
+      this.touches = this.touches.filter((z) => !gone.has(z.id));
+    });
   }
 }
 

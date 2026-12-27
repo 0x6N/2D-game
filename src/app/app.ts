@@ -137,6 +137,7 @@ export class App {
     this.input.swapSticks = s.swapSticks;
     this.input.lefty = s.lefty;
     this.input.thumbs = s.thumbs;
+    this.input.leanOn = s.holdThumb;
     document.documentElement.classList.toggle('lefty', s.lefty);
     document.documentElement.style.setProperty('--thumb', String(s.thumbs));
     this.r.batch.flashes = s.flash;
@@ -172,6 +173,10 @@ export class App {
 
   /** Reads the player's hands for a world: where the cursor is also says how far to lunge. */
   hands(inp: PlayerInput, w: World): PlayerInput {
+    this.input.cloth = (x, y) => {
+      const k = this.canvas.width / window.innerWidth, [wx, wy] = this.r.screenToWorld(x * k, y * k), q = w.arena.resolve(wx, wy, 0.1);
+      return Math.hypot(q.x - wx, q.y - wy) < 34;
+    };
     const p = w.player, [sx, sy] = this.toScreen(p.x, p.y - 8);
     this.input.sample(inp, sx, sy);
     const px = this.input.reachPx;
