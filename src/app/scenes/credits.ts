@@ -121,6 +121,7 @@ export class CreditsScene extends Tableau {
     this.onPause = (away) => (away ? (this.waiting = true) : this.finish());
     app.input.flush();
     app.audio.play('credits', 1.5);
+    if (m.done) app.audio.prepare('epilogue');
     this.begin(this.perform());
   }
 
@@ -138,6 +139,8 @@ export class CreditsScene extends Tableau {
   private finish(): void {
     if (this.done) return;
     this.done = true;
+    // Whatever comes next has something of its own to play, and begins very quietly.
+    this.app.audio.play(null, 2);
     this.o.onDone();
   }
 
