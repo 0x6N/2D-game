@@ -13,6 +13,10 @@ import { sentence } from '../../content/story.ts';
 import { BOSSES, ENEMIES } from '../../content/index.ts';
 import { CREATURE_ART } from '../../art/creatures/index.ts';
 import { Portraits } from '../../view/portraits.ts';
+import { portrait } from '../../art/portraits.ts';
+import { MOTIFS } from '../../art/motifs/index.ts';
+import type { Speaker } from '../../content/text/types.ts';
+import { sewnQuilt } from '../../view/quiltpicture.ts';
 
 /** A finished (or not) quilt as a small picture: its cloths, its holes, and the thread exactly where it was sewn. */
 export const quiltPicture = (q: QuiltRecord, px = 13): HTMLCanvasElement => {
@@ -61,6 +65,10 @@ export const quiltPicture = (q: QuiltRecord, px = 13): HTMLCanvasElement => {
   return c;
 };
 
+const WITH: [Exclude<Speaker, 'narr'>, string][] = [
+  ['pocket', 'Pocket'], ['pomfret', 'Mr. Pomfret'], ['agnes', 'Dame Agnes'], ['reel', 'Reel'], ['inch', 'Inch'], ['tin', 'The Button Tin'], ['unwin', 'Mr. Unwin'], ['wick', 'Wick'], ['cat', 'Herringbone'],
+];
+
 export class CreditsScene extends Tableau {
   private readonly el: HTMLElement;
   private y = 0;
@@ -75,13 +83,16 @@ export class CreditsScene extends Tableau {
     const foes = Object.entries(m.foes).filter(([id]) => (ENEMIES.get(id)?.cost ?? 99) < 99 && ENEMIES.get(id)!.name && CREATURE_ART.has(id)).sort((a, b) => b[1] - a[1]);
     const said = [...BOSSES.values()].filter((b) => m.foes[b.id] && b.id !== 'nell').sort((a, b) => a.band - b.band);
     const hours = t.time / 3600;
-    const quilts = m.gallery.slice().reverse().map((q) => h('div', { class: 'cq' }, quiltPicture(q), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.end === 'finished' ? 'Finished.' : q.end === 'dawn' ? 'The light came.' : 'Came apart.'}`)));
+    const quilts = m.gallery.slice().reverse().map((q) => h('div', { class: 'cq' }, sewnQuilt(app, q, 0.32), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.end === 'finished' ? 'Finished.' : q.end === 'dawn' ? 'The light came.' : 'Came apart.'}`)));
     this.el = h('div', { class: 'credits' }, h('div', { class: 'roll' },
       h('h1', null, 'Whipstitch'),
       p('for anybody you have been meaning to ring'),
       ...(m.words.length ? [head('Sewn'), p(`*${sentence(m.words)}*`)] : []),
       head('With'),
-      ...['Pocket', 'Mr. Pomfret', 'Dame Agnes', 'Reel', 'Inch', 'The Button Tin', 'Mr. Unwin', 'Wick', 'Herringbone'].map((n) => p(n)),
+      h('div', { class: 'cast' }, ...WITH.map(([id, name]) => {
+        const face = id === 'cat' ? MOTIFS['cat'] : portrait(id);
+        return h('div', null, h('div', { class: 'pic' }, face ? app.ui.icon(`face.${id}`, face, 2.4) : null), h('span', null, name));
+      })),
       p('and Eleanor Marsh'),
       ...(quilts.length ? [head('Your quilts'), h('div', { class: 'quilts' }, ...quilts)] : []),
       ...(foes.length ? [head('Also appearing'), h('div', { class: 'cast' }, ...foes.map(([id, n]) => {

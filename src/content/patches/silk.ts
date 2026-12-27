@@ -150,7 +150,7 @@ export const SILK: PatchDef[] = [
     // THROUGH. BIG, FIGURES: looks along rows. A line of five takes her clean across the room.
     // Weight: Reach, not worth: it weighs 0, and bots do not look for rows.
     id: 'slip', name: 'Satin Slip', fabric: 'silk', rarity: 'plain',
-    text: 'Everything a lunge goes through carries it 40 paces further.', matched: '60 paces.',
+    text: 'Everything a lunge goes through carries it {a sixth|a third} further.', matched: '{A quarter.|A half.}',
     make: (c) => {
       const each = (c.matched ? 60 : 40) * c.lv;
       return {
@@ -206,7 +206,7 @@ export const SILK: PatchDef[] = [
     // QUICK, FIGURES. Looks for the longest line in the room before it pulls anything at all.
     // Weight: Reach, not worth: it weighs 0. Look at tears a minute.
     id: 'casting-on', name: 'Casting On', fabric: 'silk', rarity: 'plain',
-    text: 'The first lunge of every thread goes twice as far.', matched: 'So does the second.',
+    text: 'The first lunge of every thread can go {twice|three times} as far.', matched: 'So can the second.',
     make: (c) => {
       const m = might(c), far = live('lungeDist'), slow = live('lungeTime'), n = c.matched ? 2 : 1;
       let th: Thread | null = null, used = 0, at = -1;
@@ -238,7 +238,7 @@ export const SILK: PatchDef[] = [
     // LOOPS, FIGURES. Aim off the cloth and it comes back at you.
     // Weight: Reach, not worth: bots do not aim off the edge.
     id: 'rolled-hem', name: 'Rolled Hem', fabric: 'silk', rarity: 'plain',
-    text: 'Lunges bounce off the edge of the cloth and carry on.', matched: 'And whatever they string after it counts double.',
+    text: 'Lunges bounce off the edge of the cloth and carry on.', matched: 'And what they string after the bounce counts {double|three times over}.',
     make: (c) => {
       const m = might(c), book = ledger();
       let banked = false, want = 0, fresh = false, out: { at: number; dx: number; dy: number; rx: number; ry: number; far: number } | null = null;
@@ -282,7 +282,11 @@ export const SILK: PatchDef[] = [
           banked = false;
           out = null;
         },
-        strung: (w, b) => void (c.matched && banked && w.player.state === 'lunge' && b.how !== 'snagged' && book.set(b, c.lv)),
+        strung: (w, b) => {
+          if (!c.matched || !banked || w.player.state !== 'lunge' || b.how === 'snagged') return;
+          book.set(b, c.lv);
+          w.emit({ e: 'darn', x: b.ent.x, y: b.ent.y, r: b.ent.r + 14 });
+        },
         tally: book.count,
         tick: (w) => {
           const p = w.player, st = w.stats;
@@ -333,7 +337,7 @@ export const SILK: PatchDef[] = [
     // BETWEEN. FIGURES, QUICK, SETS. Down the aisle, and both sides come too.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +8/+7%, +23/+29%, +17/+15%. tools/patches.ts cannot see what it puts on the thread.
     id: 'eye-of-the-needle', name: 'Eye of the Needle', fabric: 'silk', rarity: 'plain',
-    text: 'Lunge through the gap between two creatures and both are caught.', matched: 'And count in full.',
+    text: 'Lunge through the gap between 2 creatures and both are caught.', matched: 'And count in full.',
     make: (c) => {
       const m = might(c), wide = (): number => GAP * (1 + 0.35 * (m.n() - 1));
       let said = -1;
@@ -411,14 +415,22 @@ export const SILK: PatchDef[] = [
     text: 'Every place your thread crosses itself adds +0.8 multiplier, up to +4.', matched: '+1.5 instead, up to +8.',
     make: (c) => ({
       tally: (_w, t) => void (t.mult += (c.matched ? Math.min(8, t.crossings.length * 1.5) : Math.min(4, t.crossings.length * 0.8)) * c.lv),
-      pull: (w, k) => void (k.tally.crossings.length > 1 && w.emit({ e: 'patch', id: 'tartan-trews', x: k.ax, y: k.ay })),
+      // Each one is ringed as it is made, for as long as they still count.
+      lungeEnd: (w) => {
+        const th = w.thread, k = th.strokes.length - 1, fresh = th.crossings.filter((x) => x.b === k), room = (c.matched ? 6 : 5) - th.crossings.length + fresh.length;
+        for (const x of fresh.slice(0, Math.max(0, room))) {
+          w.emit({ e: 'darn', x: x.x, y: x.y, r: 32 });
+          w.emit({ e: 'patch', id: 'tartan-trews', x: x.x, y: x.y });
+        }
+      },
+      pull: (w, k) => void (k.tally.crossings.length > 0 && w.emit({ e: 'patch', id: 'tartan-trews', x: k.ax, y: k.ay })),
     }),
   },
   {
     // FIGURES, LOOPS, BIG. Cross beside a crowd and it becomes a heap; go through the heap and it is a Running Stitch.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +3/+4%, +5/+8%, +4/+8%. Bots only cross by accident.
     id: 'pucker', name: 'Pucker', fabric: 'silk', rarity: 'plain',
-    text: 'Cross your own thread and everything loose nearby is dragged to the spot.', matched: 'From half as far away again.',
+    text: 'Cross your own thread and everything loose nearby is dragged to the spot and strung.', matched: 'From half as far away again.',
     make: (c) => {
       const m = might(c);
       return {
@@ -453,6 +465,7 @@ export const SILK: PatchDef[] = [
           if (n === 0 && was > 3) w.emit({ e: 'sfx', id: 'slip', x: p.x, y: p.y, power: 0.8 });
           was = n;
         },
+        pull: (w, k, th) => void (th === w.thread && w.player.flow > 2 && w.emit({ e: 'patch', id: 'featherstitch', x: k.ax, y: k.ay })),
       };
     },
   },
@@ -512,7 +525,7 @@ export const SILK: PatchDef[] = [
     // QUICK, LACING, and a use for every other patch that makes a lunge longer: the last one, from as far off as possible.
     // Weight: Bots never pull in mid-lunge, so it weighs 0. A full lunge is +0.9, matched +1.6: a sixth more in the Garden, a tenth in the Kitchen.
     id: 'flying-geese', name: 'Flying Geese', fabric: 'silk', rarity: 'fine',
-    text: 'Pull in mid-lunge and every 100 paces of that lunge adds +0.4 multiplier.', matched: '+0.7 instead.',
+    text: 'Pull in mid-lunge and the further that lunge goes, the more it adds: {+0.9} multiplier at full stretch.', matched: '{+1.7} instead.',
     make: (c) => {
       /** How far she has come with the pull already asked for: the knot is counted the moment she lands. */
       let far = 0;
@@ -595,7 +608,7 @@ export const SILK: PatchDef[] = [
     // half as far again.
     // Weight: Reach, not worth, and bots never pull in mid-lunge.
     id: 'seven-league', name: 'Seven-League Slippers', fabric: 'silk', rarity: 'fine',
-    text: 'Shut a tear with a pull in mid-lunge and your lunges go 6 paces further until morning.', matched: '9 paces.',
+    text: 'Shut a tear with a pull in mid-lunge and your lunges go {2.5%} further until morning.', matched: '{4%} each time.',
     make: (c) => {
       const due = new Set<Tear>(), BASE = 236;
       let air = false, was = 0, last: Tear | null = null;

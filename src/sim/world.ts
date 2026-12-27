@@ -893,6 +893,8 @@ export class World {
     p.kx = -p.ldx * 330;
     p.ky = -p.ldy * 330;
     p.flow = 0;
+    // Whatever was asked for next was asked before this happened.
+    p.bufLunge = 0;
     this.freeze(0.05);
     this.emit({ e: 'deflect', ent, x: ent.x - p.ldx * ent.r, y: ent.y - p.ldy * ent.r, dx: p.ldx, dy: p.ldy, hurt });
     // Being in mid-lunge is no protection from that. Having been hurt a moment ago is.

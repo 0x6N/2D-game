@@ -289,7 +289,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
       ];
     }],
   ];
-  const body = h('div', { class: 'scroll on body' }), bar = h('div', { class: 'tabs' });
+  const body = h('div', { class: 'scroll on body tall' }), bar = h('div', { class: 'tabs' });
   const show = (i: number): void => {
     bar.replaceChildren(...tabs.map(([n], j) => h('button', { class: `tab on ${i === j ? 'sel' : ''}`, onclick: () => show(j) }, n)));
     body.replaceChildren(...tabs[i]![1]());
@@ -356,13 +356,14 @@ export const morningCard = (app: App, o: { /** The quilt in a few lines, for sho
   };
   const on = u.button('Morning', end);
   const show = u.button('Show somebody', () => void copyOut(app, o.share!, show), { class: 'quiet' });
-  const panel = h('div', { class: 'panel morning linen drop' }, h('div', { class: 'scroll on body all' }, h('div', { class: 'row top' }, h('div', { class: 'pic pop' }, o.picture),
-    h('div', { class: 'grow' }, h('h1', null, o.name), h('p', { class: 'how' }, rich(o.how)), h('div', { class: 'stitch' }),
-      ...o.rows.map(([a, b]) => h('div', { class: 'fig' }, h('span', null, a), h('b', null, b))),
-      o.best ? h('p', { class: 'red small' }, 'Your best single pull so far.') : null,
-      o.found.length ? h('p', { class: 'small' }, `In your pocket: a button off ${o.found.join('; one off ')}.`) : null)),
-    o.scraps?.length ? h('div', { class: 'scraps' }, h('h2', { class: 'fabhead' }, 'New in the ragbag', h('small', null, ' may turn up in any quilt from now on')), h('div', { class: `grid ${o.scraps.length > 2 ? 'three' : 'two'}` }, ...o.scraps.map((p) => h('div', { class: 'cell' }, p.icon, h('b', null, p.name), h('small', null, h('i', null, `${p.cloth}. `), ...rich(p.text)))))) : null),
-    h('div', { class: 'row end' }, o.share ? show : null, on));
+  // The quilt has the whole height to itself. Everything there is to say about it goes beside it, and scrolls if it must.
+  const panel = h('div', { class: 'panel morning linen drop' }, h('div', { class: 'pic pop' }, o.picture), h('div', { class: 'grow col' }, h('div', { class: 'scroll on body' },
+    h('h1', null, o.name), h('p', { class: 'how' }, rich(o.how)), h('div', { class: 'stitch' }),
+    ...o.rows.map(([a, b]) => h('div', { class: 'fig' }, h('span', null, a), h('b', null, b))),
+    o.best ? h('p', { class: 'red small' }, 'Your best single pull so far.') : null,
+    o.found.length ? h('p', { class: 'small' }, `In your pocket: a button off ${o.found.join('; one off ')}.`) : null,
+    o.scraps?.length ? h('div', { class: 'scraps' }, h('h2', { class: 'fabhead' }, 'New in the ragbag', h('small', null, ' may turn up in any quilt from now on')), h('div', { class: 'grid two' }, ...o.scraps.map((p) => h('div', { class: 'cell' }, p.icon, h('b', null, p.name), h('small', null, h('i', null, `${p.cloth}. `), ...rich(p.text)))))) : null),
+    h('div', { class: 'row end' }, o.share ? show : null, on)));
   const close = u.push(h('div', { class: 'layer veil on center' }, panel), end, on);
 });
 
@@ -417,7 +418,7 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
   if (first) requestAnimationFrame(() => first?.scrollIntoView({ block: 'center' }));
 });
 
-export const notice = (app: App, title: string, text: string, button = 'Go on', cls = 'linen'): Promise<void> => new Promise((done) => {
-  const panel = h('div', { class: `panel narrow ${cls} drop` }, title ? h('h2', null, title) : null, h('p', null, rich(text)), h('div', { class: 'row end' }, app.ui.button(button, () => { close(); done(); })));
+export const notice = (app: App, title: string, text: string, button = 'Go on', cls = 'linen', picture?: HTMLElement): Promise<void> => new Promise((done) => {
+  const panel = h('div', { class: `panel narrow ${cls} drop ${picture ? 'withpic' : ''}` }, picture ? h('div', { class: 'pic' }, picture) : null, title ? h('h2', null, title) : null, h('p', null, rich(text)), h('div', { class: 'row end' }, app.ui.button(button, () => { close(); done(); })));
   const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), () => { close(); done(); });
 });

@@ -41,6 +41,7 @@ import { said } from '../content/meant.ts';
 import { looseHooks, loosen, raised } from '../run/loose.ts';
 import { bindingIcon } from '../art/bindings.ts';
 import { FIRST_ROW, inBag } from '../run/ragbag.ts';
+import { say } from '../run/say.ts';
 import { segIntersect } from '../core/math.ts';
 import { NELL } from '../content/bosses/nell.ts';
 import { dressLinen } from './scenes/last.ts';
@@ -415,7 +416,7 @@ export class Night {
   private async block(four: Square[]): Promise<void> {
     for (const s of four) s.block = true;
     void this.app.audio.sting('sting_clear', 0.2, 2.8);
-    const s = await this.pickPatch('Four-Patch', 'Four squares, mended together. The corners hold. One of them can be reinforced: its numbers double.', (q) => four.includes(q) && q.level < 2);
+    const s = await this.pickPatch('Four-Patch', 'Four squares, mended together. The corners hold. One of them can be reinforced, and its numbers double: this is what they would do.', (q) => four.includes(q) && q.level < 2, 2);
     if (s) s.level = 2;
   }
 
@@ -450,12 +451,13 @@ export class Night {
     this.map(idx(q.c, q.r));
   }
 
-  private async pickPatch(title: string, text: string, ok: (q: Square) => boolean = () => true): Promise<Square | null> {
+  /** `as`: show them as they would be at that thickness. */
+  private async pickPatch(title: string, text: string, ok: (q: Square) => boolean = () => true, as?: number): Promise<Square | null> {
     const list = this.run.squares.filter((s) => s.state === 'mended' && s.patch && ok(s));
     if (!list.length) return null;
     const i = await choose(this.app, { title, text, options: [...list.map((s) => {
       const d = PATCHES.get(s.patch!)!;
-      return { label: d.name + (s.level > 1 ? ' (reinforced)' : ''), note: d.text, icon: this.app.ui.icon(`patch.${s.patch}.${s.fabric}`, patchThumb(s.patch!, s.fabric), 1.5) };
+      return { label: d.name + (s.level > 1 ? ' (reinforced)' : ''), note: say(d.text, as ?? s.level), icon: this.app.ui.icon(`patch.${s.patch}.${s.fabric}`, patchThumb(s.patch!, s.fabric), 1.5) };
     }), { label: 'Never mind' }] });
     return list[i] ?? null;
   }
@@ -465,7 +467,7 @@ export class Night {
     this.app.audio.play('tea');
     while (true) {
       const i = await choose(this.app, {
-        title: 'Tea', picture: u.icon('type.tea.big', (e) => emblem(e, 'tea', 2.4)), text: 'A cup the size of a bath, still warm. Somebody has left the biscuit tin where a person could reach it.',
+        title: 'Tea', cls: 'linen shown', picture: u.icon('type.tea.big', (e) => emblem(e, 'tea', 2.4), 4), text: 'A cup the size of a bath, still warm. Somebody has left the biscuit tin where a person could reach it.',
         options: [
           { label: 'Drink it while it is hot', note: `${words(mercy(run).tea)} stuffing back. (${run.hp} of ${run.hpMax})`, disabled: run.hp >= run.hpMax },
           { label: 'See to a patch', note: 'Reinforce one: its numbers double.', disabled: !run.squares.some((s) => s.state === 'mended' && s.patch && s.level < 2) },
@@ -474,7 +476,7 @@ export class Night {
       });
       if (i === 0) run.hp = Math.min(run.hpMax, run.hp + mercy(run).tea);
       else if (i === 1) {
-        const s = await this.pickPatch('Which one?', 'Double thickness, double stitched: its numbers double until morning.', (p) => p.level < 2);
+        const s = await this.pickPatch('Which one?', 'Double thickness, double stitched. This is what each of them would do then, until morning.', (p) => p.level < 2, 2);
         if (!s) continue;
         s.level = 2;
       } else {
@@ -537,7 +539,7 @@ export class Night {
     run.seen.push(k.id);
     this.app.audio.play('keepsake');
     const pic = MOTIFS[k.id];
-    const i = await choose(this.app, { title: k.title, text: k.text, picture: pic ? this.app.ui.icon(`motif.${k.id}`, pic, 2) : null, options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${c.cost}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
+    const i = await choose(this.app, { title: k.title, text: k.text, cls: k.id in MOTIFS ? 'linen shown' : 'linen', picture: pic ? this.app.ui.icon(`motif.${k.id}`, pic, 4) : null, options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${c.cost}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
     const c = k.choices[i]!;
     if (c.cost) run.buttons -= c.cost;
     const notes: string[] = [];
@@ -545,7 +547,7 @@ export class Night {
       const n = await this.effect(e, rng);
       if (n) notes.push(n);
     }
-    await notice(this.app, '', `${c.result}${notes.length ? `\n\n*${notes.join(' ')}*` : ''}`);
+    await notice(this.app, '', `${c.result}${notes.length ? `\n\n*${notes.join(' ')}*` : ''}`, 'Go on', 'linen', pic ? this.app.ui.icon(`motif.${k.id}`, pic, 4) : undefined);
     if (run.hp <= 0) {
       run.over = 'fell';
       this.by = 'keepsake';
@@ -594,7 +596,7 @@ export class Night {
         if (a === 'reinforce') {
           const c = mine.filter((s) => s.level < 2);
           if (!c.length) return '';
-          const s = (await this.pickPatch('Reinforce which?', 'Double stitched: its numbers double until morning.', (p) => p.level < 2)) ?? rng.pick(c);
+          const s = (await this.pickPatch('Reinforce which?', 'Double stitched. This is what each of them would do then, until morning.', (p) => p.level < 2, 2)) ?? rng.pick(c);
           s.level = 2;
           return `${PATCHES.get(s.patch!)!.name} is reinforced.`;
         }

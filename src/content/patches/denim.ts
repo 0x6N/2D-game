@@ -11,7 +11,7 @@ import type { World } from '../../sim/world.ts';
 import { DT, type Ent } from '../../sim/types.ts';
 import type { Enemy, Prop, Shot, Tear } from '../../sim/ents.ts';
 import type { Cinch } from '../../sim/cinch.ts';
-import { Thread } from '../../sim/thread.ts';
+import { type Tally, Thread } from '../../sim/thread.ts';
 import { materialOf } from '../../sim/world.ts';
 import { clamp, dist, segDist2 } from '../../core/math.ts';
 import { PROPS } from '../props.ts';
@@ -59,6 +59,19 @@ const hang = (w: World, s: Shot, sec: number): void => {
     s.vy = n['hungY']!;
   });
 };
+/** Sums that have to wait until every other patch has had its say: first what one thing is worth by itself, then what was kept from before. */
+const late = new WeakMap<World, ((w: World, t: Tally) => void)[][]>();
+const atLast = (w: World, turn: 0 | 1, f: (w: World, t: Tally) => void): void => {
+  let q = late.get(w);
+  if (!q) {
+    const all: ((w: World, t: Tally) => void)[][] = (q = [[], []]);
+    late.set(w, q);
+    w.hooks.push({ tally: (v, t) => { for (const r of all) for (const g of r) g(v, t); } });
+  }
+  q[turn]!.push(f);
+};
+/** The middle of a Nine-Patch goes on twice. Its share of being worth so much more: twice a half more is double, not two and a quarter. */
+const share = (more: number, worn: number): number => (1 + more * Math.max(1, worn)) ** (1 / Math.max(1, worn));
 const nearestTear = (w: World, x: number, y: number): Tear | null => {
   let best: Tear | null = null, bd = Infinity;
   for (const t of w.tears) {
@@ -80,9 +93,10 @@ export const DENIM: PatchDef[] = [
     id: 'double-knee', name: 'Double Knee', fabric: 'denim', rarity: 'plain',
     text: 'Stand still before you pull and it grows, to half as much again after 1 second.', matched: 'And goes on growing, to double after 2.',
     make: (c) => {
-      let still = 0, at = -1;
+      let still = 0, at = -1, worn = 0;
       const most = c.matched ? 1 : 0.5, grown = (): number => Math.min(most, still / 2);
       return {
+        roomStart: () => void worn++,
         tick: (w) => {
           if (at === w.ticks) return;
           at = w.ticks;
@@ -93,7 +107,7 @@ export const DENIM: PatchDef[] = [
           flash(w, 'double-knee', p.x, p.y);
           w.emit({ e: 'darn', x: p.x, y: p.y + 10, r: 34 });
         },
-        tally: (_w, t) => void (t.final *= 1 + grown() * c.lv),
+        tally: (_w, t) => void (t.final *= share(grown() * c.lv, worn)),
       };
     },
   },
@@ -162,8 +176,7 @@ export const DENIM: PatchDef[] = [
       let on = 0, n = 0, seen = 0, worn = 0;
       return {
         roomStart: () => void worn++,
-        // In a Nine-Patch it is added twice over, not squared.
-        tally: (_w, t) => void (n > 0 && t.thread.anchor()?.ent?.id === on && (t.final *= (1 + Math.min(4, n) * (c.matched ? 0.5 : 0.25) * c.lv * Math.max(1, worn)) ** (1 / Math.max(1, worn)))),
+        tally: (_w, t) => void (n > 0 && t.thread.anchor()?.ent?.id === on && (t.final *= share(Math.min(4, n) * (c.matched ? 0.5 : 0.25) * c.lv, worn))),
         pull: (w, k, th) => {
           if (k.id === seen || th !== w.thread) return;
           seen = k.id;
@@ -352,16 +365,16 @@ export const DENIM: PatchDef[] = [
     // One heavy thing, one clean line, and mind nothing blunders into it. (QUICK, ANCHORS)
     // Weight: Bots never pull one thing on purpose. Played that way (one thing, the tear, pull) it is a little slower than a good full thread.
     id: 'hammer-loop', name: 'Hammer Loop', fabric: 'denim', rarity: 'fine',
-    text: 'With only 1 thing on your thread, a pull is worth 15 times as much.', matched: '25 times as much.',
+    text: 'With only 1 thing on your thread, that thing gains {+14} multiplier.', matched: '{+24} instead.',
     make: (c) => {
       const more = (c.matched ? 24 : 14) * c.lv;
       return {
-        // All the Hammer Loops in the room are added up, not multiplied: working twice is x29, not x225.
-        roomStart: (w) => {
-          w.n['hammer'] = (w.n['hammer'] ?? 0) + more;
-          w.n['hammers'] = (w.n['hammers'] ?? 0) + 1;
-        },
-        tally: (w, t) => void (t.beads === 1 && (t.final *= (1 + (w.n['hammer'] ?? more)) ** (1 / (w.n['hammers'] ?? 1)))),
+        // The thing itself, and not the whole sum. When it was the pull that was worth 25 times as much, so was everything else she had
+        // on, and every button in her purse if the thread was gold: one lunge shut a tear in the Kitchen.
+        roomStart: (w) => atLast(w, 0, (q, t) => {
+          const b = t.beads === 1 ? t.thread.beads[0] : undefined;
+          if (b) t.mult += (more * b.ent.weight * (b.how === 'pierced' ? q.stats.beadWeight : q.stats.snagWeight)) / Math.max(1, t.chips);
+        }),
         knot: (w, k) => {
           if (k.n !== 1) return;
           flash(w, 'hammer-loop', k.ax, k.ay);
@@ -374,30 +387,34 @@ export const DENIM: PatchDef[] = [
     // Bank two, spend three. The number leaps when the thread stops ending on the reel. (BIG, ANCHORS, dropped thread)
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +8/+8%, +13/+13%, +9/+9%. tools/patches.ts does not know what was kept.
     id: 'back-pocket', name: 'Back Pocket', fabric: 'denim', rarity: 'fine',
-    text: 'Pulls that end on a reel or other furniture are kept, with 50% interest, for the next one that does not.', matched: 'So is a thread knocked out of your hand.',
+    text: 'Up to 3 pulls that end on a reel or other furniture are kept, with {50%} interest, for the next one that does not.', matched: 'So is a thread knocked out of your hand.',
     make: (c) => {
-      let kept = 0, seen = 0, fell: World['fallen'] = null;
+      let seen = 0, fell: World['fallen'] = null, pocket: number[] = [];
+      const sum = (): number => pocket.reduce((a, n) => a + n, 0);
+      // The best 3: with room for more, one button hammered on the spot for half a minute came to sixteen tears.
+      const keep = (n: number): void => void (pocket = [...pocket, n * (1 + 0.5 * c.lv)].sort((a, b) => b - a).slice(0, 3));
       return {
-        // Goes to the back of the queue, so that what was kept is added after every other patch has had its say, and not multiplied.
-        roomStart: (w) => void w.hooks.push({ tally: (q, t) => {
-          if (kept <= 0 || t.thread !== q.thread || !t.beads || furniture(t.thread.anchor()?.ent)) return;
-          t.final *= 1 + kept / Math.max(1, t.chips * t.mult * t.final);
-        } }),
+        // Added on at the very end, and not multiplied.
+        roomStart: (w) => atLast(w, 1, (q, t) => {
+          if (!pocket.length || t.thread !== q.thread || !t.beads || furniture(t.thread.anchor()?.ent)) return;
+          t.final *= 1 + sum() / Math.max(1, t.chips * t.mult * t.final);
+        }),
         pull: (w, k, th) => {
           if (k.id === seen || th !== w.thread) return;
           seen = k.id;
-          const p = w.player, keep = furniture(k.anchor.ent);
-          if (!keep && !kept) return;
+          const p = w.player, by = furniture(k.anchor.ent);
+          if (!by && !pocket.length) return;
           flash(w, 'back-pocket', k.ax, k.ay);
-          w.emit(keep ? { e: 'spill', x: k.ax, y: k.ay, x2: p.x, y2: p.y } : { e: 'spill', x: p.x, y: p.y, x2: k.ax, y2: k.ay });
-          kept = keep ? kept + k.total * (1 + 0.5 * c.lv) : 0;
+          w.emit(by ? { e: 'spill', x: k.ax, y: k.ay, x2: p.x, y2: p.y } : { e: 'spill', x: p.x, y: p.y, x2: k.ax, y2: k.ay });
+          if (by) keep(k.total);
+          else pocket = [];
         },
         tick: (w) => {
           const f = w.fallen;
           if (f === fell) return;
           fell = f;
           if (!f || !c.matched) return;
-          kept += w.tally(f.th).total * (1 + 0.5 * c.lv);
+          keep(w.tally(f.th).total);
           flash(w, 'back-pocket', f.x, f.y);
           w.emit({ e: 'spill', x: f.x, y: f.y, x2: w.player.x, y2: w.player.y });
         },
@@ -509,7 +526,7 @@ export const DENIM: PatchDef[] = [
     // I-spy. Finish on one of everything before it gets light. (GROWTH, ANCHORS, BUTTONS)
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +5/+5%, +14/+14%, +18/+18%. tools/patches.ts starts with no notches, bots do not look for them.
     id: 'notches', name: 'Belt Notches', fabric: 'denim', rarity: 'fine',
-    text: 'The first pull tonight to end on each kind of thing is a notch in your belt: +0.1 multiplier until morning.', matched: 'And 5 buttons.',
+    text: 'The first pull tonight to end on each kind of thing is a notch in your belt: +0.1 multiplier until morning.', matched: 'And 5 buttons each time.',
     make: (c) => ({
       tally: (_w, t) => void (t.mult += (c.mem['n'] ?? 0) * 0.1 * c.lv),
       pull: (w, k) => {

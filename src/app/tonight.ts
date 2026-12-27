@@ -15,6 +15,7 @@ import { threadById } from '../content/threads.ts';
 import { PIN_DEFS } from '../content/pins.ts';
 import { bindingById } from '../content/bindings.ts';
 import { LOOSE } from '../run/loose.ts';
+import { say } from '../run/say.ts';
 import { notionById } from '../content/notions.ts';
 import { PATTERNS, type PatternId } from '../sim/patterns.ts';
 
@@ -36,7 +37,7 @@ export const patchList = (app: App, run: RunState): Node[] => {
       const d = PATCHES.get(q.patch!), l = linkOf(run, q, wild);
       if (!d) return null;
       return h('div', { class: 'cell' }, patchThumb(app, d.id, f), h('b', null, d.name, q.level > 1 ? h('span', { class: 'red' }, ' ×2') : null, l.nine ? h('span', { class: 'gold' }, ' twice over') : null),
-        h('small', null, ...rich(d.text), h('br', null), h('span', { class: `match ${l.matched ? 'yes' : ''}` }, h('b', null, 'Beside its own cloth: '), ...rich(d.matched))));
+        h('small', null, ...rich(say(d.text, q.level)), h('br', null), h('span', { class: `match ${l.matched ? 'yes' : ''}` }, h('b', null, 'Beside its own cloth: '), ...rich(say(d.matched, q.level)))));
     })));
   }
   const folded = run.folded ?? [];

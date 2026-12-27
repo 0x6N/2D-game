@@ -6,6 +6,7 @@ import { h, rich } from '../../ui/kit.ts';
 import { buttonIcon, heartIcon, moonIcon, sunIcon } from '../../ui/icons.ts';
 import { FABRIC, typeEmblem } from '../../art/fabrics.ts';
 import type { PatchDef, RunState, SquareType } from '../../run/types.ts';
+import { say } from '../../run/say.ts';
 import { idx, linkOf, previewLink, nightOf, reachable, seamOpen } from '../../run/quilt.ts';
 import { isHeirloom } from '../../run/build.ts';
 import { emblem } from '../../art/emblems.ts';
@@ -202,8 +203,8 @@ export class MapScene implements Scene {
     if (def) {
       kids.push(h('h2', null, def.name));
       kids.push(h('div', { class: 'chip', style: { background: look.label } }, def.rarity === 'heirloom' ? 'Heirloom - counts as every cloth' : `${look.name}${def.rarity === 'fine' ? ' - fine' : ''}`));
-      kids.push(h('p', { class: 'fx' }, rich(def.text)));
-      kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, 'Beside its own cloth: '), rich(def.matched)));
+      kids.push(h('p', { class: 'fx' }, rich(say(def.text, q.level))));
+      kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, 'Beside its own cloth: '), rich(say(def.matched, q.level))));
       if (link.nine) kids.push(h('p', { class: 'small block' }, h('b', null, 'Nine-Patch. '), 'Mended all the way round: it works twice over.'));
     } else kids.push(h('div', { class: 'row place' }, u.icon(`type.${q.type}.l`, (e) => typeEmblem(e, q.type, 0, 0, 1.5)), h('h2', null, tn)));
     if (q.state !== 'mended' && link.four) kids.push(h('p', { class: 'small block' }, h('b', null, 'Makes a Four-Patch. '), 'You may reinforce one of the four.'));

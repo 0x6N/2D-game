@@ -71,6 +71,12 @@ export class UI {
     this.root = h('div', { id: 'ui' });
     host.append(this.root);
     window.addEventListener('pointerdown', () => void this.early(), true);
+    // A list fades out at the bottom while there is more of it, and only then.
+    const more = (): void => {
+      for (const e of this.root.querySelectorAll<HTMLElement>('.scroll')) e.classList.toggle('more', e.scrollTop + e.clientHeight < e.scrollHeight - 4);
+    };
+    this.root.addEventListener('scroll', more, true);
+    setInterval(more, 160);
     const set = (n: string, r: Recipe, size = 160, ppu = 2): void => {
       const c = snaps.bake(n, r, ppu, [0, 0, size, size]);
       document.documentElement.style.setProperty(n, `url(${c.toDataURL()})`);

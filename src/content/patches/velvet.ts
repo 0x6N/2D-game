@@ -28,6 +28,9 @@ const swell = (t: Tally, id: PatternId, n: number): void => {
   if (q) t.patterns[i] = { ...q, mult: q.mult + n };
 };
 
+/** The middle of a Nine-Patch goes on twice. Its share of being worth so much more: twice a half more is double, not two and a quarter. */
+const share = (more: number, worn: number): number => (1 + more * Math.max(1, worn)) ** (1 / Math.max(1, worn));
+
 /** The audience: anything not on a thread. Bosses do not attend. */
 const loose = (w: World): Enemy[] => w.enemies.filter((e) => !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss);
 
@@ -74,14 +77,15 @@ export const VELVET: PatchDef[] = [
     text: 'While you have 2 stuffing or less, pulls are worth half as much again.', matched: 'At 3 or less.',
     make: (c) => {
       const on = (w: World): boolean => w.player.hp <= (c.matched ? 3 : 2);
-      let was = false;
+      let was = false, worn = 0;
       return {
+        roomStart: () => void worn++,
         tick: (w) => {
           const now = on(w);
           if (now && !was) flash(w, 'stage-fright', w.player.x, w.player.y);
           was = now;
         },
-        tally: (w, t) => void (on(w) && (t.final *= 1 + 0.5 * c.lv)),
+        tally: (w, t) => void (on(w) && (t.final *= share(0.5 * c.lv, worn))),
         pull: (w, q) => void (on(w) && flash(w, 'stage-fright', q.ax, q.ay)),
       };
     },
@@ -127,16 +131,19 @@ export const VELVET: PatchDef[] = [
     // BIG, ANCHORS: one enormous entrance, and matched, an exit.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +16/+26%, +25/+37%, +13/+22%. tools/patches.ts thinks every pull is the second.
     id: 'best-foot', name: 'Best Foot', fabric: 'velvet', rarity: 'plain',
-    text: 'The first pull in every square is worth twice as much.', matched: 'On the last tear, half as much again.',
+    text: 'The first pull in every square is worth {twice|three times} as much.', matched: 'And pulls on the last tear, {half as much again|twice as much}.',
     make: (c) => {
-      let first = false;
+      let first = false, worn = 0;
       const entrance = (w: World, th: Thread): boolean => first && th === w.thread;
       const exit = (w: World, end: Anchor | null): boolean => c.matched && w.tearTotal > 0 && w.tearsShut === w.tearTotal - 1 && end?.kind === 'tear';
       return {
-        roomStart: () => void (first = true),
+        roomStart: () => {
+          first = true;
+          worn++;
+        },
         tally: (w, t) => {
-          if (entrance(w, t.thread)) t.final *= 1 + c.lv;
-          else if (exit(w, t.thread.anchor())) t.final *= 1 + 0.5 * c.lv;
+          if (entrance(w, t.thread)) t.final *= share(c.lv, worn);
+          else if (exit(w, t.thread.anchor())) t.final *= share(0.5 * c.lv, worn);
         },
         pull: (w, q, th) => {
           if (entrance(w, th) || exit(w, q.anchor)) flash(w, 'best-foot', q.ax, q.ay);
@@ -286,8 +293,10 @@ export const VELVET: PatchDef[] = [
     text: 'A pull with both a figure and a set in it is worth half as much again.', matched: 'Twice as much.',
     make: (c) => {
       const both = (t: Tally): boolean => t.shape !== null && t.set !== null;
+      let worn = 0;
       return {
-        tally: (_w, t) => void (both(t) && (t.final *= 1 + (c.matched ? 1 : 0.5) * c.lv)),
+        roomStart: () => void worn++,
+        tally: (_w, t) => void (both(t) && (t.final *= share((c.matched ? 1 : 0.5) * c.lv, worn))),
         knot: (w, q) => {
           if (!both(q.tally)) return;
           flash(w, 'curtain-call', q.ax, q.ay);
@@ -387,7 +396,7 @@ export const VELVET: PatchDef[] = [
     // FIGURES, LOOPS: a cross under a snowflake under a star.
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +8/+24%, +6/+18%, +6/+17%. Bots draw one figure at a time.
     id: 'petticoats', name: 'Petticoats', fabric: 'velvet', rarity: 'fine',
-    text: 'Every figure on your thread counts, not only the best one.', matched: 'The ones underneath count three times over.',
+    text: 'Every figure on your thread counts, not only the best one.', matched: 'And the lesser ones count {three|six} times over.',
     make: (c) => {
       const under = (w: World, t: Tally): PatternHit[] => (t.shape ? figures(w, t.thread).filter((q) => q.id !== t.shape!.id) : []);
       return {

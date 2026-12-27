@@ -249,7 +249,7 @@ export const LACE: PatchDef[] = [
   {
     // They come in pairs: wear both down, then shut both before the clock stops. (COMFORT, LACING; matched, QUICK)
     id: 'lace-cuffs', name: 'Lace Cuffs', fabric: 'lace', rarity: 'plain',
-    text: 'Get 1 stuffing back for shutting 2 tears within 4 seconds of each other.', matched: 'And tears stay as worn as you left them.',
+    text: 'Get 1 stuffing back for shutting 2 tears within 4 seconds of each other.', matched: 'And the strain you take off a tear stays off.',
     make: (c) => {
       const worn = new Map<Tear, number>();
       let odd: Tear | null = null, pair: Tear | null = null, until = 0, tock = 0;
@@ -322,8 +322,9 @@ export const LACE: PatchDef[] = [
     text: 'Every tear has a figure pinned beside it, not just one in each square.', matched: 'And drawing it counts double, not half as much again.',
     make: (c) => {
       const ease: Record<ShapeId, number> = { running: 3, cross: 3, zigzag: 2, snowflake: 1.2, basket: 0.6, star: 0.3 }, seen = new Set<Tear>();
-      let last: ShapeId | null = null;
+      let last: ShapeId | null = null, worn = 0;
       return {
+        roomStart: () => void worn++,
         tick: (w) => {
           for (const t of w.tears) {
             if (seen.has(t) || t.dead) continue;
@@ -336,7 +337,9 @@ export const LACE: PatchDef[] = [
           }
         },
         tally: (_w, t) => {
-          if (t.shape && endTear(t.thread)?.swatch === t.shape.id) t.final *= (1 + (c.matched ? 1 : 0.5) * c.lv) / 1.5;
+          // In a Nine-Patch, added up and not squared.
+          const n = Math.max(1, worn);
+          if (t.shape && endTear(t.thread)?.swatch === t.shape.id) t.final *= ((1 + (c.matched ? 1 : 0.5) * c.lv * n) / 1.5) ** (1 / n);
         },
         pull: (w, p) => void (p.tear?.swatch && lit(w, 'swatch-book', p.ax, p.ay)),
       };
@@ -475,7 +478,7 @@ export const LACE: PatchDef[] = [
     // The hardest finish there is, and then the only one worth having. (GROWTH, LACING, BIG)
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +2/+3%, +2/+4%, +3/+5%. Only WHIPSTITCHes, one pull in eight for a bot: those are worth a third to two thirds more by the Kitchen.
     id: 'bottom-drawer', name: 'Bottom Drawer', fabric: 'lace', rarity: 'fine',
-    text: 'Once a square, a WHIPSTITCH that shuts a tear adds +0.4 multiplier to all the later ones until morning.', matched: '+0.7 each time.',
+    text: 'Once a square, a WHIPSTITCH that shuts a tear adds {+0.4} multiplier to every later WHIPSTITCH until morning.', matched: '{+0.7} each time.',
     make: (c) => {
       let done = false;
       return {
@@ -487,6 +490,7 @@ export const LACE: PatchDef[] = [
           w.emit({ e: 'notion', x: k.ax, y: k.ay });
           lit(w, 'bottom-drawer', k.ax, k.ay);
         },
+        pull: (w, k) => void (c.mem['put by'] && k.forms.whipstitch !== undefined && lit(w, 'bottom-drawer', k.ax, k.ay)),
         tally: (_w, t) => void (t.patterns.some((q) => q.id === 'whipstitch') && (t.mult += (c.mem['put by'] ?? 0) * (c.matched ? 0.7 : 0.4) * c.lv)),
       };
     },

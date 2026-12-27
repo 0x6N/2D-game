@@ -40,8 +40,8 @@ const double = (e: Ent, lv: number): number => e.weight * (2 * lv - 0.5);
 
 /** A small creature that has seen a bear. It does what it always did, but turns tail whenever that would bring it any nearer. */
 const FEAR = 190;
-function* spooked(e: Enemy, w: World, inner: Brain): Brain {
-  let vx = 0, vy = 0, face = e.face;
+function* spooked(e: Enemy, w: World, inner: Brain, turned: () => void): Brain {
+  let vx = 0, vy = 0, face = e.face, calm = true;
   while (true) {
     e.vx = vx;
     e.vy = vy;
@@ -53,6 +53,8 @@ function* spooked(e: Enemy, w: World, inner: Brain): Brain {
     const p = w.toPlayer(e), v = len(vx, vy), k = v / 40;
     // Only its walk is turned round. Once it has made up its mind to jump, it jumps.
     if (p.d < FEAR && v < e.def.speed * 1.4 && k > 0.2) {
+      if (calm) turned();
+      calm = false;
       const s = Math.max(e.def.speed * 1.15, 110) * Math.min(1, k);
       e.vx = -p.x * s;
       e.vy = -p.y * s;
@@ -172,12 +174,13 @@ export const HEIRLOOM: PatchDef[] = [
   // He had it fitted five times. What is left after the fourth is one stitch, and the number on the tear says so. (QUICK, ANCHORS)
   {
     id: 'fifth-fitting', name: 'The Fifth Fitting', fabric: 'velvet', rarity: 'heirloom',
-    text: 'The 5th pull to end on a tear shuts it, however feeble.', matched: 'The 4th.',
+    text: 'The {5th|4th} pull of 3 or more things to end on a tear shuts it, however feeble.', matched: 'The {4th|3rd}.',
     make: (c) => {
       const seen = new Map<number, number>();
       return { knot: (w, k) => {
         const t = k.tear?.tear;
-        if (!t || t.dead || k.tear!.closes) return;
+        // 3 or more: with one bit of lint at a time it shut any tear in the house in three seconds, and there was no need to sew.
+        if (!t || t.dead || k.tear!.closes || k.n < 3) return;
         const n = (seen.get(t.id) ?? 0) + 1;
         seen.set(t.id, n);
         w.emit({ e: 'crossing', x: t.x, y: t.y, n: n * 2 });
@@ -240,24 +243,38 @@ export const HEIRLOOM: PatchDef[] = [
   {
     id: 'exit-pursued', name: 'Exit, Pursued', fabric: 'velvet', rarity: 'heirloom',
     text: 'Small creatures run away from you instead of at you.', matched: 'Chased into your thread, they count double.',
-    make: (c) => ({
-      tally: (_w, t) => {
-        if (bold(c)) for (const b of t.thread.beads) if (b.how !== 'pierced' && b.ent.etype === 'enemy' && small(b.ent as Enemy)) t.chips += double(b.ent, bold(c));
-      },
-      tick: (w) => {
-        for (const e of w.enemies) {
-          if (e.n['spooked'] || !e.brain || !small(e)) continue;
-          e.n['spooked'] = 1;
-          e.brain = spooked(e, w, e.brain);
-        }
-      },
-    }),
+    make: (c) => {
+      let said = -9;
+      return {
+        // One that was driven on to the line, and is worth more for it.
+        strung: (w, b) => {
+          if (!bold(c) || b.how === 'pierced' || b.ent.etype !== 'enemy' || !small(b.ent as Enemy)) return;
+          w.emit({ e: 'darn', x: b.ent.x, y: b.ent.y, r: b.ent.r + 14 });
+          fires(w, 'exit-pursued', b.ent.x, b.ent.y);
+        },
+        tally: (_w, t) => {
+          if (bold(c)) for (const b of t.thread.beads) if (b.how !== 'pierced' && b.ent.etype === 'enemy' && small(b.ent as Enemy)) t.chips += double(b.ent, bold(c));
+        },
+        tick: (w) => {
+          for (const e of w.enemies) {
+            if (e.n['spooked'] || !e.brain || !small(e)) continue;
+            e.n['spooked'] = 1;
+            // The first of a crowd to turn tail speaks for the rest.
+            e.brain = spooked(e, w, e.brain, () => {
+              if (w.t - said < 3) return;
+              said = w.t;
+              fires(w, 'exit-pursued', e.x, e.y);
+            });
+          }
+        },
+      };
+    },
   },
   // Nothing is over the first time. The whole crowd is left lying round the knot with its arms out, waiting to be gone through again.
   // (BIG, SETS)
   {
     id: 'left-on-the-line', name: 'Left Out on the Line', fabric: 'denim', rarity: 'heirloom',
-    text: 'The first time a pull would finish something off, it freezes stiff instead, and can be strung again.', matched: 'Frozen things are worth half as much again.',
+    text: 'What a pull would finish off freezes stiff instead, {once|twice} each, and can be strung again.', matched: 'Frozen things are worth half as much again.',
     make: (c) => {
       const deep = layers();
       return {

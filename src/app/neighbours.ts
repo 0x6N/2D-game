@@ -10,13 +10,14 @@ import { PIN_DEFS } from '../content/pins.ts';
 import { BUTTON_LIST, MEMORY_LIST, memoryLine } from '../content/words.ts';
 import { PATTERNS, SHAPE_IDS, type ShapeId } from '../sim/patterns.ts';
 import { figure } from '../art/figures.ts';
-import { quiltPicture } from './scenes/credits.ts';
+import { sewnQuilt } from '../view/quiltpicture.ts';
 import { PUZZLES, type PullPuzzle } from '../content/trials.ts';
 import { BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
 import { Portraits } from '../view/portraits.ts';
 import { MOTIFS } from '../art/motifs/index.ts';
 import { BADGES } from '../run/badges.ts';
 import { inBag } from '../run/ragbag.ts';
+import { say } from '../run/say.ts';
 import { LOOSE, LOOSE_PAY } from '../run/loose.ts';
 import { MEANT } from '../content/meant.ts';
 import { badge } from '../art/badges.ts';
@@ -134,7 +135,7 @@ const far = (q: QuiltRecord): string => `${q.end === 'finished' ? 'all the way u
 const openQuilt = (app: App, q: QuiltRecord): void => {
   const cloths = FABRICS.map((f) => [f, q.squares.filter((s) => s.f === f && s.p).length] as const).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
   const kept = [...q.squares].sort((a, b) => a.r - b.r || a.c - b.c).map((s) => ({ id: s.m, line: memoryLine(s.m), p: s.p ? PATCHES.get(s.p)?.name : '' })).filter((s) => s.line);
-  const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'row top quiltview' }, h('div', { class: 'pic' }, quiltPicture(q, 24)),
+  const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'row top quiltview' }, h('div', { class: 'pic' }, sewnQuilt(app, q, 0.8)),
     h('div', { class: 'grow col' }, h('h1', null, q.name), h('p', { class: 'small' }, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. Best pull **${q.best.toLocaleString('en-GB')}**. ${cloths.map(([f, n]) => `${FABRIC[f].name} ${n}`).join(', ')}.`.split('**').map((t, i) => (i % 2 ? h('b', null, t) : t))),
       h('div', { class: 'stitch' }), h('div', { class: 'scroll on body' }, ...kept.map((s) => h('div', { class: 'keptrow' }, MOTIFS[s.id] ? app.ui.icon(`motif.${s.id}`, MOTIFS[s.id]!, 0.9) : null, h('p', { class: 'mem' }, rich(s.line), s.p ? h('small', null, ` ${s.p}`) : null)))))),
     h('div', { class: 'row end' }, app.ui.button('Fold it up', () => close())));
@@ -168,7 +169,7 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
     const list = [...PATCHES.values()].filter((p) => p.fabric === f);
     return [h('h2', { class: 'fabhead' }, FABRIC[f].name, h('small', null, ` ${list.filter((p) => m.patches.includes(p.id)).length} of ${list.length}`)), h('div', { class: 'grid' }, ...list.map((p) => {
       const seen = m.patches.includes(p.id);
-      return h('div', { class: `cell ${seen ? '' : 'unseen'}` }, app.ui.icon(`patch.${p.id}.${f}`, (e) => { emblem(e, f, 1); patchIcon(p.id)?.(e, 0, 0, 0.62); }, 1.5), h('b', null, seen ? p.name : '...'), h('small', null, seen ? p.text : bag.has(p.id) ? 'Not yet mended' : 'Not in the ragbag yet'));
+      return h('div', { class: `cell ${seen ? '' : 'unseen'}` }, app.ui.icon(`patch.${p.id}.${f}`, (e) => { emblem(e, f, 1); patchIcon(p.id)?.(e, 0, 0, 0.62); }, 1.5), h('b', null, seen ? p.name : '...'), h('small', null, seen ? say(p.text) : bag.has(p.id) ? 'Not yet mended' : 'Not in the ragbag yet'));
     }))];
     });
   }],
@@ -216,7 +217,7 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
     const on = m.medals.includes(b.id);
     return h('div', { class: `cell beast merit ${on ? '' : 'unearned'}` }, h('div', { class: 'pic' }, app.ui.icon(`badge.${b.id}.${on}`, badge(b.id, on), 2)), h('b', null, b.name), h('small', null, b.text));
   }))]],
-  ['Quilts', () => m.gallery.length ? [h('div', { class: 'quilts' }, ...m.gallery.map((q) => h('button', { class: 'cq on', onclick: () => openQuilt(app, q) }, quiltPicture(q, 13), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. Best pull ${q.best.toLocaleString('en-GB')}.`))))] : [h('p', null, 'None yet.')]],
+  ['Quilts', () => m.gallery.length ? [h('div', { class: 'quilts' }, ...m.gallery.map((q) => h('button', { class: 'cq on', onclick: () => openQuilt(app, q) }, sewnQuilt(app, q, 0.32), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. Best pull ${q.best.toLocaleString('en-GB')}.`))))] : [h('p', null, 'None yet.')]],
 ]);
 
 export const tin = (app: App, m: Meta): Promise<void> => page(app, 'The Button Tin', [

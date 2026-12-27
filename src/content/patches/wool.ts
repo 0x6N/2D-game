@@ -134,6 +134,10 @@ export const WOOL: PatchDef[] = [
       roomStart: (w) => {
         const p = w.player;
         p.shield += c.lv;
+        w.after(0.5, () => {
+          w.emit({ e: 'darn', x: p.x, y: p.y, r: 46 });
+          fire(w, 'lining');
+        });
         if (!c.matched || w.n['lining']) return;
         // However many linings there are, she only has the one body to have been wearing it on.
         w.n['lining'] = 1;
@@ -348,6 +352,7 @@ export const WOOL: PatchDef[] = [
         },
         hurt: soak,
         tally: (w, q) => void (c.matched && (q.mult += w.player.shield * 0.4 * c.lv)),
+        pull: (w, q) => void (c.matched && w.player.shield > 0 && fire(w, 'knit-one', q.ax, q.ay)),
       };
     },
   },
@@ -356,7 +361,7 @@ export const WOOL: PatchDef[] = [
     id: 'hard-wearing', name: 'Hard-Wearing', fabric: 'wool', rarity: 'plain',
     text: 'Once anything but a boss has hurt you, nothing of its kind can again for the rest of the square.', matched: 'Until morning.',
     make: (c) => {
-      const worn = new Set<string>(), eyes = witness(), hit = struck(), on = layers(c);
+      const worn = new Set<string>(), eyes = witness(), hit = struck(), on = layers(c), known = new WeakSet<Ent>();
       const over = (e: Ent): boolean => worn.has(e.species) || (c.matched && c.mem[`by ${e.species}`] === 1);
       let by: Ent | null = null;
       return {
@@ -372,14 +377,23 @@ export const WOOL: PatchDef[] = [
         },
         tick: (w) => {
           eyes.look(w);
-          for (const e of w.enemies) if (over(e)) shrugOff(w, e);
+          for (const e of w.enemies) if (over(e)) {
+            shrugOff(w, e);
+            // Whoever turns up later is marked too, as soon as it has found its feet.
+            if (e.emerge > 0 || known.has(e)) continue;
+            known.add(e);
+            w.emit({ e: 'darn', x: e.x, y: e.y, r: e.r + 18 });
+          }
           if (!hit(w) || !by) return;
           const e = by, p = w.player;
           by = null;
           worn.add(e.species);
           c.mem[`by ${e.species}`] = 1;
           // Everybody it applies to is marked, so that she knows whom she need not mind.
-          for (const q of [...w.enemies, ...w.tears]) if (!q.dead && q.species === e.species) w.emit({ e: 'darn', x: q.x, y: q.y, r: q.r + 18 });
+          for (const q of [...w.enemies, ...w.tears]) if (!q.dead && q.species === e.species) {
+            known.add(q);
+            w.emit({ e: 'darn', x: q.x, y: q.y, r: q.r + 18 });
+          }
           w.emit({ e: 'sfx', id: 'ui.ok', x: p.x, y: p.y, power: 1.5 });
           if (on.n() > 1) warm(w, on.n() - 1);
           fire(w, 'hard-wearing');
@@ -439,8 +453,9 @@ export const WOOL: PatchDef[] = [
     id: 'mitten-string', name: 'Mittens on a String', fabric: 'wool', rarity: 'fine',
     text: 'A thread knocked out of your hand can still be pulled from wherever you are, for twice as much.', matched: 'Left alone, it pulls itself.',
     make: (c) => {
-      let floor: Thread | null = null;
+      let floor: Thread | null = null, worn = 0;
       return {
+        roomStart: () => void worn++,
         tick: (w, dt) => {
           const f = w.fallen, p = w.player;
           // Pull was pressed this very tick; or nobody pressed anything and this is the last tick it has.
@@ -455,7 +470,8 @@ export const WOOL: PatchDef[] = [
           w.pullThread(f.th);
           floor = null;
         },
-        tally: (_w, t) => void (t.thread === floor && (t.final *= 1 + c.lv)),
+        // In a Nine-Patch, added up and not squared.
+        tally: (_w, t) => void (t.thread === floor && (t.final *= (1 + c.lv * Math.max(1, worn)) ** (1 / Math.max(1, worn)))),
       };
     },
   },

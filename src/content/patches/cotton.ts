@@ -65,12 +65,15 @@ const along = (s: Stroke, k: number): { x: number; y: number; u: number } => {
   return { x, y, u };
 };
 
+/** The middle of a Nine-Patch goes on twice. Its share of being worth so much more: twice a half more is double, not two and a quarter. */
+const share = (more: number, worn: number): number => (1 + more * Math.max(1, worn)) ** (1 / Math.max(1, worn));
+
 export const COTTON: PatchDef[] = [
   // ------------------------------------------------------------------ plain
   {
     // Weight at depth 3, 9 and 16 (tools/builds.ts): +6/+6%, +10/+10%, +4/+5%. tools/patches.ts plays without the extra stroke.
     id: 'extra-thread', name: 'Extra Thread', fabric: 'cotton', rarity: 'plain',
-    text: 'Your thread holds 1 more stroke.', matched: 'Use every one and the pull gains +1.5 multiplier.',
+    text: 'Your thread is {1 lunge|2 lunges} longer before its far end slips loose.', matched: 'Use it all and the pull gains {+1.5} multiplier.',
     make: (c) => {
       const spent = (w: World, th: Thread): boolean => th.strokes.length >= w.stats.spool;
       return {
@@ -220,9 +223,10 @@ export const COTTON: PatchDef[] = [
     id: 'one-size-up', name: 'One Size Up', fabric: 'cotton', rarity: 'plain',
     text: 'A pull with more on it than the last one had is worth a fifth as much again.', matched: 'A third.',
     make: (c) => {
-      let was = 0;
+      let was = 0, worn = 0;
       return {
-        tally: (_w, t) => void (t.beads > was && (t.final *= 1 + (c.matched ? 1 / 3 : 1 / 5) * c.lv)),
+        roomStart: () => void worn++,
+        tally: (_w, t) => void (t.beads > was && (t.final *= share((c.matched ? 1 / 3 : 1 / 5) * c.lv, worn))),
         strung: (w) => {
           if (!was || w.thread.beads.length !== was + 1) return;
           w.emit({ e: 'darn', x: w.player.x, y: w.player.y, r: 54 });
