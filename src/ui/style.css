@@ -235,3 +235,4 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .tether{position:absolute;left:0;top:0;height:0;border-top:2px dashed rgba(246,234,210,.75);transform-origin:0 0;opacity:0;transition:opacity .2s;pointer-events:none}
 /* Upright there is height to spare: longer sheets, and less turning of the wheel. */
 @media (max-aspect-ratio:1/1){.panel .body{max-height:62vh} .panel .body.tall{max-height:66vh} .twocol .hands{max-height:56vh} .panel.aside .body{max-height:none}}
+@media (max-aspect-ratio:1/1){.panel.morning .row{align-items:stretch} .panel.morning .row .btn{flex:1 1 0;padding-left:.4em;padding-right:.4em}}

@@ -91,8 +91,10 @@ export class Labels {
     if (window.innerWidth > window.innerHeight) return null;
     const a = this.app, W = this.size.w / 2, H = this.size.h / 2, foot = a.toScreen(0, w.arena.h / 2)[1] + 18, q = this.said;
     // (Not where the thumbs are, nor on top of anybody who is speaking.)
-    if (foot + H * 2 > window.innerHeight - 24 - 112 * a.input.thumbs || (q && q.y + q.h > foot && q.y - q.h < foot + H * 2)) return null;
-    return { x: clamp(a.toScreen(this.on!.ent.x, 0)[0], W + 8, window.innerWidth - W - 8), y: foot + H };
+    const low = foot + H * 2 > window.innerHeight - 24 - 112 * a.input.thumbs, taken = low ? 36 + 170 * a.input.thumbs : 0, room = window.innerWidth - W * 2 - 8 - taken;
+    if (foot + H * 2 > window.innerHeight - 44 || room < 0 || (q && q.y + q.h > foot && q.y - q.h < foot + H * 2)) return null;
+    const x0 = W + 4 + (a.input.lefty ? taken : 0);
+    return { x: clamp(a.toScreen(this.on!.ent.x, 0)[0], x0, x0 + room), y: foot + H };
   }
 
   /** Where the coach's line is at the moment, if there is one: its middle, and how far it goes to either side. */

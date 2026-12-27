@@ -10,8 +10,11 @@ import { clamp, clamp01 } from '../core/math.ts';
 export const FONT = glyphs as unknown as GlyphFont;
 const SIZE = 40;
 
+/** On a telephone everything is drawn at half the size, and an outline that is right on a big screen sews the holes in a 4 shut. */
+export const outline = (w: number): number => (typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 480 ? w * 0.55 : w);
+
 export const defineGlyphs = (a: Atlas): void => {
-  for (const ch of '0123456789×+-.!?%') a.define(`g/${ch}`, (e) => letter(e, FONT, ch, 0, 0, { size: SIZE, color: 0xffffff, outline: 0x2a1822, outlineW: 2.7, angle: -0.35, w: 2.0, under: 0x2a1822 }));
+  for (const ch of '0123456789×+-.!?%') a.define(`g/${ch}`, (e) => letter(e, FONT, ch, 0, 0, { size: SIZE, color: 0xffffff, outline: 0x2a1822, outlineW: outline(2.7), angle: -0.35, w: 2.0, under: 0x2a1822 }));
 };
 
 interface Pop {
