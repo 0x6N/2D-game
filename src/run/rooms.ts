@@ -57,7 +57,8 @@ export interface RoomSource {
 }
 
 /** Strain of an ordinary tear at depth d (see depthAt in run.ts: about 0 at the hem, 18 at the top). */
-export const strainAt = (d: number): number => 170 * Math.pow(1.15, d) + d * 10;
+export const STRAIN = { base: 170, grow: 1.15, more: 10 };
+export const strainAt = (d: number): number => STRAIN.base * Math.pow(STRAIN.grow, d) + d * STRAIN.more;
 /** Creature health multiplier at difficulty d. */
 export const hpAt = (d: number): number => Math.pow(1.1, d);
 

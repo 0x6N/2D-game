@@ -5,7 +5,7 @@ import { BOTS, Bot } from '../src/sim/bot.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
 import { crossSeam, depthAt, mendSquare, newRun, patchSource, seamDepth } from '../src/run/run.ts';
 import { activePatches, equip, isHeirloom } from '../src/run/build.ts';
-import { buildBoss, buildWorld, makeRoom } from '../src/run/rooms.ts';
+import { PRESS, STRAIN, buildBoss, buildWorld, makeRoom } from '../src/run/rooms.ts';
 import { NIGHT, SEAM_COST, bandOf, currentBand, previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
 import { BINDINGS, bindingById } from '../src/content/bindings.ts';
 import { NEEDLES } from '../src/content/needles.ts';
@@ -17,6 +17,10 @@ import type { Hooks } from '../src/sim/hooks.ts';
 import { Rng } from '../src/core/rng.ts';
 
 const N = Number(process.argv[2] ?? 8), skills = (process.argv[3] ?? 'novice,average,skilled').split(','), S0 = Number(process.argv[4] ?? 0), loose = Number(process.argv[5] ?? 0);
+// Try other settings without editing anything: HP=5 PRESS='{"breath":100}' STRAIN='{"grow":1.17}' node tools/run.mjs tools/night.ts ...
+Object.assign(PRESS, JSON.parse(process.env['PRESS'] ?? '{}'));
+Object.assign(STRAIN, JSON.parse(process.env['STRAIN'] ?? '{}'));
+const HP = Number(process.env['HP'] ?? 6);
 const ruleOf = (rng: Rng, band: number, type: string): string => {
   const pool = [...RULES.values()].filter((r) => r.bands.includes(band));
   return (type !== 'patch' && type !== 'snarl') || !pool.length || !rng.chance(type === 'snarl' ? 0.35 : 0.2) ? '' : rng.weighted(pool, (r) => r.weight).id;
@@ -89,7 +93,7 @@ for (const name of skills) {
   };
 
   for (let s = S0; s < S0 + N; s++) {
-    const run = newRun({ seed: 9000 + s * 77, night: 1, looseThreads: loose }, src), rng = new Rng(s + 5);
+    const run = newRun({ seed: 9000 + s * 77, night: 1, looseThreads: loose, hp: HP }, src), rng = new Rng(s + 5);
     let guard = 0;
     while (!run.over && guard++ < 80) {
       const b = currentBand(run), opts = reachable(run), inBand = run.squares.filter((o) => o.state === 'mended' && bandOf(o.r) === b);
