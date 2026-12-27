@@ -1,5 +1,6 @@
 // The simulation narrates what happened; rendering, audio, haptics, achievements and bots listen.
 import type { Ent, DamageSource } from './types.ts';
+import type { Enemy } from './ents.ts';
 import type { PatternHit, ShapeId } from './patterns.ts';
 import type { Sum } from './sum.ts';
 
@@ -55,7 +56,7 @@ export type SimEvent =
   | { e: 'strike'; x: number; y: number; kind: string; r: number }
   | { e: 'blast'; x: number; y: number; r: number; kind: string }
   | { e: 'slam'; x: number; y: number; power: number }
-  | { e: 'hurt'; x: number; y: number; amount: number; /** What of it got through the padding. */ took: number; hp: number; dx: number; dy: number; sx: number; sy: number }
+  | { e: 'hurt'; x: number; y: number; amount: number; /** What of it got through the padding. */ took: number; hp: number; dx: number; dy: number; sx: number; sy: number; by: Enemy | null }
   | { e: 'guard'; x: number; y: number }
   | { e: 'heal'; amount: number; hp: number }
   | { e: 'die!'; x: number; y: number }

@@ -1,6 +1,7 @@
 // Shared simulation types. Nothing in src/sim or src/content may touch the DOM: the same code runs in
 // the browser and in headless bot matches.
 import type { World } from './world.ts';
+import type { Enemy } from './ents.ts';
 
 export const DT = 1 / 120;
 
@@ -72,6 +73,8 @@ export interface Hazard {
   /** Delay before it can hurt. */
   arm: number;
   owner: number;
+  /** Whose doing it is. */
+  from: Enemy | null;
   data: number;
   dead: boolean;
   tick?: (h: Hazard, w: World, dt: number) => void;

@@ -178,6 +178,8 @@ export class Shot implements Ent {
   life: number;
   age = 0;
   owner: number;
+  /** Whose doing it is. */
+  from: Enemy | null = null;
   solid: boolean;
   spin: number;
   n: Record<string, number> = {};

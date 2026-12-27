@@ -380,7 +380,7 @@ const copyOut = async (app: App, text: string, b: HTMLElement): Promise<void> =>
   }
 };
 
-export const morningCard = (app: App, o: { /** What the button says, if it is not morning. */ go?: string; /** The quilt in a few lines, for showing to somebody. */ share?: string; name: string; how: string; picture: HTMLElement; turn?: HTMLElement; rows: [string, string][]; found: string[]; best: boolean; scraps?: { name: string; text: string; cloth: string; icon: HTMLElement }[] }): Promise<void> => new Promise((done) => {
+export const morningCard = (app: App, o: { /** What the button says, if it is not morning. */ go?: string; /** The quilt in a few lines, for showing to somebody. */ share?: string; name: string; how: string; picture: HTMLElement; turn?: HTMLElement; rows: [string, string][]; /** What is new on Inch's chart, and at Mr. Unwin's. */ news?: HTMLElement[]; found: string[]; best: boolean; scraps?: { name: string; text: string; cloth: string; icon: HTMLElement }[] }): Promise<void> => new Promise((done) => {
   const u = app.ui, end = (): void => {
     close();
     done();
@@ -392,10 +392,13 @@ export const morningCard = (app: App, o: { /** What the button says, if it is no
     h('h1', null, o.name), h('p', { class: 'how' }, rich(o.how)), h('div', { class: 'stitch' }),
     ...o.rows.map(([a, b]) => h('div', { class: 'fig' }, h('span', null, a), h('b', null, b))),
     o.best ? h('p', { class: 'red small' }, 'Your best single pull so far.') : null,
+    ...(o.news ?? []),
     o.found.length ? h('p', { class: 'small' }, `In your pocket: a button off ${o.found.join('; one off ')}.`) : null,
     o.scraps?.length ? h('div', { class: 'scraps' }, h('h2', { class: 'fabhead' }, 'New in the ragbag', h('small', null, ' may turn up in any quilt from now on')), h('div', { class: `grid ${o.scraps.length > 2 ? 'three' : 'two'}` }, ...o.scraps.map((p) => h('div', { class: 'cell' }, p.icon, h('b', null, p.name), h('small', null, h('i', null, `${p.cloth}. `), ...rich(p.text)))))) : null),
     h('div', { class: 'row end' }, o.turn ?? null, o.share ? show : null, on)));
   const close = u.push(h('div', { class: 'layer veil on center' }, panel), end, on);
+  // Two stitches, one each way: and there it is.
+  if (panel.querySelector('.sew')) for (const t of [1150, 1800]) setTimeout(() => { if (panel.isConnected) app.audio.sfx('stitch', { bus: 'ui' }); }, t);
 });
 
 export const confirm = (app: App, title: string, text: string, yes: string, go: () => void): void => {

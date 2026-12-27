@@ -36,6 +36,8 @@ export interface HurtCtx {
   amount: number;
   x: number;
   y: number;
+  /** Whose doing it was. Nobody's, if it was a tear or the weather. */
+  by: Enemy | null;
   cancel: boolean;
   /** Set to keep the thread intact through this hit. */
   keepThread: boolean;

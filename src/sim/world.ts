@@ -154,6 +154,8 @@ export class World {
   /** What the notion key does right now; set by the scene. */
   notion: (() => boolean) | null = null;
   private timers: { t: number; f: () => void }[] = [];
+  /** Whose doing it is, whatever is going on just now: set while a creature has its turn, and again for anything it has put off till later. */
+  private acting: Enemy | null = null;
   /** Boss bookkeeping for the HUD. */
   boss: { name: string; hp: number; max: number; phase: number } | null = null;
   /** Free-form counters for patches and achievements. */
@@ -213,6 +215,7 @@ export class World {
 
   shoot(o: ShotOpts): Shot {
     const s = new Shot(this.id(), o);
+    s.from = this.acting;
     this.shots.push(s);
     this.emit({ e: 'shot', x: o.x, y: o.y, kind: s.kind });
     return s;
@@ -231,7 +234,7 @@ export class World {
   }
 
   hazard(o: Partial<Hazard> & { kind: string; x: number; y: number; dur: number }): Hazard {
-    const h: Hazard = { id: this.id(), x2: o.x, y2: o.y, r: 40, t: 0, dmg: 1, arm: 0, owner: 0, data: 0, dead: false, ...o };
+    const h: Hazard = { id: this.id(), x2: o.x, y2: o.y, r: 40, t: 0, dmg: 1, arm: 0, owner: 0, data: 0, dead: false, from: this.acting, ...o };
     this.hazards.push(h);
     return h;
   }
@@ -378,7 +381,14 @@ export class World {
 
   /** Run something later, in game time. */
   after(sec: number, f: () => void): void {
-    this.timers.push({ t: this.t + sec, f });
+    const who = this.acting;
+    this.timers.push({ t: this.t + sec, f: who ? () => this.turn(who, f) : f });
+  }
+  private turn(who: Enemy | null, f: () => void): void {
+    const was = this.acting;
+    this.acting = who;
+    f();
+    this.acting = was;
   }
 
   nearLine(x: number, y: number, h: { x: number; y: number; x2: number; y2: number }, r: number): boolean {
@@ -1002,10 +1012,10 @@ export class World {
     } else p.iframes = Math.max(p.iframes, 0.16);
   }
 
-  hurt(amount: number, x: number, y: number): boolean {
+  hurt(amount: number, x: number, y: number, by = this.acting): boolean {
     const p = this.player;
     if (p.iframes > 0 || p.state === 'dead' || p.state === 'held' || this.cleared) return false;
-    const c: HurtCtx = { amount, x, y, cancel: false, keepThread: false };
+    const c: HurtCtx = { amount, x, y, by, cancel: false, keepThread: false };
     for (const h of this.hooks) h.hurt?.(this, c);
     if (c.cancel) {
       p.iframes = Math.max(p.iframes, 0.5);
@@ -1033,7 +1043,7 @@ export class World {
     p.vx = p.vy = 0;
     this.freeze(0.075);
     this.after(SHOVE, () => this.slowmo(0.4, 0.2));
-    this.emit({ e: 'hurt', x: p.x, y: p.y, amount: c.amount, took: left, hp: p.hp, dx: dx / d, dy: dy / d, sx: x, sy: y });
+    this.emit({ e: 'hurt', x: p.x, y: p.y, amount: c.amount, took: left, hp: p.hp, dx: dx / d, dy: dy / d, sx: x, sy: y, by });
     if (!c.keepThread) this.fumble();
     if (p.hp <= 0) {
       p.state = 'dead';
@@ -1653,8 +1663,10 @@ export class World {
       // (Whoever has just hopped out of the way has its mind made up. But a warning is as long as it is: once there is chalk on the cloth nobody hurries.)
       const keen = !e.boss && !e.n['went'] && !this.chalks.some((c) => c.owner === e.id) && (e.n['hopped'] ? this.t - e.n['hopped'] < 1 : this.eager > 1 && e.age < 4);
       e.n['clock'] = (e.n['clock'] ?? 0) + dt * slow * (keen ? Math.max(this.eager, e.n['hopped'] ? 3 : 1) : 1);
+      this.acting = e;
       if (e.brain && e.brain.next().done) e.brain = e.def.brain(e, this);
       e.def.onTick?.(e, this, dt * slow);
+      this.acting = null;
       if (e.dead) return;
     }
     // A full thread hums, and whatever is loose can hear it. The higher up the quilt, the brisker they are anyway.
@@ -1690,7 +1702,7 @@ export class World {
     // Touch. Strung or stunned things are too tangled up to hurt you.
     if (e.def.contact > 0 && !e.strung && e.stun <= 0 && e.emerge <= 0 && !e.hidden) {
       const p = this.player, rr = e.r * 0.82 + p.r;
-      if (dist2(e.x, e.y, p.x, p.y) < rr * rr) this.hurt(e.def.contact, e.x, e.y);
+      if (dist2(e.x, e.y, p.x, p.y) < rr * rr) this.hurt(e.def.contact, e.x, e.y, e);
     }
   }
 
@@ -1721,7 +1733,9 @@ export class World {
       s.age += dt;
       if (s.strung) continue;
       s.life -= dt;
+      this.acting = s.from;
       s.tick?.(s, this, dt);
+      this.acting = null;
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       if (s.life <= 0 || !this.arena.inside(s.x, s.y)) {
@@ -1729,7 +1743,7 @@ export class World {
         continue;
       }
       const rr = s.r * 0.8 + p.r;
-      if (dist2(s.x, s.y, p.x, p.y) < rr * rr && this.hurt(s.dmg, s.x - s.vx * 0.05, s.y - s.vy * 0.05)) this.endShot(s);
+      if (dist2(s.x, s.y, p.x, p.y) < rr * rr && this.hurt(s.dmg, s.x - s.vx * 0.05, s.y - s.vy * 0.05, s.from)) this.endShot(s);
     }
   }
 
@@ -1737,7 +1751,10 @@ export class World {
     if (s.dead) return;
     s.dead = true;
     this.emit({ e: 'shotEnd', x: s.x, y: s.y, kind: s.kind, vx: s.vx, vy: s.vy });
+    const was = this.acting;
+    this.acting = s.from;
     s.onEnd?.(s, this);
+    this.acting = was;
   }
 
   private stepHazards(dt: number): void {
@@ -1745,14 +1762,16 @@ export class World {
     for (const h of this.hazards) {
       if (h.dead) continue;
       h.t += dt;
+      this.acting = h.from;
       h.tick?.(h, this, dt);
+      this.acting = null;
       if (h.t >= h.dur) {
         h.dead = true;
         continue;
       }
       if (h.t < h.arm || h.dmg <= 0) continue;
       const rr = h.r + p.r;
-      if (segDist2(p.x, p.y, h.x, h.y, h.x2, h.y2) < rr * rr) this.hurt(h.dmg, h.x, h.y);
+      if (segDist2(p.x, p.y, h.x, h.y, h.x2, h.y2) < rr * rr) this.hurt(h.dmg, h.x, h.y, h.from);
     }
   }
 

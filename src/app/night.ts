@@ -47,7 +47,7 @@ import { dress } from '../art/coats.ts';
 import { said } from '../content/meant.ts';
 import { leanOf, seamOrder } from '../content/leans.ts';
 import type { BossDef } from '../content/biomes/types.ts';
-import { LOOSE, looseHooks, loosen, raised } from '../run/loose.ts';
+import { LOOSE, looseHooks, loosen, raised, unmannerly } from '../run/loose.ts';
 import { bindingIcon } from '../art/bindings.ts';
 import { FIRST_ROW, inBag } from '../run/ragbag.ts';
 import { say } from '../run/say.ts';
@@ -344,7 +344,7 @@ export class Night {
         f['band'] = (f['band'] ?? 0) + e.took;
         s.hurt += e.took;
         // Whoever has cost her the most in this square is who gets the blame for it.
-        const by = this.culprit(e.sx, e.sy, w);
+        const by = e.by?.def.id ?? this.culprit(e.sx, e.sy, w);
         this.toll.set(by, (this.toll.get(by) ?? 0) + e.amount);
         this.by = [...this.toll].reduce((a, b) => (b[1] >= a[1] ? b : a))[0];
         cost = true;
@@ -483,6 +483,7 @@ export class Night {
     if (q.type === 'onepull') return this.onePull(q);
     const run = this.run, biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
     const spec = makeRoom(q.seed, q.type, depthAt(run, q.r), { ...roomSource(biome), figures: this.known(), tall: window.innerHeight > window.innerWidth * 1.15 }, q.rule);
+    unmannerly(spec, run.looseThreads);
     // Nobody minds two holes at once, once they have shut three.
     if (this.meta.totals.mended + run.stats.mended < 3) spec.concurrency = 1;
     // The very first square is a lesson, though it does not say so.

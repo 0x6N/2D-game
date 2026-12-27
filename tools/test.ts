@@ -2,7 +2,7 @@
 import { FABRICS, type RunState } from '../src/run/types.ts';
 import { mercy } from '../src/run/run.ts';
 import { NIGHT, nightOf } from '../src/run/quilt.ts';
-import { LOOSE, looseHooks, loosen, raised } from '../src/run/loose.ts';
+import { LOOSE, looseHooks, loosen, raised, unmannerly } from '../src/run/loose.ts';
 import { COATS, COAT_TALK, coatById } from '../src/content/coats.ts';
 import { DRESS, inDress } from '../src/art/coats.ts';
 import { dollArm, dollBody, dollKnot, dollLeg } from '../src/art/doll.ts';
@@ -464,7 +464,17 @@ test('loose threads', () => {
     return w.thread.beads.length;
   };
   check(hung(4) === 1 && hung(5) === 0, `Teeth: ${hung(4)} and ${hung(5)}`);
-  check(room(7).nerve === room(6).nerve + 1 && room(7).pace > room(6).pace, 'No Manners');
+  const open = (n: number): number => { const s = makeRoom(3, 'patch', 5, roomSource(BIOMES.harbour)); unmannerly(s, n); return s.concurrency; };
+  check(room(7).nerve === room(6).nerve + 1 && room(7).pace > room(6).pace && open(7) === open(6) + 1, 'No Manners');
+  // What bites, how hard. A tear has no teeth, and what holds a seam has its own way of putting things.
+  const bite = (n: number, id: string | null, seam = false): number => {
+    const w = room(n), e = id ? w.spawn(id, 60, 0) : null, was = w.player.hp;
+    if (seam) w.boss = { name: '', hp: 1, max: 1, phase: 0 } as never;
+    w.hurt(1, 60, 0, e);
+    return was - w.player.hp;
+  };
+  check(bite(4, 'understudy') === 1 && bite(5, 'understudy') === 2 && bite(5, 'crow') === 1 && bite(5, null) === 1 && bite(5, 'understudy', true) === 1, `Teeth: they bite ${bite(5, 'understudy')}`);
+  check(room(2).eager === 1 && room(3).eager > 1, 'Eyes in Their Heads: at once');
   check(room(10).stats.buttonGain > room(0).stats.buttonGain * 1.5, 'it should pay');
 });
 

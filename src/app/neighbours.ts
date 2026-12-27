@@ -5,7 +5,7 @@ import { h, rich } from '../ui/kit.ts';
 import { choose, keepFocus } from './overlays.ts';
 import { BoxScene } from './scenes/box.ts';
 import { NEEDLES } from '../content/needles.ts';
-import { THREADS } from '../content/threads.ts';
+import { THREADS, threadById } from '../content/threads.ts';
 import { COAT, HELD, PIN_DEFS, type PinDef } from '../content/pins.ts';
 import { bindingById } from '../content/bindings.ts';
 import { BUTTON_LIST, MEMORY_LIST, memoryLine } from '../content/words.ts';
@@ -260,17 +260,6 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
   ['The chart', () => {
     // A sampler: needles down the side, threads along the top, and one cross in the thread's own colour for every pair that has been all the way up.
     const last = m.gallery.find((q) => q.end === 'finished' && q.needle), n = Object.keys(m.chart).length;
-    const cross = (color: number, on: number): Recipe => (e) => {
-      e.fabric(S.rect(-20, -20, 40, 40, 2), { color: on >= 0 ? 0xf6ecd6 : 0xe3d6bb, weave: Weave.Linen, puff: 1.5, lift: 0.3, shadow: 0.25, pitch: 1.5 });
-      if (on < 0) return void e.run(S.pts(-7, -7, 7, 7), 0xc9b999, { w: 1, len: 2.4, gap: 2.4 }), void e.run(S.pts(7, -7, -7, 7), 0xc9b999, { w: 1, len: 2.4, gap: 2.4 });
-      // The more was left hanging, the closer it is worked.
-      const k = 1 + Math.min(3, Math.ceil(on / 3)), d = 13 / k;
-      for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) {
-        const x = (i - (k - 1) / 2) * d * 2, y = (j - (k - 1) / 2) * d * 2, r = d * 0.86, w = 4.4 / Math.sqrt(k);
-        e.line(x - r, y + r, x + r, y - r, color, { w, shadow: 0.4 });
-        e.line(x - r, y - r, x + r, y + r, color, { w, shadow: 0.5 });
-      }
-    };
     const own = (kind: 'needle' | 'thread', id: string): boolean => (kind === 'needle' ? m.needles : m.threads).includes(id);
     // What she has both of can be pressed, and is in her hands tonight: one need not walk over to Reel and remember which.
     const cells: HTMLElement[] = [], tonight = h('span', null), now = (): void => {
@@ -280,7 +269,7 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
     const out: HTMLElement[] = [h('p', { class: 'small lead' }, ...rich(n ? `One cross for every needle and thread that have gone **all the way up** together. The more was left hanging, the closer it is worked. ${n} of ${NEEDLES.length * THREADS.length}.` : 'One cross for every needle and thread that go **all the way up** together. There is nothing on it yet. He has sharpened a pencil.')),
       h('div', { class: 'chart', style: `--n:${THREADS.length}` }, h('span', null), ...THREADS.map((t) => h('small', { class: own('thread', t.id) ? '' : 'not' }, t.name)),
         ...NEEDLES.flatMap((q) => [h('small', { class: `side ${own('needle', q.id) ? '' : 'not'}` }, q.name), ...THREADS.map((t) => {
-          const up = (m.chart[`${q.id}/${t.id}`] ?? 0) - 1, c = app.ui.icon(`chart.${up < 0 ? 'no' : t.id}.${up < 0 ? 0 : Math.min(3, Math.ceil(up / 3))}`, cross(t.color, up), 1.5);
+          const up = (m.chart[`${q.id}/${t.id}`] ?? 0) - 1, c = crossOf(app, t.id, up, 1.5);
           const cls = `sq ${last && last.needle === q.id && last.thread === t.id ? 'last' : ''}`, title = `${q.name}, ${t.name}: ${up < 0 ? 'not yet' : up ? `all the way up, with ${up} left hanging` : 'all the way up'}`, inside = [c, up > 0 ? h('b', null, String(up)) : null];
           if (!own('needle', q.id) || !own('thread', t.id)) return h('div', { class: cls, title }, ...inside);
           const b = h('button', { class: `${cls} on`, title, onclick: () => {
@@ -299,6 +288,35 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
   }],
   ['Quilts', () => m.gallery.length ? [h('div', { class: 'quilts' }, ...m.gallery.map((q) => h('button', { class: 'cq on', onclick: () => openQuilt(app, q) }, sewnQuilt(app, q, 0.32), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.squares.length} squares, ${far(q)}. Best pull ${q.best.toLocaleString('en-GB')}.`))))] : [h('p', null, 'None yet.')]],
 ]);
+
+/** One square of Inch's chart. `on`: how many were left hanging, or -1 for not yet. */
+const cross = (color: number, on: number, half = false): Recipe => (e) => {
+  e.fabric(S.rect(-20, -20, 40, 40, 2), { color: on >= 0 ? 0xf6ecd6 : 0xe3d6bb, weave: Weave.Linen, puff: 1.5, lift: 0.3, shadow: 0.25, pitch: 1.5 });
+  if (on < 0) return void e.run(S.pts(-7, -7, 7, 7), 0xc9b999, { w: 1, len: 2.4, gap: 2.4 }), void e.run(S.pts(7, -7, -7, 7), 0xc9b999, { w: 1, len: 2.4, gap: 2.4 });
+  // The more was left hanging, the closer it is worked.
+  const k = 1 + Math.min(3, Math.ceil(on / 3)), d = 13 / k;
+  // (All of them one way first and then all of them the other, as it is done.)
+  for (let back = 0; back < (half ? 1 : 2); back++) for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) {
+    const x = (i - (k - 1) / 2) * d * 2, y = (j - (k - 1) / 2) * d * 2, r = d * 0.86, w = 4.4 / Math.sqrt(k);
+    if (back) e.line(x - r, y - r, x + r, y + r, color, { w, shadow: 0.5 });
+    else e.line(x - r, y + r, x + r, y - r, color, { w, shadow: 0.4 });
+  }
+};
+const crossOf = (app: App, thread: string, up: number, scale: number, half = false): HTMLCanvasElement => app.ui.icon(`chart.${up < 0 ? 'no' : thread}.${up < 0 ? 0 : Math.min(3, Math.ceil(up / 3))}${half ? '.half' : ''}`, cross(threadById(thread).color, up, half), scale);
+
+/** What there is on the chart that was not there last night. `was`: how many were left hanging the last time that needle and that thread went up together, or -1. */
+export interface Stitched { needle: string; thread: string; up: number; was: number }
+/** For the morning: her cross, sewn on where she can see it, and what Mr. Unwin has found her. It can be a long way to go and ask. */
+export const tidings = (app: App, m: Meta, c: Stitched | null, found: readonly number[]): HTMLElement[] => {
+  const out: HTMLElement[] = [], n = Object.keys(m.chart).length, left = (k: number): string => (k > 0 ? `, with **${k}** left hanging` : '');
+  if (c) out.push(h('div', { class: 'cross' }, h('div', { class: 'sew' }, crossOf(app, c.thread, c.was, 1.9), crossOf(app, c.thread, c.up, 1.9, true), crossOf(app, c.thread, c.up, 1.9)),
+    h('div', { class: 'grow' }, h('b', null, c.was < 0 ? 'A new cross on Inch\'s chart' : 'One of Inch\'s crosses, worked closer'),
+      h('small', null, ...rich(`**${NEEDLES.find((q) => q.id === c.needle)?.name ?? ''}** and **${threadById(c.thread).name}**, all the way up together${left(c.up)}.${c.was > 0 ? ` It was ${c.was} before.` : c.was === 0 ? ' There were none before.' : ''}`))),
+    h('span', { class: 'of' }, `${n} of ${NEEDLES.length * THREADS.length}`)));
+  if (found.length) out.push(h('div', { class: 'scraps' }, h('h2', { class: 'fabhead' }, `Mr. Unwin has found you ${found.length > 1 ? `${['', '', 'two', 'three'][found.length] ?? found.length} more` : 'another'}`, h('small', null, found.length > 1 ? ' loose threads, if you like' : ' loose thread, if you like')),
+    h('div', { class: `grid ${found.length > 2 ? 'three' : 'two'}` }, ...found.map((k) => h('div', { class: 'cell' }, app.ui.icon(`loose.${k}`, hanging(k), 1.1), h('b', null, LOOSE[k - 1]!.name), h('small', null, ...rich(LOOSE[k - 1]!.text)))))));
+  return out;
+};
 
 export const tin = (app: App, m: Meta): Promise<void> => page(app, 'The Button Tin', [
   [`Buttons (${m.tin.length} of ${BUTTON_LIST.length})`, () => m.tin.length ? BUTTON_LIST.filter((b) => m.tin.includes(b.id)).map((b) => h('div', { class: 'btnrow' }, app.ui.icon(`tin.${b.id}`, (e) => void e.button(0, 0, b.size * 1.15, b.color, b.holes, 0.5, 0xfff3d6)), h('div', { class: 'grow' }, h('b', null, b.off), h('p', null, rich(b.story))))) : [h('p', null, 'Every square you mend may have an odd button in it. Bring them home and they will talk.')]],

@@ -306,6 +306,16 @@ export default async (page, api) => {
       for (let i = 0; i < 60 && (await scene()) === 'DawnScene' && !(await layers()).length; i++) await ff(3);
       const q = await page.evaluate(() => { const g = window.game.meta.gallery[0]; return g ? { n: g.squares.length, end: g.end } : null; });
       ok(q?.n === sewn && q.end === 'finished', 'and the quilt that is kept is the quilt that was sewn', [q, sewn, await layers()]);
+      // What is new is said there and then. (About leaving threads hanging nobody has said a word to her yet.)
+      const card = async () => (await page.evaluate(() => [document.querySelector('.morning .cross')?.textContent ?? '', document.querySelector('.morning')?.textContent ?? '']));
+      let [c, all] = await card(); ok(/new cross/.test(c) && /1 of 56/.test(c) && !/Unwin/.test(all), 'its cross on the chart is sewn on in front of her', [c, all.slice(0, 300)]);
+      await fresh(); await jump('map', 3);
+      await page.evaluate(() => { const g = window.game, m = g.meta, r = g.night.run; Object.assign(m, { done: true, maxLoose: 3, chart: { 'sharp/cotton': 2 } }); r.needle = 'sharp'; r.thread = 'cotton'; r.mode = 'night'; r.looseThreads = 3; r.stats.hurt = 9; r.clock = 590; r.seams = 4; r.over = 'finished'; g.morning(r, ''); }); await wait(500);
+      [c, all] = await card(); ok(/worked closer/.test(c) && /with 3 left/.test(c) && /It was 1 before/.test(c), 'one that was there already is worked closer', c);
+      ok(/found you another/.test(all) && /Dry Rot/.test(all), 'and what Mr. Unwin has found is named', all.slice(0, 500));
+      await fresh(); await jump('map', 3);
+      await page.evaluate(() => { const g = window.game, m = g.meta, r = g.night.run; Object.assign(m, { done: true, maxLoose: 3, chart: { 'sharp/cotton': 4 } }); r.mode = 'night'; r.needle = 'sharp'; r.thread = 'cotton'; r.looseThreads = 1; r.seams = 4; r.over = 'finished'; g.morning(r, ''); }); await wait(500);
+      [c, all] = await card(); ok(!c && !/Unwin/.test(all), 'and where nothing is new nothing is said', [c, all.slice(0, 300)]);
     },
     async pad() {
       await fresh();

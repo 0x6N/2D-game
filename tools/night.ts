@@ -9,7 +9,7 @@ import { activePatches, equip, isHeirloom } from '../src/run/build.ts';
 import { PAR, PRESS, STRAIN, buildBoss, buildWorld, makeRoom } from '../src/run/rooms.ts';
 import { NIGHT, SEAM_COST, nightOf, bandOf, currentBand, previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
 import { BINDINGS, bindingById } from '../src/content/bindings.ts';
-import { looseHooks, loosen, raised } from '../src/run/loose.ts';
+import { looseHooks, loosen, raised, unmannerly } from '../src/run/loose.ts';
 import { letterOf } from '../src/content/letters.ts';
 import { NEEDLES } from '../src/content/needles.ts';
 import { threadById } from '../src/content/threads.ts';
@@ -138,7 +138,7 @@ for (const name of skills) {
         if (four) four.forEach((z) => (z.block = true));
         continue;
       }
-      const biome = BIOMES[BAND_ORDER[bandOf(q.r)]!], rule = RULES.get(q.rule), spec = makeRoom(q.seed, q.type, depthAt(run, q.r), roomSource(biome), q.rule), w = buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
+      const biome = BIOMES[BAND_ORDER[bandOf(q.r)]!], rule = RULES.get(q.rule), spec = makeRoom(q.seed, q.type, depthAt(run, q.r), roomSource(biome), q.rule), w = (unmannerly(spec, run.looseThreads), buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish));
       if (rule) {
         w.pay = rule.pay ?? 1;
         rule.start?.(w, spec);

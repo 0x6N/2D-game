@@ -13,7 +13,7 @@ import type { RunState } from '../run/types.ts';
 import type { NpcId } from '../content/text/types.ts';
 import { BUTTON_LIST, CONVOS } from '../content/words.ts';
 import { Rng, hashString } from '../core/rng.ts';
-import { looseThreads, needles, petCat, pinShop, records, tin } from './neighbours.ts';
+import { looseThreads, needles, petCat, pinShop, records, tidings, tin, type Stitched } from './neighbours.ts';
 import { COAT, PIN_DEFS } from '../content/pins.ts';
 import { NOTIONS } from '../content/notions.ts';
 import { SHAPE_IDS } from '../sim/patterns.ts';
@@ -316,7 +316,7 @@ export class Game {
   private trade(id: NpcId): string {
     const m = this.meta;
     return id === 'pomfret' ? (m.nights >= 1 ? 'best pins, on loan' : '') : id === 'agnes' ? (m.nights >= 2 ? 'trials' : '') : id === 'reel' ? 'needles and thread' : id === 'inch' ? 'records'
-      : id === 'tin' ? 'have a rummage' : id === 'unwin' ? (m.maxLoose > 0 && (m.done || m.heard['unwin.loose'] !== undefined) ? 'loose threads' : '') : id === 'wick' ? ((m.heard['wick.first'] ?? 1e9) < m.nights ? 'other nights' : '') : '';
+      : id === 'tin' ? 'have a rummage' : id === 'unwin' ? (this.hangs() ? 'loose threads' : '') : id === 'wick' ? ((m.heard['wick.first'] ?? 1e9) < m.nights ? 'other nights' : '') : '';
   }
 
   private async visit(id: NpcId): Promise<void> {
@@ -531,10 +531,12 @@ export class Game {
   }
 
   /** Puts a night away: what it earned, what was learned, what was in her pockets. */
-  private settle(run: RunState, by: string): { found: string[]; scraps: PatchDef[] } {
-    const m = this.meta;
+  private settle(run: RunState, by: string): { found: string[]; scraps: PatchDef[]; cross: Stitched | null; loose: number[] } {
+    const m = this.meta, pair = `${run.needle}/${run.thread}`, was = (m.chart[pair] ?? 0) - 1, most = m.maxLoose;
     store.del('run');
     bank(m, run, by);
+    // What she would otherwise have to go and ask Inch and Mr. Unwin about. (He has to have brought it up himself first.)
+    const up = (m.chart[pair] ?? 0) - 1, cross = up > was ? { needle: run.needle, thread: run.thread, up, was } : null, loose = this.hangs() ? Array.from({ length: m.maxLoose - most }, (_, k) => most + 1 + k) : [];
     award(this.app, earn(m, run));
     for (const q of run.squares) if (q.state === 'mended' && q.patch && !m.patches.includes(q.patch)) m.patches.push(q.patch);
     // An odd button or two comes home in her pocket.
@@ -550,7 +552,13 @@ export class Game {
     const scraps = newScraps(m, PATCHES, run.seams >= 2 ? 3 : n >= 4 ? 2 : n >= 1 && by !== 'gave-up' ? 1 : 0);
     this.save();
     this.night = null;
-    return { found, scraps };
+    return { found, scraps, cross, loose };
+  }
+
+  /** Whether Mr. Unwin has said anything yet about leaving threads hanging. */
+  private hangs(): boolean {
+    const m = this.meta;
+    return m.maxLoose > 0 && (m.done || m.heard['unwin.loose'] !== undefined);
   }
 
   /** Nights that have been put away. Each of them once. */
@@ -558,12 +566,12 @@ export class Game {
   private morning(run: RunState, by: string): void {
     if (this.folded.has(run)) return;
     this.folded.add(run);
-    const { found, scraps } = this.settle(run, by);
+    const { found, scraps, cross, loose } = this.settle(run, by);
     // (Somebody who holds a seam is known by what they said, and by how they were saying it this time.)
     const beast = ENEMIES.get(by), boss = BOSSES.get(by), way = boss?.leans?.[(this.meta.leant[boss.id] ?? 0) - 1], who = boss ? way?.saying ?? said(boss, this.meta.done).saying : by === 'tear' ? 'The breath of a tear' : beast?.name ?? '';
     const tip = by === 'tear' ? 'It swells before it blows. Go through it, or get outside the ring.' : boss ? way?.about ?? boss.enemies[0]?.about ?? '' : beast?.about ?? '';
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : by === 'gave-up' ? 'You went back to bed.' : who ? `You came apart. (${who}, mostly.)${tip ? `\n${tip}` : ''}` : 'You came apart.';
-    const s = run.stats, rec = this.meta.gallery[0]!, rows: [string, string][] = [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]];
+    const s = run.stats, rec = this.meta.gallery[0]!, rows: [string, string][] = [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', run.buttons.toLocaleString('en-GB')]];
     const most = Object.entries(s.did ?? {}).sort((a, b) => b[1][0] - a[1][0])[0];
     if (most && most[1][0] > 1 && PATCHES.has(most[0])) rows.splice(3, 0, ['What did the most', PATCHES.get(most[0])!.name]);
     if (run.mode === 'daily') rows.unshift([`Tonight's Post, ${run.day ?? new Date().toISOString().slice(0, 10)} (${terms(run)})`, score(run).toLocaleString('en-GB')]);
@@ -571,7 +579,7 @@ export class Game {
     this.app.audio.play('dawn');
     const quilt = turnable(this.app, rec, 0.8);
     void morningCard(this.app, {
-      name: rec.name, how, picture: quilt.el, turn: quilt.turn, found, share: quiltText(run, rec.name), scraps: scraps.map((p) => ({ name: p.name, text: say(p.text), cloth: p.rarity === 'heirloom' ? 'Heirloom' : FABRIC[p.fabric].name, icon: patchThumb(this.app, p.id, p.fabric) })), best: s.best > 0 && s.best >= this.meta.bestPull,
+      name: rec.name, how, picture: quilt.el, turn: quilt.turn, found, news: tidings(this.app, this.meta, cross, loose), share: quiltText(run, rec.name), scraps: scraps.map((p) => ({ name: p.name, text: say(p.text), cloth: p.rarity === 'heirloom' ? 'Heirloom' : FABRIC[p.fabric].name, icon: patchThumb(this.app, p.id, p.fabric) })), best: s.best > 0 && s.best >= this.meta.bestPull,
       rows,
     }).then(() => this.letOut()).then(() => this.box(true));
   }
