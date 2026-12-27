@@ -268,11 +268,11 @@ const POMFRET: Convo[] = [
   {
     id: 'pomfret.ledger', who: 'pomfret', when: { end: 'fell', by: PUPPETEER }, weight: 5.5,
     lines: [
-      "What was it, holding the Theatre seam?",
+      "And who was it, madam, holding up the Theatre?",
       pocket("Something with strings. It read me a list of everything it had done for me."),
       "And what had it done?",
       pocket("I'd never met it."),
-      "Never take a favour off anyone with a ledger, madam.",
+      "Never take a favour off anyone with a ledger.",
       pocket("You've got a ledger."),
       "Mine's very badly kept.",
     ],
@@ -483,7 +483,6 @@ const POMFRET: Convo[] = [
     id: 'pomfret.mappin', who: 'pomfret', when: { nights: [2] }, weight: 4.3,
     lines: [
       "There's a map pin in number twelve. Red head, very upright. Won't say a word about where he's been.",
-      pocket("Does he say anything?"),
       "Every morning he comes down to breakfast, looks round the room and says, 'You are here.'",
       pocket("Well. You are."),
       "I *know* I am, madam. It's the way he says it.",
@@ -773,18 +772,15 @@ const AGNES: Convo[] = [
     id: 'agnes.pencil', who: 'agnes', when: { nights: [6], after: 'agnes.sixpence' }, weight: 3.8,
     lines: [
       pocket("What did you do all day, down the sofa?"),
-      "Inspection at nine. Then drill. Evenings, the pencil gave us a reading.",
-      pocket("What from?"),
-      "His own work. He'd no paper, so it was all in his head.",
-      pocket("Was it any good?"),
-      "It was mostly about paper.",
+      "Inspection at nine. Then drill. Evenings, the pencil gave us a reading. His own work.",
+      pocket("What did he write it on?"),
+      "There wasn't anything. That was what it was about.",
     ],
   },
   {
     id: 'agnes.tooth', who: 'agnes', when: { nights: [8], after: 'agnes.sixpence' }, weight: 7,
     lines: [
       "There was one more, down the sofa. I don't always mention him.",
-      pocket("Who?"),
       "Milk tooth. Came down the second winter. No size at all. He'd got it into his head that somebody was coming with a sixpence.",
       pocket("That's how it works, with teeth."),
       "So he kept telling us.",
@@ -813,7 +809,6 @@ const AGNES: Convo[] = [
       pocket("Where were you?"),
       "Down the sofa. I ought to have been on for that.",
       pocket("It's a good sleeve."),
-      "It's a good sleeve with a wobble in it.",
     ],
   },
   {
@@ -830,9 +825,7 @@ const AGNES: Convo[] = [
   {
     id: 'agnes.foyer', who: 'agnes', when: { words: [4], after: 'agnes.toffee' }, weight: 7,
     lines: [
-      "I know where that sofa is now, you know.",
-      pocket("Where?"),
-      "Theatre foyer. Nell lent it them for a farce and never got it back. People sit on it and wait for the bingo.",
+      "I know where that sofa is now. Theatre foyer. Nell lent it them for a farce and never got it back. People sit on it and wait for the bingo.",
       pocket("And the tooth's still down there."),
       "He could count to five when I knew him. Bingo goes up to *ninety*.",
     ],
@@ -851,9 +844,7 @@ const AGNES: Convo[] = [
     id: 'agnes.ninety', who: 'agnes', when: { done: true, after: 'agnes.bingo' }, weight: 6,
     lines: [
       pocket("Was he there? The tooth."),
-      "Left-hand side. Hasn't moved.",
-      pocket("What did he say?"),
-      "He gave me the whole lot. One to ninety.",
+      "Left-hand side. Hasn't moved. He gave me the whole lot, one to ninety.",
       pocket("That must have taken a while."),
       "I wasn't going to *stop* him.",
     ],
@@ -967,9 +958,7 @@ const AGNES: Convo[] = [
   {
     id: 'agnes.lawn', who: 'agnes', when: { end: 'fell', best: [2], last: [0, 0] }, weight: 5.5,
     lines: [
-      "You've got past what holds the Harbour.",
-      pocket("Yes."),
-      "And last night you were beaten by the lawn.",
+      "You've got past what holds the Harbour. And last night you were beaten by the lawn.",
       pocket("I wasn't looking at the lawn."),
       "No. That's how it gets you.",
     ],
@@ -1024,9 +1013,7 @@ const AGNES: Convo[] = [
   {
     id: 'agnes.paper', who: 'agnes', when: { end: 'fell', by: SHEARS }, weight: 5.5,
     lines: [
-      "They were ours once, those shears. Dressmaking. Best steel in the room.",
-      pocket("What happened?"),
-      "Somebody cut paper with them. They were out in the kitchen by teatime.",
+      "They were ours once, those shears. Best steel in the room. Then somebody cut paper with them, and they were out in the kitchen by teatime.",
       pocket("Who did?"),
       "...Upstairs. They've done bacon ever since.",
       "There's only the one screw keeping that pair together. When it goes, doll, *you're* the screw.",
@@ -1139,10 +1126,8 @@ const AGNES: Convo[] = [
       pocket("She says she's fine."),
       "I was on for it.",
       pocket("And is she?"),
-      narr("Dame Agnes turns round, so that the lamp falls on her other side."),
+      narr("Dame Agnes turns round, so that the lamp falls on her other side. There's a dent in it."),
       pocket("That's new."),
-      "Sixty years, one dent. That's two.",
-      pocket("From 'I'm fine'?"),
       "That's just the F.",
     ],
   },
@@ -1248,8 +1233,7 @@ const AGNES: Convo[] = [
       "What's Nell?",
       pocket("Who mends me. In the mornings, when she's finished unpicking."),
       "When she's taken me off.",
-      pocket("Yes."),
-      "Bare-fingered. That hurts, doll. That's what I'm *for*.",
+      "Bare-fingered. That *hurts*, doll. That's what I'm for.",
     ],
   },
   {

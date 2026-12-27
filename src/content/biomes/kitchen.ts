@@ -240,7 +240,7 @@ export const telephone: PropDef = { id: 'telephone', kind: 'steel', r: 20, solid
 
 /** Things that are only light and air: never touched, never strung. */
 const air = (id: string): PropDef => ({ id, r: 0, solid: false, fixed: true, weight: 0, mass: 1e6 });
-const AIR = { moon: air('kitchen-moon'), breath: air('kitchen-breath'), ember: air('kitchen-ember') };
+const AIR = { moon: air('kitchen-moon'), breath: air('kitchen-breath'), ember: air('kitchen-ember'), hearth: air('kitchen-hearth') };
 const hang = (w: World, d: PropDef, x: number, y: number): Prop => {
   const p = w.addProp(d, x, y);
   p.yank = -1;
@@ -258,6 +258,7 @@ const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {
   free.sort((p, q) => Math.hypot(p.x, p.y) - Math.hypot(q.x, q.y));
   const hearth = free[0] ?? { x: 0, y: 0 };
   w.addProp(stove, hearth.x, hearth.y).n['fire'] = 0.75;
+  hang(w, AIR.hearth, hearth.x, hearth.y + 74);
   const rest = spots.filter((q) => q !== hearth);
   // The door belongs in a wall.
   const wall = rest.findIndex((q) => !a.inside(q.x, q.y - a.cell));

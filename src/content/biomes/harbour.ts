@@ -281,8 +281,8 @@ export const HARBOUR_LAYOUTS: Layout[] = [
 ];
 
 const ROSTER: Roster[] = [
-  { id: 'limpet', weight: 4, from: 0 },
-  { id: 'lint', weight: 3.2, from: 0 },
+  { id: 'sprat', weight: 4.2, from: 0 },
+  { id: 'limpet', weight: 3.6, from: 0 },
   { id: 'gull', weight: 1.5, from: 0, max: 1 },
   { id: 'doily', weight: 1.7, from: 0, max: 2 },
   { id: 'angler', weight: 1.8, from: 0, max: 2 },
@@ -290,7 +290,7 @@ const ROSTER: Roster[] = [
   { id: 'hermit', weight: 1.5, from: 5.4, max: 2 },
   { id: 'mooring', weight: 1.3, from: 6, max: 1 },
 ];
-const PLAIN = ['limpet', 'lint'];
+const PLAIN = ['sprat', 'limpet'];
 
 /** Nobody can meet the whole harbour at once: each square gets two or three of its characters, and as much flotsam as it likes. */
 const cast = (w: World, spec: RoomSpec, rng: Rng, d: number): void => {

@@ -13,7 +13,7 @@ import type { World } from '../sim/world.ts';
 import { type DollPose, Rig, drawDoll, enemyRigs } from '../view/rigs.ts';
 import { drawText } from '../view/numbers.ts';
 import { hash1 } from '../core/rng.ts';
-import { RULE_STATE, type RuleState } from '../content/rules.ts';
+import { DOT, RULE_STATE, type RuleState } from '../content/rules.ts';
 import { beaten } from '../content/trials.ts';
 
 const state = (w: World): RuleState | undefined => RULE_STATE.get(w);
@@ -174,50 +174,131 @@ const stoodUp = (g: Rig, e: Enemy, t: number): void => {
   void f;
 };
 
-// ------------------------------------------------------------------ washing day
+// ------------------------------------------------------------------ dot to dot
 
-const wash: Record<string, Recipe> = {
-  'wash/pole': (e) => {
-    e.satinPath(S.pts(0, 9, 0, -50), 5.4, (x, y, r) => shade(mix(OAK.light, OAK.base, (y + 50) / 60), x * 0.02 + (r - 0.5) * 0.05), { w: 1.6, gloss: 0.5, slant: 0.1 });
-    for (const s of [-1, 1]) e.satinPath(S.curve(S.pts(0, -47, s * 2.4, -54, s * 6, -60)), 3.8, OAK.light, { w: 1.4, gloss: 0.5 });
-    e.satinPath(S.pts(-3.4, -47, 3.4, -47), 4, 0xe8dcc0, { w: 1.3 });
-  },
-  'wash/rope': (e) => void e.stem(S.pts(-14, 0, 14, 0), (_x, _y, r) => mix(0xefe4c8, 0xb8a57c, r), { w: 2.5, len: 6, shadow: 0.45 }),
-  'wash/peg': (e) => {
-    e.fabric(S.pts(-2.2, -6, 0.2, -6.4, 0.8, 7, -2.6, 7), { color: 0xd9b27c, weave: Weave.Felt, puff: 1.6, lift: 1, shadow: 0.6 });
-    e.fabric(S.pts(0.4, -6.4, 2.8, -6, 3, 7, 1, 7), { color: 0xc79a62, weave: Weave.Felt, puff: 1.6, lift: 1, shadow: 0.5 });
-    e.line(-2.4, -0.4, 3, -0.4, STEEL.base, { w: 1.5 });
-  },
-  // Pivot at the rope.
-  'wash/look0': (e) => {
-    for (const [x, c, d] of [[-9, 0x5f8fa8, 0x3d6478], [9, 0x5f8fa8, 0x3d6478]] as const) {
-      const o = S.blob(S.pts(x - 5.4, 0, x + 5.4, 0, x + 5.6, 18, x + 13, 25, x + 13.5, 31, x + 4, 32, x - 4.4, 26), 6);
-      e.fabric(o, { color: c, print: Print.Stripes, color2: 0xe9e2cc, color3: c, scale: 9, weave: Weave.Knit, puff: 6, lift: 1, shadow: 0.6, pitch: 2 });
-      e.satinPath(S.pts(x - 5.4, 1.8, x + 5.4, 1.8), 4, d, { w: 1.4 });
-      e.satin(S.ellipse(x + 11, 28.4, 3.6, 3.4), d, 0.6, { w: 1.4 });
+/** The blue that iron-on patterns are printed in. */
+const TRANSFER = 0x7f9fe6 as Rgb;
+const LINNET = { back: 0x8a6a4c as Rgb, wing: 0x6b4f3a as Rgb, head: 0x9b8f86 as Rgb, front: 0xc98f7c as Rgb, belly: 0xe9dcc2 as Rgb };
+/** Appliqué: whatever is inside, and a cream edge sewn all round it so that it stands off the cloth. */
+const cutout = (e: Emb, sh: S.Shape, c: Rgb, o: { puff?: number; print?: Print; c2?: Rgb; scale?: number; angle?: number } = {}): void => {
+  e.satinPath(sh, 5.2, 0xf6efdf, { w: 1.7, closed: true, shadow: 0.7, slant: 0.1 });
+  e.fabric(sh, { color: c, weave: Weave.Felt, puff: o.puff ?? 9, lift: 1.05, shadow: 0.4, pitch: 2, ...(o.print === undefined ? {} : { print: o.print, color2: o.c2 ?? c, scale: o.scale ?? 10, angle: o.angle ?? 0 }) });
+};
+const joinTheDots: Record<string, Recipe> = {
+  'dot/leaves': (e) => {
+    for (const [a, l, c] of [[0.62, 17, 0x7ba35c], [2.5, 16, 0x6b934f], [1.55, 13, 0x86ad66]] as const) {
+      e.satin(S.leaf(0, 3, l, 7, a), (_x, _y, r) => shade(c, (r - 0.5) * 0.08), a + 0.5, { w: 1.5, gloss: 0.5, shadow: 0.5 });
+      e.line(0, 3, Math.cos(a) * l * 0.8, 3 + Math.sin(a) * l * 0.8, shade(c, -0.12), { w: 1, shadow: 0.1 });
     }
   },
-  'wash/look1': (e) => {
-    const o = S.blob(S.pts(-15, 1, -9, -1, -5, 7, 0, 10, 5, 7, 9, -1, 15, 1, 14, 11, 12, 15, 14, 39, 0, 42, -14, 39, -12, 15, -14, 11), 4);
-    e.fabric(o, { color: 0xf2ead8, weave: Weave.Knit, puff: 7, lift: 0.9, shadow: 0.6, pitch: 2.2 });
-    e.run(S.curve(S.pts(-13, 36, 0, 38.6, 13, 36)), 0xa9b6a0, { w: 1.3 });
-    e.run(S.curve(S.pts(-7, 5, 0, 13, 7, 5)), 0xa9b6a0, { w: 1.2 });
-    for (const y of [16, 22]) e.button(0, y, 1.8, 0xd8cdb4, 2, 0.2, null);
-  },
-  'wash/look2': (e) => {
-    const o = S.pts(-17, 0, 17, 0, 16, 31, -16, 31);
-    e.fabric(o, { color: 0xe7c9c0, print: Print.Florets, color2: 0xf6ebdc, color3: 0x9fb08a, scale: 15, puff: 6, lift: 0.8, shadow: 0.6 });
-    for (let i = 0; i < 9; i++) e.satin(S.ellipse(-14.4 + i * 3.6, 32, 2.1, 2.4), 0xfaf3e4, 0, { w: 1.1 });
-    e.run(S.pts(-14, 27, 14, 27), 0xfaf3e4, { w: 1.3 });
-  },
-  'wash/look3': (e) => {
-    const o = S.blob(S.pts(-13, 0, 13, 0, 16, 12, 17, 25, 9, 30, 3, 26, 0, 14, -3, 26, -9, 30, -17, 25, -16, 12), 5);
-    e.fabric(o, { color: 0xc9d8d2, weave: Weave.Linen, puff: 8, lift: 1, shadow: 0.6, pitch: 1.6 });
-    for (const s of [-1, 1]) {
-      e.satinPath(S.pts(s * 5, 25.4, s * 15.6, 22.6), 3, 0xf7f1e2, { w: 1.2 });
-      e.satin(S.leaf(s * 10, 24.6, 6, 3.2, 0.9 * s + 1.2), 0x7c9dbf, 0.5, { w: 1.1 });
+  // Lazy daisy: a loop for every petal, held down at the tip.
+  'dot/daisy': (e) => {
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * TAU + 0.1, c = Math.cos(a), n = Math.sin(a), f = S.leaf(c * 3.6, n * 3.6, 12.6, 7.4, a, 0.64);
+      e.satin(f, (x, y, r) => mix(0xfffef8, 0xc6cbdd, clamp01((x + y) / 34 + 0.25 + (r - 0.5) * 0.2)), a + Math.PI / 2, { w: 1.5, gloss: 0.7, shadow: 0.6 });
+      e.line(c * 15.6, n * 15.6, c * 18, n * 18, 0xf2efe6, { w: 1.5, shadow: 0.4 });
     }
-    e.satinPath(S.pts(-13, 2, 13, 2), 3.4, 0xf7f1e2, { w: 1.3 });
+    e.satin(S.ellipse(0, 0, 5.4, 5.2), (x, y) => mix(0xffd45e, 0xc77f1f, clamp01((x + y) / 12 + 0.4)), 0.7, { w: 1.4, gloss: 0.6, shadow: 0.7 });
+    for (let i = 0; i < 9; i++) e.knot(Math.cos(i * 2.4) * Math.sqrt(i) * 1.6, Math.sin(i * 2.4) * Math.sqrt(i) * 1.55, 1.25, i % 3 ? 0xf6b93a : 0xffe08a, { shadow: 0.3 });
+  },
+  'dot/link': (e) => void e.chain(S.pts(-13, 0, 13, 0), 0xffffff, 4.6, { w: 1.5, shadow: 0.35, gloss: 0.5 }),
+  // What was printed on the cloth before anybody started.
+  'hint/eye': (e) => {
+    e.back(S.ellipse(0, 0, 6, 6, 0, 18), 0xffffff, { w: 1.6, len: 3, closed: true, shadow: 0 });
+    e.knot(0.6, 0, 2.2, 0xffffff, { shadow: 0 });
+  },
+  'hint/smile': (e) => {
+    for (const x of [-11, 11]) e.knot(x, -7, 2.7, 0xffffff, { shadow: 0 });
+    e.back(S.curve(S.pts(-12, 5, -5, 11, 5, 11, 12, 5)), 0xffffff, { w: 1.8, len: 4, shadow: 0 });
+  },
+  'hint/bubbles': (e) => {
+    for (const [x, y, r] of [[0, 0, 5], [12, -13, 3.6], [6, -26, 6.4]] as const) e.back(S.ellipse(x, y, r, r, 0, 16), 0xffffff, { w: 1.5, len: 2.8, closed: true, shadow: 0 });
+  },
+  'hint/gill': (e) => {
+    for (const x of [0, -8]) e.run(S.curve(S.pts(x, -15, x - 6, 0, x, 15)), 0xffffff, { w: 1.7, len: 5, gap: 3, shadow: 0 });
+  },
+  'hint/tongue': (e) => {
+    e.back(S.curve(S.pts(0, 0, 9, 1, 17, -2)), 0xffffff, { w: 1.7, len: 4, shadow: 0 });
+    e.line(17, -2, 24, -8, 0xffffff, { w: 1.6, shadow: 0 });
+    e.line(17, -2, 25, 1, 0xffffff, { w: 1.6, shadow: 0 });
+  },
+  'hint/wing': (e) => {
+    for (const [a, l] of [[0, 1], [0.16, 0.8], [0.32, 0.6]] as const) e.run(S.xf(S.curve(S.pts(20, -14, 4, 12, -22, 20, -48, 10)), { rot: -a, s: l }), 0xffffff, { w: 1.7, len: 6, gap: 3.4, shadow: 0 });
+  },
+  'hint/feet': (e) => {
+    for (const x of [-7, 7]) {
+      e.back(S.pts(x, 0, x - 1, 17), 0xffffff, { w: 1.6, len: 4, shadow: 0 });
+      for (const q of [-7, 0, 7]) e.line(x - 1, 17, x + q, 23, 0xffffff, { w: 1.5, shadow: 0 });
+    }
+  },
+  // And who it turned out to be. They all face right.
+  'friend/star': (e) => {
+    cutout(e, S.star(0, 0, 43, 21, 5), 0xf3bd45, { puff: 14 });
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i / 5) * TAU;
+      e.line(Math.cos(a) * 12, Math.sin(a) * 12, Math.cos(a) * 34, Math.sin(a) * 34, 0xffe7a3, { w: 1.7, shadow: 0.1 });
+    }
+    for (const x of [-7.5, 7.5]) e.bead(x, -4, 2.8, 0x3a2438);
+    e.stem(S.curve(S.pts(-7, 5, -2.6, 9, 2.6, 9, 7, 5)), 0x8c4a2a, { w: 1.9 });
+    for (const x of [-13, 13]) e.satin(S.ellipse(x, 3, 3.4, 2.3), 0xf08a66, 0, { w: 1.1, shadow: 0 });
+  },
+  'friend/fish': (e) => {
+    cutout(e, S.blob(S.pts(45, 1, 30, -15, 4, -24, -22, -13, -37, -3, -37, 4, -22, 14, 4, 23, 30, 15), 7), 0x3f92a0, { puff: 13 });
+    for (let j = 0; j < 4; j++) for (let i = -2; i <= 2; i++) {
+      const x = -24 + j * 11 + (i & 1) * 5, y = i * 7.4;
+      if ((x / 40) ** 2 + (y / 21) ** 2 < 0.72) e.stem(S.arc(x, y, 5.4, 4.6, -1.5, 1.5, 7), i % 2 ? 0x9fd6cf : 0x6fb9bb, { w: 1.5, shadow: 0.15 });
+    }
+    e.satin(S.leaf(2, -19, 26, 15, -2.6, 0.4), (x) => mix(0xf2a65a, 0xd97e4a, clamp01((x + 22) / 26)), 0.9, { w: 1.6, gloss: 0.8, shadow: 0.6 });
+    e.satin(S.leaf(6, 6, 20, 11, 2.4, 0.4), 0xf2a65a, 0.5, { w: 1.5, gloss: 0.8, shadow: 0.7 });
+    e.stem(S.arc(25, 0, 7, 15, 2, 4.28, 10), 0x2c6b7a, { w: 2, shadow: 0.2 });
+    e.fabric(S.ellipse(32, -4.6, 5.4, 5.4), { color: 0xfdf9ee, weave: Weave.Silk, puff: 5, lift: 1.1, gloss: 1, shadow: 0.4 });
+    e.bead(33.4, -4.4, 2.9, 0x2a2036);
+    e.stem(S.curve(S.pts(44, 4, 38, 7, 35, 6)), 0x2c6b7a, { w: 1.6, shadow: 0.1 });
+  },
+  'friend/fishtail': (e) => {
+    const sh = S.blob(S.pts(4, 0, -8, -7, -25, -20, -20, 0, -25, 20, -8, 7), 5);
+    e.satinPath(sh, 4.6, 0xf6efdf, { w: 1.6, closed: true, shadow: 0.7, slant: 0.1 });
+    e.satin(sh, (x, _y, r) => shade(mix(0xf2a65a, 0xd97e4a, clamp01(-x / 26)), (r - 0.5) * 0.08), 0.1, { w: 1.7, gloss: 0.8, shadow: 0.2 });
+  },
+  'friend/snakehead': (e) => {
+    e.stem(S.curve(S.pts(22, 0, 30, 1, 35, -2)), 0xd5748a, { w: 1.7 });
+    e.line(35, -2, 41, -7, 0xd5748a, { w: 1.5 });
+    e.line(35, -2, 42, 1, 0xd5748a, { w: 1.5 });
+    cutout(e, S.blob(S.pts(25, 0, 17, -11, 2, -13.5, -12, -9, -13, 0, -12, 9, 2, 13.5, 17, 11), 6), 0x7fa75c, { puff: 10 });
+    e.back(S.curve(S.pts(-10, 0, 2, -5, 10, 0, 2, 5, -10, 0)), 0x4d6f3c, { w: 1.9, len: 5 });
+    for (const y of [-8, 8]) {
+      e.fabric(S.ellipse(10, y, 4.4, 4.2), { color: 0xfdf9ee, weave: Weave.Silk, puff: 4, lift: 1.1, gloss: 1, shadow: 0.4 });
+      e.bead(11.4, y, 2.4, 0x2a2036);
+    }
+  },
+  'friend/snakeseg': (e) => {
+    e.satinPath(S.pts(-11, -10.5, 11, -10.5), 4, 0xf6efdf, { w: 1.6, shadow: 0.5 });
+    e.satinPath(S.pts(-11, 10.5, 11, 10.5), 4, 0xf6efdf, { w: 1.6, shadow: 0.5 });
+    e.fabric(S.rect(-11.5, -9.4, 23, 18.8, 5), { color: 0x7fa75c, weave: Weave.Felt, puff: 9, lift: 1.05, shadow: 0.3, pitch: 2 });
+    e.stem(S.pts(-11, 5, 0, -5, 11, 5), 0x4d6f3c, { w: 3, shadow: 0.2 });
+    for (const x of [-7, 7]) e.knot(x, -6, 1.5, 0xf3d27a);
+  },
+  'friend/snaketip': (e) => {
+    e.satinPath(S.pts(12, 0, -8, 0, -24, 1), (t) => 15 - t * 13, (_x, _y, r) => shade(0x7fa75c, (r - 0.5) * 0.08), { w: 1.8 });
+    e.bead(-25, 1, 3, 0xf3d27a);
+  },
+  'friend/bird': (e) => {
+    const tail = S.pts(-24, -2, -54, -9, -57, -1, -52, 5, -24, 9);
+    e.satinPath(tail, 4, 0xf6efdf, { w: 1.6, closed: true, shadow: 0.6 });
+    e.satin(tail, (_x, y, r) => shade(LINNET.wing, y * 0.006 + (r - 0.5) * 0.06), 0.12, { w: 1.8 });
+    cutout(e, S.blob(S.pts(33, -13, 24, -21, 10, -20, 0, -15, -18, -10, -30, 0, -20, 13, 0, 19, 18, 15, 29, 2), 6), LINNET.back, { puff: 14 });
+    e.satin(S.blob(S.pts(27, 1, 20, -4, 8, -1, -4, 12, 2, 17.5, 16, 14), 5), (_x, y, r) => shade(mix(LINNET.front, LINNET.belly, clamp01((y + 2) / 20)), (r - 0.5) * 0.06), 0.5, { w: 1.7, gloss: 0.5, shadow: 0.1 });
+    e.satin(S.blob(S.pts(31, -13, 23, -19.5, 12, -18, 8, -9, 18, -5, 29, -7), 5), (_x, _y, r) => shade(LINNET.head, (r - 0.5) * 0.08), 0.3, { w: 1.7, shadow: 0.1 });
+    e.satin(S.blob(S.pts(22, -19.4, 28, -17, 24, -13.6, 18, -16)), LINNET.front, 0.2, { w: 1.4, shadow: 0.1 });
+    e.satin(S.pts(31, -13, 42, -8.6, 30, -7), 0xdaa24a, 0.2, { w: 1.4, gloss: 0.8 });
+    e.bead(23.4, -11, 2.6, 0x2a2036);
+  },
+  // Pivot at the shoulder.
+  'friend/wing': (e) => {
+    const w = S.blob(S.pts(8, 0, 2, -9, -14, -24, -36, -34, -34, -20, -24, -4, -8, 5), 6);
+    e.satinPath(w, 4, 0xf6efdf, { w: 1.6, closed: true, shadow: 0.6 });
+    e.satin(w, (x, y, r) => shade(mix(LINNET.back, LINNET.wing, clamp01((-x - y) / 60)), (r - 0.5) * 0.08), 0.75, { w: 1.8 });
+    for (const [x, y] of [[-30, -28], [-28, -18], [-20, -7]] as const) e.line(-3, -4, x, y, LINNET.belly, { w: 1.3, shadow: 0.1 });
   },
 };
 
@@ -235,11 +316,21 @@ const weather: Record<string, Recipe> = {
     e.fabric(S.pts(0, -a, 17, -b, 17, b, 0, a), { color: i % 2 ? 0xf0e8d4 : 0x46708c, weave: Weave.Knit, puff: b, lift: 1.1, shadow: 0.55, pitch: 2 });
     if (i === 3) for (let k = -2; k <= 2; k++) e.line(16, k * 1.7, 23, k * 2.6, 0x46708c, { w: 1.5 });
   }])),
+  // Three long lazy stitches that get away from each other, and a curl at the end of the middle one.
   'wind/streak': (e) => {
-    e.run(S.curve(S.pts(-46, 2, -16, -2, 14, 1, 44, -3)), 0xffffff, { w: 2, len: 13, gap: 7, gloss: 0.3, shadow: 0.1 });
-    e.back(S.curve(S.pts(44, -3, 53, -5, 56, -11, 50, -14, 45, -10)), 0xffffff, { w: 1.7, len: 3.4, shadow: 0.1 });
+    const w = { w: 3.2, len: 16, gap: 5, gloss: 0.4, shadow: 0.35 };
+    e.run(S.curve(S.pts(-92, 3, -40, -5, 14, 2, 66, -4)), 0xffffff, w);
+    e.back(S.curve(S.pts(66, -4, 82, -8, 87, -20, 77, -27, 67, -20, 71, -12)), 0xffffff, { w: 3, len: 6, shadow: 0.35, gloss: 0.4 });
+    e.run(S.curve(S.pts(-62, 17, -20, 11, 22, 17, 58, 12)), 0xffffff, { ...w, w: 2.6 });
+    e.run(S.curve(S.pts(-50, -13, -14, -19, 20, -13)), 0xffffff, { ...w, w: 2.4 });
   },
-  'wind/dash': (e) => void e.run(S.curve(S.pts(-24, 0, 0, 1.6, 24, 0)), 0xffffff, { w: 1.7, len: 10, gap: 6, gloss: 0.3, shadow: 0.1 }),
+  'wind/leaf': (e) => {
+    e.satin(S.leaf(-9, 0, 18, 9, 0), (_x, y, r) => shade(0xb7a96a, y * 0.01 + (r - 0.5) * 0.1), 0.6, { w: 1.5, gloss: 0.5, shadow: 0.6 });
+    e.line(-12, 0, 8, 0, 0x7c6f3e, { w: 1.2 });
+  },
+  'wind/fluff': (e) => {
+    for (let i = 0; i < 12; i++) e.line(0, 0, Math.cos(i * 0.53) * 8, Math.sin(i * 0.53) * 7, mix(0xf4efe2, 0xb9b2c6, (i % 4) / 4), { w: 1.7, shadow: 0.3 });
+  },
 };
 
 // ------------------------------------------------------------------ what tears get up to
@@ -273,10 +364,10 @@ const cords: Record<string, Recipe> = {
   'seam/stitch': (e) => void e.line(-5, 0, 5, 0, 0xe8dcc0, { w: 2, shadow: 0.4 }),
   // Pivot at the hip; a leg of warp thread with a great many ideas about where to go.
   'crawl/leg': (e) => {
-    const c = (_x: number, y: number, r: number): Rgb => mix(0xf2e8d2, 0xa294ae, clamp01((y + 14) / 30 + (r - 0.5) * 0.3));
-    e.stem(S.curve(S.pts(0, 2, 5, -9, 14, -13, 20, -5, 23, 6)), c, { w: 2.5, len: 5, shadow: 0.55 });
-    e.line(23, 6, 28, 8, 0xf2e8d2, { w: 1.7 });
-    e.line(23, 6, 25, 11, 0xf2e8d2, { w: 1.7 });
+    const c = (_x: number, y: number, r: number): Rgb => mix(0xfaf1dc, 0xa796b4, clamp01((y + 16) / 36 + (r - 0.5) * 0.3));
+    e.stem(S.curve(S.pts(-4, 2, 6, -11, 17, -16, 25, -6, 28, 9)), c, { w: 3.7, len: 6, shadow: 0.7 });
+    e.knot(16.6, -15.4, 2.9, 0xfaf1dc);
+    for (const [x, y] of [[35, 11], [31, 15], [25, 15]] as const) e.line(28, 8, x, y, 0xfaf1dc, { w: 2.1, shadow: 0.5 });
   },
   'echo/dash': (e) => void e.line(-7, 0, 7, 0, 0xffffff, { w: 2.4, shadow: 0.2, gloss: 0.4 }),
 };
@@ -298,29 +389,32 @@ const housework: Record<string, Recipe> = {
     turned(e, S.ellipse(0, 0, 12, 14), 0x7d5230, 6);
   },
   ...Object.fromEntries([0, 1, 2].map((k): [string, Recipe] => [`china/plate${k}`, (e) => {
-    const blue = 0x3b62a3, pale = 0x7f9fce;
-    e.fabric(S.ellipse(0, 0, 22, 18.4, 0, 34), { color: 0xf7f5ee, weave: Weave.Silk, puff: 4, lift: 1.1, gloss: 0.9, shadow: 0.95, pitch: 6 });
-    e.back(S.ellipse(0, 0, 20.2, 16.7, 0, 34), blue, { w: 1.5, closed: true, shadow: 0.1, gloss: 1 });
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU;
-      e.satin(S.leaf(Math.cos(a) * 14.4, Math.sin(a) * 11.6, 4.4, 2.8, a + 0.6), i % 2 ? blue : pale, a, { w: 1, shadow: 0.05, gloss: 1 });
+    const blue = 0x2f56a0 as Rgb, pale = 0x7da0d8 as Rgb, n = { w: 1.2, shadow: 0.08, gloss: 1 };
+    // A scalloped edge, a broad blue border with white in it, and then the picture, which is the point of a plate.
+    e.fabric(Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * TAU, r = 1 + 0.035 * Math.cos(a * 12); return [Math.cos(a) * 25 * r, Math.sin(a) * 21 * r]; }).flat(), { color: 0xfaf8f1, weave: Weave.Silk, puff: 5, lift: 1.15, gloss: 0.9, shadow: 1, pitch: 6 });
+    e.satinPath(S.ellipse(0, 0, 20.4, 16.8, 0, 40), 5.4, (x, y, r) => shade(blue, (r - 0.5) * 0.05 - (x + y) * 0.002), { w: 1.7, closed: true, gloss: 1, shadow: 0.05 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + 0.26;
+      e.knot(Math.cos(a) * 20.4, Math.sin(a) * 16.8, 1.55, 0xfaf8f1, { shadow: 0 });
     }
-    e.fabric(S.ellipse(0, 0.4, 12.6, 10, 0, 28), { color: 0xfdfcf6, weave: Weave.Silk, puff: 5, lift: -0.7, gloss: 0.9, shadow: 0, pitch: 6 });
-    const n = { w: 1.1, shadow: 0.05, gloss: 1 };
+    e.fabric(S.ellipse(0, 0.6, 16.4, 13.2, 0, 32), { color: 0xffffff, weave: Weave.Silk, puff: 6, lift: -0.8, gloss: 0.9, shadow: 0, pitch: 7 });
     if (k === 0) {
       // a bird, plainly pleased
-      e.satin(S.blob(S.pts(-6, 1, -2, -4, 3, -4, 6, -1, 2, 3, -3, 4)), blue, 0.5, n);
-      e.satin(S.leaf(-4, 1, 9, 4, 2.7), pale, 2.4, n);
-      e.line(6, -1.6, 9, -1, blue, n);
-      e.stem(S.curve(S.pts(-9, 6, 0, 5, 8, 7)), blue, n);
+      e.satin(S.blob(S.pts(-7, 2, -3, -5, 4, -6, 8, -2, 3, 4.6, -4, 6)), blue, 0.5, n);
+      e.satin(S.leaf(-4, 0, 13, 5.6, 2.75), pale, 2.4, n);
+      e.line(8, -3, 12, -2, blue, n);
+      e.knot(4.6, -3, 1, 0xffffff, { shadow: 0 });
+      e.stem(S.curve(S.pts(-11, 8.6, 0, 6.6, 11, 9)), blue, n);
+      e.satin(S.leaf(6, 8, 5, 3, -0.6), pale, 0, n);
     } else if (k === 1) {
-      e.flower(0, 0, 6.5, blue, 0xe9b44c, 7, n);
-      for (const a of [0.6, 2.4, 4.2]) e.satin(S.leaf(Math.cos(a) * 5, Math.sin(a) * 4, 5.4, 2.8, a), pale, a, n);
+      for (const a of [0.4, 2.5, 4.4]) e.satin(S.leaf(Math.cos(a) * 6, Math.sin(a) * 5, 7.4, 4, a), pale, a, n);
+      e.flower(0, 0, 8.6, blue, 0xe9b44c, 7, n);
     } else {
       // the willow, the house, and two people who have been running for a long time
-      e.satin(S.pts(-7, 5, -7, -1, -3.4, -4.6, 0.4, -1, 0.4, 5), blue, 0, n);
-      e.stem(S.curve(S.pts(5, 6, 4.6, 0, 6, -5)), blue, n);
-      for (const [x, y] of [[3, -4], [6, -5.6], [8.6, -2.6], [2.6, 0]] as const) e.stem(S.curve(S.pts(x, y, x + 0.8, y + 2.4, x + 0.2, y + 5)), pale, n);
+      e.satin(S.pts(-10, 7, -10, 0, -5.4, -5.6, -0.6, 0, -0.6, 7), blue, 0, n);
+      e.satin(S.pts(-6.6, 7, -6.6, 2.4, -4, 2.4, -4, 7), 0xffffff, 0, { w: 1, shadow: 0 });
+      e.stem(S.curve(S.pts(6, 8, 5.4, 1, 7, -7)), blue, { ...n, w: 1.7 });
+      for (const [x, y] of [[3, -5], [7, -8], [11, -4], [2.4, -0.6], [10.6, 1]] as const) e.stem(S.curve(S.pts(x, y, x + 1, y + 3, x + 0.2, y + 6.4)), pale, n);
     }
   }])),
   'china/shards': (e) => {
@@ -382,9 +476,9 @@ const chain = (g: Rig, name: string, x0: number, y0: number, x1: number, y1: num
     g.part(name, x, y, Math.atan2(by - ay, bx - ax), (d / gap) * (q.s ?? 1), q.s ?? 1, q.o);
   }
 };
+const ink = (c: Rgb): { r: number; g: number; b: number } => ({ r: (c >> 16) / 255, g: ((c >> 8) & 255) / 255, b: (c & 255) / 255 });
 const other = new Rig();
 const pose: DollPose = { x: 0, y: 0, aim: 0, face: 0, run: 0, walk: 0, lunge: 0, lungeAng: 0, land: 0, hurt: 0, pull: 0, dead: 0, t: 0, lean: 0, scale: 1 };
-const ropeY = (u: number, down: number, twang: number, t: number): number => lerp(-57 + Math.sin(u * Math.PI) * 13, Math.sin(u * 9) * 5 + 4, down) + Math.sin(u * Math.PI) * Math.sin(t * 40) * twang * 5;
 
 export const RULE_ART: ArtPack = {
   creatures: [
@@ -446,14 +540,57 @@ export const RULE_ART: ArtPack = {
     { id: 'shuttlecock', recipes: { 'prop/shuttlecock': bones.shuttlecock }, draw: (g, p, t) => g.part('prop/shuttlecock', 0, 0, 0.36 + Math.sin(p.wobble * 16) * p.wobble * 0.25 + (p.yank > 0 ? t * 13 : 0)) },
     { id: 'hatpin', recipes: { 'prop/hatpin': bones.hatpin }, shadow: 0.8, draw: (g, p) => g.part('prop/hatpin', 0, 0, 0.07 * ((p.id % 3) - 1) + Math.sin(p.wobble * 30) * p.wobble * 0.12) },
     {
-      id: 'washing', recipes: wash, shadow: 0.7,
+      id: 'daisy', recipes: joinTheDots, shadow: 0.75,
       draw: (g, p, t, w) => {
-        const l = state(w)?.lines?.find((q) => q.wash.includes(p)), k = p.n['look'] ?? 0;
-        if (l && !p.yank && !p.strung) {
-          const u = clamp01(dist(p.x, p.y, l.x0, l.y0) / Math.max(1, dist(l.x0, l.y0, l.x1, l.y1))), y = ropeY(u, l.down, l.twang, t);
-          g.part(`wash/look${k}`, 0, y + 2, Math.sin(t * 1.9 + p.id) * 0.07 + l.twang * Math.sin(t * 22) * 0.12);
-          for (const x of k === 0 ? [-9, 9] : [-11, 11]) g.part('wash/peg', x, y + 1, x * 0.01);
-        } else g.part(`wash/look${k}`, 0, p.strung ? -30 : -14, (p.yank > 0 ? t * 8 : Math.sin(t * 3 + p.id) * 0.16) + p.wobble * 0.3);
+        const d = state(w)?.dots, i = d ? d.daisies.indexOf(p) : -1, up = clamp01(p.age / 0.4), pop = up < 1 ? 1 - Math.cos(up * 4.4) * (1 - up) * 1.3 - (1 - up) * (1 - up) * 0.4 : 1;
+        if (!d || i < 0 || p.strung || p.yank > 0) {
+          g.part('dot/daisy', 0, 0, p.yank > 0 ? t * 10 : Math.sin(t * 3 + p.id) * 0.2, 0.92, 0.92, { glow: 0.18 });
+          return;
+        }
+        const due = d.phase === 'open' && i === d.next, k = Math.max(0.01, pop) * (due ? 1.12 + Math.sin(t * 6) * 0.07 : 0.86), sway = Math.sin(t * 1.6 + i) * 0.09 + p.wobble * Math.sin(t * 20) * 0.2;
+        g.part('dot/leaves', 0, 2, 0, Math.min(1, k), Math.min(1, k));
+        g.part('dot/daisy', 0, -2, sway + (due ? t * 0.5 : 0), k, k, { glow: due ? 0.3 + 0.12 * Math.sin(t * 6) : 0, ...(due ? {} : { r: 0.84, g: 0.87, b: 1 }) });
+        if (up > 0.6) drawText(g.b, String(i + 1), g.x + 27, g.y - 14 - (due ? Math.abs(Math.sin(t * 3)) * 4 : 0), due ? 1 : 0.74, due ? 0xffd86a : 0xc9d8ff, 1, 0.05, due ? 0.5 : 0.12);
+      },
+    },
+    {
+      id: 'friend', recipes: {}, shadow: 0,
+      draw: (g, _p, t, w) => {
+        const f = state(w)?.dots?.friend;
+        if (!f) return;
+        const out = f.phase === 'rise' ? f.t / 0.6 : 1, k = out < 1 ? 0.3 + 0.7 * out + Math.sin(out * Math.PI) * 0.45 : 1, hop = f.phase === 'rise' ? Math.sin(out * Math.PI) * 40 : f.phase === 'sew' ? 4 : 10 + Math.abs(Math.sin(t * 9)) * 8, c = Math.cos(f.ang), left = c < 0 ? -1 : 1, o: DrawOpts = { a: f.a * clamp01(out * 2.5), glow: 0.16 }, y = -hop;
+        g.b.shadow('blob', g.x + 6, g.y + 8, { sx: 2.3 * k, sy: 1.5 * k }, 0.34 * f.a, 1.8);
+        g.flip = 1;
+        if (f.pic === 'star') {
+          g.part('friend/star', 0, y, f.phase === 'rise' ? out * TAU : Math.sin(t * 5) * 0.2 + (f.phase === 'go' ? t * 5 : 0), k, k, { ...o, glow: 0.4 });
+        } else if (f.pic === 'fish') {
+          const wag = Math.sin(t * 15) * 0.42, n = Math.sin(f.ang) * left * 0.8, X = (u: number, v: number): [number, number] => [(u * Math.cos(n) - v * Math.sin(n)) * left * k, y + (u * Math.sin(n) + v * Math.cos(n)) * k], [ax, ay] = X(-35, 0), [bx, by] = X(0, 0);
+          g.part('friend/fishtail', ax, ay, (n + wag) * left, k * left * (1 - Math.abs(wag) * 0.4), k, o);
+          g.part('friend/fish', bx, by, (n - wag * 0.14) * left, k * left, k, o);
+        } else if (f.pic === 'bird') {
+          const n = Math.sin(f.ang) * left * 0.55, fl = Math.sin(t * 24);
+          g.part('friend/wing', 4 * left, y - 6, (n + 0.2 - fl * 0.7) * left, k * left * 0.9, k * (0.55 + fl * 0.45), { ...o, r: 0.8, g: 0.8, b: 0.84 });
+          g.part('friend/bird', 0, y, n * left, k * left, k, o);
+          g.part('friend/wing', -1 * left, y - 2, (n - 0.1 - fl * 0.75) * left, k * left, k * (0.6 + fl * 0.5), o);
+        } else {
+          // Everybody after the head goes exactly where the head has been.
+          const T = f.trail, at = (back: number): [number, number, number] => {
+            let need = back, x = f.x, yy = f.y;
+            for (let i = 0; i + 1 < T.length; i += 2) {
+              const l = dist(x, yy, T[i]!, T[i + 1]!);
+              if (l >= need && l > 0) return [lerp(x, T[i]!, need / l), lerp(yy, T[i + 1]!, need / l), Math.atan2(yy - T[i + 1]!, x - T[i]!)];
+              need -= l;
+              x = T[i]!;
+              yy = T[i + 1]!;
+            }
+            return [x - c * need, yy - Math.sin(f.ang) * need, f.ang];
+          };
+          for (let i = 7; i >= 0; i--) {
+            const [x, yy, a] = at(24 + i * 19), wv = Math.sin(t * 13 - i * 0.9) * 7, nx = -Math.sin(a), ny = Math.cos(a), q = k * (1 - i * 0.045);
+            g.part(i === 7 ? 'friend/snaketip' : 'friend/snakeseg', x + nx * wv - g.x, yy + ny * wv - g.y - 5, a + Math.cos(t * 13 - i * 0.9) * 0.3, q, q, o);
+          }
+          g.part('friend/snakehead', 0, -7, f.ang + Math.sin(t * 13) * 0.16, k * 1.05, k * 1.05, o);
+        }
       },
     },
     {
@@ -544,17 +681,33 @@ export const RULE_ART: ArtPack = {
   ],
   hazards: [
     {
-      kind: 'washline', recipes: {},
-      draw: (g, h, t, w) => {
-        const l = state(w)?.lines?.[h.data];
-        if (!l) return;
-        for (const [x, y, a] of [[l.x0, l.y0, -0.1], [l.x1, l.y1, 0.1]] as const) g.part('wash/pole', x - g.x, y - g.y, a + l.down * a * 7);
-        const n = 14;
-        for (let i = 0; i < n; i++) {
-          const u = i / n, v = (i + 1) / n, ax = lerp(l.x0, l.x1, u), ay = lerp(l.y0, l.y1, u) + ropeY(u, l.down, l.twang, t), bx = lerp(l.x0, l.x1, v), by = lerp(l.y0, l.y1, v) + ropeY(v, l.down, l.twang, t);
-          g.part('wash/rope', (ax + bx) / 2 - g.x, (ay + by) / 2 - g.y, Math.atan2(by - ay, bx - ax), dist(ax, ay, bx, by) / 27, 1);
+      kind: 'dots', recipes: {},
+      draw: (g, _h, t, w) => {
+        const d = state(w)?.dots;
+        if (!d) return;
+        const done = d.phase === 'done', fade = done ? clamp01(1.4 - d.t * 1.1) : clamp01(d.t * 2 + (d.phase === 'open' ? 1 : 0)), n = d.pts.length, c = Math.cos(d.rot), q = Math.sin(d.rot);
+        // The bits they print for you.
+        const hint = (name: string, u: number, v: number, r = 0): void => g.part(name, d.x + (u * d.flip * c - v * q) * DOT - g.x, d.y + (u * d.flip * q + v * c) * DOT - g.y, d.rot + r * d.flip, d.flip, 1, { a: 0.8 * fade, ...ink(done ? 0xfff0c8 : TRANSFER), glow: done ? 0.4 : 0.12 });
+        if (d.pic === 'star') hint('hint/smile', 0, 0, -d.rot * d.flip);
+        else if (d.pic === 'fish') {
+          hint('hint/eye', 0.7, -0.08);
+          hint('hint/gill', 0.46, 0);
+          hint('hint/bubbles', 1.22, -0.12);
+        } else if (d.pic === 'snake') {
+          hint('hint/eye', 1.24, -0.32);
+          hint('hint/tongue', 1.45, -0.27);
+        } else {
+          hint('hint/eye', 0.62, -0.34);
+          hint('hint/wing', 0.2, -0.16);
+          hint('hint/feet', 0.18, 0.42);
         }
-        for (const q of l.pegs) g.part('wash/peg', q.e.x - g.x, q.e.y + ropeY(q.u, 0, l.twang, t) - g.y + 2, 0.05, 1.2);
+        // Joined up so far.
+        for (let i = 0; i < (done ? n : d.next - 1); i++) {
+          const a = d.pts[i]!, b = d.pts[(i + 1) % n]!;
+          if (done && d.pic === 'snake' && i === n - 1) continue;
+          chain(g, 'dot/link', a.x, a.y, b.x, b.y, 26, (u) => ({ s: done ? 1 + Math.max(0, Math.sin(d.t * 9 - u * 2 - i)) * 0.3 : 0.9, o: { a: fade * (done ? 1 : 0.9), ...ink(done ? 0xffd76a : 0xfff3d2), glow: done ? 0.7 : 0.15 } }));
+        }
+        void t;
       },
     },
     {
@@ -562,12 +715,14 @@ export const RULE_ART: ArtPack = {
       draw: (g, _h, t, w) => {
         const q = state(w)?.wind;
         if (!q || q.k < 0.02) return;
-        const c = Math.cos(q.ang), s = Math.sin(q.ang), W = w.arena.w + 360, H = w.arena.h + 300, span = Math.abs(c) * W + Math.abs(s) * H, wide = Math.abs(s) * W + Math.abs(c) * H, n = 34, go = q.phase === 'blow' ? 1 : 0.55;
+        const c = Math.cos(q.ang), s = Math.sin(q.ang), W = w.arena.w + 460, H = w.arena.h + 400, span = Math.abs(c) * W + Math.abs(s) * H, wide = Math.abs(s) * W + Math.abs(c) * H, blow = q.phase === 'blow', n = Math.round(wide / 62), strength = clamp01(q.k * (blow ? 1.1 : 2.6));
         for (let i = 0; i < n; i++) {
-          const r1 = hash1(i * 7 + 3), r2 = hash1(i * 13 + 5), sp = (560 + r1 * 380) * go, u = ((t * sp + r2 * span * 3) % span) - span / 2, v = (((i + r1 * 0.8) / n) - 0.5) * wide, wav = Math.sin(t * 3 + i) * 7;
-          const x = c * u - s * (v + wav), y = s * u + c * (v + wav);
-          if (!w.arena.inside(x, y)) continue;
-          g.part(i % 3 ? 'wind/dash' : 'wind/streak', x - g.x, y - g.y - 10, q.ang + Math.sin(t * 2.2 + i) * 0.05, 1 + q.k * 1.1, 1.35, { a: clamp01(q.k * (q.phase === 'blow' ? 1 : 1.6)) * (0.5 + r2 * 0.45), r: 0.97, g: 0.95, b: 0.88, glow: 0.12 });
+          // Every one keeps to its own lane; the lanes are what tell you where it is going.
+          const r1 = hash1(i * 7 + 3), r2 = hash1(i * 13 + 5), sp = (620 + r1 * 420) * (blow ? 1 : 0.42), u = ((t * sp + r2 * span * 3) % span) - span / 2, v = ((i + 0.2 + r1 * 0.6) / n - 0.5) * wide + Math.sin(t * 2.4 + i) * 9;
+          g.part('wind/streak', c * u - s * v - g.x, s * u + c * v - g.y - 8, q.ang + Math.sin(t * 2.2 + i) * 0.04, 1 + q.k * 0.75, i % 2 ? 1 : -1, { a: strength * (0.5 + r2 * 0.4), r: 0.99, g: 0.97, b: 0.9, glow: 0.18 });
+          if (!blow) continue;
+          const m = ((t * sp * 1.5 + r1 * span * 5) % span) - span / 2, z = v + 31 + Math.sin(t * 6 + i * 2) * 20;
+          g.part(i % 3 ? 'wind/leaf' : 'wind/fluff', c * m - s * z - g.x, s * m + c * z - g.y - 14 - Math.abs(Math.sin(t * 7 + i)) * 12, t * (7 + r1 * 6) + i, 1, 0.5 + 0.5 * Math.abs(Math.sin(t * 9 + i)), { a: strength });
         }
       },
     },

@@ -201,6 +201,8 @@ def build():
         sing(tu, b, s, 84, legato=0.96)
     tu.note(bar(33), 1.1, 'E1', 92)  # the floor opens
     slide(tu, bar(33), 'A2', 420)
+    for b, f in ((17, 'A2'), (21, 'A2'), (25, 'D2')):
+        slide(tu, bar(b), f, 90)
     express(tu, front=2.0, swell=0.8)
 
     # --- piano: oom-pah, stride, and remarks
@@ -238,7 +240,7 @@ def build():
                 pah(t, q, [0.5, 1.0] if d == 1.5 else [0.5, 1.0, 2.0, 2.5], 60, 0.2, up=24 if b < 45 else 12, few=2 if b < 45 else None)
         elif 49 <= b <= 54:
             pah(t, q, [0.5, 1.0, 2.0, 2.5], 70)
-            pf.note(t, 0.3, v[0] + 24, 64)
+            pf.note(t, 0.3, ('G5', 'G5', 'A5', 'F5', 'G5', 'G5')[b - 49], 64)
         elif 55 <= b <= 56:
             for k in range(12):
                 pf.note(t + k * 0.25, 0.25, [v[0], v[2], v[1], v[0] + 12][k % 4], 58 + (b - 55) * 14 + k)
@@ -260,7 +262,7 @@ def build():
     # --- bandoneon: the inner voice, which has seen it all before
     sing(bn, 1, "E4:3 | D4:1.5 C4:1.5 | C4:2 A3:1 | B3:1.5 G#3:1.5 | A3:1.5 C4:1.5 | D4:2 Bb3:1 | D4:1 E4:1 D4:1 | C4:1.5 A3:1.5", 68, legato=1.0, bars=8)
     for t, d, p in [(24, 2.85, 'C4 E4'), (27, 1.42, 'D4 E4'), (28.5, 1.42, 'C4 E4'), (30, 1.42, 'C4 D4'), (31.5, 1.42, 'A3 D4'), (33, 1.42, 'B3 D4'), (34.5, 1.42, 'G#3 D4'), (36, 2.85, 'A3 C4'), (39, 2.85, 'Bb3 D4'),
-                    (42, 0.42, 'G3 C#4'), (42.5, 0.42, 'A3 D4'), (43, 0.42, 'Bb3 E4'), (43.5, 1.2, 'C#4 E4 G4'), (45, 0.4, 'G3 C#4 E4')]:
+                    (42, 0.42, 'G3 C#4'), (42.5, 0.42, 'G3 D4'), (43, 0.42, 'G3 E4'), (43.5, 1.2, 'C#4 E4 G4'), (45, 0.4, 'G3 C#4 E4')]:
         bn.chord(t, d, p.split(), 92 if t == 45 else 64)
     sing(bn, 17, "r:0.75 D4:0.375 E4:0.375 F4:0.75 A4:0.75 | G4:1.5 F4:1.5 | r:0.75 Bb3:0.375 C4:0.375 D4:0.75 F4:0.75 | E4:1.5 G4:0.375 F4:0.375 E4:0.375 C#4:0.375", 70, legato=0.96, bars=4)
     sing(bn, 21, "r:0.75 D4:0.375 E4:0.375 F4:0.75 A4:0.75 | Bb4:1.5 G4:1.5 | G4:1.5 E4:0.75 C#4:0.75 | F4:1.5 F#4:0.75 A4:0.75", 72, legato=0.96, bars=4)
@@ -285,8 +287,8 @@ def build():
         hc.chord(bar(b) + 2, 0.4, ch.split(), 50)
     sing(hc, 34, "r:2 A4:0.5 A4:0.5 | F5:2 E5:1 | Bb5:2 A5:1 | C#5:1.5 D5:0.5 E5:1 | D5:2 r:1", 68, legato=0.98, bars=5)
 
-    # --- castanets: high (right hand), low (left)
-    HI, LO = 'E5', 'A4'
+    # --- castanets: high (right hand), low (left), a third apart (the patch is tuned a fifth of a semitone to the key)
+    HI, LO = 'G5', 'C4'
 
     def click(b0, bars, hi, lo='', vel=70):
         for b in range(b0, b0 + bars):
@@ -404,7 +406,8 @@ def build():
     cl.note(bar(33), 1.2, 'D4', 84)
     slide(cl, bar(33), 'E5', 440)
     sing(cl, 34, "r:2 A3:0.5 A3:0.5 | F4:2 E4:1 | Bb4:2 A4:1 | C#4:1.5 D4:0.5 E4:1 | D4:2 r:1", 66, legato=1.0, bars=5)
-    sing(cl, 39, "D4:0.5 G4:0.5 Bb4:0.5 D5:0.5 Bb4:0.5 G4:0.5 | A4:0.25 Bb4:0.25 C#5:0.25 D5:0.25 E5:0.25 F5:0.25 G5:0.25 A5:0.25 Bb5:0.25 C#6:0.25 D6:0.25 E6:0.25 | F6:0.5!. r:2.5", 82, legato=0.98, shape=rise(0.7, 1.3), bars=3)
+    sing(cl, 39, "D4:0.5 G4:0.5 Bb4:0.5 D5:0.5 Bb4:0.5 G4:0.5 | A4:0.25 Bb4:0.25 C#5:0.25 D5:0.25 E5:0.25 F5:0.25 G5:0.25 A5:0.25 F6:1.4! r:2.6", 84, legato=0.98, shape=rise(0.72, 1.5), bars=3)
+    slide(cl, bar(40) + 2, 'A5', 300)  # the last yard of the ladder is a smear
     sing(cl, 42, ' '.join(f"{TENOR1} {TENOR2}".replace('|', '').split()[3:]), 80, legato=0.98, bars=7)
     sing(cl, 49, "D5:1.5 C5:0.5 Bb4:0.5 C5:0.5 | D5:0.5 C5:0.5 Bb4:0.5 G4:1 E4:0.5 | C5:1.5 Bb4:0.5 A4:0.5 Bb4:0.5 | C5:0.5 Bb4:0.5 A4:0.5 F4:1 D4:0.5", 84, legato=0.98, bars=4)
     sing(cl, 53, "Bb4:1.5 A4:0.5 G4:0.5 Bb4:0.5 | A4:0.5 C#5:0.5 E5:0.5 G5:1 E5:0.5 | F5:1.5 E5:0.5 F5:0.5 A5:0.5 | C#6:3", 86, legato=0.98, shape=rise(0.95, 1.12), bars=4)
@@ -462,6 +465,7 @@ def build():
                 lp.note(t + e, 0.32, root, 84 if e == 0 else 72)
             for e in ([0, 0.75, 1.5, 2.25] if d == 3 else [0, 0.75]):
                 ce.note(t + e, 0.36, root if e in (0, 1.5) else v[0], 104 if e == 0 else 82)
+            slide(ce, t, root - 5, 110)  # arrastre
         elif b <= 32:
             for k in range(8):
                 va.note(t + k * 0.375, 0.24, v[k % 3], 84 + k)

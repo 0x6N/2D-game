@@ -191,12 +191,12 @@ def build():
     c = Cue('smother', BPM, BARS * 3, space='attic', seed=9)
     end = BARS * 3
     # ============================================================================================ tune
-    oo = c.track('tune', 'oohs', gain=1.5, pan=0.0, send=0.07, human=0.012)         # no room round it at all
+    oo = c.track('tune', 'oohs', gain=1.0, pan=0.0, send=0.07, human=0.012)         # no room round it at all
     wh = c.track('tune', 'choir', gain=-10, pan=0.0, send=0.07, human=0.02)         # and a breath underneath
-    vc = c.track('tune', 'cello', gain=-1.5, pan=0.28, send=0.3, human=0.012)
-    fg = c.track('tune', 'bassoon', gain=-4, pan=0.12, send=0.25, human=0.010)
-    cl = c.track('tune', 'clarinet', gain=-4, pan=-0.3, send=0.3, human=0.010)
-    hn = c.track('tune', 'horns', gain=-1.5, pan=-0.12, send=0.35, human=0.010)
+    vc = c.track('tune', 'cello', gain=-2, pan=0.28, send=0.3, human=0.012)
+    fg = c.track('tune', 'bassoon', gain=-4.5, pan=0.12, send=0.25, human=0.010)
+    cl = c.track('tune', 'clarinet', gain=-4.5, pan=-0.3, send=0.3, human=0.010)
+    hn = c.track('tune', 'horns', gain=-2.2, pan=-0.12, send=0.35, human=0.010)
     vt = c.track('tune', 'vtrem', gain=-13, pan=-0.3, send=0.4)
     mb = c.track('tune', 'musicbox', gain=-9, pan=0.1, send=0.5, human=0.008)
     fl = c.track('tune', 'flute', gain=-11, pan=0.5, send=0.95)
@@ -204,11 +204,11 @@ def build():
     sing(oo, b(BARS, 4), "G4:2", 88)
     sing(oo, b(1), HUG + "Ab4:2 G4:2\\ G4:2 " + SINK, [(0, 98), (18, 100), (26, 88), (30, 102), (48, 94), (60, 80)], lean=0.05, vib=22)
     sing(wh, b(6), up(SINK, -12), [(0, 60), (30, 50)], lean=0.08)
-    sing(vc, b(6), REACH, [(0, 66), (24, 82), (30, 70)], legato=1.0, vib=44)
+    sing(vc, b(6), REACH, [(0, 80), (24, 98), (30, 82)], legato=1.0, vib=44)
     # 11-15: the wrong note, and the scarf
     sing(vc, b(11), LEAN, [(0, 96), (14, 100), (30, 80)], legato=1.0, vib=44, lean=0.03)
     sing(fg, b(11), LEAN, [(0, 88), (14, 92), (30, 72)], lean=0.03)
-    sing(cl, b(11), SCARF, [(0, 48), (23, 66), (30, 66), (42, 78), (58, 98)], legato=1.02)
+    sing(cl, b(11), SCARF, [(0, 64), (23, 84), (30, 82), (42, 94), (58, 108)], legato=1.02)
     # 16-20: closing
     sing(oo, b(15, 4), "G4:2 " + HUG + "Ab4:4! G4:2", [(0, 82), (2, 92), (20, 98), (32, 106)], lean=0.03, vib=22)
     sing(vc, b(16), CLOSE, [(0, 80), (18, 92), (30, 108)], legato=1.0, vib=44)
@@ -218,7 +218,7 @@ def build():
     sing(fg, b(21), BURST, [(0, 96), (30, 102)], legato=0.94)
     sing(cl, b(26), THRASH + CLAW, [(0, 90), (54, 104)], legato=0.94)
     siren = "r:2 G5 Ab5! G5:2 "                                                       # there, there - turned inside out
-    sing(oo, b(21), siren * 4 + "r:2 F#5 G5! F#5:2 " + up(siren, 4) * 4 + "r:2 A#5 B5! A#5:2 " + SCREAM, [(0, 56), (30, 60), (59, 64), (60, 94), (84, 106)], legato=0.96, vib=24)
+    sing(oo, b(21), siren * 4 + "r:2 F#5 G5! F#5:2 " + up(siren, 4) * 4 + "r:2 A#5 B5! A#5:2 " + SCREAM, [(0, 64), (30, 69), (59, 74), (60, 94), (84, 106)], legato=0.96, vib=24)
     for bar in range(21, 35):
         for p in H[CH[bar - 1]][0]:
             vt.note(b(bar), 3.02 if bar < 34 else 1.9, n(p) + (12 if bar < 26 else 0), 80)
@@ -229,13 +229,13 @@ def build():
     fl.line(b(39, 1), LINNET, 80)
     # 40-44: bars 6-10 upside down
     sing(vc, b(40), up(SINK, -12).replace('C4:4 Bb3:2', 'C4:4 B3:2'), [(0, 100), (18, 96), (30, 80)], legato=1.0, vib=44)
-    sing(cl, b(40), up(REACH, 12).replace('F5:4 E5:2', 'F5:6'), [(0, 44), (24, 56), (30, 52)], legato=1.0)  # that F is what the first E flat comes down from
+    sing(cl, b(40), up(REACH, 12).replace('F5:4 E5:2', 'F5:6'), [(0, 60), (24, 76), (30, 66)], legato=1.0)  # that F is what the first E flat comes down from
 
     # ============================================================================================ base
     cb = c.track('base', 'contrabass', gain=-3, pan=0.25, send=0.25, human=0.010)
     tu = c.track('base', 'tuba', gain=-4, pan=0.15, send=0.25, human=0.010)
     bp = c.track('base', 'bpizz', gain=-4, pan=0.1, send=0.2)
-    fg2 = c.track('base', 'bassoon', gain=-6, pan=-0.15, send=0.25, human=0.012)
+    fg2 = c.track('base', 'bassoon', gain=-3.5, pan=-0.15, send=0.25, human=0.012)
     ch = c.track('base', 'choir', gain=-9, pan=-0.2, send=0.45, width=1.2, lo=180)
     pad = c.track('base', 'vaslow', gain=-12, pan=0.2, send=0.45, width=1.2, lo=180)
     hp = c.track('base', 'harp', gain=-9, pan=-0.45, send=0.4)
@@ -254,7 +254,8 @@ def build():
     for k, (seq, (v0, v1)) in enumerate(zip(BASS, lv)):
         L = len(PHRASES[k]) * 3
         if seq:
-            low = ' '.join(up(q, -12) if q[0] != 'r' and n(TOK.match(q)[1]) >= 42 else q for q in seq.split())
+            deep = lambda q: k not in (2, 3) and q[0] != 'r' and n(TOK.match(q)[1]) - 12 >= 28  # an octave under the tuba, until the tuba itself has gone down there
+            low = ' '.join(up(q, -12) if deep(q) else q for q in seq.split())
             sing(cb, t, low, [(0, v0), (24, v1)], legato=0.9, vib=10)
             if k:
                 sing(tu, t, seq, [(0, v0), (24, v1)], legato=0.86, vib=0)
@@ -351,7 +352,7 @@ def build():
                     cs.note(t + g * 0.75 + 0.25, 0.1, 'C5', 58)
         elif bar in (10, 15, 20, 44):
             for k in range(8):
-                tp.note(t + 2 + k * 0.125, 0.15, 'G2', 40 + k * (7 if bar == 20 else 4))
+                tp.note(t + 2 + k * 0.125, 0.15, 'Ab2' if bar == 15 else 'G2', 40 + k * (7 if bar == 20 else 4))
     tb.swell(0, 0.1, 100, 100)
     D = {'mach': (-0.25, 0.72), 'thump': (0, 0.85), 'pat': (0.15, 0.66), 'snip': (0.45, 0.55)}
     pat = []

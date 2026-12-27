@@ -570,6 +570,7 @@ type Eyes = 'open' | 'shut' | 'wide' | 'cross' | 'none' | 'narrow';
 
 interface View {
   t: number;
+  hit: boolean;
   p: Pose;
   v: Pose;
   /** Slower things, dragged along behind: hats and spare sleeves. */
@@ -580,11 +581,21 @@ interface View {
 const VIEWS = new WeakMap<object, View>();
 const zero = (): Pose => ({ y: 0, lean: 0, sx: 0, sy: 0, l: 0, r: 0, kl: 0, kr: 0, open: 0, hat: 0, fx: 0, fy: 0 });
 
-const settle = (key: object, want: Pose, t: number, k = 190, c = 17): View => {
+const settle = (key: Enemy, want: Pose, t: number, k = 190, c = 17): View => {
   let q = VIEWS.get(key);
-  if (!q) VIEWS.set(key, (q = { t, p: { ...want }, v: zero(), lag: 0, lagV: 0, blink: 2 }));
+  if (!q) VIEWS.set(key, (q = { t, hit: false, p: { ...want }, v: zero(), lag: 0, lagV: 0, blink: 2 }));
   let dt = Math.min(0.05, Math.max(0, t - q.t));
   q.t = t;
+  const e = key as Enemy, hit = e.flash > 0.09;
+  if (hit && !q.hit) {
+    const sd = Math.sin(t * 37) < 0 ? -1 : 1;
+    q.v.sy -= 1.5;
+    q.v.sx += 1.1;
+    q.v.lean += sd * 1.1;
+    q.v.hat += 150;
+    q.v.open += 2.4;
+  }
+  q.hit = hit;
   q.blink -= dt;
   if (q.blink < -0.13) q.blink = 1.6 + ((t * 7.13) % 1) * 2.6;
   while (dt > 1e-5) {
@@ -731,6 +742,10 @@ const drawHeap = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void => 
   put('smother/muffler', 0, -116, 0, 1.04, 1.04);
   if (p.l <= -0.25) arm(true);
   if (p.r <= -0.25) arm(false);
+  if (e.anim === 'offer') {
+    const c = at(0, -214 - Math.min(1, e.animT * 7) * 14);
+    drawCoat(g, e.n['coat'] ?? 0, c[0], c[1], lean + Math.sin(t * 17) * 0.06, 1.06, { l: 0.2, r: 0.2 });
+  }
   // Hats: each one a little later than the one below.
   const hl = p.hat, r1 = lean + (q.lag - lean) * 1.2, r2 = lean + (q.lag - lean) * 2.4, r3 = lean + (q.lag - lean) * 3.6;
   const h1 = at(0, -156 - hl * 0.4, r1), h2 = at(1, -184 - hl, r2), h3 = at(3, -207 - hl * 1.7, r3);
@@ -849,6 +864,10 @@ const drawJumper = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void =
   if (p.r <= -0.25) arm(false);
   const r1 = lean + (q.lag - lean) * 1.3, h = c.at(0, -136 - p.hat * 0.5 + lift * 0.9, r1);
   g.part('smother/bobble', h[0], h[1], r1 * 1.2, c.sx * 0.94, c.sy * 0.9);
+  if (e.anim === 'offer') {
+    const o = c.at(0, -168 - Math.min(1, e.animT * 7) * 12);
+    drawCoat(g, e.n['coat'] ?? 0, o[0], o[1], lean + Math.sin(t * 17) * 0.06, 1.04, { l: 0.2, r: 0.2 });
+  }
   // Mittens, on a string that goes up one sleeve and down the other.
   if (s) for (const i of [0, 1] as const) {
     const o = s.hands.m[i], w = cuffs[i];
@@ -1137,7 +1156,7 @@ export const SMOTHER_ART: ArtPack = {
     {
       id: 'smother-air', recipes: {}, shadow: 1.6,
       draw: (g, p, t) => {
-        const k = p.n['k'] ?? 0, z = Math.sin(k * Math.PI) * 120 + (1 - k) * 60, big = p.n['big'] === 1, flap = Math.sin(t * 26) * 0.8;
+        const k = p.n['k'] ?? 0, z = Math.sin(k * Math.PI) * 110 + (1 - k) * (p.n['h0'] ?? 60), big = p.n['big'] === 1, flap = Math.sin(t * 26) * 0.8;
         if (big) drawGreat(g, 0, -z, (k - 0.5) * 1.6, 0.78 + Math.sin(k * Math.PI) * 0.12, { l: 0.5 + flap, r: 0.5 - flap, open: 0.6 + flap * 0.3 });
         else drawCoat(g, p.n['v'] ?? 0, 0, -z, (1 - k) * 5, 1 + Math.sin(k * Math.PI) * 0.18, { l: 0.5 + flap, r: 0.5 - flap });
       },

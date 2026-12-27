@@ -280,7 +280,7 @@ def tune(c):
     c1 = c.track('tune', 'clarinet', gain=-3.4, pan=-0.08, send=0.24, human=0.010, delay=-0.05)
     ob = c.track('tune', 'oboe', gain=-3.8, pan=0.36, send=0.21, human=0.010, delay=-0.05)
     c2 = c.track('tune', 'clarinet', gain=-3.4, pan=0.54, send=0.23, human=0.010, delay=-0.05)
-    fl = c.track('tune', 'flute', gain=-3.5, pan=0.42, send=0.5)
+    fl = c.track('tune', 'flute', gain=-1.5, pan=0.42, send=0.5)
     P = []
 
     def says(bar, u, s, v, fiddle=None, down=True):

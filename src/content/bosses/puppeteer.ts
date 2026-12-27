@@ -202,6 +202,8 @@ interface Clapping {
   /** Where they meet: wherever the thread ended. */
   x: number;
   y: number;
+  /** 1 if each is on its own side of the other, -1 if they have got crossed. */
+  way: 1 | -1;
   lx: number;
   ly: number;
   lh: number;
@@ -726,12 +728,14 @@ export class Stage {
     }
     const { L, R } = this;
     if (on(L) && on(R)) {
-      this.clap = { c, x: c.ax, y: c.ay, lx: L.x, ly: L.y, lh: heightOf(L), rx: R.x, ry: R.y, rh: heightOf(R), hit: false };
+      const way = L.x <= R.x ? 1 : -1;
+      this.clap = { c, x: c.ax, y: c.ay, way, lx: L.x, ly: L.y, lh: heightOf(L), rx: R.x, ry: R.y, rh: heightOf(R), hit: false };
       for (const e of [L, R]) {
         this.order(e, clapped(e, w, this));
         this.task(e, 'clap');
         busy(e, 2);
         e.n['limp'] = 0;
+        e.n['way'] = way;
         e.setAnim('swing');
       }
       w.emit({ e: 'star', x: c.ax, y: c.ay });
@@ -765,9 +769,9 @@ export class Stage {
     if (!q || q.hit) return;
     const c = q.c, k = clamp01((c.t - c.taut) / Math.max(0.16, c.dur)), u = k * k * k;
     // They meet in the air, which is where a clap happens, and out of reach.
-    this.L.x = lerp(q.lx, q.x - 34, u);
+    this.L.x = lerp(q.lx, q.x - 40 * q.way, u);
     this.L.y = lerp(q.ly, q.y, u);
-    this.R.x = lerp(q.rx, q.x + 34, u);
+    this.R.x = lerp(q.rx, q.x + 40 * q.way, u);
     this.R.y = lerp(q.ry, q.y, u);
     for (const [e, h] of [[this.L, q.lh], [this.R, q.rh]] as const) {
       seat(e, lerp(h, 88, u));
@@ -784,8 +788,8 @@ export class Stage {
     q.hit = true;
     this.claps++;
     this.clapT = w.t;
-    this.L.x = q.x - 34;
-    this.R.x = q.x + 34;
+    this.L.x = q.x - 40 * q.way;
+    this.R.x = q.x + 40 * q.way;
     this.L.y = this.R.y = q.y;
     for (const e of [this.L, this.R]) {
       seat(e, 88);
@@ -1439,7 +1443,7 @@ function* clapped(e: Enemy, w: World, st: Stage): Brain {
   yield* wait(e, 0.42);
   st.clap = null;
   e.setAnim('ouch');
-  yield* glide(e, w, e.x + s * 120, e.y - 20, HIGH, 0.35);
+  yield* glide(e, w, e.x + s * (e.n['way'] ?? 1) * 120, e.y - 20, HIGH, 0.35);
   yield* wait(e, 0.6);
 }
 
@@ -1894,7 +1898,7 @@ const BOARDS: FloorPalette = {
       sewn.add(e);
       // Planks run across, so that everything hanging from above stands out against them.
       for (let j = 0; j < 20; j++) {
-        const v = -400 + j * 40, half = j === 19 ? 560 : 720;
+        const v = -400 + j * 40, half = j >= 16 ? 556 : 716;
         if (j) {
           for (let u = -half; u < half; u += 13) e.line(u, v + r.spread(0.5), u + 14, v + r.spread(0.5), 0x6d4f36, { w: 2, gloss: 0.1, shadow: 0.3 });
           for (let u = -half; u < half; u += 26) if (r.chance(0.7)) e.line(u, v + 2.2, u + 20 + r.spread(7), v + 2.2, 0xcfae84, { w: 1.2, gloss: 0.3, shadow: 0 });

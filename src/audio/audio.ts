@@ -88,6 +88,13 @@ export class Audio {
     if (this.wanted) this.play(this.wanted);
   }
 
+  /** Nobody is looking: hold everything where it is. */
+  sleep(on: boolean): void {
+    if (!this.ctx) return;
+    if (on) void this.ctx.suspend();
+    else void this.ctx.resume();
+  }
+
   private impulse(sec: number): AudioBuffer {
     const c = this.ctx!, n = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, n, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) {

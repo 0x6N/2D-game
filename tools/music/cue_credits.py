@@ -21,7 +21,7 @@ from cue_ending import arp, bite, conduct, curve, sing, slide, strike, voices
 
 METER, KEY = 3, 'F'
 TAIL = 2.5
-LUFS = -18.0
+LUFS = -18.4
 P = lambda k: 10 + 2 * (k - 1)         # polka, 24 bars of 2
 W = lambda k: 60 + 3 * (k - 1)         # waltz, 32 bars of 3, after a two-beat upbeat
 S = lambda k: 156 + 2 * (k - 1)        # strut, 20 bars: each bar of the theatre's 6/8 is two beats in triplets
@@ -75,7 +75,7 @@ def build():
     sec, nom = conduct(c, TEMPO)
     vln = bite(c.track('main', 'violin', gain=1, pan=-0.28, send=0.34, human=0.010, delay=-0.02), 2000, -1500)
     cl = c.track('main', 'clarinet', gain=0, pan=-0.1, send=0.3, human=0.010)
-    fl = c.track('main', 'flute', gain=-4, pan=0.18, send=0.36, human=0.010)
+    fl = c.track('main', 'piccolo', gain=-6, pan=0.18, send=0.36, human=0.010)             # not a flute. The flute is somebody else
     ac = c.track('main', 'accordion', gain=0, pan=0.24, send=0.28, human=0.010)
     a2 = c.track('main', 'accordion', gain=-5, pan=0.42, send=0.3, human=0.016)
     ax = c.track('main', 'bandoneon', gain=-8, pan=0.34, send=0.26, human=0.008)          # the left hand: chords

@@ -14,6 +14,13 @@ const wob = (t: number, f: number, a: number): number => Math.sin(t * f) * a;
 /** Quick out, a little too far, and back. */
 const pop = (k: number): number => (k >= 1 ? 1 : 1 - Math.exp(-6 * k) * Math.cos(k * 9.5));
 
+/** Being whipped through the air, as opposed to being the thing everything else is whipped into. */
+const aloft = (e: { yank: number; x: number; y: number; px: number; py: number }): boolean => e.yank !== 0 && Math.abs(e.x - e.px) + Math.abs(e.y - e.py) > 0.4;
+/** Anchors brace; they do not spin. */
+const brace = (g: Rig, e: { yank: number; x: number; y: number; px: number; py: number }, t: number): void => {
+  if (e.yank && !aloft(e)) g.rot = Math.sin(t * 46) * 0.045;
+};
+
 /** A soft patch of light (k > 0) or shade (k < 0) laid over the cloth: for things that are the cloth. */
 const tone = (g: Rig, x: number, y: number, rx: number, ry: number, rot: number, k: number, blur = 1.9): void => {
   const c = Math.cos(rot), s = Math.sin(rot), sp = g.b.atlas.get('blob'), up = k > 0, al = Math.abs(k) * 0.44;
@@ -63,7 +70,8 @@ const bobbleRig = (g: Rig, e: Enemy, t: number): void => {
     return;
   }
   // The rest of it follows the head, whatever the head is doing. That includes flying through the air.
-  const curl = a === 'spin' ? clamp01(k / 0.35) : 0, size = 0.86 + fat * 0.42, gap = 10.6 * size * (1 - curl * 0.72), whip = e.yank !== 0;
+  const curl = a === 'spin' ? clamp01(k / 0.35) : 0, size = 0.86 + fat * 0.42, gap = 10.6 * size * (1 - curl * 0.72), whip = aloft(e);
+  brace(g, e, t);
   if (whip) g.rot = 0;
   const hx = g.x + (whip ? 0 : c * e.r * 0.72), hy = g.y + (whip ? 0 : s * e.r * 0.6);
   let ch = chains.get(e);
@@ -114,6 +122,7 @@ const bobbleRig = (g: Rig, e: Enemy, t: number): void => {
 const grosgrain = (x: number): Rgb => (Math.floor((x + 40) / 5.2) % 2 ? 0x2b2438 : 0xc9b48c);
 
 const hatpinRig = (g: Rig, e: Enemy, t: number): void => {
+  brace(g, e, t);
   const a = e.anim, k = e.animT, c = Math.cos(e.face), side = c < 0 ? -1 : 1;
   g.flip = 1;
   // Where the sting points. Hanging back while it hovers; swung through underneath to take aim.
@@ -137,7 +146,7 @@ const hatpinRig = (g: Rig, e: Enemy, t: number): void => {
   } else if (a === 'stuck') {
     // In up to the hilt. Leans back on it, both feet against the cloth, and heaves.
     const tug = Math.max(0, Math.sin(k * 10.5 - 0.6)) ** 1.6;
-    ang = near(e.face, 1.57, 0.5) + wob(k, 23, 0.05) * (0.4 + tug);
+    ang = near(e.face, 1.57, e.n['in'] ? 0.12 : 0.5) + wob(k, 23, 0.05) * (0.4 + tug);
     back = -6.5 * tug;
     st = 1 + 0.13 * tug;
     sunk = 0.46 + tug * 0.16;
@@ -169,7 +178,7 @@ const hatpinRig = (g: Rig, e: Enemy, t: number): void => {
   }
   const [px, py] = at(22 * st);
   g.part('hatpin/pin', px, py, ang, st * sunk, 1);
-  if (sunk < 1) {
+  if (sunk < 1 && !e.n['in']) {
     const ex = px + ux * 30 * st * sunk, ey = py + uy * 30 * st * sunk;
     tone(g, ex + 2, ey + 2, 11, 6, 0, -0.5);
     for (let i = 0; i < 9; i++) {
@@ -188,8 +197,9 @@ const hatpinRig = (g: Rig, e: Enemy, t: number): void => {
 // ------------------------------------------------------------------ Moleskin
 
 const moleRig = (g: Rig, e: Enemy, t: number): void => {
-  const a = e.anim, k = e.animT, side = Math.cos(e.face) < 0 ? -1 : 1, out = e.yank !== 0;
+  const a = e.anim, k = e.animT, side = Math.cos(e.face) < 0 ? -1 : 1, out = aloft(e);
   g.flip = side;
+  brace(g, e, t);
   if (out || e.n['out'] || e.emerge > 0) {
     // The whole mole. More of him than you would think, and he would rather you had not seen it.
     const dig = a === 'dig' && !out, thrown = out || e.emerge > 0, sat = thrown ? 0 : 1, y0 = sat * 3 - (dig ? Math.abs(wob(k, 26, 3)) : 0), sink = dig ? smoothstep(0.3, 0.72, k) : 0, up2 = 1 - sink * 0.8;
@@ -230,7 +240,8 @@ const moleRig = (g: Rig, e: Enemy, t: number): void => {
 // ------------------------------------------------------------------ Dandelion
 
 const dandelionRig = (g: Rig, e: Enemy, t: number, w: World): void => {
-  const n = e.n, grow = n['grow'] ?? 0, a = e.anim, k = e.animT, planted = n['planted'] && !e.yank;
+  const n = e.n, grow = n['grow'] ?? 0, a = e.anim, k = e.animT, planted = n['planted'] && !aloft(e);
+  brace(g, e, t);
   g.flip = 1;
   const tick = n['tock'] !== undefined ? Math.exp(-Math.max(0, (n['clock'] ?? 0) - n['tock']) * 9) : 0, beat = Math.floor((n['clock'] ?? 0) * 2) % 2 ? 1 : -1;
   const sneeze = a === 'sneeze' ? clamp01(k * 2.2) : 0;
@@ -282,7 +293,7 @@ const potPlant = (kind: number) => (e: Emb): void => {
   for (const [x, y, r] of heads) e.flower(x, y, r, (px, py) => mix(petals[0]!, petals[1]!, clamp01(Math.hypot(px - x, py - y) / r)), mid, kind === 1 ? 7 : 5, { w: 1.4, gloss: 0.5 });
 };
 
-const hung: [string, number][] = [['wash/vest', 23], ['wash/sock', 12], ['wash/hanky', 20], ['wash/bonnet', 17], ['wash/sock2', 12], ['wash/romper', 24], ['wash/square', 26]];
+const hung: [string, number][] = [['linepost/vest', 23], ['linepost/sock', 12], ['linepost/hanky', 20], ['linepost/bonnet', 17], ['linepost/sock2', 12], ['linepost/romper', 24], ['linepost/square', 26]];
 
 /** The near post draws the whole line, washing, pegs and all, so that whatever is caught hangs behind it. */
 const washing = (g: Rig, p: Prop, t: number, w: World): void => {
@@ -297,7 +308,7 @@ const washing = (g: Rig, p: Prop, t: number, w: World): void => {
   const m = Math.ceil(span / 14);
   for (let i = 0; i < m; i++) {
     const a = (i / m) * span, b = ((i + 1) / m) * span, ya = at(a), yb = at(b);
-    g.part('wash/rope', a, ya, Math.atan2(yb - ya, b - a), Math.hypot(b - a, yb - ya) / 14, 1);
+    g.part('linepost/rope', a, ya, Math.atan2(yb - ya, b - a), Math.hypot(b - a, yb - ya) / 14, 1);
   }
   for (let i = 0; i <= slots; i++) {
     // Washing goes in the gaps between the pegs that catch.
@@ -306,11 +317,11 @@ const washing = (g: Rig, p: Prop, t: number, w: World): void => {
     const y = at(x), sw = Math.sin(t * 1.7 + i * 1.9) * 0.07 - wx * (0.12 + 0.85 * gust) + Math.sin(t * 13 + i) * 0.07 * gust + shiver * 0.3 * (i % 2 ? 1 : -1);
     tone(g, x + 9, 1, it[1] * 0.7, 6, 0, -0.3);
     g.part(it[0], x, y, sw);
-    for (const s of it[1] > 15 ? [-1, 1] : [0]) g.part('wash/peg', x + s * (it[1] / 2 - 3), at(x + s * (it[1] / 2 - 3)) - 1, sw * 0.5 + s * 0.05);
+    for (const s of it[1] > 15 ? [-1, 1] : [0]) g.part('linepost/peg', x + s * (it[1] / 2 - 3), at(x + s * (it[1] / 2 - 3)) - 1, sw * 0.5 + s * 0.05);
   }
   for (let i = 0; i < slots; i++) if (n[`on${i}`]) {
     const x = span / 2 + (i - (slots - 1) / 2) * gap, since = clamp01((w.t - (n[`hit${i}`] ?? 0)) * 5);
-    for (const s of [-1, 1]) g.part('wash/peg', x + s * 5, at(x) - 1 - (1 - pop(since)) * 9, s * 0.14 + wob(t + i, 17, 0.1));
+    for (const s of [-1, 1]) g.part('linepost/peg', x + s * 5, at(x) - 1 - (1 - pop(since)) * 9, s * 0.14 + wob(t + i, 17, 0.1));
   }
 };
 
@@ -583,7 +594,7 @@ export const GARDEN_MORE_ART: ArtPack = {
     {
       id: 'wateringcan',
       recipes: {
-        'can/body': (e) => {
+        'wateringcan/body': (e) => {
           e.satinPath(S.curve(S.pts(-12, -4, -26, -6, -27, 6, -13, 11)), 4.4, (_x, y) => mix(0x6fa8a2, 0x3a6a68, clamp01((y + 8) / 18)), { w: 1.5, gloss: 0.9 });
           e.fabric(S.pts(11, 2, 13, 11, 40, -13, 35, -19), { color: 0x568f8a, weave: Weave.Silk, puff: 4.6, lift: 1.1, gloss: 1, shadow: 0.7, pitch: 0.9 });
           e.fabric(S.ellipse(38.5, -17, 3.4, 7.6, 0.74), { color: 0x86bdb6, weave: Weave.Silk, puff: 3, lift: 1, gloss: 1, shadow: 0.6 });
@@ -600,44 +611,44 @@ export const GARDEN_MORE_ART: ArtPack = {
           e.fabric(S.ellipse(0, -10.4, 14.2, 4.4), { color: 0x7fb6ae, weave: Weave.Silk, puff: 2, lift: 1, gloss: 1, shadow: 0.5 });
           e.satin(S.ellipse(0, -10, 11.4, 3), 0x1d2f33, 0, { w: 1.5, gloss: 0.1, shadow: 0.2 });
         },
-        'can/water': (e) => {
+        'wateringcan/water': (e) => {
           e.satin(S.ellipse(0, 0, 11, 2.8), (x, y, r) => mix(0x7fb3c4, 0x4d8196, clamp01(0.5 + y * 0.18 + (r - 0.5) * 0.5 + x * 0.01)), 0, { w: 1.3, gloss: 1, shadow: 0.1 });
           e.back(S.curve(S.pts(-5, -0.6, 0, 0.4, 5, -0.4)), 0xd9ecef, { w: 0.9, gloss: 1, shadow: 0 });
         },
-        'can/handle': (e) => void e.satinPath(S.curve(S.pts(-10, 2, -8, -13, 6, -14, 11, 1)), 4, (_x, y) => mix(0x86bdb6, 0x467a76, clamp01((y + 14) / 16)), { w: 1.5, gloss: 0.9 }),
+        'wateringcan/handle': (e) => void e.satinPath(S.curve(S.pts(-10, 2, -8, -13, 6, -14, 11, 1)), 4, (_x, y) => mix(0x86bdb6, 0x467a76, clamp01((y + 14) / 16)), { w: 1.5, gloss: 0.9 }),
       },
       draw: (g, p, t) => {
         const tip = p.n['tip'] ?? 0, u = tip > 0 ? Math.sin(clamp01((1.5 - tip) / 0.22) * 1.57) * smoothstep(0, 0.45, tip) : 0;
-        g.rot = roll(p) + u * 1.05 + (p.yank ? t * 8 : 0);
+        g.rot = roll(p) + u * 1.05 + (aloft(p) ? t * 8 : 0);
         const y = -1 - u * 4;
-        g.part('can/body', 0, y);
+        g.part('wateringcan/body', 0, y);
         const full = p.n['full'] ?? 1;
-        if (!p.yank && u < 0.2 && full > 0.05) g.part('can/water', Math.sin(t * 1.8 + p.id) * 0.5, y - 10 + (1 - full) * 2, 0, 0.45 + 0.55 * full, 0.7 + 0.3 * full, { a: clamp01(full * 1.4) });
-        g.part('can/handle', 0, y - 10);
+        if (!aloft(p) && u < 0.2 && full > 0.05) g.part('wateringcan/water', Math.sin(t * 1.8 + p.id) * 0.5, y - 10 + (1 - full) * 2, 0, 0.45 + 0.55 * full, 0.7 + 0.3 * full, { a: clamp01(full * 1.4) });
+        g.part('wateringcan/handle', 0, y - 10);
       },
     },
     {
       id: 'flowerpot',
-      recipes: { 'pot/pot': potShape, 'pot/plant0': potPlant(0), 'pot/plant1': potPlant(1), 'pot/plant2': potPlant(2) },
+      recipes: { 'flowerpot/pot': potShape, 'flowerpot/plant0': potPlant(0), 'flowerpot/plant1': potPlant(1), 'flowerpot/plant2': potPlant(2) },
       draw: (g, p, t) => {
-        g.rot = roll(p) + (p.yank ? t * 11 : 0);
-        g.part(`pot/plant${p.id % 3}`, 0, -7, Math.sin(t * 1.4 + p.id) * 0.04 + roll(p) * 1.2);
-        g.part('pot/pot', 0, 0);
+        g.rot = roll(p) + (aloft(p) ? t * 11 : 0);
+        g.part(`flowerpot/plant${p.id % 3}`, 0, -7, Math.sin(t * 1.4 + p.id) * 0.04 + roll(p) * 1.2);
+        g.part('flowerpot/pot', 0, 0);
       },
     },
     {
       id: 'molehill',
-      recipes: { 'prop/molehill': (e) => soil(e, S.blob(S.pts(-16, 5, -11, -4, -3, -9, 6, -8, 13, -2, 17, 5, 8, 9, -8, 9), 5), 40, 1.16) },
+      recipes: { 'molehill/heap': (e) => soil(e, S.blob(S.pts(-16, 5, -11, -4, -3, -9, 6, -8, 13, -2, 17, 5, 8, 9, -8, 9), 5), 56, 1.16) },
       draw: (g, p) => {
         const k = clamp01(p.age * 5), out = clamp01((p.n['life'] ?? 9) / 0.6);
-        g.part('prop/molehill', 0, 1, roll(p), (0.6 + 0.4 * pop(k)) * (0.7 + 0.3 * out), pop(k) * out);
+        g.part('molehill/heap', 0, 1, roll(p), (0.6 + 0.4 * pop(k)) * (0.7 + 0.3 * out), pop(k) * out);
       },
       shadow: 0.9,
     },
     {
       id: 'linepost',
       recipes: {
-        'post/pole': (e) => {
+        'linepost/pole': (e) => {
           e.satinPath(S.pts(0, 7, 0.6, -22, -0.4, -52), 6, (x, y, r) => shade(WOOD(clamp01(0.5 + x * 0.16)), (r - 0.5) * 0.08 + Math.sin(y * 0.5) * 0.015), { w: 1.7, slant: 0.1 });
           e.satinPath(S.pts(-8, -46, 8, -46), 4.6, (_x, y, r) => shade(WOOD(clamp01(0.4 + (y + 46) * 0.2)), (r - 0.5) * 0.06), { w: 1.5 });
           e.fabric(S.ellipse(-0.4, -53.4, 4, 3.6), { color: 0xb88f5e, weave: Weave.Corduroy, puff: 3.4, lift: 1, shadow: 0.6 });
@@ -647,34 +658,34 @@ export const GARDEN_MORE_ART: ArtPack = {
           for (let i = 0; i < 11; i++) e.line(-9 + i * 1.8, 8.6, -10 + i * 2, 1.4 - (i % 3) * 2.4, leafGreen(i, 0, e.rnd()), { w: 1.5 });
           e.flower(8, 5, 3.8, 0xf3ead0, 0xe8b84a, 5, { w: 1.2 });
         },
-        'wash/rope': (e) => void e.stem(S.pts(0, 0, 14, 0), (_x, _y, r) => mix(0xefe4cb, 0xb9a888, r * 0.7), { w: 1.9, len: 5, shadow: 0.5 }),
-        'wash/peg': (e) => {
+        'linepost/rope': (e) => void e.stem(S.pts(0, 0, 14, 0), (_x, _y, r) => mix(0xefe4cb, 0xb9a888, r * 0.7), { w: 1.9, len: 5, shadow: 0.5 }),
+        'linepost/peg': (e) => {
           e.fabric(S.pts(-1.7, -4, -0.2, -4, -0.3, 6, -2, 6), { color: 0xc9a470, weave: Weave.Corduroy, puff: 1, lift: 1, shadow: 0.7, pitch: 0.5 });
           e.fabric(S.pts(0.2, -4, 1.7, -4, 2, 6, 0.3, 6), { color: 0xb48e5c, weave: Weave.Corduroy, puff: 1, lift: 1, shadow: 0.7, pitch: 0.5 });
           e.line(-1.8, 0, 1.8, 0, 0x8d949e, { w: 1.1, gloss: 1 });
         },
         // Very small things, all of them somebody's.
-        'wash/vest': (e) => {
+        'linepost/vest': (e) => {
           const v = S.pts(-9, 0, -6, 0, -5.4, 5, 0, 7.4, 5.4, 5, 6, 0, 9, 0, 9.6, 8, 11, 10, 10.6, 25, -10.6, 25, -11, 10, -9.6, 8);
           e.fabric(v, { color: 0xe9dfca, weave: Weave.Knit, puff: 4, lift: 0.8, shadow: 0.6, pitch: 1.1 });
           e.run(S.pts(-10, 22.4, 10, 22.4), 0xa9bfd0, { w: 1.3, len: 2.6, gap: 1.6 });
           e.button(0, 11, 1.7, 0x5b84b8, 2, 0.4, null);
           e.button(0, 16, 1.7, 0x8a7a52, 2, 0.4, null);
         },
-        'wash/sock': (e) => sock(e, 0xe3d6ba, 0x7f9fb8),
-        'wash/sock2': (e) => sock(e, 0xe9dfca, 0xd9b45c),
-        'wash/hanky': (e) => {
+        'linepost/sock': (e) => sock(e, 0xe3d6ba, 0x7f9fb8),
+        'linepost/sock2': (e) => sock(e, 0xe9dfca, 0xd9b45c),
+        'linepost/hanky': (e) => {
           e.fabric(S.pts(-10, 0, 10, 0, 10.6, 17, 0, 19.4, -10.6, 17), { color: 0xf0e8d6, weave: Weave.Linen, puff: 4, lift: 0.6, shadow: 0.55, pitch: 1.1 });
           e.run(S.pts(-7.6, 2.6, 7.6, 2.6, 8, 14.6, 0, 16.6, -8, 14.6), 0x9c8bb8, { w: 1.1, len: 2.2, gap: 1.5, closed: true });
           e.flower(4.4, 11.6, 3, 0x9c8bb8, 0xe8b84a, 5, { w: 1 });
         },
-        'wash/bonnet': (e) => {
+        'linepost/bonnet': (e) => {
           e.fabric(S.blob(S.pts(-8.4, 1, 0, -1, 8.4, 1, 10, 10, 6, 16, -6, 16, -10, 10), 5), { color: 0xd8cfa0, weave: Weave.Linen, puff: 7, lift: 0.9, shadow: 0.6, pitch: 1.1 });
           for (let i = 0; i < 9; i++) e.satin(S.ellipse(-9 + i * 2.25, 15.6 + Math.sin(i * 0.39) * 1.8, 1.9, 2.4), 0xf6efdf, 1.57, { w: 1 });
           e.stem(S.curve(S.pts(-7, 16, -9, 21, -6, 26)), 0xb9c4a2, { w: 1.3 });
           e.stem(S.curve(S.pts(7, 16, 8, 21, 11, 24)), 0xb9c4a2, { w: 1.3 });
         },
-        'wash/romper': (e) => {
+        'linepost/romper': (e) => {
           const r = S.pts(-8, 0, -5, 0, -5.6, 7, 5.6, 7, 5, 0, 8, 0, 10.4, 11, 11, 26, 2.4, 27, 0, 20, -2.4, 27, -11, 26, -10.4, 11);
           e.fabric(r, { color: 0x6f8fae, weave: Weave.Denim, puff: 4, lift: 0.85, shadow: 0.6, pitch: 0.9 });
           e.fabric(S.pts(-4, 10, 4, 10, 3.6, 16, -3.6, 16), { color: 0xe3d6ba, weave: Weave.Felt, puff: 1.6 });
@@ -682,13 +693,13 @@ export const GARDEN_MORE_ART: ArtPack = {
           e.satinPath(S.pts(-10.4, 24.4, -2.8, 25.2), 2.2, 0xe9e0c8, { w: 1.1 });
           e.satinPath(S.pts(2.8, 25.2, 10.4, 24.4), 2.2, 0xe9e0c8, { w: 1.1 });
         },
-        'wash/square': (e) => {
+        'linepost/square': (e) => {
           e.fabric(S.pts(-13, 0, 13, 0, 13.4, 24, 0, 26, -13.4, 24), { color: 0xe6e0d4, weave: Weave.Knit, puff: 4, lift: 0.6, shadow: 0.55, pitch: 0.8 });
           e.run(S.pts(-11, 21.6, 0, 23.4, 11, 21.6), 0xb9c4a2, { w: 1.2, len: 2.4, gap: 1.8 });
         },
       },
       draw: (g, p, t, w) => {
-        g.part('post/pole', 0, 0, roll(p) * 0.6);
+        g.part('linepost/pole', 0, 0, roll(p) * 0.6);
         if (p.n['x2']) washing(g, p, t, w);
       },
     },
@@ -696,7 +707,7 @@ export const GARDEN_MORE_ART: ArtPack = {
   hazards: [
     {
       // The travelling bump. Nothing but light and shade: it is the cloth, and whatever is printed on it goes over him.
-      kind: 'hump',
+      kind: 'garden-hump',
       recipes: {},
       draw: (g, h, t, w) => {
         const k = h.data;
@@ -716,7 +727,7 @@ export const GARDEN_MORE_ART: ArtPack = {
     },
     {
       // The way he came: a ridge, lying down again behind him.
-      kind: 'run',
+      kind: 'garden-run',
       recipes: {},
       draw: (g, h) => {
         const k = (1 - h.t / h.dur) ** 1.2, a = Math.atan2(h.y2 - h.y, h.x2 - h.x), x = (h.x2 - h.x) / 2, y = (h.y2 - h.y) / 2;
@@ -726,22 +737,22 @@ export const GARDEN_MORE_ART: ArtPack = {
       },
     },
     {
-      kind: 'crumbs',
+      kind: 'garden-crumbs',
       recipes: {
-        'crumb/a': (e) => void e.knot(0, 0, 3.4, 0x7b6554, { gloss: 0.05 }),
-        'crumb/b': (e) => void e.knot(0, 0, 2.2, 0x54443a, { gloss: 0.05 }),
+        'garden-crumbs/a': (e) => void e.knot(0, 0, 3.4, 0x7b6554, { gloss: 0.05 }),
+        'garden-crumbs/b': (e) => void e.knot(0, 0, 2.2, 0x54443a, { gloss: 0.05 }),
       },
       draw: (g, h) => {
         const u = h.t / h.dur;
         for (let i = 0; i < 13; i++) {
           const a = i * 2.4 + h.id, r = (16 + (i * 7) % 34) * (1 - (1 - u) ** 3), z = Math.max(0, Math.sin(Math.min(1, u * 1.7) * Math.PI)) * (14 + (i % 4) * 7);
-          g.part(i % 3 ? 'crumb/b' : 'crumb/a', Math.cos(a) * r, Math.sin(a) * r * 0.8 - z, a + u * 5, 1, 1, { a: clamp01((1 - u) * 3) });
+          g.part(i % 3 ? 'garden-crumbs/b' : 'garden-crumbs/a', Math.cos(a) * r, Math.sin(a) * r * 0.8 - z, a + u * 5, 1, 1, { a: clamp01((1 - u) * 3) });
         }
       },
     },
     {
       // A gust: long running stitches with a curl on the end, going over the bed.
-      kind: 'gust',
+      kind: 'garden-gust',
       recipes: {},
       draw: (g, h, _t, w) => {
         const l = Math.hypot(h.x2, h.y2) || 1, ux = h.x2 / l, uy = h.y2 / l, u = h.t / h.dur, a0 = Math.atan2(uy, ux);
@@ -767,7 +778,7 @@ export const GARDEN_MORE_ART: ArtPack = {
       },
     },
     {
-      kind: 'poof',
+      kind: 'garden-poof',
       recipes: {},
       draw: (g, h) => {
         const u = h.t / h.dur, k = 1 - (1 - u) ** 3;
@@ -778,10 +789,10 @@ export const GARDEN_MORE_ART: ArtPack = {
       },
     },
     {
-      kind: 'splash',
+      kind: 'garden-splash',
       recipes: {
-        'water/drop': (e) => void e.bead(0, 0, 3.1, 0x86bccb, { shadow: 0.3 }),
-        'water/drip': (e) => void e.bead(0, 0, 2, 0x9fd0da, { shadow: 0.3 }),
+        'garden-splash/drop': (e) => void e.bead(0, 0, 3.1, 0x86bccb, { shadow: 0.3 }),
+        'garden-splash/drip': (e) => void e.bead(0, 0, 2, 0x9fd0da, { shadow: 0.3 }),
       },
       draw: (g, h) => {
         const u = h.t / h.dur, k = 1 - (1 - u) ** 2.6;
@@ -794,13 +805,13 @@ export const GARDEN_MORE_ART: ArtPack = {
           const a = (i / 26) * TAU + (i % 3) * 0.13, r = h.r * (0.4 + ((i * 37) % 60) / 100) * k, hi = Math.sin(Math.min(1, u * 1.12) * Math.PI) * (26 + ((i * 23) % 38));
           const x = Math.cos(a) * r, y = Math.sin(a) * r * 0.84;
           tone(g, x + 3, y + 5, 4, 2.6, 0, -0.3 * (1 - u));
-          g.part(i % 3 ? 'water/drip' : 'water/drop', x, y - hi, 0, 0.9, 1.2, { a: clamp01((1 - u) * 5) });
+          g.part(i % 3 ? 'garden-splash/drip' : 'garden-splash/drop', x, y - hi, 0, 0.9, 1.2, { a: clamp01((1 - u) * 5) });
         }
       },
     },
     {
       // Wet cloth goes dark. Then things come up round the edge.
-      kind: 'puddle',
+      kind: 'garden-puddle',
       recipes: {},
       draw: (g, h, t) => {
         const on = pop(clamp01(h.t * 2.4)), off = clamp01((h.dur - h.t) / 1.8), z = (h.r / 80) * on;
@@ -821,12 +832,12 @@ export const GARDEN_MORE_ART: ArtPack = {
       },
     },
     {
-      kind: 'shards',
+      kind: 'garden-shards',
       recipes: {
-        'pot/shard0': (e) => shard(e, S.pts(-7, -4, 5, -6, 8, 2, -2, 6)),
-        'pot/shard1': (e) => shard(e, S.pts(-5, -5, 6, -3, 3, 6, -6, 3)),
-        'pot/shard2': (e) => shard(e, S.pts(-9, -2.6, 9, -3.4, 8, 2.8, -8, 3)),
-        'pot/roots': (e) => {
+        'flowerpot/shard0': (e) => shard(e, S.pts(-7, -4, 5, -6, 8, 2, -2, 6)),
+        'flowerpot/shard1': (e) => shard(e, S.pts(-5, -5, 6, -3, 3, 6, -6, 3)),
+        'flowerpot/shard2': (e) => shard(e, S.pts(-9, -2.6, 9, -3.4, 8, 2.8, -8, 3)),
+        'flowerpot/roots': (e) => {
           soil(e, S.blob(S.pts(-7, -2, 0, -4, 7, -2, 5, 6, 0, 9, -5, 6), 5), 12, 1.05);
           for (let i = 0; i < 5; i++) e.back(S.curve(S.pts(-4 + i * 2, 5, -5 + i * 2.6, 9, -4.4 + i * 2.2, 13 + (i % 2) * 2)), 0xd9c7a8, { w: 0.9, len: 2 });
         },
@@ -835,13 +846,13 @@ export const GARDEN_MORE_ART: ArtPack = {
         const u = clamp01(h.t / 0.5), k = 1 - (1 - u) ** 2.4, a0 = clamp01((h.dur - h.t) * 2);
         for (let i = 0; i < 9; i++) {
           const a = i * 0.71 + h.data * 1.7, r = (24 + ((i * 19) % 30)) * k, z = Math.sin(u * Math.PI) * (18 + (i % 4) * 9);
-          g.part(`pot/shard${i % 3}`, Math.cos(a) * r, Math.sin(a) * r * 0.8 - z, a * 2 + k * 7, 0.8 + (i % 3) * 0.12, undefined, { a: a0 });
-          g.part(i % 2 ? 'crumb/a' : 'crumb/b', Math.cos(a + 0.4) * r * 0.8, Math.sin(a + 0.4) * r * 0.66 - z * 0.6, a, 1, 1, { a: a0 });
+          g.part(`flowerpot/shard${i % 3}`, Math.cos(a) * r, Math.sin(a) * r * 0.8 - z, a * 2 + k * 7, 0.8 + (i % 3) * 0.12, undefined, { a: a0 });
+          g.part(i % 2 ? 'garden-crumbs/a' : 'garden-crumbs/b', Math.cos(a + 0.4) * r * 0.8, Math.sin(a + 0.4) * r * 0.66 - z * 0.6, a, 1, 1, { a: a0 });
         }
         // The plant itself is fine. Surprised.
         const hop = Math.sin(clamp01(h.t * 2.2) * Math.PI) * 26, lie = smoothstep(0.7, 1.05, h.t) * 1.35 * (h.data % 2 ? 1 : -1);
-        g.part('pot/roots', 0, 2 - hop, lie, 1, 1, { a: a0 });
-        g.part(`pot/plant${h.data % 3}`, Math.sin(lie) * 3, -1 - hop, lie + Math.sin(h.t * 22) * 0.12 * Math.exp(-h.t * 3), 1, 1, { a: a0 });
+        g.part('flowerpot/roots', 0, 2 - hop, lie, 1, 1, { a: a0 });
+        g.part(`flowerpot/plant${h.data % 3}`, Math.sin(lie) * 3, -1 - hop, lie + Math.sin(h.t * 22) * 0.12 * Math.exp(-h.t * 3), 1, 1, { a: a0 });
       },
     },
   ],
@@ -866,7 +877,7 @@ function soil(e: Emb, shape: S.Shape, n: number, spill = 1.12): void {
   for (let i = 0; i < n * 3 && lumps.length < n; i++) {
     const x = cx + (e.rnd() - 0.5) * (b.x1 - b.x0) * spill, y = cy + (e.rnd() - 0.5) * (b.y1 - b.y0) * spill;
     if (!pointInPolygon(cx + (x - cx) / spill, cy + (y - cy) / spill, shape)) continue;
-    lumps.push([x, y, e.rnd() < 0.24 ? 3 + e.rnd() * 1.3 : 1.3 + e.rnd() * 1.4]);
+    lumps.push([x, y, e.rnd() < 0.24 ? 2.4 + e.rnd() * 0.9 : 1.2 + e.rnd() * 1.2]);
   }
   lumps.sort((p, q) => p[1] - q[1]);
   for (const [x, y, r] of lumps) e.knot(x, y, r, mix(0x8c7663, 0x4d3f38, clamp01(0.25 + (y - b.y0) / (b.y1 - b.y0) * 0.45 + (e.rnd() - 0.5) * 0.7)), { gloss: 0.06, shadow: 0.6 });
@@ -875,9 +886,9 @@ function soil(e: Emb, shape: S.Shape, n: number, spill = 1.12): void {
 }
 /** Heaped round a hole; the front half hides his feet. */
 function heap(e: Emb, front: number): void {
-  if (front) soil(e, S.blob(S.pts(-25, -6, -17, -3.4, 0, -1.4, 17, -3.4, 25, -6, 22, 3, 10, 7.6, -9, 7.8, -22, 3), 5), 44);
+  if (front) soil(e, S.blob(S.pts(-25, -6, -17, -3.4, 0, -1.4, 17, -3.4, 25, -6, 22, 3, 10, 7.6, -9, 7.8, -22, 3), 5), 62);
   else {
-    soil(e, S.blob(S.pts(-24, 3, -18, -6, -6, -9.4, 8, -9, 19, -5.4, 24, 3, 14, 6, -14, 6), 5), 26);
+    soil(e, S.blob(S.pts(-24, 3, -18, -6, -6, -9.4, 8, -9, 19, -5.4, 24, 3, 14, 6, -14, 6), 5), 36);
     e.satin(S.ellipse(0, 3, 17.6, 7), 0x17111a, 0, { w: 1.8, gloss: 0.03, shadow: 0.3 });
   }
 }

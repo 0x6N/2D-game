@@ -19,6 +19,7 @@
 //
 // Figures, so they stay the same everywhere: Linnet at nineteen, five foot five and an eighth. The odd mark, five foot two and a half.
 // Fourteen steps from Nell's chair to the telephone; the barometer is at nine. The cat is thirty-one inches. Pocket's inside leg, 1 1/2.
+// The number on the wall is drawn in art/nell.ts: 01632 960417. In inches it really is once round the world and 871 miles over.
 //
 // Shared with other files, so change both or neither: buttons.ts answers reel.elastic (Mr. Tulley, nine winters), reel.gold (two winters
 // undone), reel.plum (Mr. Ormerod, five fittings), reel.bus (the number nine) and inch.calls (Mr. Pettifer). inch.wolves, inch.paper and
@@ -348,7 +349,6 @@ const REEL: Convo[] = [
   {
     id: 'reel.no', who: 'reel', weight: 8, when: { words: [3, 3] },
     lines: [
-      ['pocket', "She said no."],
       "Oh, Pocket. And I've only just finished thinking about the question mark.",
       ['pocket', "What did you think?"],
       "I thought it was very promising.",
@@ -473,7 +473,6 @@ const REEL: Convo[] = [
     lines: [
       "There was some over, when it was finished. She looked about for somewhere to put it.",
       "She looked at the card.",
-      ['pocket', "And?"],
       "Ask me what colour I am.",
       ['pocket', "What colour are you?"],
       ['narr', "Reel goes round once, to make sure."],
@@ -573,8 +572,8 @@ const INCH: Convo[] = [
     id: 'inch.someone', who: 'inch', weight: 7, when: { nights: [7], after: 'inch.nineteen', done: false },
     lines: [
       "Somebody's been measured in this house without me.",
-      ['pocket', "Who?"],
-      "That's what I'd like to know. There's another mark on that door frame. Lower than nineteen, and newer. No *L*. No age. Nothing.",
+      ['pocket', "It wasn't me."],
+      "There's another mark on that door frame. Lower than nineteen, and newer. No *L*. No age. Nothing.",
       ['pocket', "How tall?"],
       "Five foot two and a half. And it isn't level. I've had to lie down.",
     ],
@@ -582,9 +581,7 @@ const INCH: Convo[] = [
   {
     id: 'inch.suspects', who: 'inch', weight: 7, when: { nights: [9], after: 'inch.someone', done: false },
     lines: [
-      "I've been through everybody. The vicar's five foot nine. The woman about the loose covers is four foot eleven and won't be told.",
-      ['pocket', "So who is it?"],
-      "That's everyone I've ever been put round, and it's none of them.",
+      "I've been through everybody I was ever put round. The vicar's five foot nine. The woman about the loose covers is four foot eleven and won't be told.",
       ['pocket', "So it's nobody."],
       "That's what I've had to write. *Nobody. Five foot two and a half.*",
     ],
@@ -605,25 +602,25 @@ const INCH: Convo[] = [
   {
     id: 'inch.calls', who: 'inch', weight: 7, when: { nights: [6], done: false },
     lines: [
-      "The telephone's rung twice since August. I keep a note.",
-      ['pocket', "Who was it?"],
-      "One was about the gas. One was a wrong number. She talked to him for seventeen minutes.",
+      "The telephone's rung twice since August. I keep a note. One was about the gas. One was a wrong number.",
+      ['pocket', "That's not many."],
+      "She talked to the wrong number for seventeen minutes.",
       ['pocket', "What about?"],
       "He was after a Mr. Pettifer. She said she'd keep an eye out.",
     ],
   },
   {
-    id: 'inch.number', who: 'inch', weight: 7, when: { full: [1], after: 'inch.someone', done: false },
+    id: 'inch.number', who: 'inch', weight: 7, when: { full: [1], after: 'inch.door', done: false },
     lines: [
       "There's a number on the wall in the hall. Eleven figures, in pencil, and no units. It's a disgrace.",
-      "I've tried it in inches. It goes once round the world and very nearly gets home.",
+      "I've tried it in inches. It goes once round the world, straight past the house, and on for another eight hundred and seventy-one miles.",
       ['pocket', "It's a telephone number, Inch."],
       "...That would explain it.",
       "There's an *L* by it, the same as on the door frame. And it's been gone over, again and again. You have to, with pencil. It fades.",
     ],
   },
   {
-    id: 'inch.barometer', who: 'inch', weight: 7, when: { words: [1], after: 'inch.number', done: false },
+    id: 'inch.barometer', who: 'inch', weight: 7, when: { words: [1, 3], after: 'inch.number', done: false },
     lines: [
       "It's fourteen steps from her chair to the telephone.",
       ['pocket', "You've counted."],

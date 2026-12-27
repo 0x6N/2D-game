@@ -44,6 +44,8 @@ export class Night {
   onOver: (run: RunState, by: string) => void = () => undefined;
   onLast: (run: RunState) => void = () => undefined;
   onPause: () => void = () => undefined;
+  /** Asked to see what has been mended so far. */
+  onPatches: () => void = () => undefined;
   private by = '';
   private readonly src: QuiltSource;
 
@@ -89,7 +91,7 @@ export class Night {
     this.app.go(() => new MapScene(this.app, run, {
       patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.bossFor(b)?.saying ?? '...'),
       memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done),
-      onPause: () => this.onPause(),
+      onPause: () => this.onPause(), onPatches: () => this.onPatches(),
       onGo: (p) => {
         this.app.audio.sfx('map_go');
         if (p.kind === 'seam') this.seam();
@@ -206,7 +208,7 @@ export class Night {
   private common(w: World) {
     const th = threadById(this.run.thread);
     return {
-      buttons: this.run.buttons, onPause: () => this.onPause(), onEvents: this.watch, thread: { color: th.color, glow: th.glow },
+      buttons: this.run.buttons, onPause: () => this.onPause(), onPatches: () => this.onPatches(), onEvents: this.watch, thread: { color: th.color, glow: th.glow },
       notions: () => this.run.notions.map((n) => notionById(n)!).filter(Boolean),
       coach: { learned: this.meta.learned, rooms: this.meta.totals.mended + this.run.stats.mended },
       known: new Set<string>([...Object.keys(this.meta.patterns), ...Object.keys(this.run.stats.patterns)]),

@@ -3,8 +3,8 @@ import type { App } from './app.ts';
 import { TitleScene } from './scenes/title.ts';
 import { BoxScene } from './scenes/box.ts';
 import { Night } from './night.ts';
-import { pause, settings, talk, choose, morningCard, type ChoiceOpt } from './overlays.ts';
-import { loadJson, saveJson, store } from './settings.ts';
+import { pause, settings, talk, choose, morningCard, type ChoiceOpt, type PauseTab } from './overlays.ts';
+import { defaultSettings, loadJson, saveJson, store } from './settings.ts';
 import { bank, hasNews, newMeta, nextConvo, score, type Meta } from '../run/meta.ts';
 import type { RunState } from '../run/types.ts';
 import type { NpcId } from '../content/text/types.ts';
@@ -56,7 +56,13 @@ export class Game {
       fresh, canContinue: resume.v === 1,
       onBegin: () => (fresh ? this.setOut(true) : this.box(false)),
       onContinue: () => this.resume(),
-      onSettings: () => settings(this.app),
+      onSettings: () => settings(this.app, () => {
+        this.app.settings = loadJson('settings', defaultSettings);
+        this.app.apply();
+        this.app.resize();
+        this.meta = loadJson('meta', newMeta);
+        this.title();
+      }),
       onCredits: () => this.credits(false),
     }), fresh ? 0.5 : 1);
   }
@@ -98,9 +104,10 @@ export class Game {
     }));
   }
 
-  private pause(): void {
+  private pause(tab?: PauseTab): void {
     const run = this.night?.run ?? null, inRun = this.app.run !== null;
     pause(this.app, {
+      tab,
       run: inRun ? run : null,
       onQuit: () => {
         this.night?.save();
@@ -197,6 +204,7 @@ export class Game {
   private start(n: Night): void {
     this.night = n;
     n.onPause = () => this.pause();
+    n.onPatches = () => this.pause('patches');
     n.onOver = (run, by) => this.morning(run, by);
     n.onLast = (run) => this.last(run);
     n.map();

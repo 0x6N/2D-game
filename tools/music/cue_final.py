@@ -130,7 +130,7 @@ def tune(c):
     vn = c.track('tune', 'violin', gain=-2.4, pan=-0.22, send=0.34, human=0.016, delay=-0.08)
     cl = c.track('tune', 'clarinet', gain=-3.5, pan=-0.04, send=0.31, human=0.016, delay=-0.05)
     vc = c.track('tune', 'cello', gain=-2, pan=0.30, send=0.17, human=0.016, delay=-0.1)
-    fl = c.track('tune', 'flute', gain=-4, pan=0.42, send=0.6)
+    fl = c.track('tune', 'flute', gain=-1, pan=0.42, send=0.6)
 
     def unpick(bar, cell, v=80, lie=3.6):
         """a stitch taken out: a step up, a sixth down, and let it lie"""
@@ -174,7 +174,7 @@ def tune(c):
         unpick(bar, cell, 98, lie)
     # 57-64: one of them, trying to finish
     put(vn, 56, 2, "A4:2~ A5:3~ G5:1~ F5:2~ F5:3~ E5:1~ D5:2~ E5:3~ D5:1.95", 84)
-    c.perc('tune', [(at(62, 2.92), 'snip', 0.55, -0.15)], gain=0, send=0.5)
+    c.perc('tune', [(at(62, 2.92), 'snip', 0.42, -0.15)], gain=0, send=0.5)
     put(cl, 57, 1, "A4:6~ Bb4:3~ B4:3~ C#5:3", 66)
     unpick(57, 'E4 F4 A3', 80)
     unpick(59, 'A3 Bb3 D3', 76)

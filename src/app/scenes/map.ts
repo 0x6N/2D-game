@@ -8,6 +8,7 @@ import { FABRIC, typeEmblem } from '../../art/fabrics.ts';
 import type { PatchDef, RunState, SquareType } from '../../run/types.ts';
 import { NIGHT, idx, linkOf, previewLink, reachable, seamOpen } from '../../run/quilt.ts';
 import { isHeirloom } from '../../run/build.ts';
+import { emblem } from '../../art/emblems.ts';
 import type { UiAction } from '../input.ts';
 
 export const TYPE_TEXT: Record<SquareType, [string, string]> = {
@@ -34,6 +35,7 @@ export interface MapOpts {
   rule: (id: string) => { name: string; text: string } | null;
   onGo: (p: NonNullable<Pick>) => void;
   onPause: () => void;
+  onPatches: () => void;
   /** What is already sewn on the last square. */
   last?: (e: import('../../art/emb.ts').Emb) => void;
   /** Square just mended, to celebrate on arrival. */
@@ -110,7 +112,17 @@ export class MapScene implements Scene {
           if (i >= this.run.hp) c.classList.add('out');
           return c;
         }),
-        h('span', { class: 'grow' }), h('span', { class: 'disp' }, String(this.run.buttons)), u.icon('hud.button', buttonIcon)));
+        h('span', { class: 'grow' }), h('span', { class: 'disp' }, String(this.run.buttons)), u.icon('hud.button', buttonIcon)),
+      this.legend());
+  }
+
+  /** Tonight's four cloths, what each is good for, and how much of it there is so far. */
+  private legend(): HTMLElement {
+    const u = this.app.ui, run = this.run, n = run.squares.filter((q) => q.state === 'mended' && q.patch).length;
+    return h('div', { class: 'legend' }, ...run.cloths.map((f) => {
+      const k = run.squares.filter((q) => q.state === 'mended' && q.patch && q.fabric === f).length;
+      return h('div', { class: `lg ${k ? '' : 'none'}` }, u.icon(`pack.${f}`, (e) => emblem(e, f, 1)), h('b', null, FABRIC[f].name, k ? ` ${k}` : ''), h('small', null, FABRIC[f].about));
+    }), n ? h('button', { class: 'lgall on', tabindex: '-1', onclick: () => this.o.onPatches() }, `All ${n === 1 ? 'one patch' : `${n} patches`}`, this.app.input.device === 'kbm' ? h('span', { class: 'key' }, 'Tab') : null) : null);
   }
 
   private show(p: Pick): void {
@@ -145,8 +157,11 @@ export class MapScene implements Scene {
       kids.push(h('h2', null, def.name));
       kids.push(h('div', { class: 'chip', style: { background: look.css } }, def.rarity === 'heirloom' ? 'Heirloom - counts as every cloth' : `${look.name}${def.rarity === 'fine' ? ' - fine' : ''}`));
       kids.push(h('p', { class: 'fx' }, rich(def.text)));
-      kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, link.nine ? 'Nine-Patch, twice over: ' : link.four ? 'Four-Patch: ' : 'Matched: '), rich(def.matched)));
+      kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, 'Matched: '), rich(def.matched)));
+      if (link.nine) kids.push(h('p', { class: 'small block' }, h('b', null, 'Nine-Patch. '), 'Mended all the way round: it works twice over.'));
     } else kids.push(h('h2', null, tn));
+    if (q.state !== 'mended' && link.four) kids.push(h('p', { class: 'small block' }, h('b', null, 'Makes a Four-Patch. '), 'You may reinforce one of the four.'));
+    if (q.state === 'mended' && q.level > 1) kids.push(h('p', { class: 'small block' }, h('b', null, 'Reinforced. '), 'Its numbers are doubled.'));
     if (tt) kids.push(h('p', { class: 'small dim' }, tt));
     const rule = q.rule ? this.o.rule(q.rule) : null;
     if (rule && q.state !== 'mended') kids.push(h('p', { class: 'small rule' }, h('b', null, `${rule.name}. `), rule.text));
@@ -209,6 +224,7 @@ export class MapScene implements Scene {
 
   update(dt: number): void {
     this.t += dt;
+    if (!this.app.ui.modal && !this.gone && this.app.input.take('quilt')) this.o.onPatches();
     const d = this.view.dive;
     if (d) {
       d.k = this.gone ? Math.min(1, d.k + dt * 2.6) : Math.max(0, d.k - dt * 1.7);

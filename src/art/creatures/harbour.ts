@@ -146,6 +146,89 @@ const limpetArt: NonNullable<ArtPack['creatures']>[number] = {
   },
 };
 
+// ------------------------------------------------------------------ sprat
+
+/** Seen from above, nose to +x, so that a shoal can be watched making up its mind. */
+const SPRAT = S.blob(S.pts(-14.6, -0.9, -8, -2.6, -1, -4.7, 6, -4.8, 12, -2.8, 15.6, 0, 12, 2.8, 6, 4.8, -1, 4.7, -8, 2.6, -14.6, 0.9), 5);
+const sprat = (light: Rgb, mid: Rgb): Recipe => (e) => {
+  e.fabric(SPRAT, { color: 0x4a4766, weave: Weave.Felt, puff: 6, lift: 1.05, shadow: 0.85 });
+  // Sequins, tail first, each row lapped over the last like slates.
+  const rows = [[-11.4, 0.7, 1], [-8.8, 1.5, 2], [-6.2, 2.4, 2], [-3.6, 3.1, 3], [-1, 3.6, 3], [1.6, 3.8, 3], [4.2, 3.7, 3]] as const;
+  rows.forEach(([x, half, n], i) => {
+    for (let j = 0; j < n; j++) {
+      const v = n === 1 ? 0 : (j / (n - 1)) * 2 - 1;
+      e.sequin(x - Math.abs(v) * 0.8, v * half, n === 1 ? 1.5 : 1.8, mix(light, mid, Math.abs(v) * 0.75 + (hash2(i, j + 3) - 0.5) * 0.3));
+    }
+  });
+  e.fabric(S.blob(S.pts(6.2, -4.4, 11.6, -3, 15.8, 0, 11.6, 3, 6.2, 4.4, 7.8, 0), 4), { color: 0x8c8aa8, weave: Weave.Silk, puff: 3.4, lift: 1.1, gloss: 0.9, shadow: 0.4 });
+  eye(e, 10.2, -3, 1.4);
+  eye(e, 10.2, 3, 1.4);
+};
+
+const spratArt: NonNullable<ArtPack['creatures']>[number] = {
+  id: 'sprat', colors: [0xdfe6ee, 0x9a98b8, 0x4a4766, 0xb9b2cc], shadow: 0.9,
+  recipes: {
+    'sprat/bodyA': sprat(0xe9eef4, 0x9b9abc),
+    'sprat/bodyB': sprat(0xd6d3e2, 0x86809f),
+    // Turned over: not its best side.
+    'sprat/belly': (e) => {
+      e.fabric(SPRAT, { color: 0xcfc7c4, weave: Weave.Silk, puff: 7, lift: 1.05, gloss: 0.7, shadow: 0.85 });
+      e.run(S.curve(S.pts(-10, 0, 0, 0.6, 6, 0)), 0x9a90a4, { w: 1, len: 1.8, gap: 1.4 });
+      for (const y of [-2.5, 2.5]) {
+        e.line(8.6, y - 1.2, 10.8, y + 1, C.ink, { w: 1 });
+        e.line(10.8, y - 1.2, 8.6, y + 1, C.ink, { w: 1 });
+      }
+    },
+    // One piece, forked, the way anyone would draw it.
+    'sprat/tail': (e) => {
+      const fork = S.blob(S.pts(1.6, 0, -2, -1.6, -6, -5.4, -10.4, -7.6, -8.2, -2.6, -6.8, 0, -8.2, 2.6, -10.4, 7.6, -6, 5.4, -2, 1.6), 3);
+      e.fabric(fork, { color: 0x7d7796, weave: Weave.Silk, puff: 2, lift: 0.9, gloss: 0.6, shadow: 0.7 });
+      for (let i = -3; i <= 3; i++) e.line(-0.4, i * 0.2, -6.6 - Math.abs(i) * 0.95, i * 1.95, i % 2 ? 0xd6d3e2 : 0xa9a4bf, { w: 1.05, shadow: 0.25 });
+    },
+    'sprat/fin': (e) => {
+      e.satin(S.blob(S.pts(1.6, 0, -1, -4.2, -6, -7.6, -6.8, -4, -3.4, 0), 3), (_x, y) => mix(0xb9b2cc, 0x7d7796, clamp01(-y / 8)), 0.95, { w: 1.1, shadow: 0.5 });
+    },
+    'sprat/dash': (e) => {
+      for (const [y, l] of [[-4.6, 13], [0, 19], [4.6, 13]] as const) e.run(S.pts(-l, y, 0, y), 0xdfe6ee, { w: 1.5, len: 5, gap: 3 });
+    },
+  },
+  rig: (g, e, t, w) => {
+    const a = e.anim, k = e.animT, id = e.id, pace = Math.hypot(e.vx, e.vy), limp = e.stun > 0 && !e.strung;
+    g.flip = 1;
+    // Lies on the cloth pointing where it is going, wherever that is.
+    let ang = e.face, y = -4, sx = 1, sy = 1, glow = 0;
+    const f = a === 'dart' ? 38 : a === 'held' ? 27 : 10 + pace * 0.09, beat = Math.sin(t * f + id * 1.9);
+    let flick = beat * (a === 'dart' ? 0.5 : 0.62), yaw = -beat * 0.1;
+    if (a === 'flash') {
+      // Draws itself up, and all the sequins catch the light at once. It would be pretty if it were not about you.
+      const u = spring(k * 3.6, 1.2);
+      sx = 1 - 0.16 * u;
+      sy = 1 + 0.22 * u;
+      glow = 0.25 + 0.45 * Math.max(0, Math.sin(k * 26));
+      flick = Math.sin(t * 44 + id) * 0.42;
+    } else if (a === 'dart') {
+      sx = 1.2;
+      sy = 0.86;
+      glow = 0.25;
+    } else if (a === 'held') {
+      // A fish on a line.
+      const flop = Math.sin(t * 13 + id * 2.3);
+      ang += flop * 0.5;
+      y -= Math.abs(flop) * 5;
+      yaw = 0;
+      flick = -flop * 0.95;
+    } else if (wet(e, w)) ang += wag(t + id, 15, 0.3);
+    const c = Math.cos(ang), s = Math.sin(ang), at = (u: number, v: number): [number, number] => [c * u - s * v, y + s * u + c * v];
+    if (a === 'dart' && k < 0.8) g.part('sprat/dash', ...at(-20, 0), ang, 1 + Math.min(0.5, k * 2), 1, { a: 0.6 });
+    // Fins out to steer, flat to go.
+    const splay = a === 'dart' ? 0.5 : a === 'flash' ? -0.45 : 0, row = beat * 0.22;
+    g.part('sprat/tail', ...at(-13.4 * sx, 0), ang + yaw + flick, 1, limp ? 0.8 : 1, { glow });
+    g.part('sprat/fin', ...at(5, -3.4 * sy), ang + splay + row, 1, 1, { glow });
+    g.part('sprat/fin', ...at(5, 3.4 * sy), ang - splay + row, 1, -1, { glow });
+    g.part(limp ? 'sprat/belly' : id % 2 ? 'sprat/bodyA' : 'sprat/bodyB', 0, y, ang + yaw, sx, sy, { glow });
+  },
+};
+
 // ------------------------------------------------------------------ gull
 
 const gullArt: NonNullable<ArtPack['creatures']>[number] = {
@@ -861,15 +944,22 @@ const props: NonNullable<ArtPack['props']> = [
     id: 'bollard',
     recipes: {
       'prop/bollard': (e) => {
-        e.fabric(S.ellipse(0, 12, 21, 10.5), { color: 0x2f3e55, weave: Weave.Felt, puff: 6, lift: 1, shadow: 0.9 });
-        e.fabric(S.blob(S.pts(-13, 12, -12, -2, -11.4, -14, 11.4, -14, 12, -2, 13, 12, 0, 17), 5), { color: 0x35506f, weave: Weave.Felt, puff: 12, lift: 1.05, shadow: 0.6 });
-        // Three turns and a tail of somebody else's rope.
-        for (const [y, w] of [[7.4, 13.6], [2.6, 13], [-2, 12.6]] as const) e.satinPath(S.curve(S.pts(-w, y - 1.4, 0, y + 3.6, w, y - 1.4)), 5, (x, _y, r) => shade(mix(0xe6d9b8, 0xb59c6c, clamp01(Math.abs(x) / 15)), ((Math.floor((x + 40) / 3) % 2) - 0.5) * 0.07 + (r - 0.5) * 0.04), { w: 1.7, slant: 0.7 });
-        e.satinPath(S.curve(S.pts(12, 6, 18, 12, 15, 19, 21, 23)), 4.4, (x, _y, r) => shade(0xd3c194, ((Math.floor((x + 40) / 2.4) % 2) - 0.5) * 0.09 + (r - 0.5) * 0.04), { w: 1.6, slant: 0.7 });
-        e.fabric(S.ellipse(0, -15, 18.4, 9.6), { color: 0x2b3c55, weave: Weave.Felt, puff: 6, lift: 1, shadow: 0.9 });
-        e.fabric(S.ellipse(0, -17.6, 18, 9), { color: 0xe9dfc6, weave: Weave.Felt, puff: 7, lift: 1.05, shadow: 0.4 });
-        e.back(S.ellipse(0, -18, 11.6, 5.2), 0xb9a77e, { w: 1.2, closed: true });
-        e.satin(S.blob(S.pts(4, -13, 11, -14, 14, -11.6, 8, -10.6), 3), 0xa98a63, 0, { w: 1.2 });
+        const iron = 0x2f4560, dark = 0x22334a, light = 0x5b7a9c;
+        const rope = (x: number, _y: number, r: number): Rgb => shade(mix(0xe6d9b8, 0xb59c6c, clamp01(Math.abs(x) / 15)), ((Math.floor((x + 40) / 3) % 2) - 0.5) * 0.09 + (r - 0.5) * 0.04);
+        // Foot, bolted through the quay.
+        e.fabric(S.ellipse(0, 13, 22, 9.6), { color: dark, weave: Weave.Felt, puff: 5, lift: 1, shadow: 0.95 });
+        for (const x of [-16.4, -6, 6, 16.4]) e.bead(x, 14.6 + (1 - (x / 17) ** 2) * 4.2, 1.7, 0x8fa3ba);
+        // Waist.
+        e.fabric(S.blob(S.pts(-14, 13, -8.6, 6, -8, -8, 8, -8, 8.6, 6, 14, 13, 0, 17), 5), { color: iron, weave: Weave.Felt, puff: 10, lift: 1.05, shadow: 0.7 });
+        // Three turns and a tail of somebody else's rope, made fast round it.
+        e.satinPath(S.curve(S.pts(9, 6.4, 17, 9.4, 15.4, 16.6, 24, 20.4, 30, 18)), 4.6, rope, { w: 1.6, slant: 0.7, shadow: 0.8 });
+        for (const [y, w] of [[8.4, 12.8], [3.4, 11.8], [-1.4, 11]] as const) e.satinPath(S.curve(S.pts(-w, y - 1.6, 0, y + 3.8, w, y - 1.6)), 5.2, rope, { w: 1.7, slant: 0.7, shadow: 0.8 });
+        // The head: broad, domed, and polished by a hundred years of hawsers.
+        const cap = S.blob(S.pts(-24, -9, -21, -17, -11, -23, 0, -24.6, 11, -23, 21, -17, 24, -9, 16, -4.4, 0, -2.4, -16, -4.4), 6);
+        e.fabric(cap, { color: iron, weave: Weave.Felt, puff: 15, lift: 1.15, shadow: 1 });
+        e.satinPath(S.curve(S.pts(-22.4, -8.6, -13, -4.6, 0, -3.2, 13, -4.6, 22.4, -8.6)), 3.6, (x, _y, r) => shade(mix(0xefe6cf, 0xc9b88f, clamp01(Math.abs(x) / 22)), (r - 0.5) * 0.06), { w: 1.5, shadow: 0.4 });
+        e.paint(S.blob(S.pts(-14, -17.4, -6, -21.4, 2, -21.6, -1, -18, -9, -14.6), 5), (_x, _y, r) => mix(light, 0x9db6cc, r * 0.8), () => -0.3, { w: 1.3, len: 6, spacing: 1.7 });
+        e.back(S.curve(S.pts(-19, -13.6, -9, -9.6, 0, -8.6, 9, -9.6, 19, -13.6)), dark, { w: 1.1, len: 2.4 });
       },
     },
     draw: (g, p) => g.part('prop/bollard', 0, -4, wobble(p, 0.06)),
@@ -1336,6 +1426,6 @@ const extra: Record<string, Recipe> = {
 };
 
 export const HARBOUR_ART: ArtPack = {
-  creatures: [limpetArt, gullArt, anglerArt, doilyArt, congerArt, humpArt, hermitArt, bareArt, mooringArt],
+  creatures: [limpetArt, spratArt, gullArt, anglerArt, doilyArt, congerArt, humpArt, hermitArt, bareArt, mooringArt],
   props, hazards, extra,
 };

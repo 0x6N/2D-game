@@ -6,7 +6,7 @@ import type { Cinch } from '../../sim/cinch.ts';
 import type { Rng } from '../../core/rng.ts';
 import type { Layout } from '../layouts.ts';
 import { PROPS } from '../props.ts';
-import { THEATRE, THEATRE_PROPS, rope, sandbag, stageOf, threadOf } from '../enemies/theatre.ts';
+import { THEATRE, THEATRE_PROPS, rope, sandbag, stageOf } from '../enemies/theatre.ts';
 import { THEATRE_FLOOR, THEATRE_MOOD } from '../../art/floors_theatre.ts';
 import { clamp, damp, dist, len, lerp } from '../../core/math.ts';
 
@@ -63,35 +63,56 @@ const followspot = (w: World, rng: Rng): void => {
       vx = damp(vx, ((gx - me.x) / d) * v, 2.6, dt);
       vy = damp(vy, ((gy - me.y) / d) * v, 2.6, dt);
       const q = ww.arena.resolve(me.x + vx * dt, me.y + vy * dt, 40);
-      me.x = lamp.x = q.x;
-      me.y = lamp.y = q.y;
-      lamp.px = q.x;
-      lamp.py = q.y;
-      lamp.n['k'] = me.data;
+      me.x = q.x;
+      me.y = q.y;
+      // With the iris shut the lamp is pointing at the ceiling.
+      lamp.x = lamp.px = me.data > 0.35 ? q.x : 1e5;
+      lamp.y = lamp.py = q.y;
     },
   });
   st.spot = h;
   const inLight = (x: number, y: number): boolean => h.data > 0.5 && dist(x, y, h.x, h.y) < SPOT + 8;
   w.hooks.push({
     tally: (ww, t) => {
-      const a = threadOf(ww, t).anchor();
+      const a = t.thread.anchor();
       if (a && inLight(a.x, a.y)) t.final *= 1.5;
     },
     pull: (_w, c) => void (inLight(c.anchor.x, c.anchor.y) && lit.add(c)),
     knot: (ww, c) => {
       if (!lit.has(c)) return;
-      ww.emit({ e: 'sfx', id: 'applause', x: c.ax, y: c.ay, power: 0.55 + Math.min(0.5, c.n * 0.07) });
       ww.emit({ e: 'patch', id: 'followspot', x: c.ax, y: c.ay });
       ww.dropButtons(c.ax, c.ay, 1 + Math.floor(c.n / 3));
-      // Flowers, from the front row.
-      const front = ww.arena.h / 2 + 30;
-      for (let i = 0; i < Math.min(9, 2 + c.n); i++) {
-        const q = ww.arena.resolve(c.ax + rng.spread(80), c.ay + rng.spread(56), 14);
-        ww.hazard({ kind: 'th-bouquet', x: q.x, y: q.y, x2: c.ax + rng.spread(330), y2: Math.min(front, c.ay + 330), r: 0, dur: 6 + rng.next() * 2, dmg: 0, data: i + rng.next() });
-      }
+      ovation(ww, rng, c.ax, c.ay, Math.min(11, 2 + c.n), 0.55 + Math.min(0.5, c.n * 0.07));
       if (c.n >= 2) shut = 1.6;
     },
+    // The last tear shuts, and whoever is up there finds her straight away and stays on her.
+    clear: (ww) => {
+      const p = ww.player;
+      let x = h.data > 0.3 ? h.x : p.x, y = h.data > 0.3 ? h.y : p.y;
+      ww.hazard({
+        kind: 'th-spot', x, y, r: SPOT, dur: Infinity, dmg: 0, data: h.data,
+        tick: (me, w2, dt) => {
+          x = damp(x, p.x, 5, dt);
+          y = damp(y, p.y, 5, dt);
+          me.x = lamp.x = lamp.px = x;
+          me.y = lamp.y = lamp.py = y;
+          me.data = damp(me.data, 1, 5, dt);
+          void w2;
+        },
+      });
+      ovation(ww, rng, p.x, p.y, 14, 1);
+    },
   });
+};
+
+/** Flowers, from the front row. */
+const ovation = (w: World, rng: Rng, x: number, y: number, n: number, power: number): void => {
+  w.emit({ e: 'sfx', id: 'applause', x, y, power });
+  const front = w.arena.h / 2 + 30;
+  for (let i = 0; i < n; i++) {
+    const q = w.arena.resolve(x + rng.spread(108), y + rng.spread(76), 14);
+    w.hazard({ kind: 'th-bouquet', x: q.x, y: q.y, x2: x + rng.spread(330), y2: Math.min(front, y + 330), r: 0, dur: 4.4 + rng.next() * 1.6, dmg: 0, data: i + rng.next() });
+  }
 };
 
 // ------------------------------------------------------------------ scenery
@@ -123,7 +144,7 @@ const topple = (p: Prop, w: World, dy: number, power: number): void => {
     dir = near(1) >= near(-1) ? 1 : -1;
   }
   w.chalkLine(0, x, y, x, y + dir * TALL, WIDE, FALL);
-  w.emit({ e: 'sfx', id: 'creak', x, y, power: 0.9 });
+  w.emit({ e: 'sfx', id: 'tear_hit', x, y, power: 0.9 });
   let down = false;
   // Falling, it is above everybody; fallen, it is underneath them, and they have come through the canvas.
   const f = w.addProp(falling, x, dir > 0 ? y + TALL : y);
@@ -147,7 +168,7 @@ const topple = (p: Prop, w: World, dy: number, power: number): void => {
           if (Math.abs(q.x - x) < PANE.w && Math.abs(q.y - wy) < PANE.h) {
             // It has been done before, but it is always nice to see it.
             q.iframes = Math.max(q.iframes, 0.3);
-            ww.emit({ e: 'sfx', id: 'applause', x: q.x, y: q.y, power: 1 });
+            ovation(ww, ww.rng, q.x, q.y, 5, 1);
             ww.emit({ e: 'patch', id: 'window', x: q.x, y: q.y });
             ww.dropButtons(q.x, q.y, 6);
           } else ww.hurt(1, x, cy);
@@ -267,8 +288,15 @@ const furnish: BiomeDef['furnish'] = (w, spec, rng) => {
   }
   footlights(w, rng);
   followspot(w, rng);
+  // What is only painted on the floor stays there when everybody has gone home.
+  const fixtures = w.hazards.filter((h) => h.kind === 'th-socket' || h.kind === 'th-mark');
   // A flat with thread through it comes down toward wherever the thread ends.
   w.hooks.push({
+    clear: (ww) => {
+      for (const h of fixtures) ww.hazard({ kind: h.kind, x: h.x, y: h.y, r: h.r, dur: Infinity, dmg: 0, data: h.data });
+      for (const h of ww.hazards.slice()) if (h.kind === 'th-flatfall') ww.hazard({ kind: h.kind, x: h.x, y: h.y, x2: h.x2, y2: h.y2, r: 0, dur: Infinity, dmg: 0, data: h.data, t: Math.max(h.t, FALL + 0.2) });
+      for (const p of ww.props) if (p.def === falling) p.dead = true;
+    },
     pull: (ww, c, th) => {
       for (const b of th.beads) if (b.ent.etype === 'prop' && b.ent !== c.anchor.ent) {
         const p = b.ent as Prop;
@@ -307,5 +335,6 @@ export const theatre: BiomeDef = {
   ],
   elites: ['understudy', 'stagehand', 'critic'],
   furnish, layouts: LAYOUTS,
+  blooms: ['bloom/rosette', 'bloom/star', 'bloom/carnation', 'bloom/spray', 'bloom/spray'],
   music: 'theatre',
 };

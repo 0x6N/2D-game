@@ -5,7 +5,7 @@ import type { World } from '../../sim/world.ts';
 import type { Bead } from '../../sim/thread.ts';
 import { type Stroke, newStroke, pieces, strokeLength } from '../../sim/patterns.ts';
 import { clock, facePlayer, go, stop, wait, wander } from '../../sim/brain.ts';
-import { TAU, angleDiff, clamp, damp, dampAngle, dist, len, lerp, segDist2, segIntersect } from '../../core/math.ts';
+import { TAU, angleDiff, clamp, damp, dampAngle, dist, len, lerp, segDist2, segIntersect, segT } from '../../core/math.ts';
 
 // ------------------------------------------------------------------ shared
 
@@ -47,8 +47,8 @@ const lob = (e: Enemy, x1: number, y1: number, dur = 0.5): void => {
   e.toss = { x0: e.x, y0: e.y, x1, y1, dur };
 };
 
-/** How far the tide carries each of them, against 1 for a piece of lint. Whoever is not listed goes by weight. */
-export const DRIFT: Record<string, number> = { limpet: 0, conger: 0, 'conger-hump': 0, doily: 1.25, angler: 0.4, 'hermit-bare': 1.2, mooring: 0.35 };
+/** How far the tide carries each of them, against 1 for something that weighs nothing much. Whoever is not listed goes by weight. */
+export const DRIFT: Record<string, number> = { limpet: 0, sprat: 1.15, conger: 0, 'conger-hump': 0, doily: 1.25, angler: 0.4, 'hermit-bare': 1.2, mooring: 0.35 };
 
 // ------------------------------------------------------------------ limpet
 
@@ -92,7 +92,7 @@ function* nip(e: Enemy, w: World): Brain {
 
 /** Limpet: your thread is bait. It climbs aboard by itself, comes toward you, and gets fatter with every inch. */
 export const limpet: EnemyDef = {
-  id: 'limpet', name: 'Limpet', kind: 'button', hp: 7, r: 12, mass: 0.7, speed: 100, weight: 3, contact: 0, cost: 1, loot: 0.6,
+  id: 'limpet', name: 'Limpet', kind: 'button', hp: 7, r: 12, mass: 0.7, speed: 100, weight: 3, contact: 1, cost: 1, loot: 0.6,
   /** Along the thread, stitch by stitch, toward whoever is holding it. One you have put a needle through stays where you put it. */
   onHeld(e, w, _held, dt) {
     const n = e.n, p = w.player, th = w.thread, b = beadOf(w, e);
@@ -183,6 +183,129 @@ export const limpet: EnemyDef = {
       if (bait) go(e, w, bait.x - e.x, bait.y - e.y, e.def.speed * k * 1.3, 16);
       else go(e, w, p.x * (1 - side) - p.y * side, p.y * (1 - side) + p.x * side, e.def.speed * k, 16);
       yield;
+    }
+  },
+};
+
+// ------------------------------------------------------------------ sprat
+
+/** How near a line a shoal will come before it turns. */
+const SHY = 21;
+
+/** Bends a heading so that it runs along any laid thread it was about to cross. */
+const fence = (e: Enemy, w: World, vx: number, vy: number): { x: number; y: number; on: boolean } => {
+  const st = w.thread.strokes, n = st.length - (w.thread.drawing ? 1 : 0);
+  let bd = SHY * SHY, nx = 0, ny = 0;
+  for (let k = 0; k < n; k++) pieces(st[k]!, (ax, ay, bx, by) => {
+    const t = segT(e.x, e.y, ax, ay, bx, by), dx = e.x - (ax + (bx - ax) * t), dy = e.y - (ay + (by - ay) * t), d = dx * dx + dy * dy;
+    if (d >= bd) return;
+    bd = d;
+    nx = dx;
+    ny = dy;
+  });
+  const d = len(nx, ny);
+  if (d < 0.01) return { x: vx, y: vy, on: false };
+  nx /= d;
+  ny /= d;
+  const into = vx * nx + vy * ny, v = len(vx, vy);
+  if (into >= 0) return { x: vx, y: vy, on: true };
+  // Keep the pace, lose the direction. Straight at it, they pick the way they were already leaning.
+  let tx = vx - nx * into, ty = vy - ny * into;
+  const l = len(tx, ty);
+  if (l < v * 0.15) {
+    const sg = e.id % 2 ? 1 : -1;
+    tx = -ny * sg;
+    ty = nx * sg;
+  } else {
+    tx /= l;
+    ty /= l;
+  }
+  const off = (1 - d / SHY) * 0.8;
+  return { x: (tx + nx * off) * v, y: (ty + ny * off) * v, on: true };
+};
+
+/** Sprat: one of a shoal. They will not cross a line. They turn, all of them, and run along it, whichever side of it you are. */
+export const sprat: EnemyDef = {
+  id: 'sprat', name: 'Sprat', kind: 'steel', hp: 6, r: 10, mass: 0.35, speed: 122, weight: 3, contact: 1, cost: 1, loot: 0.5,
+  *brain(e, w) {
+    let hx = Math.cos(e.face), hy = Math.sin(e.face), think = 0, spin = e.id % 7 < 4 ? 1 : -1;
+    const steer = (tx: number, ty: number, v: number, grip: number): void => {
+      const l = len(tx, ty) || 1, f = fence(e, w, (tx / l) * v, (ty / l) * v), k = 1 - Math.exp(-(f.on ? 22 : grip) * w.dt);
+      e.vx += (f.x - e.vx) * k;
+      e.vy += (f.y - e.vy) * k;
+      if (len(e.vx, e.vy) > 8) e.face = Math.atan2(e.vy, e.vx);
+    };
+    while (true) {
+      if (e.strung) {
+        stop(e);
+        e.setAnim('held');
+        yield;
+        continue;
+      }
+      const p = w.toPlayer(e);
+      think -= w.dt;
+      if (think <= 0) {
+        think = 0.05;
+        // Where everyone is, which way everyone is going, and not on top of one another.
+        let cx = 0, cy = 0, ax = 0, ay = 0, sx = 0, sy = 0, n = 0, turn = 0;
+        for (const q of w.enemies) {
+          if (q === e || q.def !== e.def || q.strung || !loose(q)) continue;
+          const dx = q.x - e.x, dy = q.y - e.y, d = len(dx, dy);
+          if (d > 170 || d < 0.01) continue;
+          n++;
+          cx += dx;
+          cy += dy;
+          ax += q.vx;
+          ay += q.vy;
+          turn += q.n['spin'] ?? 0;
+          if (d < 24) {
+            sx -= dx / d;
+            sy -= dy / d;
+          }
+        }
+        if (n && Math.abs(turn) > 0.5) spin = Math.sign(turn);
+        if (e.n['wall']) spin = -spin;
+        e.n['spin'] = spin;
+        // Round you, and in a bit, and round you.
+        const k = clamp((p.d - 130) / 60, -0.8, 1);
+        hx = p.x * k - p.y * spin;
+        hy = p.y * k + p.x * spin;
+        if (n) {
+          const l = len(ax, ay) || 1;
+          hx += (cx / n) * 0.011 + (ax / l) * 0.9 + sx * 1.1;
+          hy += (cy / n) * 0.011 + (ay / l) * 0.9 + sy * 1.1;
+        }
+        const wob = Math.sin(clock(e) * 5 + e.id) * 0.35;
+        [hx, hy] = [hx - hy * wob, hy + hx * wob];
+      }
+      e.setAnim('swim');
+      steer(hx, hy, e.def.speed, 7);
+      yield;
+      // One of them has an idea, and then they have all had it.
+      const T = w.n['dart'] ?? -9;
+      if (w.t > T + 2.3 && p.d < 200 && w.mayStrike(e, 1.3)) w.n['dart'] = w.t;
+      if (w.t - (w.n['dart'] ?? -9) > 0.05 || w.toPlayer(e).d > 240) continue;
+      e.setAnim('flash');
+      const end = clock(e) + 0.5;
+      while (clock(e) < end && !e.strung) {
+        e.vx = damp(e.vx, 0, 9, w.dt);
+        e.vy = damp(e.vy, 0, 9, w.dt);
+        facePlayer(e, w, 16);
+        yield;
+      }
+      if (e.strung) continue;
+      e.setAnim('dart');
+      const q = w.toPlayer(e), a = Math.atan2(q.y, q.x) + w.rng.spread(0.16), dx = Math.cos(a), dy = Math.sin(a);
+      for (let gone = 0; gone < 250 && !e.strung && !e.n['wall']; gone += 305 * w.dt) {
+        steer(dx, dy, 305, 14);
+        yield;
+      }
+      e.setAnim('swim');
+      const rest = clock(e) + 0.6;
+      while (clock(e) < rest && !e.strung) {
+        steer(e.vx || dx, e.vy || dy, e.def.speed * 0.6, 4);
+        yield;
+      }
     }
   },
 };
@@ -586,7 +709,7 @@ function* cast(e: Enemy, w: World): Brain {
 
 /** Angler: does to you what you do to everyone else. But a line has two ends: cross his and it is him that is caught. */
 export const angler: EnemyDef = {
-  id: 'angler', name: 'Angler', kind: 'steel', hp: 22, r: 17, mass: 1.5, speed: 74, weight: 8, contact: 0, cost: 4, loot: 2,
+  id: 'angler', name: 'Angler', kind: 'fluff', hp: 22, r: 17, mass: 1.5, speed: 74, weight: 8, contact: 1, cost: 4, loot: 2,
   *brain(e, w) {
     e.n['out'] = e.n['got'] = 0;
     while (true) {
@@ -710,7 +833,7 @@ const turn = (e: Enemy, w: World): void => {
 
 /** Doily: a jellyfish crocheted for the back of a chair. Lunge at her and you leave by another door. */
 export const doily: EnemyDef = {
-  id: 'doily', name: 'Doily', kind: 'wing', hp: 20, r: 20, mass: 0.7, speed: 60, weight: 6, contact: 0, cost: 3, loot: 1.5, flying: true,
+  id: 'doily', name: 'Doily', kind: 'wing', hp: 20, r: 20, mass: 0.7, speed: 60, weight: 6, contact: 1, cost: 3, loot: 1.5, flying: true,
   *brain(e, w) {
     let bell = w.rng.range(0, 0.8);
     while (true) {
@@ -884,7 +1007,7 @@ function* surge(e: Enemy, w: World, di: number, dj: number, run: number): Brain 
 
 /** Conger: a running stitch with a face. It swims the seams. Go across it and you get a mouthful; go along it and you get the lot. */
 export const conger: EnemyDef = {
-  id: 'conger', name: 'Conger', kind: 'fluff', hp: 20, r: 15, mass: 1.6, speed: 122, weight: 5, contact: 0, cost: 5, loot: 2,
+  id: 'conger', name: 'Conger', kind: 'fluff', hp: 20, r: 15, mass: 1.6, speed: 122, weight: 5, contact: 1, cost: 5, loot: 2,
   *brain(e, w) {
     while (e.strung) yield;
     if (!eels.has(e)) {
@@ -1017,7 +1140,7 @@ export const conger: EnemyDef = {
 };
 
 export const hump: EnemyDef = {
-  id: 'conger-hump', name: 'Conger', species: 'conger', kind: 'fluff', hp: 8, r: 13, mass: 0.9, speed: 0, weight: 4, contact: 0, cost: 9, loot: 0.4,
+  id: 'conger-hump', name: 'Conger', species: 'conger', kind: 'fluff', hp: 8, r: 13, mass: 0.9, speed: 0, weight: 4, contact: 1, cost: 9, loot: 0.4,
   *brain() {
     while (true) yield;
   },
@@ -1050,7 +1173,7 @@ const swallowed = (e: Enemy, w: World): boolean => w.tears.some((t) => t.mending
 
 /** Hermit: thread goes round a cotton reel or through it. Round it, and he winds you in; you want through. */
 export const hermit: EnemyDef = {
-  id: 'hermit', name: 'Hermit', kind: 'button', hp: 30, r: 19, mass: 2.6, speed: 92, weight: 10, contact: 0, cost: 5, loot: 2.5, armor: 6, thread: 'over',
+  id: 'hermit', name: 'Hermit', kind: 'button', hp: 30, r: 19, mass: 2.6, speed: 92, weight: 10, contact: 1, cost: 5, loot: 2.5, armor: 6, thread: 'over',
   guard: (e, _w, dx, dy) => (threads(e.n['axle'] ?? 0, Math.atan2(dy, dx)) ? 'ok' : 'block'),
   *brain(e, w) {
     const n = e.n;
@@ -1376,4 +1499,4 @@ export const mooring: EnemyDef = {
   },
 };
 
-export const HARBOUR: EnemyDef[] = [limpet, gull, angler, doily, conger, hump, hermit, bare, mooring];
+export const HARBOUR: EnemyDef[] = [limpet, sprat, gull, angler, doily, conger, hump, hermit, bare, mooring];

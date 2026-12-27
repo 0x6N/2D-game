@@ -47,14 +47,14 @@ V = {  # bass on quavers 1 3 4 6      pah                     harp, low to high 
     'Gb':    ('Gb2 Db3 Gb2 Db3', ['Bb3', 'Db4', 'Gb4'], ['Gb3', 'Bb3', 'Db4', 'Gb4'], ['Bb3', 'Gb4'],      ['Db4', 'Bb4', 'Ab4']),
     'A7':    ('A2 E3 A2 C#3',  ['G3', 'C#4', 'E4'],   ['A3', 'C#4', 'E4', 'G4'],    ['C#4', 'G4'],         ['E4', 'C#5', 'B4']),
     'D':     ('D2 A2 D2 A2',   ['A3', 'D4', 'F#4'],   ['D3', 'A3', 'D4', 'F#4'],    ['D4', 'F#4'],         ['A3', 'F#4', 'E4']),
-    'D7sus': ('D2 A2 D2 A2',   ['A3', 'C4', 'G4'],    ['D3', 'A3', 'C4', 'D4'],     ['A3', 'C4'],          ['A3', 'G4', 'E4']),
+    'D7sus': ('D2 A2 D2 A2',   ['A3', 'C4', 'G4'],    ['D3', 'A3', 'C4', 'D4'],     ['A3', 'C4'],          ['A3', 'D4', 'C4']),
 }
 WAVES = ['Gm', 'F', 'Eb6', 'D7', 'Gm', 'C7/E', 'Cm/Eb', 'D7']         # the lament, twice, the second time by chromatic stairs
 STAIRS = ['Eb', 'Bb/D', 'Cm', 'Bb', 'Ab', 'Gm', 'D7/F#', 'Gm']        # an octave down, one step a bar
 SAGGING = ['Eb', 'Bb/D', 'Cm', 'Bb', 'Ab', 'Gb', 'D7/F#', 'Gm']       # and the last time, one of the steps has gone soft
 CHASE = ['Cm', 'F7', 'Bb', 'Eb', 'Am7b5', 'D7', 'Gm', 'G7', 'Cm', 'Cm', 'Eb', 'Eb', 'Gb', 'Gb', 'A7', 'D']
-FOG = ['Gm', 'Gm', 'Gm', 'F', 'F', 'Eb', 'Eb', 'D7', 'D7sus', 'D7sus']
-DOZE = ['Ab', 'Gm', 'D7/F#', 'Eb', 'D7sus', 'D7']
+FOG = ['Gm', 'Gm', 'Gm', 'F', 'F', 'Eb6', 'Eb6', 'D7', 'D7sus', 'D7sus']
+DOZE = ['Ab', 'Gm', 'D7/F#', 'Eb6', 'D7sus', 'D7']
 CH = WAVES + STAIRS + CHASE + FOG + WAVES + SAGGING + DOZE
 GUIDE = {17: ['C4', 'Eb4'], 18: ['A3', 'Eb4'], 19: ['Bb3', 'D4'], 20: ['G3', 'Eb4'], 21: ['G3', 'C4'], 22: ['F#3', 'C4'], 23: ['G3', 'Bb3'], 24: ['F3', 'B3']}  # what the pad holds in the chase
 STAGGER = (8, 15, 50, 57, 61)                                         # bars where everybody misses the same step: three crotchets
@@ -432,7 +432,7 @@ def transpose_q(seq, k):
 
 if __name__ == '__main__':
     c = build()
-    r = c.render()
+    r = c.render(workers=2)
     for k, x in r.items():
         y = c.crop(x)
         print(k, 'LUFS', round(lufs(y), 1), 'peak', round(float(np.abs(y).max()), 2), {a: float(v) for a, v in spectrum(y).items()})

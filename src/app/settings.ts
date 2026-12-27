@@ -68,3 +68,35 @@ export const loadJson = <T extends object>(k: string, fallback: () => T): T => {
   }
 };
 export const saveJson = (k: string, v: unknown): void => store.set(k, JSON.stringify(v));
+
+const KEYS = ['meta', 'run', 'settings'] as const;
+/** Everything there is to keep, as one line of text you can put somewhere safe. */
+export const exportSave = (): string => {
+  const o: Record<string, unknown> = { whipstitch: 1 };
+  for (const k of KEYS) {
+    const v = store.get(k);
+    if (v) o[k] = JSON.parse(v);
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(o));
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+};
+/** Returns false, and changes nothing, unless this really is one of ours. */
+export const importSave = (text: string): boolean => {
+  try {
+    const raw = atob(text.replace(/\s+/g, '')), o = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, (c) => c.charCodeAt(0)))) as Record<string, unknown>;
+    if (o['whipstitch'] !== 1 || typeof o['meta'] !== 'object' || o['meta'] === null || typeof (o['meta'] as { nights?: unknown }).nights !== 'number') return false;
+    for (const k of KEYS) {
+      if (o[k]) saveJson(k, o[k]);
+      else store.del(k);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
+export const wipeSave = (): void => {
+  store.del('meta');
+  store.del('run');
+};

@@ -18,14 +18,13 @@ import { moth } from './enemies/garden.ts';
 
 // ------------------------------------------------------------------ what the art needs to know
 
-export interface WashLine { x0: number; y0: number; x1: number; y1: number; /** 0 hung .. 1 lying down */ down: number; t: number; twang: number; pegs: { e: Enemy; u: number; until: number }[]; wash: Prop[] }
 export interface Twin { a: Tear | null; b: Tear | null; held: Tear | null; until: number; total: number }
 export interface Broom { on: boolean; t: number; /** 0 leaning in, 1 sweeping, 2 lifting */ phase: number; ang: number; x: number; y: number; half: number }
 export interface Sleeper { x: number; y: number; flip: number; limit: number; /** 0 fast asleep .. 1 wide awake */ awake: number; ear: number; paws: { x: number; y: number; t: number; lead: number; hit: boolean }[] }
 export interface Glass { ax: 'x' | 'turn'; th: Thread; x: number; y: number; aim: number; lunge: number }
 export interface RuleState {
   id: string;
-  lines?: WashLine[];
+  dots?: Dots | null;
   wind?: { ang: number; phase: 'calm' | 'warn' | 'blow'; t: number; k: number; sock: { x: number; y: number } };
   tugs?: { tear: Tear; prey: Enemy | null; t: number; rest: number }[];
   twins?: Twin[];
@@ -74,7 +73,7 @@ const spot = (w: World, spec: RoomSpec, rng: Rng, gap: number, others: readonly 
   let best = { x: 0, y: 0 }, bs = -Infinity;
   for (let i = 0; i < 90; i++) {
     const c = rng.pick(cells), x = c.x + rng.spread(56), y = c.y + rng.spread(56);
-    if (!w.arena.inside(x, y, 34)) continue;
+    if (!w.arena.inside(x, y, 46)) continue;
     let v = rng.next() * 30;
     for (const t of spec.tears) v += Math.min(0, dist(x, y, t.x, t.y) - 130);
     for (const q of w.props) v += Math.min(0, dist(x, y, q.x, q.y) - 74) * 1.5;
@@ -111,93 +110,213 @@ const lunged = (w: World, x0: number, y0: number, x1: number, y1: number): { x: 
   return h ? { x: x0 + (x1 - x0) * h.u, y: y0 + (y1 - y0) * h.u } : null;
 };
 
-// ------------------------------------------------------------------ washing day
+// ------------------------------------------------------------------ dot to dot
 
-/** Something off the line. Comes in on a thread, and is cloth again as soon as it lands. */
-export const washing: PropDef = {
-  id: 'washing', kind: 'fluff', r: 15, solid: false, fixed: false, weight: 3, mass: 0.6,
+/** Lazy daisy, worked in white, with a number beside it. */
+export const daisy: PropDef = {
+  id: 'daisy', kind: 'fluff', r: 14, solid: false, fixed: false, weight: 2, mass: 0.5,
   onLand: (p, w) => {
     p.dead = true;
-    w.emit({ e: 'sfx', id: 'puff', x: p.x, y: p.y });
+    sfx(w, 'puff', p.x, p.y);
   },
 };
-const washingDay = rule('washing-day', 'Washing Day', 'Whatever walks into a washing line is pegged to it. Lunge across one, and the whole line comes in on your thread.', [0, 1], 1.2, 1.2, (w, spec, st, rng) => {
-  const lines: WashLine[] = (st.lines = []), cells = w.arena.floorCells(), want = cells.length > 26 ? 3 : 2;
-  for (let k = 0; k < want; k++) {
-    let best: WashLine | null = null, bs = -1e9;
-    for (let i = 0; i < 160; i++) {
-      const c = rng.pick(cells), a = rng.spread(0.36), L = rng.range(130, 205), dx = Math.cos(a) * L, dy = Math.sin(a) * L;
-      const x = c.x + rng.spread(70), y = c.y + rng.spread(70);
-      if (!onCloth(w, x - dx, y - dy, x + dx, y + dy, 26)) continue;
-      let v = L * 0.2 + rng.next() * 40;
-      for (const t of spec.tears) v += Math.min(0, Math.sqrt(segDist2(t.x, t.y, x - dx, y - dy, x + dx, y + dy)) - 96) * 2;
-      for (const q of w.props) v += Math.min(0, Math.sqrt(segDist2(q.x, q.y, x - dx, y - dy, x + dx, y + dy)) - 46) * 2;
-      for (const l of lines) {
-        v += Math.min(0, dist(x, y, (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2) - 250) * 1.2;
-        if (segIntersect(x - dx, y - dy, x + dx, y + dy, l.x0, l.y0, l.x1, l.y1)) v -= 200;
+/** The prop that carries it about, so that it is drawn among the living. */
+export const friend: PropDef = { id: 'friend', r: 24, solid: false, fixed: true, weight: 1, mass: 1e6 };
+export type Picture = 'star' | 'fish' | 'snake' | 'bird';
+/**
+ * Where the daisies go, facing right, in units of one comfortable lunge. The last sits just short of the first, so that the line
+ * closes. Three of the four are a figure as well (star, cross, zigzag), whether or not anybody notices.
+ */
+export const PICTURES: Record<Picture, readonly (readonly [number, number])[]> = {
+  star: [...[0, 1, 2, 3, 4].map((i): [number, number] => [Math.sin((i * 4 * Math.PI) / 5) * 0.54, -Math.cos((i * 4 * Math.PI) / 5) * 0.54]), [-0.05, -0.38]],
+  fish: [[1.05, 0], [0.18, -0.42], [-0.62, 0.27], [-0.62, -0.27], [0.18, 0.42], [0.92, 0.07]],
+  snake: [[1.35, -0.28], [0.82, 0.3], [0.28, -0.3], [-0.26, 0.3], [-0.8, -0.3], [-1.32, 0.26]],
+  bird: [[0.94, -0.28], [0.28, -0.6], [-0.66, -0.2], [-0.05, 0.42], [0.6, 0.3], [0.83, -0.1]],
+};
+export const DOT = 184;
+/** Whatever it was, up and about. */
+export interface Friend { pic: Picture; x: number; y: number; ang: number; t: number; phase: 'rise' | 'go' | 'sew' | 'off'; tear: Tear | null; from: number; u: number; trail: number[]; a: number }
+export interface Dots { pic: Picture; x: number; y: number; flip: number; rot: number; pts: { x: number; y: number }[]; daisies: (Prop | null)[]; next: number; th: Thread | null; phase: 'grow' | 'open' | 'done'; t: number; friend: Friend | null }
+
+const dotToDot = rule('dot-to-dot', 'Dot to Dot', 'The daisies are numbered. Thread them in order, all on one thread, and whatever it turns out to be gets up and helps.', [0, 1], 1.5, 1.2, (w, spec, st, rng) => {
+  const deck = rng.shuffle(['star', 'fish', 'snake', 'bird'] as Picture[]);
+  let n = 0;
+  const hard = (): Prop[] => w.props.filter((p) => !p.dead && (p.def.hard || p.def.solid));
+  const lay = (): Dots | null => {
+    const pic = deck[n++ % deck.length]!, shape = PICTURES[pic], cells = w.arena.floorCells(), walls = hard(), p = w.player;
+    let best: Dots | null = null, bs = -Infinity;
+    for (let i = 0; i < 420; i++) {
+      const c = rng.pick(cells), x = c.x + rng.spread(80), y = c.y + rng.spread(80), flip = rng.chance(0.5) ? 1 : -1, rot = pic === 'star' ? rng.angle() : rng.spread(0.3), k = DOT * (i < 260 ? 1 : 0.86), a = Math.cos(rot), b = Math.sin(rot);
+      const pts = shape.map(([u, v]) => ({ x: x + (u * flip * a - v * b) * k, y: y + (u * flip * b + v * a) * k }));
+      if (!pts.every((q) => w.arena.inside(q.x, q.y, 28))) continue;
+      let v = rng.next() * 60 - Math.abs(dist(x, y, p.x, p.y) - 190) * 0.25;
+      for (const t of [...spec.tears.map((q) => ({ x: q.x, y: q.y, ang: q.ang, len: q.eyelets * EYELET_GAP + 24 }))]) {
+        const hx = Math.cos(t.ang) * t.len * 0.5, hy = Math.sin(t.ang) * t.len * 0.5;
+        for (const q of pts) v += Math.min(0, Math.sqrt(segDist2(q.x, q.y, t.x - hx, t.y - hy, t.x + hx, t.y + hy)) - 46) * 3;
+      }
+      for (const o of walls) for (let j = 0; j < pts.length; j++) {
+        const q = pts[j]!, r = pts[Math.min(pts.length - 1, j + 1)]!;
+        v += Math.min(0, Math.sqrt(segDist2(o.x, o.y, q.x, q.y, r.x, r.y)) - o.r - 20) * 5;
       }
       if (v > bs) {
         bs = v;
-        best = { x0: x - dx, y0: y - dy, x1: x + dx, y1: y + dy, down: 0, t: 0, twang: 0, pegs: [], wash: [] };
+        best = { pic, x, y, flip, rot, pts, daisies: pts.map(() => null), next: 0, th: null, phase: 'grow', t: 0, friend: null };
       }
     }
-    if (!best) break;
-    lines.push(best);
-    w.hazard({ kind: 'washline', x: best.x0, y: best.y0, x2: best.x1, y2: best.y1, r: 4, dur: Infinity, dmg: 0, data: k });
-  }
-  const hang = (l: WashLine): void => {
-    l.wash = l.wash.filter((p) => !p.dead && !p.yank && !p.strung);
-    for (const u of [rng.range(0.2, 0.38), rng.range(0.6, 0.8)].slice(l.wash.length)) {
-      const p = w.addProp(washing, lerp(l.x0, l.x1, u), lerp(l.y0, l.y1, u));
-      p.n['look'] = rng.int(0, 3);
-      p.n['hung'] = 1;
-      l.wash.push(p);
-    }
+    return best;
   };
-  for (const l of lines) hang(l);
-  return {
-    tick: (_w, dt) => {
-      const th = w.thread;
-      for (const l of lines) {
-        l.twang = Math.max(0, l.twang - dt * 1.6);
-        if (l.t > 0) {
-          // Down. Somebody has to put it all up again.
-          l.t -= dt;
-          l.down = clamp01(l.t > 0.5 ? l.down + dt * 5 : l.t * 2);
-          if (l.t <= 0 && !w.cleared) hang(l);
-          continue;
-        }
-        l.down = 0;
-        l.pegs = l.pegs.filter((q) => loose(q.e) && q.until > w.t);
-        for (const e of w.enemies) {
-          if (!loose(e) || e.tough || e.def.cost >= 6 || l.pegs.length >= 6 || (e.n['unpeg'] ?? 0) > w.t || l.pegs.some((q) => q.e === e)) continue;
-          if (segDist2(e.x, e.y, l.x0, l.y0, l.x1, l.y1) > (e.r * 0.4 + 5) ** 2) continue;
-          l.pegs.push({ e, u: segT(e.x, e.y, l.x0, l.y0, l.x1, l.y1), until: w.t + 6.5 });
-          e.n['unpeg'] = w.t + 9;
-          l.twang = 0.6;
-          sfx(w, 'snag', e.x, e.y);
-        }
-        for (const q of l.pegs) {
-          q.e.stun = Math.max(q.e.stun, 0.25);
-          q.e.x = lerp(q.e.x, lerp(l.x0, l.x1, q.u), 0.2);
-          q.e.y = lerp(q.e.y, lerp(l.y0, l.y1, q.u), 0.2);
-          q.e.kx = q.e.ky = 0;
-        }
-        const at = lunged(w, l.x0, l.y0, l.x1, l.y1);
-        if (!at || th.empty) continue;
-        // In it comes: everything on the line, in order, from one end to the other.
-        const k = th.strokes.length - 1, u = th.drawn, all: (Enemy | Prop)[] = [...l.pegs.map((q) => q.e), ...l.wash.filter((p) => !p.dead && !p.strung && !p.yank)];
-        all.sort((a, b) => segT(a.x, a.y, l.x0, l.y0, l.x1, l.y1) - segT(b.x, b.y, l.x0, l.y0, l.x1, l.y1));
-        all.forEach((e, i) => {
-          w.catch({ ent: e, how: 'snagged', k, u: u + i * 0.01, hx: e.x, hy: e.y, t: w.t });
-          w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
-        });
-        l.pegs = [];
-        l.wash = [];
-        l.twang = 1;
-        l.t = 6;
-        sfx(w, 'twang', at.x, at.y);
+  const plant = (d: Dots, i: number): void => {
+    const q = d.pts[i]!, p = w.addProp(daisy, q.x, q.y);
+    // Not yet: a needle goes past the ones whose turn it is not.
+    p.yank = -1;
+    p.n['num'] = i + 1;
+    d.daisies[i] = p;
+  };
+  /** The tear most in need of it. */
+  const worst = (): Tear | null => w.tears.filter((t) => t.open && !t.dead && !t.mending).sort((a, b) => b.strain - a.strain)[0] ?? null;
+  let rest = 1.1;
+  st.dots = null;
+  w.hazard({ kind: 'dots', x: 0, y: 0, dur: Infinity, dmg: 0 });
+  let body: Prop | null = null;
+  const befriend = (f: Friend, dt: number): boolean => {
+    f.t += dt;
+    if (f.phase !== 'rise') {
+      f.trail.unshift(f.x, f.y);
+      if (f.trail.length > 160) f.trail.length = 160;
+      for (const e of w.enemies) if (loose(e) && dist2(e.x, e.y, f.x, f.y) < (40 + e.r) ** 2) {
+        // Mind out.
+        if (e.stun < 0.5) sfx(w, 'land', e.x, e.y);
+        e.stun = Math.max(e.stun, 1.5);
+        e.kx += Math.cos(f.ang + 1.2) * 40;
+        e.ky += Math.sin(f.ang + 1.2) * 40;
       }
+    }
+    if (f.phase === 'rise') {
+      if (f.t > 0.6) {
+        f.phase = 'go';
+        f.t = 0;
+      }
+      return true;
+    }
+    if (f.phase === 'go') {
+      if (!f.tear || f.tear.dead || f.tear.mending) f.tear = worst();
+      const t = f.tear;
+      if (!t && (w.cleared || f.t > 7)) f.phase = 'off';
+      // To the nearer end of it; or round and round her until there is something to do.
+      const h = t ? t.len / 2 + 14 : 0, s = t && dist2(f.x, f.y, t.x - t.dx * h, t.y - t.dy * h) < dist2(f.x, f.y, t.x + t.dx * h, t.y + t.dy * h) ? -1 : 1, a = f.t * 3.4;
+      const tx = t ? t.x + t.dx * h * s : w.player.x + Math.cos(a) * 92, ty = t ? t.y + t.dy * h * s : w.player.y + Math.sin(a) * 78, d = dist(f.x, f.y, tx, ty);
+      const turn = angleDiff(f.ang, Math.atan2(ty - f.y, tx - f.x)), v = lerp(300, 560, clamp01(f.t * 2)) * (d < 90 ? 0.8 : 1);
+      f.ang += clamp(turn, -dt * (7 + f.t * 9), dt * (7 + f.t * 9));
+      f.x += Math.cos(f.ang) * v * dt;
+      f.y += Math.sin(f.ang) * v * dt;
+      if (t && d < 26) {
+        f.phase = 'sew';
+        f.t = f.u = 0;
+        f.from = s;
+      }
+      return true;
+    }
+    if (f.phase === 'sew') {
+      const t = f.tear!, was = f.u;
+      if (t.dead || t.mending) {
+        f.phase = f.t < 0.2 ? 'go' : 'off';
+        return true;
+      }
+      // In and out, in and out, from one end to the other.
+      f.u = clamp01(f.u + dt / 0.75);
+      const h = t.len / 2 + 14, m = t.eyelets.length, at = (u: number): [number, number] => {
+        const l = lerp(f.from * h, -f.from * h, u), o = Math.sin(u * Math.PI * m) * 24;
+        return [t.x + t.dx * l - t.dy * o, t.y + t.dy * l + t.dx * o];
+      };
+      const [x, y] = at(f.u), [bx, by] = at(Math.max(0, f.u - 0.02));
+      f.x = x;
+      f.y = y;
+      if (f.u > 0.02) f.ang = Math.atan2(y - by, x - bx);
+      for (let i = 0; i < m; i++) if (was < (i + 0.5) / m && f.u >= (i + 0.5) / m) {
+        const q = t.eyeletPos(f.from > 0 ? m - 1 - i : i);
+        w.emit({ e: 'stitch', x: q.x, y: q.y, tear: t, have: i + 1, need: m });
+      }
+      if (f.u >= 1) {
+        const k = t.maxStrain * 0.45;
+        if (t.strain <= k) w.mend(t, true, 0);
+        else ease(w, t, k);
+        f.phase = 'off';
+        f.t = 0;
+      }
+      return true;
+    }
+    f.x += Math.cos(f.ang) * 600 * dt;
+    f.y += Math.sin(f.ang) * 600 * dt;
+    f.a = clamp01(1.6 - f.t * 1.4);
+    return f.a > 0;
+  };
+  return {
+    strung: (_w, b) => {
+      const d = st.dots;
+      if (!d || d.phase !== 'open' || b.ent !== d.daisies[d.next]) return;
+      if (!d.next) d.th = w.thread;
+      d.next++;
+      const nx = d.daisies[d.next];
+      if (nx) {
+        nx.yank = 0;
+        sfx(w, 'pin_back', nx.x, nx.y, 0.7);
+        return;
+      }
+      // So that is what it was.
+      d.phase = 'done';
+      d.t = 0;
+      body = scenery(w, friend, d.x, d.y);
+      d.friend = { pic: d.pic, x: d.x, y: d.y, ang: d.rot + (d.flip < 0 ? Math.PI : 0), t: 0, phase: 'rise', tear: null, from: 1, u: 0, trail: [], a: 1 };
+      w.emit({ e: 'star', x: d.x, y: d.y });
+      sfx(w, 'notion', d.x, d.y);
+    },
+    tick: (_w, dt) => {
+      let d = st.dots ?? null;
+      if (!d) {
+        rest -= dt;
+        if (rest <= 0 && !w.cleared) st.dots = lay();
+        if (rest <= 0) rest = 3;
+        return;
+      }
+      d.t += dt;
+      if (d.phase === 'grow') {
+        d.pts.forEach((_, i) => {
+          if (!d!.daisies[i] && d!.t > i * 0.1) plant(d!, i);
+        });
+        if (d.t > d.pts.length * 0.1 + 0.15) {
+          d.phase = 'open';
+          d.daisies[0]!.yank = 0;
+        }
+      } else if (d.phase === 'open') {
+        // Pulled too soon, or cut, or lost: back to number one. They grow again; they are daisies.
+        if (d.next > 0 && w.thread !== d.th && w.fallen?.th !== d.th) {
+          for (let i = 0; i < d.next; i++) {
+            const p = d.daisies[i];
+            if (p && !p.yank && !p.strung) p.dead = true;
+            d.daisies[i] = null;
+          }
+          const nx = d.daisies[d.next];
+          if (nx) nx.yank = -1;
+          d.next = 0;
+          d.phase = 'grow';
+          d.t = -0.7;
+        }
+      } else {
+        if (d.friend) {
+          const go = befriend(d.friend, dt);
+          if (body) {
+            body.x = d.friend.x;
+            body.y = d.friend.y;
+            body.dead = !go;
+          }
+          if (!go) d.friend = body = null;
+        }
+        if (!d.friend && d.t > 3) {
+          d = st.dots = null;
+          rest = 4;
+        }
+      }
+      if (w.cleared && d && d.phase !== 'done') for (const p of d.daisies) if (p && p.yank === -1) p.dead = true;
     },
   };
 });
@@ -594,22 +713,26 @@ const looseThreads = rule('loose-threads', 'Loose Threads', 'The tears crawl abo
 // ------------------------------------------------------------------ spring clean
 
 const springClean = rule('spring-clean', 'Spring Clean', 'Lint, nothing but lint, and no end of it. It weighs half what it should, and somebody is sweeping.', [0, 3], 1.2, 1.25, (w, spec, st, rng) => {
-  const id = w.defs.has('lint') ? 'lint' : null;
+  const id = w.defs.has('lint') ? 'lint' : null, deep = clamp01((Math.log(Math.max(1, spec.hpScale)) / Math.log(1.1) - 2) / 13);
   everyTear(spec, (t) => {
     if (id) {
       const elite = t.burst.filter((q) => q.startsWith('*'));
       t.burst = [...elite, ...Array.from({ length: 9 }, () => id)];
       t.brood = [id];
     }
-    t.cap = 18;
-    t.gust = 7;
-    t.every = 3;
-    t.strain = Math.round((t.strain ?? 100) * 0.85);
+    t.cap = 16;
+    t.gust = 6;
+    t.every = 3.2;
+    t.strain = Math.round((t.strain ?? 100) * lerp(0.85, 0.46, deep));
   });
   const b: Broom = (st.broom = { on: false, t: 0, phase: 0, ang: 0, x: 0, y: 0, half: 150 });
   w.hazard({ kind: 'broom', x: 0, y: 0, dur: Infinity, dmg: 0 });
   let rest = 7, gone = 0, far = 0;
   return {
+    // Everything in here matches. If matching paid what it usually does nobody would ever do anything else.
+    stats: (s) => {
+      s.buttonGain *= 0.55;
+    },
     tick: (_w, dt) => {
       for (const e of w.enemies) if (e.def.id === 'lint' && !e.n['light']) {
         e.n['light'] = 1;
@@ -778,6 +901,10 @@ const mothNight = rule('moth-night', 'Moth Night', 'Moths, and one lamp. They wi
   const walk = inner.length >= 2 ? inner : cells, at = rng.pick(walk), prop = scenery(w, lamp, at.x, at.y), l = (st.lamp = { x: at.x, y: at.y, prop });
   let to: { x: number; y: number } = at, rest = 3, v = 0;
   return {
+    // One sort of thing, so everything matches; see Spring Clean.
+    stats: (s) => {
+      s.buttonGain *= 0.62;
+    },
     tick: (_w, dt) => {
       rest -= dt;
       const d = dist(l.x, l.y, to.x, to.y);
@@ -968,13 +1095,32 @@ const lookingGlass = rule('looking-glass', 'Looking-Glass', 'Whatever you sew on
   };
   const ax: Glass['ax'] = same((i, j) => [a.cols - 1 - i, j]) || !same((i, j) => [a.cols - 1 - i, a.rows - 1 - j]) ? 'x' : 'turn', M = (x: number, y: number): [number, number] => (ax === 'x' ? [-x, y] : [-x, -y]);
   const g: Glass = (st.glass = { ax, th: new Thread(), x: 0, y: 0, aim: 0, lunge: 0 });
-  // Tears come in pairs, one either side: what laces this one laces that one.
+  // Tears come in pairs, one either side: what laces this one laces that one. Both have to be on the cloth.
+  const rng = new Rng(spec.seed).fork('glass'), put: { x: number; y: number }[] = [];
   for (let i = 0; i + 1 < spec.tears.length; i += 2) {
-    const t = spec.tears[i]!, [x, y] = M(t.x, t.y), ang = ax === 'x' ? Math.PI - t.ang : t.ang;
-    if (Math.abs(t.x) < 130 && ax === 'x') t.x = t.x < 0 ? -140 : 140;
+    const t = spec.tears[i]!, half = (t.eyelets * EYELET_GAP + 24) / 2;
+    let best: { x: number; y: number; ang: number } | null = null, bs = -Infinity;
+    for (let k = 0; k < 260; k++) {
+      const c = rng.pick(w.arena.floorCells()), x = k ? c.x + rng.spread(80) : t.x, y = k ? c.y + rng.spread(80) : t.y, ang = k ? rng.pick([t.ang, 0.3, -0.3, Math.PI / 2, 1.1, -1.1]) : t.ang;
+      const [mx, my] = M(x, y), ma = ax === 'x' ? Math.PI - ang : ang;
+      if (ax === 'x' ? Math.abs(x) < 118 : Math.hypot(x, y) < 130) continue;
+      if (![[x, y, ang], [mx, my, ma]].every(([u, v, q]) => onCloth(w, u! - Math.cos(q!) * half, v! - Math.sin(q!) * half, u! + Math.cos(q!) * half, v! + Math.sin(q!) * half, 30))) continue;
+      let v = rng.next() * 30 - dist(x, y, t.x, t.y) * 0.12 + (k ? 0 : 40);
+      for (const q of [[x, y], [mx, my]] as const) {
+        v += Math.min(0, dist(q[0], q[1], spec.start.x, spec.start.y) - 180);
+        for (const o of put) v += Math.min(0, dist(q[0], q[1], o.x, o.y) - 230) * 2;
+        for (const o of w.props) if (o.def.solid) v += Math.min(0, dist(q[0], q[1], o.x, o.y) - 84) * 1.5;
+      }
+      if (v > bs) {
+        bs = v;
+        best = { x, y, ang };
+      }
+    }
+    if (!best) continue;
+    Object.assign(t, best);
     const [mx, my] = M(t.x, t.y);
-    if (dist(x, y, t.x, t.y) < 120) continue;
-    spec.tears[i + 1] = { ...spec.tears[i + 1]!, x: mx, y: my, ang, eyelets: t.eyelets, opensAt: 0, strain: Math.round((spec.tears[i + 1]!.strain ?? 100) * 0.8) };
+    put.push(best, { x: mx, y: my });
+    spec.tears[i + 1] = { ...spec.tears[i + 1]!, x: mx, y: my, ang: ax === 'x' ? Math.PI - t.ang : t.ang, eyelets: t.eyelets, opensAt: 0, strain: Math.round((spec.tears[i + 1]!.strain ?? 100) * 0.8) };
   }
   spec.concurrency = Math.max(2, spec.concurrency);
   w.hazard({ kind: 'glass', x: 0, y: 0, dur: Infinity, dmg: 0 });
@@ -1092,6 +1238,6 @@ const lookingGlass = rule('looking-glass', 'Looking-Glass', 'Whatever you sew on
 // ------------------------------------------------------------------ the list
 
 export const RULE_DEFS: RuleDef[] = [
-  washingDay, mothNight, springClean, heavyWeather, tugOfWar, lookingGlass, twins, heirloomChina, looseThreads, patience, somebodysSleeping, lightsOut,
+  dotToDot, mothNight, springClean, heavyWeather, tugOfWar, lookingGlass, twins, heirloomChina, looseThreads, patience, somebodysSleeping, lightsOut,
 ];
 void (null as unknown as Hazard);

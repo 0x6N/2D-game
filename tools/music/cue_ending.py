@@ -163,12 +163,12 @@ def build():
     harp = c.track('main', 'harp', gain=-6, pan=-0.45, send=0.42, vel_human=4)
     vc = bite(c.track('main', 'cello', gain=-1, pan=0.24, send=0.42, human=0.014, delay=-0.02), 1200, -1200)
     vln = c.track('main', 'violin', gain=0, pan=-0.2, send=0.45, human=0.014, delay=-0.03)
-    ob = c.track('main', 'oboe', gain=-7, pan=0.2, send=0.42, human=0.012)
+    ob = c.track('main', 'oboe', gain=-4.5, pan=0.2, send=0.42, human=0.012)
     cl = c.track('main', 'clarinet', gain=-4, pan=-0.12, send=0.42, human=0.014)
     hn = c.track('main', 'horns', gain=-2, pan=-0.3, send=0.55, human=0.012)
     acc = c.track('main', 'accordion', gain=-10, pan=0.3, send=0.35, human=0.010)
     man = c.track('main', 'mandolin', gain=-8, pan=-0.38, send=0.3, human=0.008)
-    v1 = bite(c.track('main', 'vfast', gain=0.5, pan=-0.3, send=0.5, human=0.010, delay=-0.03), 1500, -1200)
+    v1 = bite(c.track('main', 'vfast', gain=2.0, pan=-0.3, send=0.5, human=0.010, delay=-0.03), 1500, -1200)
     v2 = c.track('main', 'v2slow', gain=-5, pan=-0.14, send=0.5, human=0.010, delay=-0.10)
     va = c.track('main', 'vaslow', gain=-6, pan=0.16, send=0.5, human=0.010, delay=-0.10)
     vam = bite(c.track('main', 'vafast', gain=-8, pan=0.2, send=0.3, human=0.008))
@@ -225,7 +225,7 @@ def build():
     # ---------------------------------------------------------------------------------- B: the pit, one chair at a time
     sing(fl, L(17), LULLABY_B, v=[(0, 86), (2, 98), (5, 90), (9, 94), (12, 84), (14, 102), (17, 96), (21, 100), (23, 104)], bloom=0.10)
     sing(vln, L(21), 'D5:1 F5:1 Bb5:1 A5:2 F5:1 G5:1.5 F5:0.5 E5:1 E5:2', v=[(0, 64), (3, 82), (9, 92), (11, 104)])
-    sing(ob, L(23), 'G5:1.5 F5:0.5 E5:1 E5:2', v=[(0, 70), (5, 92)])
+    sing(ob, L(23), 'G5:1.5 F5:0.5 E5:1 E5:2', v=[(0, 58), (5, 78)])
     for k, b1, b3 in [(17, 'F2', 'C2'), (18, 'E2', 0), (19, 'D2', 'A1'), (20, 'C2', 0), (21, 'Bb1', 'F2'), (22, 'A1', 'C2'), (23, 'G1', 'Bb1'), (24, 'A1', 0)]:
         strike(ab, L(k), 1.6, b1, 80 + (k > 20) * 8)
         if b3:
@@ -248,10 +248,10 @@ def build():
     voices(hn, L(21), [(3, 'Bb3 D4'), (3, 'A3 C4'), (3, 'Bb3 D4'), (1.9, 'A3 C#4')], v=[(0, 46), (6, 58), (9, 68), (11, 94)])
 
     # ---------------------------------------------------------------------------------- A": not the tutti. Verse and bridge at once
-    sing(vc, L(25) - 1, up(LULLABY_A1, -12), v=[(0, 54), (1.5, 67), (4.5, 66), (7.5, 65), (10, 68), (12, 62)], bloom=0.10, vib=24)
-    sing(vc, L(29) - 1, up(LULLABY_A2_OPEN, -12), v=[(0, 63), (1.5, 78), (4.5, 78), (7.5, 85), (11, 98)], bloom=0.10, vib=24)
+    sing(vc, L(25) - 1, up(LULLABY_A1, -12), v=[(0, 52), (1.5, 64), (4.5, 62), (7.5, 61), (10, 64), (12, 59)], bloom=0.10, vib=24)
+    sing(vc, L(29) - 1, up(LULLABY_A2_OPEN, -12), v=[(0, 60), (1.5, 74), (4.5, 74), (7.5, 80), (11, 94)], bloom=0.10, vib=24)
     slide(vc, L(25), 'A3', 120)
-    sing(fl, L(25), 'C5:1 F5:0.5 G5:0.5 A5:1 ' + drop(LULLABY_B, 3), v=[(0, 64), (2, 76), (5, 71), (8, 76), (12, 68), (14, 86), (17, 82), (21, 96), (23, 104)], bloom=0.10)
+    sing(fl, L(25), 'C5:1 F5:0.5 G5:0.5 A5:1 ' + drop(LULLABY_B, 3), v=[(0, 70), (2, 84), (5, 79), (8, 84), (12, 76), (14, 94), (17, 90), (21, 100), (23, 105)], bloom=0.10)
     for k, s in enumerate(['A5 F6 E6 A5 F6 E6', 'G5 E6 D6 G5 E6 D6', 'F5 D6 C6 G5 D6 E6', 'E5 C#6 A5 G5 E6 C#6', 'A5 F6 E6 A5 F6 D6', 'A5 F6 C6 A5 F6 D6', 'G5 E6 C6 B5 E6 D6', 'A5 E6 C#6 A5 r r']):
         arp(box, L(25 + k), s, v=46 + k * 2, ring=0.45, first=7)
     for k, s in enumerate(['D2 r G2', 'C2 r F2', 'Bb1 r E2', 'A1 C#2 E2', 'F2 r G2', 'A2 r D3', 'C3 r B2', 'A2 r r']):              # down by fifths; then up the stairs
@@ -271,15 +271,16 @@ def build():
     # ---------------------------------------------------------------------------------- A''': everyone, and the parts exchanged
     A3 = [(0, 76), (1.5, 87), (4.5, 84), (7.5, 84), (10, 87), (12, 85)]
     A4 = [(0, 80), (1.5, 91), (4.5, 88), (7.5, 88), (10.5, 93), (12, 82)]
-    for tr, k, dv in [(v1, 12, 0), (vln, 0, 0), (fl, 12, -14), (ob, 0, 0), (cel, 12, 0)]:
+    for tr, k, dv in [(v1, 12, 0), (vln, 0, 10), (fl, 12, -10), (ob, 0, 0), (cel, 12, 6)]:
         sing(tr, L(33) - 1, up(LULLABY_A1, k), v=[(x, y + dv) for x, y in A3])
         sing(tr, L(37) - 1, up(LULLABY_A2_OPEN, k), v=[(x, y + dv) for x, y in A4])
     for k in (0, 12):
         sing(pno, L(33) - 1, up(LULLABY_A1, k), v=[(0, 66), (12, 74)])
         sing(pno, L(37) - 1, up(LULLABY_A2_OPEN, k), v=[(0, 74), (12, 82)])
+    sing(tp, L(37) - 1, LULLABY_A2_OPEN, v=[(0, 60), (1.5, 78), (7.5, 76), (10.5, 84), (12, 74)])                  # the star comes in for the high note
     slide(vln, L(37), 'A4', 100)
     bridge = 'C4:1 F4:1 A4:1 G4:2 D4:1 F4:1.5 G4:0.5 A4:1 E4:3 D4:1 F4:1 Bb4:1 A4:2 F4:1 G4:1.5 F4:0.5 E4:1 E4:2'      # LULLABY_B an octave down, one note bent
-    for tr, dv in [(hn, 0), (vc, -6), (cl, -6)]:
+    for tr, dv in [(hn, -5), (vc, -14), (cl, -8)]:
         sing(tr, L(33), bridge, v=[(0, 80 + dv), (2, 87 + dv), (6, 82 + dv), (11, 80 + dv), (14, 89 + dv), (17, 85 + dv), (23, 90 + dv)], bloom=0.06)
     walk = [(2, 'D2'), (1, 'C#2'), (2, 'C2'), (1, 'B1'), (3, 'Bb1'), (1, 'A1'), (0.5, 'B1'), (0.5, 'C#2'), (0.5, 'D2'), (0.5, 'E2'), (2, 'F2'), (1, 'G1'), (2, 'A1'), (1, 'D2'), (2, 'G1'), (1, 'G#1'), (2, 'A1')]
     f = [(0, 71), (6, 76), (12, 80), (15, 79), (23, 86)]
@@ -309,17 +310,17 @@ def build():
     # ---------------------------------------------------------------------------------- where it stops. And goes on.
     sing(bird, L(41) + 1, call, v=[(0, 80), (1, 86), (2, 98)], fall=1.0)
     end = 'F#5:1.5 E5:0.5 D5:1 E5:1 C#5:2 D5:3'                 # LULLABY_END, in the light
-    for tr, k, dv in [(v1, 12, 0), (vln, 0, 0), (fl, 12, -8), (ob, 0, 0), (cel, 12, 0)]:
+    for tr, k, dv in [(v1, 12, 0), (vln, 0, 0), (fl, 12, -4), (ob, 0, 0), (cel, 12, 4)]:
         sing(tr, L(42), up(end, k), v=[(0, 105 + dv), (3, 103 + dv), (4, 106 + dv), (6, 106 + dv), (7, 84 + dv), (9, 58)], fall=0.6)
-    sing(tp, L(42), end, v=[(0, 90), (4, 92), (6, 92), (7, 66), (9, 36)], fall=0.5)
+    sing(tp, L(42), end, v=[(0, 102), (4, 104), (6, 102), (7, 70), (9, 36)], fall=0.5)
     for k in (0, 12):
         sing(pno, L(42), up(end, k), v=[(0, 96), (6, 96)])
     sing(gl, L(42), up(end), v=[(0, 88), (3, 84), (6, 88)])
-    sing(hn, L(42), 'D4:1 F#4:1 A4:1 G4:1 A4:1 G4:1 E4:1 F#4:3', v=[(0, 100), (5, 104), (6, 98), (7, 98), (8, 80), (10, 46)], fall=0.4)     # the bridge again, D F# A G; then the third, late
+    sing(hn, L(42), 'D4:1 F#4:1 A4:1 G4:1 A4:1 G4:1 E4:1 F#4:3', v=[(0, 92), (5, 96), (6, 92), (7, 98), (8, 80), (10, 46)], fall=0.4)     # the bridge again, D F# A G; then the third, late
     for t, ps, v in [(L(42), 'A1 A2 E3', 88), (L(42) + 2, 'B1 B2 F#3', 84), (L(43), 'E2 B2 G3', 84), (L(43) + 1, 'A1 A2 G3', 90), (L(44), 'D1 D2 A2', 96)]:
         for p in ps.split():
             strike(pno, t, 0.95 if t == L(42) + 2 else 1.9, p, v - 8)
-    swell = [(0, 26), (0.95, 92), (1, 104), (4, 100), (7, 106), (8, 90), (10, 52), (13, 48), (16, 50), (19, 44), (22, 32), (25, 12)]
+    swell = [(0, 26), (0.95, 92), (1, 104), (4, 100), (7, 106), (8, 90), (10, 52), (12, 46), (13, 40), (16, 42), (19, 40), (22, 30), (25, 12)]
     voices(cb, L(41) + 2, [(3, 'A1'), (1, 'B1'), (1, 'E2'), (2, 'A1'), (18, 'D2')], v=swell)
     voices(vcs, L(41) + 2, [(3, 'A2'), (1, 'B2'), (1, 'E3'), (2, 'A2'), (18, 'D3')], v=swell)
     voices(va, L(41) + 2, [(1, 'G3'), (2, 'A3'), (1, 'F#3'), (3, 'G3'), (6, 'A3'), (3, 'D4'), (3, 'E4'), (6, 'D4')], v=swell)
@@ -339,12 +340,12 @@ def build():
         strike(timp, t, 2, p, v)
 
     # ---------------------------------------------------------------------------------- D major. D C B Bb A, for the last time
-    sing(vc, L(44) + 2, 'A3:1 F#4:1.5 E4:0.5 C4:1 B3:3 Bb3:3 A3:4', v=[(0, 62), (2, 84), (4, 74), (7, 62), (10, 58), (13, 48), (14, 28)], bloom=0.10, fall=0.3, vib=22)
+    sing(vc, L(44) + 2, 'A3:1 F#4:1.5 E4:0.5 C4:1 B3:3 Bb3:3 A3:4', v=[(0, 62), (2, 84), (4, 72), (5, 56), (7, 52), (10, 50), (13, 44), (14, 28)], bloom=0.10, fall=0.3, vib=22)
     slide(vc, L(45), 'A3', 130)
     arp(harp, L(45), 'D3 A3 C4 F#4 A4 r', v=[(0, 58), (3, 48)], ring=1.0)
     arp(harp, L(46), 'D3 G3 B3 D4 G4 r', v=[(0, 52), (3, 44)], ring=1.0)
-    sing(box, L(46), up(end), v=[(0, 98), (3, 90), (5, 86), (6, 88)])
-    sing(cel, L(46), end, v=[(0, 62), (6, 54)])
+    sing(box, L(46), up(end), v=[(0, 116), (3, 108), (5, 102), (6, 104)])
+    sing(cel, L(46), end, v=[(0, 80), (3, 74), (6, 72)])
     arp(harp, L(48), 'D3 A3 D4 F#4 A4 D5', v=[(0, 50), (3, 40)], ring=3, damp=9)
     sing(bird, L(49), call, v=[(0, 62), (1, 66), (2, 58)], fall=0.3)
 

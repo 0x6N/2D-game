@@ -143,7 +143,8 @@ export class UI {
       return a === 'back';
     }
     if (a === 'ok') {
-      if (inside && inside.tagName !== 'BUTTON') inside.click();
+      if (inside) inside.click();
+      else this.focusables(top.el)[0]?.focus({ preventScroll: true });
       return true;
     }
     const list = this.focusables(top.el);

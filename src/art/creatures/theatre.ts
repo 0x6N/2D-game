@@ -53,11 +53,16 @@ const sequin: CreatureArt = {
       eye(e, 3.6, -0.4, 1.9);
       e.stem(S.curve(S.pts(-2.6, 4.2, 0, 5.8, 2.6, 4.2)), P.ink, { w: 1.3 });
     },
+    // Five feathers in a fan, each with somewhere better to be.
     'sequin/plume': (e) => {
-      const f = S.blob(S.pts(0, 1, -5, -5, -5.4, -12, 0, -17, 6, -14.5, 5, -6), 6);
-      e.paint(f, (x, y, r) => mix(0xefe8f4, 0x9488b0, clamp01((y + 17) / 17) + (r - 0.5) * 0.35), (x) => -1.57 + x * 0.12, { w: 1.6, len: 6.5, gloss: 0.3 });
-      e.stem(S.curve(S.pts(0, 1, -0.4, -7, 1.6, -14)), 0x6b5f82, { w: 1 });
-      e.knot(0, 1, 2, P.violet);
+      for (const [i, a] of [[0, -1.05], [4, 1.05], [1, -0.55], [3, 0.55], [2, 0]] as const) {
+        const L = 15 - Math.abs(a) * 3, x1 = Math.sin(a) * L, y1 = -Math.cos(a) * L, c = i % 2 ? 0xd9cfe8 : 0xf3eef6;
+        e.paint(S.blob(S.pts(0, 0, x1 * 0.5 - Math.cos(a) * 2.6, y1 * 0.5 - Math.sin(a) * 2.6, x1 - Math.cos(a) * 3.2, y1 - Math.sin(a) * 3.2, x1 * 1.16, y1 * 1.16, x1 + Math.cos(a) * 3.2, y1 + Math.sin(a) * 3.2, x1 * 0.5 + Math.cos(a) * 2.6, y1 * 0.5 + Math.sin(a) * 2.6), 5),
+          (x, y, r) => mix(c, 0x8f82ac, clamp01(1 - Math.hypot(x, y) / 13) * 0.9 + (r - 0.5) * 0.3), (x) => a - 1.57 + x * 0.05, { w: 1.5, len: 5, gloss: 0.3, shadow: 0.45 });
+        e.knot(x1 * 1.1 + Math.cos(a) * 1.6, y1 * 1.1 + Math.sin(a) * 1.6, 1.7, c);
+      }
+      e.knot(0, -0.6, 2.4, 0x7d6aa6);
+      e.bead(0, -0.8, 1.2, 0xc7ccd8);
     },
     'sequin/leg': (e) => {
       e.satinPath(S.pts(0, 0, 0, 8.6), 3, 0xe3dbe6, { w: 1.2 });
@@ -1030,6 +1035,7 @@ const props: PropArt[] = [
     },
   },
   { id: 'th-spotlight', recipes: {}, shadow: 0, light: [225, 0xffe2ae, 1.5], draw: () => undefined },
+  { id: 'th-gaze', recipes: {}, shadow: 0, light: [165, 0xb4d8ff, 1.15], draw: () => undefined },
   {
     id: 'th-steed', shadow: 1.6, light: [170, 0xffe2ae, 0.7],
     recipes: {
@@ -1095,7 +1101,7 @@ const hazards: HazardArt[] = [
       const k = h.data;
       if (k < 0.02) return;
       const R = SPOT * k, hot = inLight(w, h), ox = noise1(t * 1.7, 3) * 1.6, oy = noise1(t * 1.7, 4) * 1.6;
-      for (const [q, a] of [[1, 0.07], [0.82, 0.05], [0.58, 0.05]] as const) g.part('spot/pool', ox, oy, 0, (R / 48) * q, undefined, { a: a * (hot ? 1.6 : 1), glow: hot ? 1.5 : 1.25 });
+      for (let q = 0; q < 5; q++) g.part('spot/pool', ox, oy, 0, (R / 48) * (1 - q * 0.045), undefined, { a: 0.03 * (hot ? 1.7 : 1), glow: hot ? 1.5 : 1.25 });
       const n = 26;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * TAU + t * (hot ? 0.9 : 0.12), x = ox + Math.cos(a) * R, y = oy + Math.sin(a) * R;
@@ -1236,7 +1242,7 @@ const hazards: HazardArt[] = [
     draw: (g, h, t, w) => {
       const k = pop(h.t, 0.3), a = w.thread.anchor(), n = w.thread.tally, on = !!a && !!n && n.beads > 0 && watched(h, a.x, a.y), like = on && n.patterns.length > 0;
       // Two rounds of cold light with no line between them.
-      for (const s of [-1, 1]) for (const [q, a] of [[1, 0.09], [0.72, 0.06]] as const) g.part('stare/lens', s * SPREAD, 0, 0, (LENS / 29) * k * q, undefined, { a, glow: on && !like ? 1.7 : 1.05 });
+      for (const s of [-1, 1]) for (let q = 0; q < 3; q++) g.part('stare/lens', s * SPREAD, 0, 0, (LENS / 29) * k * (1 - q * 0.07), undefined, { a: 0.045, glow: on && !like ? 1.8 : 1.1 });
       const gap = Math.acos(SPREAD / LENS), m = 15;
       for (const s of [-1, 1]) for (let i = 0; i < m; i++) {
         // The rim, less the part inside the other round.
@@ -1261,7 +1267,7 @@ const hazards: HazardArt[] = [
       const i = Math.floor(h.data), late = i * 0.05, k = clamp01((h.t - late) / 0.6), x0 = h.x2 - h.x, y0 = h.y2 - h.y, z = Math.sin(k * Math.PI) * 120, a = clamp01((h.dur - h.t) / 0.7);
       if (h.t < late) return;
       const b = k >= 1 ? Math.exp(-(h.t - late - 0.6) * 8) * Math.abs(Math.sin((h.t - late) * 16)) * 8 : 0;
-      g.part(`posy/${i % 3}`, lerp(x0, 0, k), lerp(y0, 0, k) - z - b, (h.data % 1) * 6 + (1 - k) * 9, 0.9, 0.9, { a: a * clamp01((h.t - late) * 12) });
+      g.part(`posy/${i % 3}`, lerp(x0, 0, k), lerp(y0, 0, k) - z - b, (h.data % 1) * 6 + (1 - k) * 9, 1.12, 1.12, { a: a * clamp01((h.t - late) * 12) });
     },
   },
   {
@@ -1305,7 +1311,34 @@ const say = (...lines: number[][]): Recipe => (e) => {
   for (const c of [0x2a2440, P.ice]) for (const l of lines) e.stem(S.curve(l), c, { w: c === P.ice ? 2 : 4.4, shadow: c === P.ice ? 0 : 0.4, gloss: 0.3 });
 };
 
+/** What comes up round a mended tear in here: rosettes, stars, and the flowers people throw. */
+const BLOOMS: Record<string, Recipe> = {
+  'bloom/rosette': (e) => {
+    for (const s of [-1, 1]) e.satin(S.pts(s * 1, 3, s * 7, 4, s * 8.4, 16, s * 5, 13.4, s * 2, 16), 0x5f8a94, 1.4, { w: 1.5, gloss: 0.8 });
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU;
+      e.satin(S.leaf(Math.cos(a) * 3.4, Math.sin(a) * 3.4, 8, 4.6, a, 0.7), i % 2 ? 0x7fa9b4 : 0xe9dcc3, a + 1.57, { w: 1.4, gloss: 0.8 });
+    }
+    e.button(0, 0, 4.6, 0xf0c969, 2, 0.4, 0xfff4e2);
+  },
+  'bloom/star': (e) => {
+    e.fabric(S.star(0, 0, 11, 5, 5, -1.2), { color: 0xe6cf8c, weave: Weave.Silk, puff: 5, lift: 1.1, gloss: 1, shadow: 0.7 });
+    e.back(S.star(0, 0, 9, 4, 5, -1.2), 0xb99a52, { w: 1.1, closed: true });
+  },
+  'bloom/carnation': (e) => {
+    e.stem(S.curve(S.pts(0, 15, -1.6, 8, 0, 1)), 0x5f8a48, { w: 1.9 });
+    e.satin(S.leaf(-1, 11, 9, 3.6, -2.6), 0x86a866, 1, { w: 1.5 });
+    e.satin(S.leaf(-0.6, 9, 9, 3.6, -0.5), 0x7b9f5c, 1, { w: 1.5 });
+    for (const [R, n, c] of [[9.4, 13, 0xd98aa8], [6.6, 10, 0xe9a9bf], [3.8, 7, 0xf6d6e0]] as const) for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + R;
+      e.satin(S.leaf(0, -2, R, 4.2, a, 0.78), shade(c, (e.rnd() - 0.5) * 0.06), a + 0.4, { w: 1.4 });
+    }
+  },
+  'bloom/spray': (e) => void e.sprig(S.curve(S.pts(-12, 7, -2, 2, 12, -7)), 0x5f8a58, 0x8fb08a, { leafLen: 11, every: 7, w: 1.8 }),
+};
+
 export const THEATRE_ART: ArtPack = {
+  extra: BLOOMS,
   creatures: [sequin, wig, dove, understudy, dancer, horse, horsefront, horseback, prompter, stagehand, critic],
   props, hazards,
   shots: [

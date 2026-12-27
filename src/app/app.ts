@@ -2,7 +2,7 @@
 import { Renderer } from '../gfx/renderer.ts';
 import { Snapshots } from '../gfx/snapshot.ts';
 import { registerArt } from '../art/registry.ts';
-import { UI } from '../ui/kit.ts';
+import { UI, h } from '../ui/kit.ts';
 import { Input } from './input.ts';
 import { type Settings, defaultSettings, loadJson, saveJson } from './settings.ts';
 import type { RunState } from '../run/types.ts';
@@ -56,7 +56,23 @@ export class App {
     this.apply();
     this.resize();
     window.addEventListener('resize', () => this.resize());
+    const away = (): void => {
+      if (!this.manual && !this.autopilot && !this.ui.modal && !this.busy) this.scene?.pause?.();
+    };
+    window.addEventListener('blur', away);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) away();
+      this.audio.sleep(document.hidden);
+    });
+    // The graphics can be taken away at any time (a driver restart, a tablet asleep). The night is saved at every map.
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (this.lost) return;
+      this.lost = true;
+      host.append(h('div', { id: 'boot' }, h('div', null, h('p', null, 'The lamp went out. It does that.'), h('button', { style: { 'font-size': '1.2em', 'text-decoration': 'underline' }, onclick: () => location.reload() }, 'Light it again'), h('p', { style: { opacity: '.7' } }, 'Your night is safe as far as the last square you mended.'))));
+    });
   }
+  private lost = false;
 
   apply(): void {
     const s = this.settings;
@@ -131,7 +147,7 @@ export class App {
   start(): void {
     const tick = (t: number): void => {
       requestAnimationFrame(tick);
-      if (this.manual) return;
+      if (this.manual || this.lost) return;
       const dt = Math.min(0.05, (t - this.last) / 1000 || 0.016);
       this.last = t;
       this.govern(dt);

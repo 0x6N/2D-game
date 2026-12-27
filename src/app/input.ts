@@ -83,7 +83,8 @@ export class Input {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       this.setDevice('kbm');
       const code = e.code;
-      if (this.capture && (code === 'Tab' || code === 'Space' || code.startsWith('Arrow'))) e.preventDefault();
+      // Menus press their own buttons (see UI.action), so a key and a pad do exactly the same thing.
+      if (this.capture && (code === 'Tab' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter' || code.startsWith('Arrow'))) e.preventDefault();
       if (!e.repeat) {
         this.down.add(code);
         this.press(code);
@@ -155,7 +156,7 @@ export class Input {
     if (!f) return;
     const m: Record<string, UiAction> = {
       ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
-      Enter: 'ok', Space: 'ok', KeyE: 'ok', Escape: 'back', Backspace: 'back', KeyQ: 'alt', Tab: 'tabR', BracketLeft: 'tabL', BracketRight: 'tabR',
+      Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', KeyE: 'ok', Escape: 'back', Backspace: 'back', KeyQ: 'alt', Tab: 'tabR', BracketLeft: 'tabL', BracketRight: 'tabR',
     };
     const a = m[code];
     if (a && (!repeat || a === 'up' || a === 'down' || a === 'left' || a === 'right')) f(a);

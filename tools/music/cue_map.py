@@ -8,8 +8,8 @@ A ground bass goes round and the squares pile up on top of it, so this is a chac
          In the hole, once, a small brown bird
 One long A hangs over most of it (it belongs to every chord here, which is why the moon never has to move). Somewhere downstairs somebody is still at the machine.
 
-Main is one person. Lift is the other: a violin that sings the same tune a bar late, always a bar late (it is a strict canon, 9-17);
-at the top of the stairs they finally arrive together, in sixths; and then there is only the bird."""
+Main is one person. Lift is the other: a violin that sings the same tune a bar late, always a bar late (9-17, a strict canon
+but for its last note, which has had time to think: C sharp becomes D). At the top of the stairs they arrive together, in sixths. After that there is only the bird."""
 from lib import *
 from themes import *
 from cue_box import at, chord_map, even, pad, sing, tidy, wind
@@ -18,6 +18,7 @@ BPM = 90
 BARS = 32
 KEY = 'Dm'
 METER = 3
+LUFS = -19.0  # night
 
 V = {
     'Dm9': ('D2', 'D F A E'), 'Dm': ('D2', 'D F A'), 'C6': ('C2', 'C E G A'), 'C9': ('C2', 'C E G D'), 'C': ('C2', 'C E G'), 'Bbmaj7': ('Bb1', 'Bb D F A'), 'Bb9': ('Bb1', 'Bb D F C'), 'Bb': ('Bb1', 'Bb D F'), 'Asus': ('A1', 'A D E G'), 'A7': ('A1', 'A C# E G'),
@@ -64,8 +65,7 @@ def build(turn=TURN):
     phrases = [(9, "A3:1 F4:2 E4:1.5 F4:0.5 D4:1", 62), (11, "G3:1 E4:2 D4:1.5 E4:0.5 C4:1", 60), (13, "D4:1 Bb4:2 A4:1.5 G4:0.5 F4:1", 72), (15, "E4:1 G4:2 F4:0.5 E4:0.5 C#4:2", 66)]
     assert ' '.join(p for _, p, _ in phrases) == TUNE
     for bar, s, lv in phrases:
-        sing(va, at(bar), s, lv, arch=0.2, legato=0.99)
-        vs.line(at(bar), s, 70, legato=1.0)
+        sing(va, at(bar), s, lv, arch=0.2, legato=0.99, lag=0.06)
     vs.breathe(at(9), at(17), 6, 46, 84)
     for bar, s in [(9, 'D2 A2 F3 A3'), (11, 'C2 E3 G3 A3'), (13, 'Bb1 F2 D3 A3'), (15, 'A1 E2 D3 G3')]:
         for k, p in enumerate(s.split()):
@@ -80,8 +80,7 @@ def build(turn=TURN):
 
     # ---- III. the lament in full
     for bar, s, lv in [(17, "A3:1 F4:2 A3:1 G4:2 C4:1 A4:2 D4:1 B4:2", (62, 82)), (21, "F4:1 D5:2 F5:2 E5:0.5 D5:0.5", (86, 92)), (23, "E5:1.5 D5:0.5 Bb4:1 D5:3 C#5:3", (84, 58))]:
-        sing(va, at(bar), s, lv, arch=0.1, legato=1.0)
-        vs.line(at(bar), s, 70, legato=1.0)
+        sing(va, at(bar), s, lv, arch=0.1, legato=1.0, lag=0.06)
     vs.swell(at(17), at(22), 50, 104).swell(at(22), at(26), 104, 36)
     for tr, o in ((lo, 0), (db_, -12)):
         sing(tr, at(17), transpose("D3:3 C#3:3 C3:3 B2:3 Bb2:3 A2:3", o), (60, 86), arch=0.06, legato=1.0)
@@ -101,8 +100,9 @@ def build(turn=TURN):
                 hp.note(at(bar) + k * 0.5, 2.4 - k * 0.3, p, 64 if k == 0 else 54)
     pad(st, {26: 'F#3 A3 D4', 27: 'E3 A3 E4', 28: 'F#3 A3 D4', 29: 'F#3 A3 D4', 30: 'D3 B3', 31: 'D3 Bb3', 32: 'D3 A3'})
     st.swell(at(26), at(28), 34, 76).swell(at(28), at(33) - 0.2, 76, 22)
-    sing(va, at(30), "B3:1 G4:2 Bb3:1 G4:1.8", 54, legato=1.0)
-    vs.line(at(30), "B3:1 G4:2 Bb3:1 G4:2", 70, legato=1.0).swell(at(30), at(31), 40, 66).swell(at(31), at(32), 66, 30)
+    sing(va, at(30), "B3:1 G4:2 Bb3:1 G4:1.8", 54, legato=1.0, lag=0.06)
+    vs.notes = [(t, d + 0.03, p, 70) for t, d, p, _ in va.notes]
+    vs.swell(at(30), at(31), 40, 66).swell(at(31), at(32), 66, 30)
     # the bird, in the missing square
     fl.line(at(32), "D6:0.5 G6:0.5 A6:0.12 E6:1.1", 74)
     fl.swell(at(32), at(32, 2), 50, 64).swell(at(32, 2), at(32, 3.2), 64, 24)
@@ -119,10 +119,10 @@ def build(turn=TURN):
 
     # the same tune, an octave up and a bar late
     for bar, s, lv in [(10, "A4:1 F5:2 E5:1.5 F5:0.5 D5:1", 60), (12, "G4:1 E5:2 D5:1.5 E5:0.5 C5:1", 58), (14, "D5:1 Bb5:2 A5:1.5 G5:0.5 F5:1", 68), (16, "E5:1 G5:2 F5:0.5 E5:0.5 D5:2", 64)]:
-        sing(vn, at(bar), s, lv, arch=0.2, legato=0.99)
+        sing(vn, at(bar), s, lv, arch=0.2, legato=0.99, lag=0.06)
     # and here they arrive together
     for bar, s, lv in [(18, "A4:1 E5:2 A4:1 F5:2 D5:1 G5:2", 72), (21, "F5:1 Bb5:2 D6:2 C6:0.5 Bb5:0.5", 86), (23, "Bb5:3 A5:1.5 G5:0.5 F5:1 E5:3", 70)]:
-        sing(vn, at(bar), s, lv, arch=0.16, legato=1.0)
+        sing(vn, at(bar), s, lv, arch=0.16, legato=1.0, lag=0.06)
     pad(pd, {1: 'F3 A3 D4', 2: 'F3 A3 D4', 3: 'E3 A3 D4', 4: 'E3 G3 D4', 5: 'D3 A3 D4', 6: 'D3 F3 C4', 7: 'D3 G3 D4', 8: 'E3 G3', 9: 'A3 D4', 10: 'A3 D4', 11: 'G3 C4', 12: 'G3 C4', 13: 'F3 D4', 14: 'F3 D4', 15: 'G3 A3 D4', 16: 'G3 A3',
              17: 'A3 D4', 18: 'A3 E4', 19: 'A3 F4', 20: 'G3 F4', 21: 'D4 F4', 22: 'D4 F4', 23: 'D4 G4', 24: 'D4 G4', 25: 'A3 G4', 26: 'A3 D4 F#4', 27: 'A3 E4', 28: 'A3 D4 F#4', 29: 'A3 D4 F#4', 30: 'B3 D4', 31: 'Bb3 D4', 32: 'A3 D4'})
     pd.breathe(at(1), at(9), 12, 34, 72).breathe(at(9), at(17), 12, 44, 80)

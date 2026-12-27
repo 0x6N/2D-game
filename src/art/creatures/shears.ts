@@ -472,6 +472,9 @@ const bladeRig: Draw = (g, e, t, w) => {
     const c = Math.cos(e.face);
     q = poise(c * 0.24 + Math.sin(t * 5 + v) * 0.03, 3);
     r = [26, 14, 9, 18];
+  } else if (a === 'join') {
+    q = { x: -s * 22, y: FOOT - Math.cos(0.375) * BLADE, ax: 0, o: -s * 0.375, sx: 1, sy: 1 };
+    r = [9, 10, 9, 10];
   } else if (a === 'bow') {
     const c = Math.cos(e.face) < 0 ? -1 : 1;
     q = poise(c * 0.62 * Math.sin(clamp01(k / 0.44) * Math.PI));
@@ -676,14 +679,14 @@ export const SHEARS_ART: ArtPack = {
         const head = Math.min(1, h.t / SEWING) * SIDE.l;
         const grow = (x: number, y: number, at: number, i: number): void => {
           const k = clamp01((h.t - at) / 0.42);
-          if (k > 0) g.part(FLOWERS[Math.floor(hash1(i * 7 + 3) * FLOWERS.length)]!, x, y, (hash1(i * 5) - 0.5) * 1.2 + (1 - k) * 1.3 + Math.sin(t * 1.6 + i) * 0.05, back(k) * (0.62 + hash1(i * 11) * 0.36));
+          if (k > 0) g.part(FLOWERS[Math.floor(hash1(i * 7 + 3) * FLOWERS.length)]!, x, y, (hash1(i * 5) - 0.5) * 1.2 + (1 - k) * 1.3 + Math.sin(t * 1.6 + i) * 0.05, back(k) * (0.68 + hash1(i * 11) * 0.42));
         };
         const sew = (x: number, y: number, x2: number, y2: number, at: number, dur: number): void => along({ x, y, x2, y2 }, 15, (px, py, a, i, u) => {
           const k = clamp01((h.t - at - u * dur) * 9);
           if (k > 0) g.part('shears/sew', x + px, y + py, a + (i % 2 ? 0.06 : -0.06), k, 1);
         });
         for (const m of [1, -1]) {
-          for (let d = 14, i = 0; d < SIDE.l; d += 21, i++) {
+          for (let d = 14, i = 0; d < SIDE.l; d += 18, i++) {
             const p = walk(d), n = i + (m > 0 ? 0 : 500), o = (hash1(n * 3 + 1) < 0.5 ? -1 : 1) * (11 + hash1(n) * 17);
             grow((p.x - Math.sin(p.a) * o) * m, p.y + Math.cos(p.a) * o, (d / SIDE.l) * SEWING + 0.12 + hash1(n * 2) * 0.3, n);
           }

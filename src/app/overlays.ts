@@ -2,7 +2,8 @@
 import type { App } from './app.ts';
 import { h, rich } from '../ui/kit.ts';
 import { DEFAULT_BINDS, keyName, type Action } from './input.ts';
-import { defaultSettings } from './settings.ts';
+import { exportSave, importSave, wipeSave } from './settings.ts';
+import { patchList, pockets } from './tonight.ts';
 import type { Line, Speaker } from '../content/text/types.ts';
 import { PATTERN_IDS, PATTERNS } from '../sim/patterns.ts';
 import type { RunState } from '../run/types.ts';
@@ -126,7 +127,8 @@ const choice = <T extends string | number | boolean>(app: App, label: string, op
 
 const ONOFF = [[true, 'On'], [false, 'Off']] as const;
 
-export const settings = (app: App, onClose: () => void = () => undefined): void => {
+/** `onRestore` is only given where swapping saves is safe: at the title. */
+export const settings = (app: App, onRestore?: () => void, startTab = 0): void => {
   const s = app.settings;
   const tabs: [string, () => HTMLElement[]][] = [
     ['Sound', () => [
@@ -197,32 +199,71 @@ export const settings = (app: App, onClose: () => void = () => undefined): void 
         show(3);
       }, { class: 'quiet small' })),
     ]],
+    ['Save', () => {
+      if (!onRestore) return [h('p', null, 'You can keep a copy, bring one back or begin again from the title.')];
+      const box = h('textarea', { class: 'savebox on', rows: 4, spellcheck: 'false', 'aria-label': 'Save code' }), said = h('small', { class: 'dim' }, 'The game saves itself. This is for keeping a copy, or for moving house.');
+      return [
+        h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Your save, as text', said), app.ui.button('Copy', () => {
+          box.value = exportSave();
+          box.select();
+          said.textContent = 'There it is. Copy it and keep it somewhere dry.';
+          navigator.clipboard?.writeText(box.value).then(() => (said.textContent = 'Copied. Keep it somewhere dry.'), () => undefined);
+        }, { class: 'quiet small' })),
+        box,
+        h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Bring one back', h('small', null, 'Paste it above first. It replaces what is here.')), app.ui.button('Restore', () => {
+          if (!importSave(box.value)) {
+            said.textContent = 'That does not look like one of ours. Nothing has been changed.';
+            app.audio.sfx('ui.no', { bus: 'ui' });
+            return;
+          }
+          back();
+          onRestore();
+        }, { class: 'quiet small' })),
+        h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Begin again', h('small', null, 'Every night, button and word. There is no undoing this one.')), app.ui.button('Unpick it all', () => confirm(app, 'All of it?', 'Every night, every button, every word she has sewn. It will be the first evening again.', 'Unpick it all', () => {
+          wipeSave();
+          back();
+          onRestore();
+        }), { class: 'quiet small' })),
+      ];
+    }],
   ];
-  void defaultSettings;
   const body = h('div', { class: 'scroll on body' }), bar = h('div', { class: 'tabs' });
   const show = (i: number): void => {
     bar.replaceChildren(...tabs.map(([n], j) => h('button', { class: `tab on ${i === j ? 'sel' : ''}`, onclick: () => show(j) }, n)));
     body.replaceChildren(...tabs[i]![1]());
   };
-  show(0);
+  show(startTab);
   const panel = h('div', { class: 'panel linen drop' }, h('h1', null, 'Settings'), bar, h('div', { class: 'stitch' }), body, h('div', { class: 'foot' }, app.ui.button('Done', () => back())));
   const back = (): void => {
     close();
     app.apply();
-    onClose();
   };
   const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), back);
 };
 
-export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; onAbandon?: () => void }): void => {
-  const u = app.ui;
-  const hands = PATTERN_IDS.map((id) => {
+export type PauseTab = 'figures' | 'patches' | 'pockets';
+let lastTab: PauseTab = 'figures';
+export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; onAbandon?: () => void; tab?: PauseTab }): void => {
+  const u = app.ui, run = o.run;
+  const figures = (): Node[] => PATTERN_IDS.map((id) => {
     const p = PATTERNS[id], lv = o.run?.slips[id] ?? 0;
     return h('div', { class: 'hand' }, h('b', null, p.name, lv ? h('span', { class: 'red' }, ` +${lv}`) : null), h('span', { class: 'mult' }, `+${(p.base * (1 + lv * 0.5)).toFixed(1).replace(/\.0$/, '')}`), h('p', null, p.how, ' ', h('em', null, p.does)));
   });
+  const n = run ? run.squares.filter((q) => q.state === 'mended' && q.patch).length : 0;
+  const tabs: [PauseTab, string, () => Node[]][] = [['figures', 'What a thread can say', figures]];
+  if (run) tabs.push(['patches', `Patches (${n})`, () => patchList(app, run)], ['pockets', 'Pockets', () => pockets(run)]);
+  const bar = h('div', { class: 'tabs' }), body = h('div', { class: 'scroll on hands' });
+  const show = (id: PauseTab): void => {
+    const t = tabs.find((q) => q[0] === id) ?? tabs[0]!;
+    if (run) lastTab = t[0];
+    bar.replaceChildren(...(tabs.length > 1 ? tabs.map(([k, name]) => h('button', { class: `tab on ${k === t[0] ? 'sel' : ''}`, onclick: () => show(k) }, name)) : [h('h2', null, tabs[0]![1])]));
+    body.replaceChildren(...t[2]());
+    body.scrollTop = 0;
+  };
+  show(o.tab ?? lastTab);
   const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'twocol' },
     h('div', { class: 'col side' }, h('h1', null, 'Paused'), u.button('Carry on', () => close()), u.button('Settings', () => settings(app), { class: 'quiet' }), o.onAbandon ? u.button('Give up the night', () => confirm(app, 'Leave it till tomorrow?', 'The night ends here. You keep your buttons.', 'End the night', () => { close(); o.onAbandon!(); }), { class: 'quiet' }) : null, u.button('Save and stop', () => { close(); o.onQuit(); }, { class: 'quiet' })),
-    h('div', { class: 'grow scroll on hands' }, h('h2', null, 'What a thread can say'), ...hands)));
+    h('div', { class: 'grow col' }, bar, h('div', { class: 'stitch' }), body)));
   const close = u.push(h('div', { class: 'layer veil on center' }, panel), () => close());
 };
 
@@ -255,7 +296,7 @@ export interface ChoiceOpt {
 /** A small story card with options. Resolves to the index picked. */
 export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string }): Promise<number> => new Promise((done) => {
   const panel = h('div', { class: `panel ${o.cls ?? 'linen'} drop choose` }, h('div', { class: 'row top' }, o.picture ? h('div', { class: 'pic' }, o.picture) : null, h('div', { class: 'grow' }, h('h1', null, o.title), h('p', null, rich(o.text)))),
-    h('div', { class: 'opts' }, ...o.options.map((c, i) => {
+    h('div', { class: 'opts scroll on' }, ...o.options.map((c, i) => {
       const b = h('button', { class: 'choice tag on', disabled: c.disabled, onclick: () => {
         app.ui.onSound('ui.ok');
         close();

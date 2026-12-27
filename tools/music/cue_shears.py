@@ -143,8 +143,8 @@ def build():
     root = lambda b: n(V[CH[b - 1]][0])
     voices = lambda b: [n(p) for p in V[CH[b - 1]][1].split()]
     # ================================================================ tune: two blades
-    v1, v2 = seat('tune', 'violin', gain=-3, pan=-0.66, send=0.2, human=0.006), seat('tune', 'vfast', gain=-3, pan=-0.55, send=0.2, human=0.006)
-    a1, a2 = seat('tune', 'viola', gain=-3, pan=0.66, send=0.2, human=0.006), seat('tune', 'vafast', gain=-2, pan=0.55, send=0.2, human=0.006)
+    v1, v2 = seat('tune', 'violin', gain=-3, pan=-0.66, send=0.2, human=0.006), seat('tune', 'vfast', gain=-2.3, pan=-0.55, send=0.2, human=0.006)
+    a1, a2 = seat('tune', 'viola', gain=-3, pan=0.66, send=0.2, human=0.006), seat('tune', 'vafast', gain=-3, pan=0.55, send=0.2, human=0.006)
     p1, p2 = seat('tune', 'mandolin', gain=-9, pan=-0.66, send=0.12, human=0.003), seat('tune', 'mandolin', gain=-9, pan=0.66, send=0.12, human=0.003)
     how = [(1, 90), (5, 86), (8, 98), (9, 92), (13, 92), (16.9, 100), (17, 54), (19.9, 90), (20, 98), (20.9, 82), (21, 60), (23.9, 96), (24, 102), (24.7, 88), (25, 94), (28.8, 106), (29, 106), (36.9, 102), (37, 94), (40, 102), (50.8, 66), (53, 80), (57, 98)]
     loud = lambda t: float(np.interp(t / METER + 1, *zip(*how)))       # how loud they are speaking, by bar

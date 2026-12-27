@@ -179,8 +179,8 @@ def build():
     c.perc('base', clock, gain=3, send=0.22)
     # ================================================================ tune: a sentence, started five times
     bn = seat('tune', 'bassoon', gain=2, pan=-0.14, send=0.22, human=0.010)
-    vn = seat('tune', 'violin', gain=-1, pan=-0.28, send=0.34, human=0.012)
-    vs = seat('tune', 'vfast', gain=-6, pan=-0.36, send=0.34, human=0.010)
+    vn = seat('tune', 'violin', gain=1.5, pan=-0.28, send=0.34, human=0.012)
+    vs = seat('tune', 'vfast', gain=-3, pan=-0.36, send=0.34, human=0.010)
     mt = seat('tune', 'mute', gain=-8, pan=0.14, send=0.3, human=0.008)
     vc = seat('tune', 'cello', gain=-2, pan=0.26, send=0.32, human=0.014)
     hn = seat('tune', 'horns', gain=-8, pan=-0.2, send=0.45)
@@ -201,7 +201,7 @@ def build():
     for b, k, p in [(5, 1.5, 'A4 D5'), (5, 4.0, 'G4 C5'), (6, 1.5, 'F4 Bb4'), (6, 4.0, 'E4 A4'), (7, 1.5, 'D4 A4'), (7, 4.0, 'D4 Bb4'), (8, 1.5, 'G4 Bb4'), (8, 4.0, 'E4 G4')]:
         pz.chord(bar(b, k), 0.4, p.split(), 70 + b)
     # bars 9-16: the violin says it for her. In the silences the ice repeats her words, and then the cello finishes them.
-    for tr, f, v in [(vn, up, 88), (vs, up, 84), (bn, dry, 58)]:
+    for tr, f, v in [(vn, up, 78), (vs, up, 72), (bn, dry, 50)]:
         sing(tr, bar(9), f(then_go), v)
         sing(tr, bar(11), f(then_go_), v + 2)
         sing(tr, bar(13), f(fall + "C4:1! Bb3:0.5 " + thaw), v, shape=grow)
@@ -214,15 +214,15 @@ def build():
     # bars 17-25: what she meant to say
     sing(vc, bar(16, 3), "C4:2<~", 84)
     sing(vc, bar(17), "A4:3 G4:1 C4:1~ Bb4:3 A4:1 C4:1~ D5:2.5! C5:0.5 A4:2 G4:1.5 F4:0.5 E4:3>", 92, legato=1.0, shape=arch)
-    sing(vn, bar(20, 4), "D5:1~ Bb5:3 A5:1 D5:1~ C6:3 Bb5:1 D5:1~ D6:2.5 C6:0.5 Bb5:1 A5:1~", 88, legato=1.0, shape=grow)
-    sing(vn, bar(24), "F6:5<", 94)
-    sing(vn, bar(25), "E6:1.5! D6:0.5 C#6:0.5/", 102)
-    sing(vs, bar(23), "D6:2.5 C6:0.5 Bb5:1 A5:1~ F6:5< E6:1.5! D6:0.5 C#6:0.5/", 92, legato=1.0)
+    sing(vn, bar(20, 4), "D5:1~ Bb5:3 A5:1 D5:1~ C6:3 Bb5:1 D5:1~ D6:2.5 C6:0.5 Bb5:1 A5:1~", 90, legato=1.0, shape=grow)
+    sing(vn, bar(24), "F6:5<", 104)
+    sing(vn, bar(25), "E6:1.5! D6:0.5 C#6:0.5/", 106)
+    sing(vs, bar(21), "Bb5:3 A5:1 D5:1~ C6:3 Bb5:1 D5:1~ D6:2.5 C6:0.5 Bb5:1 A5:1~ F6:5< E6:1.5! D6:0.5 C#6:0.5/", 88, legato=1.0, shape=grow)
     # (underneath, in the cello, the second half of the lullaby's bridge, note for note)
-    sing(vc, bar(21), "D4:1 F4:1 Bb4:3 A4:3 F4:2 G4:2.5 F4:0.5 E4:2 D4:1 F4:1 Ab4:3< A4:1.5! G4:0.5 E4:0.5/", 88, legato=1.0, shape=grow)
+    sing(vc, bar(21), "D4:1 F4:1 Bb4:3 A4:3 F4:2 G4:2.5 F4:0.5 E4:2 D4:1 F4:1 Ab4:3< A4:1.5! G4:0.5 E4:0.5/", 80, legato=1.0, shape=grow)
     sing(hn, bar(21), "Bb3:5 A3:5 G3:5 Ab3:5< A3:2.5!/", 74, shape=grow)
     # bars 27-34: all of it at once
-    for tr, f, v in [(vn, up, 92), (vs, up, 94), (mt, up, 86), (bn, dry, 70)]:
+    for tr, f, v in [(vn, up, 82), (vs, up, 82), (mt, up, 86), (bn, dry, 66)]:
         sing(tr, bar(27), f(then_go), v)
         sing(tr, bar(29), f(then_go_), v + 2)
         sing(tr, bar(31), f(fall + "C#4:1.5!/ " + rush), v, shape=grow)

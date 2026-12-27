@@ -182,8 +182,10 @@ const poseOf = (e: Enemy, t: number): Float64Array => {
   } else if (e.anim === 'ouch') {
     goal[15] = Math.sin(ph * 30) * 0.42 * Math.exp(-k * 1.1);
     goal[19] = Math.cos(ph * 30) * 8 * Math.exp(-k * 1.1);
-  } else if (e.anim === 'clapped' || e.anim === 'pressed') goal[18] = Math.sin(t * 60) * sideOf(e) * 4 * Math.exp(-k * 5);
-  else if (e.anim === 'pick' || e.anim === 'tie') {
+  } else if (e.anim === 'swing' || e.anim === 'clapped' || e.anim === 'pressed') {
+    if (e.anim !== 'pressed') goal[15]! *= e.n['way'] ?? 1;
+    goal[18] = Math.sin(t * 60) * sideOf(e) * 4 * Math.exp(-k * 5);
+  } else if (e.anim === 'pick' || e.anim === 'tie') {
     goal[15]! += Math.sin(ph * 13) * 0.07;
     goal[19] = -5 * Math.abs(Math.sin(ph * 6.5));
   } else if (e.anim === 'twirl') goal[15] = Math.sin(ph * 13) * 0.24;

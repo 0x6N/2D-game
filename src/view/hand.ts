@@ -11,15 +11,17 @@ export class Hand {
   press = 0;
   scale = 1;
   rot = 0;
+  /** -1 for her left hand, which comes from the other side. */
+  flip: 1 | -1 = 1;
   a = 1;
   on = false;
   /** Lets the script ask for a lean and have it arrive softly. */
   leaning = 0;
   private readonly rig = new Rig();
 
-  /** Out of frame, up and to the right: where the arm comes from. */
+  /** Out of frame, up and to the side its arm comes from. */
   away(x: number, y: number): this {
-    this.x = x + 760;
+    this.x = x + 760 * this.flip;
     this.y = y - 980;
     return this;
   }
@@ -28,7 +30,7 @@ export class Hand {
   }
   draw(b: Batch, t: number): void {
     if (!this.on || this.a <= 0) return;
-    this.rig.at(b, this.x, this.y, this.scale, 1, this.rot, { a: this.a });
+    this.rig.at(b, this.x, this.y, this.scale, this.flip, this.rot, { a: this.a });
     nellHand(this.rig, this.pose, t, this.press);
   }
 }

@@ -372,7 +372,7 @@ const shoulderArt: CreatureArt = {
     const yaw = n(e, 'yaw'), c = Math.cos(yaw), s = Math.sin(yaw), a = e.anim, k = e.animT;
     const front = s > -0.12, flat = 0.74 + 0.26 * Math.abs(s), walk = a === 'walk' ? 1 : a === 'creep' ? 0.8 : 0, st = t * (a === 'creep' ? 6 : 8) + e.id;
     const br = wave(t, 2.1, e.id) * 0.018, hunch = a === 'walk' || a === 'sulk' ? 1 : 0;
-    let y = -4 - Math.abs(Math.sin(st)) * (a === 'creep' ? 5 : 2.6) * walk, tilt = Math.cos(st) * 0.05 * walk, l = 0.16, r = -0.16;
+    let y = -4 - Math.abs(Math.sin(st)) * (a === 'creep' ? 5 : 2.6) * walk, tilt = Math.cos(st) * 0.05 * walk, l = 0.16, r = -0.16, ahead = 0;
     let sx = flat * (1 + br), sy = 1 - br - hunch * 0.05;
     if (a === 'sulk') tilt = wave(t, 30, e.id) * 0.014;
     if (hunch) {
@@ -383,42 +383,49 @@ const shoulderArt: CreatureArt = {
       // On tiptoe, hands up, like something in a pantomime.
       l = 0.95 + wave(t, 6, e.id) * 0.16;
       r = -0.95 + wave(t, 6, e.id + 1) * 0.16;
+      ahead = 1 + wave(t, 6, e.id) * 0.18;
     } else if (a === 'caught') {
       // Stock still, on one foot. Nearly.
       const w = Math.exp(-k * 3.4) * wave(t, 34) * 0.08;
       tilt = 0.13 + w;
       l = 2.1 + w;
       r = -0.85 - w;
+      ahead = 1.25;
       y -= 4;
     } else if (a === 'reach') {
       const u = smoothstep(0, 0.4, k);
       l = 2.15 * u + wave(t, 40) * 0.03;
       r = -2.15 * u - wave(t, 40) * 0.03;
+      ahead = 1.7 * u + wave(t, 40) * 0.03;
       y -= 3 * u;
       sy *= 1 + 0.06 * u;
     } else if (a === 'hug') {
       const u = clamp01(k * 9);
       l = lerp(2.15, -0.95, u);
       r = lerp(-2.15, 0.95, u);
+      ahead = lerp(1.7, 1.15, u);
       sx *= 1 + 0.1 * Math.sin(u * Math.PI);
     } else if (a === 'open') {
       // And there it stands.
       const u = Math.exp(-k * 3);
       l = lerp(1.15, -0.95, u) + wave(t, 2.4) * 0.06;
       r = lerp(-1.15, 0.95, u) - wave(t, 2.4) * 0.06;
+      ahead = lerp(1.05, 1.15, u) + wave(t, 2.4) * 0.05;
     } else if (a === 'held') {
       l = 0.05 + wave(t, 15, e.id) * 0.14;
       r = -0.05 + wave(t, 13, e.id) * 0.14;
       tilt = wave(t, 11, e.id) * 0.06;
     }
     const R = (x: number, yy: number): [number, number] => [x * sx * Math.cos(tilt) - yy * sy * Math.sin(tilt), x * sx * Math.sin(tilt) + yy * sy * Math.cos(tilt) + y];
+    const near = c >= 0 ? 1 : -1;
     // Shoulders swing round the middle as it turns. `sd` 1 is the arm on its own right.
     const arm = (sd: number): void => {
       const left = -s * sd < 0 || (s === 0 && sd > 0), q = R((-s * 18 * sd) / flat * (0.86 + 0.14 * Math.abs(s)), -22 + c * sd * 2.5);
-      const out = (left ? l : r) * (0.25 + 0.75 * Math.abs(s));
+      // Face on they go out to the sides; side on they go out in front.
+      const side = 1 - Math.abs(s), out = (left ? l : r) * (ahead ? Math.abs(s) : 0.25 + 0.75 * Math.abs(s)) - Math.sign(c) * ahead * Math.min(1, side * 1.25) * (sd === near ? 1 : 0.82);
       g.part('shoulder/arm', q[0], q[1], tilt + out, 1, hunch && !front ? 0.94 : 1);
     };
-    const near = c >= 0 ? 1 : -1, w = Math.max(0.42, Math.sqrt(1 - c * c * 0.86)), ic = R(-c * 9, 0);
+    const w = Math.max(0.42, Math.sqrt(1 - c * c * 0.86)), ic = R(-c * 9, 0);
     const spikes = (): void => g.part('shoulder/icicles', ic[0], ic[1], tilt, sx * Math.max(0.6, w), sy * (1 + (a === 'walk' || a === 'sulk' ? 0.06 * wave(t, 9, e.id) : 0)), { glow: front ? 0 : 0.14 });
     if (front) spikes();
     g.part('shoulder/collar', R(c * 2, 0)[0], R(0, 0)[1], tilt, sx, sy);
@@ -752,7 +759,9 @@ const tube = (e: Emb, p: S.Shape, w: number, c: Rgb): void => {
   e.satinPath(p, w, (_x, _y, r) => shade(c, (r - 0.5) * 0.05), { w: 1.5, gloss: 1, shadow: 0.1 });
 };
 
-const STOVE_LIGHT: [radius: number, color: Rgb, k: number] = [340, 0xffb868, 1.2];
+const STOVE_LIGHT: [radius: number, color: Rgb, k: number] = [170, 0xffb868, 0.7];
+/** Most of the warmth is on the floor in front of it. */
+const HEARTH_LIGHT: [radius: number, color: Rgb, k: number] = [420, 0xffb466, 1.3];
 const stoveArt: PropArt = {
   id: 'stove', shadow: 1.25, light: STOVE_LIGHT,
   recipes: {
@@ -811,8 +820,9 @@ const stoveArt: PropArt = {
   },
   draw: (g, p, t) => {
     const fire = n(p, 'fire') || 0.5, roar = n(p, 'roar'), fl = wave(t, 9.1) * 0.5 + wave(t, 14.7, 2) * 0.3 + wave(t, 23, 4) * 0.2, wob = wave(p.wobble, 16) * p.wobble * 0.03;
-    STOVE_LIGHT[0] = 300 + 190 * fire + 90 * roar + fl * 10;
-    STOVE_LIGHT[2] = 1.1 + 1.5 * fire + roar * 1.1 + fl * 0.1;
+    STOVE_LIGHT[2] = 0.45 + 0.4 * fire + roar * 0.7 + fl * 0.05;
+    HEARTH_LIGHT[0] = 330 + 190 * fire + 90 * roar + fl * 10;
+    HEARTH_LIGHT[2] = 0.8 + 1.5 * fire + roar * 0.9 + fl * 0.09;
     g.part('stove/flue', 0, 0, wob);
     g.part('stove/body', 0, 0, wob);
     for (let i = 0; i < 5; i++) {
@@ -1005,6 +1015,7 @@ const breath = airArt('kitchen-breath', {}, (g, p, t, w) => {
 });
 /** What a mended place gives off. */
 const ember = airArt('kitchen-ember', {}, () => undefined, [300, 0xffcb8e, 0.62]);
+const hearth = airArt('kitchen-hearth', {}, () => undefined, HEARTH_LIGHT);
 
 const shards: HazardArt = {
   kind: 'shards',
@@ -1023,7 +1034,7 @@ const shards: HazardArt = {
 
 export const KITCHEN_ART: ArtPack = {
   creatures: [...Object.keys(SPELL).map(wordArt), dripArt, kettleArt, shoulderArt, wishArt, supperArt, silenceBody],
-  props: [stoveArt, chairArt, plateArt, pipeArt, doorArt, phoneArt, moonlight, breath, ember],
+  props: [stoveArt, chairArt, plateArt, pipeArt, doorArt, phoneArt, moonlight, breath, ember, hearth],
   hazards: [silenceArt, frostArt, rimeArt, shards, { kind: 'warmth', recipes: {}, draw: () => undefined }],
   shots: [...([['well', 'W'], ['no', 'N'], ['so', 'S'], ['fine', 'F']] as const).map(([id, ch]): ShotArt => ({
     kind: `said-${id}`, turn: 'none', r: 10,

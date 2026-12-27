@@ -181,14 +181,14 @@ def build():
         whip(b, frm='E3' if b != 23 else 'G3')
 
     # --- viola: its suspensions resolve on two, when nobody else is moving
-    sing(va, 1, "r:1 A4:3 | G4:3 | G4:3 | F4:3 | E4:4 | E4:1 G4:2 | Bb4:1 A4:1 G4:1", 74, legato=1.0, to=9)
-    sing(va, 9, "D4:1 F4:1 A4:1 | G4:1! G4:2! E4:1 | F4:1 A4:1 D5:1 | G4:3 | F4:1 D4:2 | E4:2 D4:1 | C#4:1 D4:0.5 C#4:0.5 A3:1 | A3:1 D4:1 F4:1", 78, legato=0.98, to=17)
+    sing(va, 1, "r:1 A4:3 | G4:3 | G4:3 | F4:3 | D4:4 | E4:1 G4:2 | Bb4:1 A4:1 G4:1", 74, legato=1.0, to=9)
+    sing(va, 9, "D4:1 F4:1 A4:1 | G4:1! G4:2! E4:1 | F4:1 A4:1 D5:1 | G4:3 | F4:1 D4:2 | E4:2 D4:1 | C#4:1 D4:0.5 C#4:0.5 A3:1 | A3:1 D4:1 G4:1", 78, legato=0.98, to=17)
     for b in bars(25, 30):
         for k in range(6):
             va.note(bar(b) + k * 0.5, 0.3, V[CH[b - 1]][1].split()[k % 2 + 1], 66 + (b - 25) * 4 + (10 if k == 0 else 0))
     sing(va, 33, "Bb3:1 Eb4:1 Gb4:1 | F4:1! F4:2! D4:1 | Eb4:1 Gb4:1 Bb4:1 | Ab4:3 | Gb4:1 Eb4:2 | F4:2 Eb4:1 | D4:1 Eb4:0.5 D4:0.5 Ab4:1 | Gb4:1 Bb4:1 Gb4:1", 84, legato=0.98, to=41)
     sing(va, 41, "Eb4:1 Ab4:1 Cb5:1 | Cb5:1 Ab4:1 F4:1 | Db4:1 Gb4:1 Bb4:1 | Bb4:1 Gb4:1 Eb4:1 | F4:1 Ab4:1 Cb5:1 | Ab4:1 F4:1 D4:1 | Gb4:1 Bb4:1", 84, legato=0.98, to=48)
-    sing(va, 49, "r:1 A4:3 | G4:3 | G4:3 | F4:3 | E4:4 | E4:1 G4:2 | Bb4:1 A4:1 G4:1", 80, legato=1.0, to=57)
+    sing(va, 49, "r:1 A4:3 | G4:3 | G4:3 | F4:3 | D4:4 | E4:1 G4:2 | Bb4:1 A4:1 G4:1", 80, legato=1.0, to=57)
     sing(va, 57, "D4:1 F4:1 A4:1 | G4:2! E4:1 | F4:1 A4:1 D5:1 | G4:3 | F4:1 D4:2 | D4:2 | C#4:1 E4:1 G4:1 | Bb4:1 A4:1 G4:2", 78, legato=0.98, to=65)
 
     # --- cello: one foot at a time, then the lament, then both
@@ -213,7 +213,11 @@ def build():
     # --- strings, held
     for b in list(bars(17, 24)) + list(bars(33, 47)) + list(bars(57, 60)):
         t, L = bar(b), LEN[b - 1]
-        pd.chord(t, L - 0.03, V[CH[b - 1]][1].split(), 70)
+        if b == 38:  # the double sigh: nobody holds the answer while the question is being asked
+            pd.chord(t, 1.92, ['Bb3', 'F4', 'Ab4'], 70)
+            pd.chord(t + 2, 0.95, ['Bb3', 'Eb4', 'Gb4'], 66)
+        else:
+            pd.chord(t, L - 0.03, V[CH[b - 1]][1].split(), 70)
         if b >= 33:
             lo.note(t, L - 0.03, V[CH[b - 1]][0], 80)
             lo.note(t, L - 0.03, n(V[CH[b - 1]][0]) + 7 if CH[b - 1] in ('Ebm', 'Abm', 'Gb', 'Dm') else n(V[CH[b - 1]][1].split()[0]), 70)
@@ -232,7 +236,10 @@ def build():
         express(tr)
     c.perc('base', [(bar(b + 1) - 0.41, 'swish', 0.5, -0.3) for b in (6, 23, 54, 62)] + [(bar(b + 1), 'spool', 0.55, 0.2) for b in (6, 23, 54, 62)]
            + [(bar(b) + 1, 'spool', 0.6, 0.2) for b in (10, 34)] + [(bar(31) + 2.6, 'zipu', 0.5, 0.0), (bar(48) + 0.05, 'zipd', 0.6, 0.0)]
-           + [(bar(b), 'snip', 0.8, x) for b, x in ((59, -0.4), (61, 0.4), (63, 0.0))], gain=-1)
+           + [(bar(b), 'snip', 0.8, x) for b, x in ((59, -0.4), (61, 0.4), (63, 0.0))]
+           # the last string: down it all comes, on the boards; and in the spare beat somebody picks it up again
+           + [(bar(63) + e, p, v, x) for e, p, v, x in ((0.3, 'spoolh', 0.4, -0.1), (0.48, 'spool', 0.45, 0.15), (0.62, 'spooll', 0.5, -0.2), (0.95, 'spoolh', 0.3, 0.25), (1.12, 'spooll', 0.34, -0.3), (1.55, 'spool', 0.2, 0.1))]
+           + [(bar(64) + 2.1, 'zipu', 0.3, 0.0)], gain=-1)
 
     # ================================================================ tune
     vn = c.track('tune', 'violin', gain=-0.5, pan=-0.22, send=0.34, human=0.010, lo=180)
@@ -260,6 +267,7 @@ def build():
     slide(vn, bar(1), 'A4', 110)
     slide(vn, bar(9), 'A4', 110)
     slide(vn, bar(11), 'A5', 90)
+    slide(vn, bar(7), 'A5', 80)  # by the wrist
     # the puppet, hanging quite still, while the viola tells the truth
     sing(vn, 17, "C6:12 | D6:3 | C6:3 | Bb5:2 | A5:2 r:1", 50, legato=1.0, to=25)
     sing(vl, 17, "C4:1 F4:1 A4:1 | G4:2 E4:1 | F4:1.5 G4:0.5 A4:1 | E4:3 | D4:1 F4:1 Bb4:1 | A4:2 F4:1 | G4:1.5 F4:0.5 | E4:2 r:1", 82, legato=1.0, to=25)
@@ -293,6 +301,7 @@ def build():
         ct.note(t, 0.42, 'A3', v)
     for tr, v in ((hn, 103), (ct, 101)):
         sing(tr, 49, WALTZ1, v, legato=0.98, to=56, up=-12)
+        slide(tr, bar(55), 'A4', 80)
     sing(vn, 49, DANCE, 82, legato=0.9, to=57)
     # the last complaint, and the scissors
     for up, v in ((0, 90), (12, 72)):

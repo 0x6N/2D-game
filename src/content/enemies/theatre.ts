@@ -113,7 +113,7 @@ const setStage = (): Stage => {
         h.stun = 0.5;
       },
       tally: (w, t) => {
-        const th = threadOf(w, t), b = borrowed(th);
+        const th = t.thread, b = borrowed(th);
         if (b.length) {
           t.crossings = [...t.crossings, ...b.map((c) => ({ x: c.x, y: c.y, a: 0, b: 0 }))];
           const m = PATTERNS.cross.base * (1 + (w.levels.cross ?? 0) * 0.5);
@@ -150,17 +150,11 @@ const setStage = (): Stage => {
       },
       clear: (w) => {
         for (const p of w.props) if (p.def === sandbag && p.yank < 0) letGo(p, 0, false);
-        else if (p.def === steed) p.dead = true;
+        else if (p.def === steed || p.def === gaze) p.dead = true;
       },
     },
   };
   return s;
-};
-
-/** The thread a tally is being made of: yours, or one that has outlived its pull. */
-export const threadOf = (w: World, t: Tally): Thread => {
-  void w;
-  return t.thread;
 };
 
 export interface Cross {
@@ -320,7 +314,7 @@ export const sequin: EnemyDef = {
         e.n['on'] = 0;
         e.setAnim('ready');
         w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 20, 0.5);
-        sfx(w, 'sequin', e.x, e.y, 0.6);
+        sfx(w, 'button', e.x, e.y, 0.9);
         yield* wait(e, 0.5);
         if (!e.strung) {
           e.setAnim('kick');
@@ -876,14 +870,20 @@ export const horse: EnemyDef = {
       e.face = a;
       e.setAnim('paw');
       w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 48, 0.72);
-      sfx(w, 'hoof', e.x, e.y, 0.8);
-      yield* wait(e, 0.72);
+      for (let i = 0; i < 3; i++) {
+        sfx(w, 'pierce_wood', e.x, e.y, 0.5 + i * 0.15);
+        yield* wait(e, 0.24);
+      }
       if (e.strung) continue;
       e.setAnim('gallop');
-      let ox = e.x, oy = e.y;
-      const hit = yield* rush(e, w, a, 640, L, () => {
+      let ox = e.x, oy = e.y, clop = 0;
+      const hit = yield* rush(e, w, a, 840, L, () => {
         const q = w.player, hx = p.x * 24, hy = p.y * 24;
         if (e.strung) return;
+        if ((clop -= w.dt) <= 0) {
+          clop = 0.11;
+          sfx(w, 'pierce_wood', e.x, e.y, 0.7);
+        }
         if (segDist2(q.x, q.y, e.x - hx, e.y - hy, e.x + hx, e.y + hy) < (19 + q.r) ** 2) w.hurt(1, e.x, e.y);
         // Straight through anything you have hung across the stage.
         const nx = -p.y * 22, ny = p.x * 22, fx = e.x + hx, fy = e.y + hy;
@@ -1189,7 +1189,7 @@ export const prompter: EnemyDef = {
         const q: { x: number; y: number } = to ?? w.player, b = Math.atan2(q.y - e.y, q.x - e.x);
         e.face = b;
         word(e, w, to, b, i);
-        sfx(w, 'whisper', e.x, e.y, 0.8);
+        sfx(w, 'flutter', e.x, e.y, 1.3);
         yield* wait(e, 0.17);
       }
       e.setAnim('open');
@@ -1400,6 +1400,9 @@ export const LENS = 52;
 export const SPREAD = 33;
 const FAR = 480;
 
+/** The cold light itself. Not a thing you can touch. */
+export const gaze: PropDef = { id: 'th-gaze', r: 1, solid: false, fixed: true, weight: 0, mass: 1 };
+
 /** Is this spot under scrutiny? */
 export const watched = (h: Hazard, x: number, y: number): boolean => h.kind === 'th-stare' && !h.dead && h.t > 0.25 && Math.min(dist(x, y, h.x - SPREAD, h.y), dist(x, y, h.x + SPREAD, h.y)) < LENS + 6;
 
@@ -1421,9 +1424,10 @@ const opinion = (h: Hazard, w: World, c: Cinch): void => {
   if (!fresh) return;
   // Lost for words. It will not last.
   h.dead = true;
+  for (const p of w.props) if (p.def === gaze && dist(p.x, p.y, h.x, h.y) < 2) p.dead = true;
   e.n['moved'] = w.t + 2.6;
   w.dropButtons(e.x, e.y, fresh);
-  sfx(w, 'clap', e.x, e.y, 0.9);
+  sfx(w, 'ui.ok', e.x, e.y, 1.3);
 };
 
 /**
@@ -1459,11 +1463,17 @@ export const critic: EnemyDef = {
       yield* wait(e, 0.6);
       if (e.strung) continue;
       e.setAnim('stare');
-      sfx(w, 'stare', e.x, e.y, 0.7);
       const h = w.hazard({
         kind: 'th-stare', x: e.x + p.x * 90, y: e.y + p.y * 90, x2: e.x, y2: e.y, r: LENS, dur: 12, dmg: 0, owner: e.id,
-        tick: (q) => void (mine(e) && (q.dead = true)),
+        tick: (q, ww) => {
+          if (mine(e) || ww.cleared) q.dead = true;
+          beam.dead = q.dead;
+          beam.x = beam.px = q.x;
+          beam.y = beam.py = q.y;
+        },
       });
+      const beam = w.addProp(gaze, h.x, h.y);
+      beam.yank = -1;
       let idle = 0, seen = 0, vx = 0, vy = 0;
       for (const end = clock(e) + 5.6; clock(e) < end && !h.dead && seen < 3;) {
         const q = w.player, d = dist(h.x, h.y, q.x, q.y) || 1, v = Math.min(1, d / 40) * (128 + Math.min(4, w.thread.beads.length) * 9), k = 1 - Math.exp(-3.4 * w.dt);
@@ -1487,7 +1497,7 @@ export const critic: EnemyDef = {
         }
         yield;
       }
-      h.dead = true;
+      h.dead = beam.dead = true;
       if (e.strung || (e.n['moved'] ?? 0) > w.t || seen < 0.4 || !w.mayStrike(e, 1)) continue;
       e.setAnim('write');
       yield* wait(e, 0.62);
@@ -1502,4 +1512,4 @@ export const critic: EnemyDef = {
 };
 
 export const THEATRE: EnemyDef[] = [sequin, wig, dove, understudy, dancer, horse, horsefront, horseback, prompter, stagehand, critic];
-export const THEATRE_PROPS: PropDef[] = [sandbag, steed];
+export const THEATRE_PROPS: PropDef[] = [sandbag, steed, gaze];

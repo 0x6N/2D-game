@@ -561,10 +561,13 @@ class Hand {
   /** Which piece of linen a stitch at (x, y) belongs to, or -1. Skin that has melted out of the palm goes with the finger it melts into. */
   private owner(id: number, x: number, y: number): number {
     if (pointInPolygon(x, y, this.inner[id]!)) return id;
-    if (id > 0) return pointInPolygon(x, y, this.inner[0]!) ? 0 : -1;
-    for (let i = 1; i < 6; i++) if (pointInPolygon(x, y, this.inner[i]!)) return i;
+    for (let i = 0; i < 6; i++) if (pointInPolygon(x, y, this.inner[i]!)) return i;
     // in the crook between two fingers
-    for (const c of this.cut) for (let i = 0; i < c.length; i += 2) if ((c[i]! - x) ** 2 + (c[i + 1]! - y) ** 2 < 70) return 0;
+    let close = 0;
+    for (const c of this.cut) for (let i = 0; i < c.length; i += 2) if ((c[i]! - x) ** 2 + (c[i + 1]! - y) ** 2 < 70) {
+      if (++close > 1) return 0;
+      break;
+    }
     return -1;
   }
   /** Lines along which layers change over; no linen is left bare near them. */
@@ -792,7 +795,7 @@ const unwin = (e: Emb): void => {
   shine(T(322, -5.6, 329, -7.6, 337, -6.4), 3, 0xc99478);
   for (const [q, w] of [[151.5, 10.4], [156.6, 9.2], [313, 9.4]] as const) e.satinPath(T(q, -w, q, w), 2.6, (x, y) => mix(0xf0cd84, 0x7a5320, clamp01(0.5 + (y * Math.cos(TOOL_ANGLE) - x * Math.sin(TOOL_ANGLE)) / (w * 1.7))), { w: 1.2, gloss: 1, shadow: 0.35 });
   // the polished knob, paler where a thumb has rested for forty years
-  e.fabric(turned(T, [[99, 8.2], [103, 11], [110, 13.6], [118, 14], [127, 11.6], [136, 7.6]]), { ...wood, color: 0x7c4a38, puff: 9, shadow: 0.9 });
+  e.fabric(turned(T, [[99, 8.2], [103, 11], [110, 13.6], [118, 14], [127, 11.6], [136, 7.6]]), { ...wood, color: 0x7c4a38, puff: 6.5, shadow: 0.9 });
   shine(T(104, -7.4, 111, -10.2, 122, -9.8), 4, 0xa9755a, 0.6);
   shine(T(107, -8.8, 112, -10.6, 118, -10.4), 1.7, 0xe6c0a4, 0.8);
   e.back(T(125.5, -11, 125.5, 11), 0x4a2a22, { w: 1.2, shadow: 0 });
@@ -1045,9 +1048,14 @@ const LAP = 13;
 const back = (name: NellPose): Recipe => (e) => {
   const h = hand(name), { order, free, wears } = HOLDS[name], cuts = new Map(free.map((q) => [q[0], cutLine(h, q)] as const));
   const take: Take = (id, x, y) => (cuts.get(id)?.(x, y) ?? 0) < LAP;
+  // scraps of darker linen in the crooks of the fingers, so that no daylight shows between
+  if (h.k.D[2] > 0.7) for (let i = 0; i < 3; i++) {
+    const a = h.k.digit[i]!, b = h.k.digit[i + 1]!, p = seen(step(a.j[0].p, a.j[0].d, a.len[0] * 0.5)), q = seen(step(b.j[0].p, b.j[0].d, b.len[0] * 0.58)), an = Math.atan2(a.j[0].d[1] + b.j[0].d[1], a.j[0].d[0] + b.j[0].d[0]);
+    e.fabric(S.ellipse(((p[0] + q[0]) / 2) * U, ((p[1] + q[1]) / 2) * U, 17, 9, an, 18), { ...LINEN, color: 0xa06c57, puff: 0, shadow: 0 });
+  }
   for (const i of order) {
     const f = cuts.get(i);
-    e.fabric(f ? slice(h.cut[i]!, (x, y) => LAP + 9 - f(x, y)) : h.cut[i]!, { ...LINEN, puff: i ? 20 : 44 });
+    e.fabric(f ? slice(h.cut[i]!, (x, y) => LAP + 3 - f(x, y)) : h.cut[i]!, { ...LINEN, puff: i ? 20 : 44 });
   }
   lay(e, h, take);
   for (const i of order) contour(e, h, i, h.cut[i]!, take);
@@ -1410,8 +1418,8 @@ const heartPatch = (e: Emb): void => {
   fuzz(e, S.offset(h, -4), 60, 0xd94a42, 0xa92526);
   clumsy(e, h, () => true);
   // finished off with a lump of a knot, and the end left on
-  e.knot(LOOSE_END[0] - 4.6, LOOSE_END[1] - 3, 3.4, 0xd2332e, { shadow: 0.7 });
-  e.line(LOOSE_END[0] - 4, LOOSE_END[1] - 2.6, LOOSE_END[0] + 1, LOOSE_END[1] + 0.8, 0xe4483c, { w: 3, shadow: 0.5, gloss: 0.6 });
+  e.stem(S.curve(S.pts(17, 21, 23, 27, LOOSE_END[0] + 1, LOOSE_END[1] + 0.6)), 0xe4483c, { w: 3, shadow: 0.6, gloss: 0.6, len: 7 });
+  e.knot(18.4, 21.4, 4, 0xe4483c, { shadow: 0.7 });
 };
 /** Half of it unpicked and rolling back. What was under it is somebody else's business. */
 const heartLoose = (e: Emb): void => {
@@ -1429,7 +1437,7 @@ const heartLoose = (e: Emb): void => {
   e.fabric(roll, { ...FELT, color: 0xb2544b, puff: 8, lift: 0.9, shadow: 1 });
   fuzz(e, S.offset(roll, -3), 30, 0xc97066, 0x8f3a36);
   // the turn of the felt catches the light
-  for (const [k, wd, c] of [[1.6, 4.4, 0xcf3f38], [0.6, 2.6, 0xe8675a]] as const) swell(e, many(12, (u) => { const v = lerp(-3, l + 7, u), bow = 2.4 * Math.sin(u * Math.PI); return [ax + dx * v + dy * (k + bow), ay + dy * v - dx * (k + bow)] as const; }).flatMap((q) => [q[0], q[1]]), () => c, wd, { thin: 0.25, shadow: 0.1 });
+  for (const [k, wd, c] of [[0.2, 5, 0xc93b35], [-0.4, 2.8, 0xe8675a]] as const) swell(e, many(12, (u) => { const v = lerp(-3, l + 7, u), bow = 2.4 * Math.sin(u * Math.PI); return [ax + dx * v + dy * (k + bow), ay + dy * v - dx * (k + bow)] as const; }).flatMap((q) => [q[0], q[1]]), () => c, wd, { thin: 0.25, shadow: 0.1 });
   // little ends standing up along the loose edge, where stitches were
   const s = S.resample(roll, 9, true);
   for (const p of s) if (side(p.x, p.y) < -12) { const a = e.rnd() * TAU; e.back(S.curve(S.pts(p.x, p.y, p.x + Math.cos(a) * 2.4, p.y + Math.sin(a) * 2.4, p.x + Math.cos(a + 0.8) * 5, p.y + Math.sin(a + 0.8) * 5)), 0xe4483c, { w: 1.7, len: 2.4, shadow: 0.4 }); }
@@ -1719,7 +1727,7 @@ export const nellHand = (g: Rig, name: NellPose, t: number, press: number): void
     if (name === 'flat') return [0, -0.034, -0.006, 0.02, 0.05, 0][id]! * p + 0.005 * Math.sin(t * 1.15 + id * 0.7);
     if (name === 'point') return 0.02 * p + 0.004 * rub;
     if (id === 2) return 0.03 * p + 0.006 * Math.sin(t * 1.4);
-    return id === 5 ? -0.012 * rub - 0.02 * p - 0.11 * open : 0.012 * rub + 0.03 * p + 0.1 * open;
+    return id === 5 ? -0.012 * rub - 0.02 * p - 0.15 * open : 0.012 * rub + 0.03 * p + 0.13 * open;
   };
   const all = (cast: number): void => {
     put(`nell/${name}.back`, 0, 0, 0.004 * breath, wx * 0.5, wy * 0.5, 1, false, cast, true);

@@ -65,12 +65,19 @@ const spill = (p: Prop, w: World): void => {
   if ((p.n['full'] ?? 1) < 1) return;
   p.n['full'] = 0;
   p.n['tip'] = 1.5;
-  w.hazard({ kind: 'splash', x: p.x, y: p.y, dur: 0.7, dmg: 0, r: SPLASH });
-  w.hazard({ kind: 'puddle', x: p.x, y: p.y, dur: 7, dmg: 0, r: SPLASH * 0.62, tick: (h) => {
+  w.hazard({ kind: 'garden-splash', x: p.x, y: p.y, dur: 0.7, dmg: 0, r: SPLASH });
+  w.hazard({ kind: 'garden-puddle', x: p.x, y: p.y, dur: 7, dmg: 0, r: SPLASH * 0.62, tick: (h) => {
     for (const e of w.enemies) if (!e.def.flying && !e.hidden && dist(e.x, e.y, h.x, h.y) < h.r) e.chill = Math.max(e.chill, 0.25);
   } });
   w.emit({ e: 'sfx', id: 'puff', x: p.x, y: p.y, power: 1.1 });
   w.emit({ e: 'slam', x: p.x, y: p.y, power: 260 });
+  // A sunflower that has given everything will do it all again for a drink. Once.
+  for (const q of w.props) if (q.def.id === 'sunflower' && !q.n['drank'] && (q.n['pips'] ?? PIPS) <= 0 && dist(q.x, q.y, p.x, p.y) < SPLASH + q.r) {
+    q.n['drank'] = 1;
+    q.n['pips'] = PIPS;
+    q.n['grow'] = 0.45;
+    q.wobble = 1;
+  }
   for (const e of w.enemies) {
     if (e.dead || e.boss || dist(e.x, e.y, p.x, p.y) > SPLASH + e.r) continue;
     e.chill = Math.max(e.chill, 3.5);
@@ -93,7 +100,7 @@ export const flowerpot: PropDef = {
 const smash = (p: Prop, w: World, power: number): void => {
   if (p.dead) return;
   p.dead = true;
-  w.hazard({ kind: 'shards', x: p.x, y: p.y, dur: 2.6, dmg: 0, r: 0, data: p.id });
+  w.hazard({ kind: 'garden-shards', x: p.x, y: p.y, dur: 2.6, dmg: 0, r: 0, data: p.id });
   w.emit({ e: 'slam', x: p.x, y: p.y, power: 330 });
   w.emit({ e: 'sfx', id: 'pierce_button', x: p.x, y: p.y, power: 1.3 });
   w.areaDamage(p.x, p.y, 74, 8 + power * 0.25, 'impact', p.yank, 240);
@@ -166,7 +173,7 @@ export const washingLine = (w: World, x1: number, x2: number, y: number, seed: n
       e.stun = Math.max(e.stun, 0.12);
       const k = 1 - Math.exp(-13 * dt);
       e.x += (at(q.slot) - e.x) * k;
-      e.y += (y - (e.def.flying ? 6 : 24) - e.y) * k;
+      e.y += (y - (e.def.flying ? 6 : 13) - e.y) * k;
       e.kx = e.ky = 0;
       return true;
     });
@@ -292,7 +299,7 @@ const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {
         if ((next -= dt) > 0) return;
         gust = 0;
         next = rng.range(8, 13);
-        w.hazard({ kind: 'gust', x: w.player.x, y: w.player.y, x2: w.n['windX']!, y2: w.n['windY']!, dur: 2, dmg: 0, r: 0, data: rng.int(0, 99) });
+        w.hazard({ kind: 'garden-gust', x: w.player.x, y: w.player.y, x2: w.n['windX']!, y2: w.n['windY']!, dur: 2, dmg: 0, r: 0, data: rng.int(0, 99) });
       }
       gust += dt / 1.8;
       w.n['gust'] = Math.sin(Math.min(1, gust) * Math.PI);

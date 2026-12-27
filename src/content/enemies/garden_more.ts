@@ -3,13 +3,13 @@
 //   Hatpin            a thing with a needle on it, once threaded, sews
 //   Moleskin          stitches hold the layers together: nothing under the cloth can pass a line of them
 //   Dandelion Clock   how many you catch matters more than how heavy they are
-import type { Enemy, EnemyDef, PropDef, Shot } from '../../sim/ents.ts';
+import type { Enemy, EnemyDef, Prop, PropDef, Shot } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { Bead } from '../../sim/thread.ts';
 import type { Brain, Chalk } from '../../sim/types.ts';
 import { pieces } from '../../sim/patterns.ts';
-import { clock as now, facePlayer, go, rush, stop, wait } from '../../sim/brain.ts';
-import { angleDiff, clamp, dampAngle, dist, len, segDist2, segIntersect } from '../../core/math.ts';
+import { clock as now, facePlayer, go, stop, wait } from '../../sim/brain.ts';
+import { angleDiff, clamp, dampAngle, dist, len, segCircle, segDist2, segIntersect } from '../../core/math.ts';
 
 // ------------------------------------------------------------------ things to know about the live thread
 
@@ -20,6 +20,17 @@ const fence = (w: World, x: number, y: number, dx: number, dy: number): number =
     const h = segIntersect(x, y, x + dx, y + dy, ax, ay, bx, by);
     if (h && (best < 0 || h.t < best)) best = h.t;
   });
+  return best;
+};
+
+/** The first solid thing along the same line, and how far. Cover is cover. */
+const wall = (w: World, x: number, y: number, dx: number, dy: number): { p: Prop; t: number } | null => {
+  let best: { p: Prop; t: number } | null = null;
+  for (const p of w.props) {
+    if (p.dead || p.yank || !p.def.solid) continue;
+    const t = segCircle(x, y, x + dx, y + dy, p.x, p.y, p.r + 5);
+    if (t > 0 && (!best || t < best.t)) best = { p, t };
+  }
   return best;
 };
 
@@ -44,8 +55,11 @@ const eat = (w: World, d: number): number => {
   for (const q of th.laces) if (q.k === 0) q.u -= n;
   for (const q of th.ends) if (q.k === 0) q.u -= n;
   const last = n >= l && !bent;
-  if (last) lost.push(...th.drop(1, w.levels).filter((b) => !lost.includes(b)));
-  else {
+  if (last) {
+    lost.push(...th.drop(1, w.levels).filter((b) => !lost.includes(b)));
+    // Nothing left to be worth anything.
+    if (th.empty) th.tally = null;
+  } else {
     // A crossing that has been eaten is not a crossing, and a ring with a gap in it is not a ring.
     const still = (c: { a: number; x: number; y: number }): boolean => {
       if (c.a !== 0) return true;
@@ -288,14 +302,12 @@ export const hatpin: EnemyDef = {
       e.setAnim('aim');
       const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), L = 330, cx = Math.cos(a), cy = Math.sin(a);
       e.face = a;
-      e.n['reach'] = L;
       w.emit({ e: 'sfx', id: 'flutter', x: e.x, y: e.y, power: 1.2 });
       const c = w.chalkLine(e.id, e.x, e.y, e.x + cx * L, e.y + cy * L, 22, 0.64) as Extract<Chalk, { kind: 'line' }>;
       const x0 = e.x, y0 = e.y, till = now(e) + 0.64;
       while (now(e) < till) {
-        // The mark stops where it will stop: at any line you have laid across it.
-        const f = fence(w, x0, y0, cx * L, cy * L), r = f < 0 ? L : f * L;
-        e.n['reach'] = r;
+        // The mark stops where it will stop: at any line you have laid across it, or anything solid.
+        const f = fence(w, x0, y0, cx * L, cy * L), q = wall(w, x0, y0, cx * L, cy * L), r = Math.min(f < 0 ? 1 : f, q ? q.t : 1) * L;
         c.x2 = x0 + cx * r;
         c.y2 = y0 + cy * r;
         e.vx = -cx * 26;
@@ -304,28 +316,44 @@ export const hatpin: EnemyDef = {
       }
       e.setAnim('dive');
       w.emit({ e: 'sfx', id: 'shot', x: e.x, y: e.y, power: 1.5 });
-      let net = false;
-      yield* rush(e, w, a, 780, L, () => {
-        if (net || e.strung) return;
+      let gone = 0, into: Prop | null = null;
+      while (gone < L && !e.strung) {
+        e.vx = cx * 780;
+        e.vy = cy * 780;
+        yield;
+        const step = 780 * w.dt;
+        gone += step;
+        if (e.strung) break;
         const h = w.thread.touching(e.x + cx * 8, e.y + cy * 8, 13, w.t, 0);
         if (h) {
-          net = true;
           w.catch({ ent: e, how: 'snagged', k: h.k, u: h.u, hx: h.x, hy: h.y, t: w.t });
           w.emit({ e: 'snag', ent: e, x: h.x, y: h.y, n: w.thread.beads.length });
-          w.dropChalk(e.id);
-          e.vx = e.vy = 0;
-          e.brain = twang(e, w, cx, cy);
+          w.emit({ e: 'twang', x: h.x, y: h.y, r: 52 });
+          stop(e);
+          yield* twang(e, w, cx, cy);
           return;
         }
         const q = w.player;
         if (dist(e.x + cx * 10, e.y + cy * 10, q.x, q.y) < 13 + q.r) w.hurt(1, e.x, e.y);
-      });
-      if (net) return;
+        // Never mind the hair.
+        for (const o of w.enemies) if (o.def.id === 'dandelion' && !o.strung && !o.yank && (o.n['grow'] ?? 0) >= 1 && dist(o.x, o.y, e.x, e.y) < o.r + 12) blow(o, w);
+        into = wall(w, e.x - cx * step, e.y - cy * step, cx * (step + 8), cy * (step + 8))?.p ?? null;
+        if (into || (e.n['wall'] && gone > 12)) break;
+      }
+      stop(e);
       if (e.strung) continue;
-      // Up to the head in the quilt.
+      e.n['in'] = 0;
+      if (into) {
+        // Whatever it was, it has been hit.
+        into.wobble = 1;
+        into.wobbleA = a;
+        into.def.onStruck?.(into, w, e, 6);
+        w.emit({ e: 'sfx', id: 'pierce_wood', x: e.x, y: e.y, power: 1 });
+        if (!into.dead) e.n['in'] = 1;
+      } else w.emit({ e: 'sfx', id: 'pierce_steel', x: e.x, y: e.y, power: 0.5 });
+      // Up to the head in the quilt, or in the furniture, which is worse.
       e.setAnim('stuck');
-      w.emit({ e: 'sfx', id: 'pierce_steel', x: e.x, y: e.y, power: 0.5 });
-      yield* wait(e, 1.2);
+      yield* wait(e, e.n['in'] ? 2.1 : 1.2);
       e.setAnim('free');
       yield* wait(e, 0.24);
     }
@@ -355,7 +383,7 @@ export const molehill: PropDef = {
 const crumble = (x: number, y: number, p: { dead: boolean; yank: number }, w: World): void => {
   if (p.dead) return;
   p.dead = true;
-  w.hazard({ kind: 'crumbs', x, y, dur: 0.9, dmg: 0, data: 0 });
+  w.hazard({ kind: 'garden-crumbs', x, y, dur: 0.9, dmg: 0, data: 0 });
   w.areaDamage(x, y, 52, 5, 'impact', p.yank, 150);
 };
 
@@ -376,7 +404,7 @@ function* duck(e: Enemy, w: World): Brain {
   if (e.n['out']) {
     e.setAnim('dig');
     for (let i = 0; i < 3 && !e.strung; i++) {
-      w.hazard({ kind: 'crumbs', x: e.x, y: e.y + 8, dur: 0.7, dmg: 0, data: 1 });
+      w.hazard({ kind: 'garden-crumbs', x: e.x, y: e.y + 8, dur: 0.7, dmg: 0, data: 1 });
       yield* wait(e, 0.24);
     }
   } else {
@@ -410,7 +438,7 @@ export const moleskin: EnemyDef = {
       e.n['hump'] = 1;
       e.n['out'] = 1;
       // The bump: drawn on the cloth, follows him about, and goes when he goes.
-      w.hazard({ kind: 'hump', x: e.x, y: e.y, dur: 1e9, dmg: 0, r: 0, owner: e.id, tick: (h) => {
+      w.hazard({ kind: 'garden-hump', x: e.x, y: e.y, dur: 1e9, dmg: 0, r: 0, owner: e.id, tick: (h) => {
         h.x = h.x2 = e.x;
         h.y = h.y2 = e.y;
         h.data = e.hidden ? Math.min(1, h.data + w.dt * 7) : 0;
@@ -442,7 +470,7 @@ export const moleskin: EnemyDef = {
           break;
         }
         if (dist(e.x, e.y, lx, ly) > 25) {
-          w.hazard({ kind: 'run', x: lx, y: ly, x2: e.x, y2: e.y, dur: 1.5, dmg: 0, r: 0 });
+          w.hazard({ kind: 'garden-run', x: lx, y: ly, x2: e.x, y2: e.y, dur: 1.5, dmg: 0, r: 0 });
           lx = e.x;
           ly = e.y;
         }
@@ -533,7 +561,7 @@ const blow = (e: Enemy, w: World): void => {
   e.n['bald'] = 1;
   const p = w.player, by = p.state === 'lunge' && p.hits.has(e.id), a0 = by ? Math.atan2(p.ldy, p.ldx) : w.rng.angle();
   w.emit({ e: 'sfx', id: 'puff', x: e.x, y: e.y, power: 1 });
-  w.hazard({ kind: 'poof', x: e.x, y: e.y, dur: 0.5, dmg: 0, r: 0 });
+  w.hazard({ kind: 'garden-poof', x: e.x, y: e.y, dur: 0.5, dmg: 0, r: 0 });
   // Drawn out along your line and only a little to either side, so the way back is the harvest.
   const cx = Math.cos(a0), cy = Math.sin(a0);
   for (let i = 0; i < SEEDS; i++) {

@@ -27,6 +27,7 @@ export interface RoomOpts {
   onClear: (r: RoomResult) => void;
   onDeath: (r: RoomResult) => void;
   onPause: () => void;
+  onPatches?: () => void;
   onEvents?: (e: readonly SimEvent[], w: World) => void;
   /** Lessons learned so far (mutated), and how many squares have ever been entered. */
   coach?: { learned: string[]; rooms: number };
@@ -122,6 +123,7 @@ export class RoomScene implements Scene {
 
   update(dt: number): void {
     const w = this.world, app = this.app, live = !this.paused && !app.ui.modal;
+    if (live && app.input.take('quilt') && !this.done && w.player.state !== 'dead') this.o.onPatches?.();
     if (live) {
       app.hands(this.inp, w);
       this.view.aimReach = this.inp.reach;

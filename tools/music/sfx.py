@@ -170,7 +170,8 @@ def ring(d, modes, contact, r, jit=0.012, x=None, scatter=1.0):
             continue
         w, q = 2 * np.pi * f / SR, 10 ** (-3 / (t60 * SR))
         y += g * lfilter([0, q * np.sin(w)], [1, -2 * q * np.cos(w), q * q], x)
-    return y
+    # air hears a surface accelerate, not the push that moved it: without this every little click has a thump hidden in it
+    return hp(y, 0.55 * min(f for f, _, _ in modes))
 
 
 def bite(d, r, f, w=0.9, tail=-17, first=0.0007, rest=0.0105):
@@ -230,7 +231,7 @@ def grains(d, at, amp, hz, r, cycles=1.8, fray=0.5):
         f = min(cs[k] * (hi / lo) ** (0.5 / m), SR * 0.4)
         w, q = 2 * np.pi * f / SR, np.exp(-f / (cycles * SR) * 2.2)
         y += lfilter([0, q * np.sin(w)], [1, -2 * q * np.cos(w), q * q], x[:n])
-    return y
+    return hp(y, 0.45 * lo)
 
 
 BANK = 2 ** np.arange(np.log2(45), np.log2(15500), 0.25)
@@ -347,7 +348,7 @@ def crack(d, r, size=1.0, last=True):
     if last:  # the last fibre always goes a moment after the rest
         k = ln(r.uniform(0.003, 0.0065))
         y[k:] += 0.16 * y[:n - k]
-    return y
+    return hp(y, 430 / size)
 
 
 def button(d, r, f=2700, contact=0.11, dead=1.0):
@@ -386,11 +387,11 @@ def stud(d, r, f=3700, close=True):
     if close:
         add(y, 0, unit(cap(f * 1.25, 0.05)), 0.32)
         add(y, gap, unit(cap(f, 0.06)), 1.0)
-        add(y, gap + 0.0005, unit(thud(0.05, 168, r, 0.008, 1.5, 0.9)), 0.28)
+        add(y, gap + 0.0005, unit(thud(0.05, 168, r, 0.008, 1.5, 0.9)), 0.16)
     else:
         add(y, 0, unit(rasp(0.02, 900, 1700, env(0.02, (0, -12), (0.012, 0), (0.02, -30)), r)), 0.3)
         add(y, gap * 1.4, unit(cap(f * 0.82, 0.08)), 1.0)
-        add(y, gap * 1.4, unit(thud(0.045, 220, r, 0.006, 0.8, 0.9)), 0.26)
+        add(y, gap * 1.4, unit(thud(0.045, 220, r, 0.006, 0.8, 0.9)), 0.16)
     return y
 
 
@@ -484,8 +485,8 @@ def lunge(v, r):
 def lunge_end(v, r):
     """A small stuffed foot. Heel, then toe."""
     p, k = spread(v, 4, 5, r), r.uniform(0.014, 0.024)
-    return mix(0.12, (0, 0, thud(0.08, 122 * p, r, 0.017, 1.6, 0.7)), (-7, k, thud(0.06, 165 * p, r, 0.010, 1.4, 0.7)),
-               (-8, 0, air(0.09, r, ([(0, 1500 * p), (1, 850 * p)], 0.7, 1), grit=0.7, gz=320) * env(0.09, (0, -14), (0.005, 0), (0.04, -16), (0.088, -44))))
+    scuff = air(0.1, r, ([(0, 1500 * p), (1, 800 * p)], 0.8, 1), grit=0.7, gz=200) * env(0.1, (0, -10), (0.006, 0), (0.03, -9), (0.098, -44))
+    return mix(0.12, (-2, 0, thud(0.08, 128 * p, r, 0.015, 1.6, 1.0, tone=0.2)), (-9, k, thud(0.06, 170 * p, r, 0.010, 1.4, 1.0, tone=0.2)), (0, 0, scuff))
 
 
 @cue('dry', 2, 0.12, -20, None, -17, 40, drive=2.2)
@@ -498,9 +499,10 @@ def dry(v, r):
 
 @cue('pin_back', 3, 0.10, -24, None, -17, 45, drive=2.0)
 def pin_back(v, r):
-    """One, two, three: each pin home a step higher than the last."""
-    p = 2 ** ((0, 2, 5)[v] / 12)
-    return mix(0.10, (0, 0, steel(0.09, r, 2350 * p, 0.05, 0.062, 0.6)), (-14, 0, pat(0.02, r, 1500, 0.6, 0.003)))
+    """A pin comes home. The game tunes it by how many are back, so these three differ in how they land, not in what they sing."""
+    p, k = (1.0, 0.985, 1.014)[v], (0.0, 0.0125, 0.019)[v]
+    y = mix(0.10, (0, 0, steel(0.09, r, 2350 * p, 0.05, (0.062, 0.05, 0.056)[v], (0.6, 0.9, 0.45)[v])), (-13, 0, pat(0.02, r, 1500, 0.6, 0.003)))
+    return add(y, k, unit(steel(0.06, r, 2350 * p * 1.02, 0.06, 0.035, 0.5)), (0, 0.24, 0.13)[v])
 
 
 @cue('pierce', 6, 0.14, -12, 'warm', -17, 45)
@@ -545,7 +547,7 @@ def pierce_button(v, r):
 @cue('stitch', 4, 0.16, -13, 'warm', -16, 50)
 def stitch(v, r):
     """Through the eyelet, zip, and drawn up snug."""
-    p, z = spread(v, 4, 5, r), r.uniform(0.084, 0.100)
+    p, z = spread(v, 4, 1.6, r), r.uniform(0.080, 0.102)   # rate climbs with each eyelet laced: leave it room
     e = env(z, (0, -14), (0.01, -9), (z - 0.004, 0), (z, -40))
     zip_ = rasp(z, [(0, 480 * p), (1, 2200 * p)], [(0, 1900 * p), (1, 5000 * p)], e, r, 0.1, 0.22, 0.3)
     snug = mix(0.06, (0, 0, thud(0.055, 150 * p, r, 0.013, 1.6)), (-7, 0, crack(0.03, r, 0.7)), (-8, 0, ring(0.03, [(880 * p, 0.02, 1)], 0.6, r)))
@@ -555,7 +557,7 @@ def stitch(v, r):
 @cue('crossing', 4, 0.18, -14, 'warm', -15, 60)
 def crossing(v, r):
     """Thread over thread: a short slide, then the under one speaks. Dry cotton, so it says one syllable and stops."""
-    f = 930.0 * spread(v, 4, 4, r)
+    f = 930.0 * spread(v, 4, 2.5, r)
     slide = rasp(0.03, [(0, 1300), (1, 3000)], [(0, 2600), (1, 4800)], env(0.03, (0, -5), (0.022, 0), (0.03, -26)), r, 0.15)
     pl = string(0.14, f, r, 0.10, 0.13, 0.6, 0.12, 1.05, 0.008, 0.004)
     after = rasp(0.1, [(0, 1900), (1, 500)], [(0, 4600), (1, 2600)], env(0.1, (0, -4), (0.012, 0), (0.098, -38)), r, 0.3)
@@ -613,16 +615,17 @@ def snap(v, r):
     return add(y, down + 0.045, unit(pat(0.04, r, 1300, 0.7, 0.006)), 0.034)
 
 
-@cue('taut', 4, 0.22, -9, 'warm', -13, 75, drive=2.2)
+@cue('taut', 4, 0.22, -9, 'warm', -12, 80, drive=2.0)
 def taut(v, r):
     """PULL. Every inch of slack gone at once: the snap is the string's, the thump is the room's."""
     p = spread(v, 4, 4, r)
-    snap_ = np.zeros(ln(0.05))
-    for at, z, g in ((0, 1.25, 1.0), (r.uniform(0.0018, 0.003), 0.9, 0.7), (r.uniform(0.0045, 0.007), 1.1, 0.45)):
+    snap_ = np.zeros(ln(0.06))
+    for at, z, g in ((0, 1.3, 1.0), (r.uniform(0.0016, 0.0026), 0.9, 0.8), (r.uniform(0.004, 0.006), 1.15, 0.6), (r.uniform(0.008, 0.011), 0.8, 0.35)):
         add(snap_, at, unit(crack(0.03, r, z / p, False)), g)
-    line = string(0.18, 118 * p, r, 0.19, 0.055, 0.30, 0.07, 1.5, 0.012, 0.0009)
-    whip = rasp(0.11, [(0, 3000), (1, 700)], [(0, 5200), (1, 2100)], env(0.11, (0, -2), (0.01, 0), (0.108, -36)), r)
-    return mix(0.22, (0, 0, snap_), (-1, 0.0004, pat(0.06, r, 2000 * p, 0.9, 0.0075, 0.3)), (-5, 0.0008, line), (-3.5, 0.001, thud(0.2, 62 * p, r, 0.042, 2.2, 0.5, 0.013, 1.6)), (-15, 0.01, whip))
+    snap_ = both(snap_, bite(0.06, r, 2300 * p, 1.2, -11, 0.0032, 0.014), 0.8)
+    line = string(0.19, 124 * p, r, 0.21, 0.045, 0.12, 0.06, 1.5, 0.011, 0.0012)
+    whip = rasp(0.12, [(0, 2600), (1, 600)], [(0, 5200), (1, 2100)], env(0.12, (0, -2), (0.01, 0), (0.118, -36)), r, 0.35)
+    return mix(0.22, (0, 0, snap_), (-1.5, 0.0006, hp(line, 160)), (-5, 0.001, thud(0.2, 63 * p, r, 0.038, 2.2, 0.8, 0.013, 1.6)), (-14, 0.01, whip))
 
 
 @cue('reel', 3, 0.36, -14, 'warm', -16, 50)
@@ -639,13 +642,13 @@ def reel(v, r):
     return mix(0.36, (0, 0, line), (-13, 0, whistle), (-9, 0, spin))
 
 
-@cue('land', 6, 0.14, -11, 'warm', -17, 45, drive=2.0)
+@cue('land', 6, 0.14, -11, 'warm', -17, 45, drive=1.8)
 def land(v, r):
     """One stuffed body arriving at another."""
-    p = spread(v, 6, 7, r)
+    p = spread(v, 6, 3.5, r)
     m = r.integers(9, 16)
     crunch = grains(0.08, np.sort(r.exponential(0.018, m)) + 0.002, db(r.uniform(-12, 0, m)), 2300 * p * 2 ** r.normal(0, 0.5, m), r, 1.5)
-    y = mix(0.14, (0, 0, thud(0.13, 92 * p, r, 0.034, 2.0, 0.55, 0.011, 1.5)), (-2, 0, pat(0.05, r, 1300 * p, 0.85, 0.008)), (-13, 0, crunch))
+    y = mix(0.14, (-2, 0, thud(0.13, 98 * p, r, 0.028, 2.0, 1.2, 0.011, 1.5, tone=0.25)), (0, 0, pat(0.06, r, 1200 * p, 0.95, 0.0105)), (-10, 0, crunch))
     return add(y, r.uniform(0.012, 0.03), unit(button(0.05, r, 2700 * p)), 0.13) if v % 3 == 1 else y
 
 
@@ -724,9 +727,9 @@ def cross_burst(v, r):
 def unravel(d, r, p, r0=120, r1=640, drive=1.0, big=0.0):
     """Pull the right end of a chain stitch and it runs: every loop popping out of the next, faster and faster."""
     e = env(d, (0, 0), (d * 0.2, -5), (d * 0.85, 0), (d, -22))
-    t = train(d, [(0, r0), (0.55, r0 * 2.3), (1, r1)], r, 0.13)
+    t = train(d, [(0, r0), (0.55, r0 * 2.3), (1, r1)], r, 0.17)
     a = np.interp(t * SR, np.arange(len(e)), e) * np.exp(r.normal(0, 0.25, len(t)))
-    f = cv([(0, 1500 * p), (1, 3500 * p)], t / d) * 2 ** r.normal(0, 0.14, len(t))
+    f = cv([(0, 1800 * p), (1, 3100 * p)], t / d) * 2 ** r.normal(0, 0.26, len(t))
     pops, x = np.zeros(ln(d)), np.zeros(ln(d))
     for q, g, h in zip(t, a, f):
         add(pops, q, unit(bite(0.014, r, h, 0.9, -14, rest=0.004)), g)
@@ -825,11 +828,11 @@ def mend(v, r):
     y, at = np.zeros(ln(0.9)), 0.0
     for i in range(5):
         z, q = 0.056 - 0.004 * i, p * 2 ** ((0, 2, 4, 7, 9)[i] / 12)
-        add(y, at, unit(rasp(z, [(0, 480 * q), (1, 1500 * q)], [(0, 1600 * q), (1, 3200 * q)], env(z, (0, -10), (z - 0.004, 0), (z, -30)), r, 0.08, 0.2, 0.25)), 0.36 + 0.05 * i)
+        add(y, at, unit(rasp(z, [(0, 480 * q), (1, 1500 * q)], [(0, 1600 * q), (1, 3200 * q)], env(z, (0, -10), (z - 0.004, 0), (z, -30)), r, 0.2, 0.34, 0.4)), 0.36 + 0.05 * i)
         add(y, at + z, unit(thud(0.05, 128 * q ** 0.5, r, 0.012, 1.5)), 0.42 + 0.05 * i)
         at += z + 0.013 - 0.002 * i
     z = 0.10
-    add(y, at, unit(rasp(z, [(0, 900 * p), (1, 3000 * p)], [(0, 2300 * p), (1, 5600 * p)], env(z, (0, -9), (z - 0.004, 0), (z, -30)), r, 0.08, 0.2, 0.25)), 0.5)
+    add(y, at, unit(rasp(z, [(0, 900 * p), (1, 2600 * p)], [(0, 2500 * p), (1, 4700 * p)], env(z, (0, -9), (z - 0.004, 0), (z, -30)), r, 0.2, 0.34, 0.4)), 0.5)
     at += z
     add(y, at, unit(thud(0.3, 82 * p, r, 0.066, 1.8, 0.7)), 1.0)
     add(y, at, unit(pat(0.08, r, 900 * p, 0.9, 0.012)), 0.45)
@@ -944,7 +947,7 @@ def heal(v, r):
 # ---------------------------------------------------------------- buttons
 
 
-@cue('button', 5, 0.10, -20, None, -17, 45, drive=3.2)
+@cue('button', 5, 0.10, -20, None, -17, 45, drive=2.3)
 def button_(v, r):
     """Dropped among friends."""
     p = spread(v, 5, 6, r)
@@ -956,7 +959,7 @@ def button_(v, r):
     return y
 
 
-@cue('button5', 3, 0.18, -17, None, -16, 55, drive=3.2)
+@cue('button5', 3, 0.18, -17, None, -16, 55, drive=2.4)
 def button5(v, r):
     """The big red one. It takes its time about lying down."""
     p = spread(v, 3, 5, r)
@@ -1094,17 +1097,13 @@ def caw(v, r):
 def flutter(v, r):
     """Felt wings: soft, dry and slightly too many. Down-beat, up-beat, thirty-odd times a second."""
     p = spread(v, 4, 5, r)
-    d = 0.192
     y, at, i = np.zeros(ln(0.2)), 0.0, 0
     while at < 0.165:
-        z = 0.030
-        down = i % 2 == 0
+        z = r.uniform(0.026, 0.034)
         w = np.sin(np.pi * np.linspace(0, 1, ln(z)) ** 0.7) ** 2
-        beat = air(z, r, (700 * p * (1, 1.35)[i % 2], 0.85, 1), (2400 * p, 0.8, 0.22), grit=0.3, gz=300) * w
-        g = (1 if down else 0.55) * np.interp(at, [0, 0.03, 0.17], [0.7, 1, 0.28]) * r.uniform(0.8, 1.15)
-        add(y, at, unit(beat), g)
-        add(y, at, unit(np.sin(2 * np.pi * 205 * p * np.arange(ln(z)) / SR) * w), g * 0.5)
-        at += r.uniform(0.0125, 0.0158) / p ** 0.5
+        beat = air(z, r, (190 * p, 0.4, 0.9), (780 * p * (1, 1.35)[i % 2], 0.8, 1), (3000 * p, 0.9, 0.3), grit=0.4, gz=260) * w
+        add(y, at, unit(beat), (1, 0.5)[i % 2] * np.interp(at, [0, 0.03, 0.17], [0.7, 1, 0.28]) * r.uniform(0.7, 1.15))
+        at += r.uniform(0.0118, 0.0166) / p ** 0.5
         i += 1
     return y
 
@@ -1322,18 +1321,18 @@ def voice(who, d, wet=-22):
 
 @voice('pocket', 0.062)
 def t_pocket(p, r, v):
-    """Soft felt taps."""
-    return mix(0.062, (0, 0, ring(0.058, [(520 * p, 0.05, 1), (1040 * p, 0.03, 0.3), (1610 * p, 0.018, 0.22)], 1.6, r)), (-9, 0, thud(0.05, 185 * p, r, 0.009, 1.3, 0.6)), (-15, 0, pat(0.03, r, 1900 * p, 0.6, 0.004)))
+    """Soft felt taps, with a fingertip on the front of each: she says little, and it has to be heard."""
+    return mix(0.062, (0, 0, ring(0.058, [(610 * p, 0.042, 1), (1235 * p, 0.027, 0.6), (1980 * p, 0.018, 0.5)], 1.0, r)), (-10, 0, thud(0.05, 185 * p, r, 0.009, 1.3, 0.8)), (-5, 0, pat(0.03, r, 2300 * p, 0.7, 0.0042)))
 
 
 @voice('pomfret', 0.086)
 def t_pomfret(p, r, v):
     """Plump, low, squashy: a thumb in a tomato."""
     t = np.arange(ln(0.082)) / SR
-    f = 205 * p * (1 + 0.5 * np.exp(-t / 0.007) + (0.25 if v % 2 else -0.12) * np.sin(np.pi * np.minimum(1, t / 0.06)))
-    y = squash(np.sin(2 * np.pi * np.cumsum(f) / SR) * np.minimum(1, t / 0.004) * np.exp(-t / 0.021), 2.2)
-    sq = air(0.082, r, ([(0, 900 * p), (0.4, 560 * p), (1, 1000 * p)], 0.35, 1), grit=0.5) * env(0.082, (0, -8), (0.01, 0), (0.04, -12), (0.08, -40))
-    return mix(0.086, (0, 0, y), (-9, 0, sq))
+    f = 215 * p * (1 + 0.5 * np.exp(-t / 0.007) + (0.32 if v % 2 else -0.16) * np.sin(np.pi * np.minimum(1, t / 0.06)))
+    y = squash(np.sin(2 * np.pi * np.cumsum(f) / SR) * np.minimum(1, t / 0.004) * np.exp(-t / 0.020), 3.2)
+    sq = air(0.082, r, ([(0, 1050 * p), (0.4, 620 * p), (1, 1200 * p)], 0.35, 1), (2100 * p, 0.4, 0.25), grit=0.5) * env(0.082, (0, -8), (0.01, 0), (0.04, -12), (0.08, -40))
+    return mix(0.086, (0, 0, y), (-4, 0, sq))
 
 
 @voice('agnes', 0.055)
@@ -1345,20 +1344,17 @@ def t_agnes(p, r, v):
 @voice('reel', 0.072)
 def t_reel(p, r, v):
     """Hollow wood, taking its time."""
-    n = ln(0.068)
-    bore = air(0.068, r, (1500 * p, 0.12, 1)) * np.exp(-np.arange(n) / SR / 0.012)
-    return mix(0.072, (0, 0, wood(0.068, r, 610 * p, 0.35, 0.062)), (-15, 0, bore), (-11, 0, thud(0.04, 170, r, 0.008, 1.3)))
+    bore = air(0.068, r, (1650 * p, 0.14, 1)) * np.exp(-np.arange(ln(0.068)) / SR / 0.013)
+    return mix(0.072, (0, 0, ring(0.068, body(640 * p, BLOCK, (0.058, 0.036, 0.022, 0.014), (1, 0.85, 0.5, 0.3)), 0.28, r, 0.02)), (-8, 0, bore), (-12, 0, thud(0.04, 170, r, 0.008, 1.3)), (-12, 0, bite(0.02, r, 2600 * p)))
 
 
 @voice('inch', 0.070)
 def t_inch(p, r, v):
-    """Spring steel, flicked: it overstates everything."""
+    """Spring steel, flicked off the edge of a table: it overstates everything."""
     t = np.arange(ln(0.066)) / SR
-    f = 1450 * p * (1 + 0.30 * (1 - np.exp(-t / 0.016)))
-    ph = 2 * np.pi * np.cumsum(f) / SR
-    y = np.sin(ph) * np.exp(-t / 0.014) + 0.7 * np.sin(2.76 * ph) * np.exp(-t / 0.009) + 0.4 * np.sin(5.4 * ph) * np.exp(-t / 0.005)
-    y *= 1 + 0.5 * np.sin(2 * np.pi * 145 * p * t)
-    return mix(0.070, (0, 0, y), (-8, 0, crack(0.01, r, 0.6, False)), (-12, 0, thud(0.03, 220, r, 0.006, 1.3)))
+    slap = 0.45 + 0.55 * np.clip(np.sin(2 * np.pi * 232 * p * t + 0.6), 0, 1)
+    blade = ring(0.066, [(1470 * p, 0.050, 0.9), (1470 * p * 2.80, 0.036, 1), (1470 * p * 5.48, 0.020, 0.6)], 0.05, r, 0.006)
+    return mix(0.070, (0, 0, blade * slap), (-3, 0, bite(0.03, r, 4600 * p, 0.9)), (-9, 0, ring(0.05, [(232 * p, 0.04, 1), (700 * p, 0.02, 0.6)], 0.5, r)))
 
 
 @voice('tin', 0.084)
@@ -1380,15 +1376,12 @@ def t_unwin(p, r, v):
 @voice('wick', 0.064)
 def t_wick(p, r, v):
     """Paper, breathless."""
-    y, at = np.zeros(ln(0.064)), 0.0
-    for i in range(3 + v % 2):
-        z = 0.016
-        m = 12
-        g = grains(z, np.sort(r.beta(1.2, 2.4, m)) * z, db(r.uniform(-14, 0, m)), 3300 * p * 2 ** r.normal(0, 0.35, m), r, 1.6)
-        f = air(z, r, (2500 * p, 0.45, 1), grit=0.5, gz=900) * env(z, (0, -10), (0.002, 0), (z, -34))
-        add(y, at, unit(g) + 0.7 * unit(f), (1, 0.75, 0.55, 0.35)[i])
-        at += r.uniform(0.011, 0.014)
-    return y
+    d = 0.062
+    e = env(d, (0, -6), (0.003, 0), (0.014 + 0.003 * (v % 3), -8), (0.024 + 0.004 * (v % 2), -2), (0.042, -12), (d - 0.001, -40))
+    crisp = air(d, r, (5200 * p, 0.6, 1), (2300 * p, 0.6, 0.8), grit=1.25, gz=230) * e
+    m = 14
+    snap_ = grains(d, np.concatenate([[0], np.sort(r.beta(1.2, 2.0, m)) * d]), np.concatenate([[1], db(r.uniform(-16, -2, m))]), 3600 * p * 2 ** r.normal(0, 0.4, m + 1), r, 1.5, 0.9)
+    return mix(0.064, (0, 0, crisp), (-5, 0, snap_))
 
 
 # ---------------------------------------------------------------- the house
@@ -1460,7 +1453,7 @@ def clock(v, r):
     return y + 0.8 * unit(ring(0.1, [(420 * p, 0.045, 0.6), (640 * p, 0.04, 1), (1130 * p, 0.025, 0.5)], 0, r, x=np.convolve(x, np.hanning(40))[:len(x)]))
 
 
-@cue('phone', 1, 2.20, -14, None, None)
+@cue('phone', 1, 2.20, -14, 'note', None)
 def phone(v, r):
     """Ring-ring, at the end of a hallway. Two brass gongs, F sharp and A, so that when it finally comes it is already in the
     key of the lullaby's last bar. A clapper, a wooden box round it, and somebody's coats on the wall."""
@@ -1670,13 +1663,13 @@ def ear(x):
     return 10 * np.log10(np.convolve(np.pad(y ** 2, (0, w)), np.ones(w) / w).max() + 1e-12) - 20 * np.log10(np.abs(x).max())
 
 
-TYPICAL = -22.5   # most things on this sheet seem about this much quieter than their peak
+TYPICAL = -16.3   # the median of ear() over the whole sheet
 
 
-def level(xs, peak, stray=2.5):
+def level(xs, peak, stray=2.0):
     """Variants should be equally loud, not equally tall: even them out and tame the spikes. Then set the group on its mark.
-    The sheet gives peaks, but a hiss and a click with the same peak are worlds apart, so a cue may stray up to two and a half dB
-    from its mark if that is what it takes for the louder thing on the sheet to be the louder thing in the ear."""
+    The sheet gives peaks, but a hiss and a click with the same peak are worlds apart, so a cue may stray up to two dB from its
+    mark if that is what it takes for the louder thing on the sheet to be the louder thing in the ear."""
     l = np.array([loud(x) for x in xs])
     xs = [x * db(np.median(l) - q) for x, q in zip(xs, l)]
     top = np.median([np.abs(x).max() for x in xs]) * db(1.0)
@@ -1760,7 +1753,7 @@ def build(names=None, workers=2):
     out = {}
     for k, v, y in res:
         out.setdefault(k, []).append(y)
-    return {k: level(xs, CUES[k]['peak'], 0 if CUES[k]['tone'] == 'note' or CUES[k]['loop'] else 2.5) for k, xs in out.items()}
+    return {k: level(xs, CUES[k]['peak'], 0 if CUES[k]['tone'] == 'note' or CUES[k]['loop'] else 2.0) for k, xs in out.items()}
 
 
 def pack(sounds):

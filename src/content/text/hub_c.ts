@@ -269,7 +269,7 @@ const UNWIN: Convo[] = [
     lines: [
       narr("Mr. Unwin has straightened his tie. He's standing very upright."),
       "I believe we had something in the diary, miss.",
-      pocket("What?"),
+      pocket("Did we?"),
       "The middle, I think it was.",
       narr("Pocket looks at the needle. Then she looks at the middle."),
       pocket("I'm busy tonight."),
@@ -321,9 +321,9 @@ const UNWIN: Convo[] = [
     lines: [
       pocket("You could have gone blunt."),
       "I did, miss. One winter. I leaned on the edge of the tray every night till I couldn't have got through butter.",
-      pocket("What happened?"),
-      "She put me in to see Mr. Pomfret's strawberry. I came out like a razor.",
-      "He's never once mentioned it. I've always thought that was very good of him.",
+      "And she put me in to see Mr. Pomfret's strawberry. I came out like a razor.",
+      pocket("He never said."),
+      "No. I've always thought that was very good of him.",
     ],
   },
 
@@ -355,7 +355,7 @@ const UNWIN: Convo[] = [
     id: 'unwin.round', who: 'unwin', when: { words: [2, 2] }, weight: 8,
     lines: [
       "I wasn't wanted this morning. Not for your square, miss. We did all the rest, and when we came to it we went round.",
-      pocket("Round?"),
+      pocket("You went *round* it."),
       "The way one hoovers round somebody who's dropped off.",
       "Then she had a look over her shoulder, and did the question mark.",
     ],
@@ -427,7 +427,6 @@ const UNWIN: Convo[] = [
     id: 'unwin.plums', who: 'unwin', when: { done: false, after: 'unwin.tea' }, weight: 6.9,
     lines: [
       "She talks to you, you know. While she's sewing you up.",
-      pocket("What about?"),
       "This morning it was plums. They've gone up again, and who do they think they are.",
       pocket("What did I say?"),
       "You were face down, miss. She took it that you agreed.",
@@ -438,9 +437,7 @@ const UNWIN: Convo[] = [
   {
     id: 'unwin.apostrophe', who: 'unwin', when: { words: [4, 4] }, weight: 8,
     lines: [
-      "I was used twice today, miss.",
-      pocket("What for?"),
-      "The apostrophe. She would keep putting it in backwards. So out it came, and she had another go.",
+      "I was used twice today, miss. It was the apostrophe. She would keep putting it in backwards. So out it came, and she had another go.",
       pocket("You sound pleased."),
       "They were *mistakes*, miss. Just ordinary mistakes. I can't tell you how nice it was.",
     ],
@@ -657,7 +654,7 @@ const WICK: Convo[] = [
     id: 'wick.gown', who: 'wick', when: { words: [1], done: false, after: 'wick.scarf' }, weight: 7,
     lines: [
       "Can I tell you something, and you won't tell the buttons?",
-      pocket("What?"),
+      pocket("I don't tell the buttons anything."),
       "My mother ate a christening gown. It was only in for the hem.",
       pocket("All of it?"),
       "They had to do the baby in a tea towel.",
@@ -749,9 +746,9 @@ const WICK: Convo[] = [
   {
     id: 'wick.click', who: 'wick', when: { words: [3, 3], after: 'wick.first' }, weight: 8,
     lines: [
-      "I heard she said no.",
-      pocket("Yes."),
-      "Lamp says no every single night. Eleven o'clock. *Click.* And then it's evening, and there she is.",
+      "Lamp says no every single night. Eleven o'clock. *Click.*",
+      pocket("Doesn't that put you off?"),
+      "It puts *her* off. And then it's evening, and there she is.",
     ],
   },
   {
@@ -820,9 +817,8 @@ const WICK: Convo[] = [
     lines: [
       "She's got that coat out on the table. And brown paper, and string.",
       pocket("She's got the right address, this time."),
-      "She had Lamp right up close to it, and she went over every inch. She was looking for holes.",
-      pocket("And?"),
-      "There isn't one.",
+      "She had Lamp right up close to it, and she went over every inch, looking for holes. There isn't one.",
+      pocket("No. It suited you."),
     ],
   },
   {
@@ -949,7 +945,7 @@ const TIN: Convo[] = [
   {
     id: 'tin.sucked', who: 'tin', when: { nights: [6], after: 'tin.first' }, weight: 5.25,
     lines: [
-      "There was a baby in for a fitting, and she was given some of us to play with.",
+      "Some of us were given to a baby this morning. To keep her quiet while they did the hem.",
       "Three of us got *sucked*.",
       pocket("I'm sorry to hear that."),
       "They've come up beautiful. They won't stop talking about it.",
@@ -1018,7 +1014,7 @@ const TIN: Convo[] = [
   {
     id: 'tin.please', who: 'tin', when: { words: [3, 3], after: 'tin.first' }, weight: 8,
     lines: [
-      "She said no. We've had a meeting. We're furious.",
+      "We've had a meeting. We're furious.",
       "We're not all furious. The toggles are furious.",
       pocket("What did the meeting say?"),
       "Put 'please'. Nobody's ever said no to 'please'.",
@@ -1029,7 +1025,7 @@ const TIN: Convo[] = [
   {
     id: 'tin.warm', who: 'tin', when: { words: [4, 4], after: 'tin.first' }, weight: 8,
     lines: [
-      "She had us all out on the table last night. In the dark. She does us by feel.",
+      "Nell had us all out on the table last night. In the dark. She does us by feel.",
       "She got as far as forty, and she picked one of us up, and she never went on.",
       pocket("Which one?"),
       narr("A big one, off a winter coat. The others have made room for him."),

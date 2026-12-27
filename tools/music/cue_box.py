@@ -19,6 +19,7 @@ BPM = 102
 BARS = 41
 KEY = 'F'
 METER = 3
+LUFS = -18.5  # evening
 
 # name: (bass, chord tones). One chord per bar; '+' splits a bar 2 + 1.
 V = {
@@ -76,26 +77,29 @@ def at(bar, beat=1.0):
     return (bar - 1) * METER + beat - 1
 
 
-def sing(tr, t, seq, lv=74, arch=0.12, legato=0.97):
+def sing(tr, t, seq, lv=74, arch=0.12, legato=0.97, lag=0.0):
     """Winds, bows and bellows in this orchestra ignore velocity: their dynamics are breath. So: a small swell on every held note
-    inside one larger arch per phrase (lv may be a pair, from and to). '!' leans on a note, '.' lifts off it."""
+    inside one larger arch per phrase (lv may be a pair, from and to). '!' leans on a note, '.' lifts off it. `lag`: how late, in beats,
+    a singer arrives at the top of a leap; the band does not wait."""
     lv0, lv1 = lv if isinstance(lv, tuple) else (lv, lv)
-    items = [(q.split(':')[0], q.split(':')[1]) for q in seq.split()]
-    total = sum(float(d.rstrip('~!.')) for _, d in items)
-    tr.line(t, seq, 80, legato=legato)
+    items = []
+    for q in seq.split():
+        p, d = q.split(':')
+        items.append((p, float(d.rstrip('!.')), d[len(d.rstrip('!.')):]))
+    total = sum(d for _, d, _ in items)
+    late = [lag if k and p != 'r' and items[k - 1][0] != 'r' and n(p) - n(items[k - 1][0]) >= 5 else 0.0 for k, (p, _, _) in enumerate(items)] + [0.0]
     a = 0.0
-    for p, d in items:
-        flags, dur = d[len(d.rstrip('~!.')):], float(d.rstrip('~!.'))
+    for k, (p, dur, flags) in enumerate(items):
         s = t + a
         if p != 'r':
+            tr.note(s + late[k], dur * 0.45 if '.' in flags else dur * legato - late[k] + late[k + 1], p, 94 if '!' in flags else 80)
             L = (lv0 + (lv1 - lv0) * a / total) * (1 - arch / 2 + arch * np.sin(np.pi * min(1, (a + dur / 2) / total))) * (1.1 if '!' in flags else 1)
             on, hold = (L * q for q in even(tr.inst, p))
-            if flags.endswith('.'):
+            if '.' in flags:
                 tr.swell(s, s + dur * 0.4, on * 1.03, on * 0.88)
             elif dur >= 1:
-                mid = max(0.8, dur * 0.35)
-                tr.swell(s, s + mid, on * 0.94, (on if dur <= 1 else hold) * 1.03)
-                tr.swell(s + mid, s + dur * 0.96, (on if dur <= 1 else hold) * 1.03, (on if dur <= 1 else hold) * 0.84)
+                mid, end = max(0.8, dur * 0.35), on if dur <= 1 else hold
+                tr.swell(s, s + mid, on * 0.94, end * 1.03).swell(s + mid, s + dur * 0.96, end * 1.03, end * 0.84)
             else:
                 tr.swell(s, s + dur * 0.9, on * 0.97, on * 0.93, steps=2)
         a += dur
@@ -175,12 +179,12 @@ def build(turn=TURN):
     sing(bn, at(17), "D3:3 C3:3 Bb2:3 A2:4", 52, legato=1.0)
 
     # ---- the house moves: D flat
-    sing(cl, at(22), "Ab4:3 F5:2 Eb5:0.5 Db5:0.5 Eb5:1.6 r:0.4 Bb4:1 Gb5:2 F5:0.5 Eb5:0.5 F5:1.6 r:0.4 C5:1", 70, legato=1.0)
-    sing(cl, at(27), "Ab5:1.5 Gb5:0.5 Db5:1 Bb5:3 Ab5:2 F5:0.7 r:0.3", 86, legato=1.0)
-    sing(cl, at(30), "Eb5:2 C5:1 Db5:2 Bb4:1 C5:2.6 r:0.4 Bb4:1 G4:1 C4:1", 72, legato=1.0)
-    sing(bn, at(23), "Ab3:2 Bb3:1 Gb4:2 Eb4:1 Eb4:2 C4:1 Ab4:1.5 Gb4:0.5 F4:1", 56, legato=1.0)
-    sing(bn, at(27), "Bb3:1 Db4:2 Db4:1 G4:1 E4:1 F4:2 Db4:1", 66, legato=1.0)
-    sing(bn, at(30), "C4:2 Eb4:1 F4:2 Db4:1 F4:1 G4:1 F4:1 E4:1 C4:1", 58, legato=1.0)
+    sing(cl, at(22), "Ab4:3 F5:2 Eb5:0.5 Db5:0.5 Eb5:1.6 r:0.4 Bb4:1 Gb5:2 F5:0.5 Eb5:0.5 F5:1.6 r:0.4 C5:1", 70, legato=1.0, lag=0.05)
+    sing(cl, at(27), "Ab5:1.5 Gb5:0.5 Db5:1 Bb5:3 Ab5:2 F5:0.7 r:0.3", 86, legato=1.0, lag=0.05)
+    sing(cl, at(30), "Eb5:2 C5:1 Db5:2 Bb4:1 C5:2.6 r:0.4 Bb4:1 G4:1 C4:1", 72, legato=1.0, lag=0.05)
+    sing(bn, at(23), "Ab3:2 Bb3:1 Gb4:2 Eb4:1 Eb4:2 C4:1 Ab4:1.5 Gb4:0.5 F4:1", 56, legato=1.0, lag=0.05)
+    sing(bn, at(27), "Bb3:1 Db4:2 Db4:1 G4:1 E4:1 F4:2 Db4:1", 66, legato=1.0, lag=0.05)
+    sing(bn, at(30), "C4:2 Eb4:1 F4:2 Db4:1 F4:1 G4:1 F4:1 E4:1 C4:1", 58, legato=1.0, lag=0.05)
     # a mandolin hangs five quavers from every bass note; at the top of the stairs the violas lend a thumb; then it all thins out, to listen
     ARP = ['Ab3 Db4 F4 Db4 F4', 'Ab3 F4 Db4 F4 Db4', 'Bb3 Eb4 Gb4 Eb4 Bb3', 'Ab3 Gb4 Eb4 Gb4 Eb4', 'Ab3 Db4 Ab3 Db4 F4', 'Bb3 Gb4 Db4 Gb4 Db4', 'Bb3 Db4 E4 Db4 E4', 'Ab3 F4 Db4 F4 Db4', 'C4 Eb4 F4 Eb4 F4', 'Bb3 F4 Db4 F4 Db4', 'Bb3 C4 F4 C4 -', 'Bb3 - E4 - -']
     for i, s in enumerate(ARP):
