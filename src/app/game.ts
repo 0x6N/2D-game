@@ -360,9 +360,10 @@ export class Game {
 
   /** Wick knows about other kinds of night. */
   private async nightShift(): Promise<void> {
-    const m = this.meta, day = new Date().toISOString().slice(0, 10), best = m.daily[day];
+    // (Somebody who has a score has had a go, whether or not anybody was counting them yet.)
+    const m = this.meta, day = new Date().toISOString().slice(0, 10), best = m.daily[day], next = Math.max(m.goes[day] ?? 0, best ? 1 : 0) + 1;
     const i = await choose(this.app, { title: 'Other nights', text: 'Wick has been round the lamp a few times and has picked things up.', options: [
-      { label: 'Tonight\'s Post', note: `The same quilt for everybody, today only. The Sharp, red cotton, nothing on loan, two threads left hanging (which only means that it is a little harder), and whatever you find.${best ? ` Your best today: **${best.toLocaleString('en-GB')}**. This would be your ${nth((m.goes[day] ?? 0) + 1)} go.` : ''}` },
+      { label: 'Tonight\'s Post', note: `The same quilt for everybody, today only. The Sharp, red cotton, nothing on loan, two threads left hanging (which only means that it is a little harder), and whatever you find.${best ? ` Your best today: **${best.toLocaleString('en-GB')}**. This would be your ${nth(next)} go.` : ''}` },
       { label: 'Sleepless', note: `It does not get light. When you finish a quilt there is another one underneath.${m.sleepless ? ` You have managed **${m.sleepless}** squares.` : ''}` },
       { label: 'Just an ordinary night, thank you' },
     ] });
@@ -373,9 +374,8 @@ export class Game {
       this.unpinned();
     }
     if (i === 0) {
-      const go = (m.goes[day] ?? 0) + 1;
-      m.goes = { [day]: go };
-      this.start(new Night(this.app, m, { seed: hashString(`post:${day}`), night: m.nights + 1, mode: 'daily', looseThreads: 2, day, go }));
+      m.goes = { [day]: next };
+      this.start(new Night(this.app, m, { seed: hashString(`post:${day}`), night: m.nights + 1, mode: 'daily', looseThreads: 2, day, go: next }));
     }
     else if (i === 1) {
       const { pins, hp, pockets } = this.pinned(), n = new Night(this.app, m, { seed: Math.floor(this.rng('sleepless').next() * 2e9), night: m.nights + 1, mode: 'sleepless', needle: m.needle, thread: m.thread, pins, hp, hanging: null });

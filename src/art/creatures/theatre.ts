@@ -1034,7 +1034,7 @@ const props: PropArt[] = [
       g.part('bag/sack', 0, -8 - h * LIFT, sw + shk + Math.sin(p.wobble * 16) * p.wobble * 0.14 + (p.yank > 0 ? t * 9 : jig(t + p.id, 1.7, 0.04) * h), 1 + sq * 0.24 + h * 0.06, 1 - sq * 0.24 + h * 0.06);
     },
   },
-  { id: 'th-spotlight', recipes: {}, shadow: 0, light: [225, 0xffe2ae, 1.5], draw: () => undefined },
+  { id: 'th-spotlight', recipes: {}, shadow: 0, light: [225, 0xffe2ae, 1.12], draw: () => undefined },
   { id: 'th-limelight', recipes: {}, shadow: 0, draw: () => undefined },
   { id: 'th-gaze', recipes: {}, shadow: 0, light: [165, 0xb4d8ff, 1.15], draw: () => undefined },
   {

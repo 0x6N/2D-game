@@ -415,7 +415,13 @@ export class MapScene implements Scene {
       this.tip = h('div', { class: `prompt rise maptip ${this.o.intro?.includes(t) ? 'why' : ''}` }, rich(t));
       // Held upright, there is only the space between the clock and the card.
       if (window.innerHeight > window.innerWidth) this.el.insertBefore(this.tip, this.card);
-      else this.app.ui.root.append(this.tip);
+      else {
+        // Over the map, and not over the clock: how wide that column is depends on how large it is written.
+        const room = this.bar.getBoundingClientRect().left;
+        this.tip.style.left = `${(room / 2).toFixed(1)}px`;
+        this.tip.style.maxWidth = `${(room - 22).toFixed(1)}px`;
+        this.app.ui.root.append(this.tip);
+      }
       this.stayT = this.sayings.length ? Infinity : 6 + t.length * 0.055;
     }
     if (this.tip && !this.app.ui.modal && (this.stayT -= dt) <= 0) {

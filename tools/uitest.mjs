@@ -324,6 +324,25 @@ export default async (page, api) => {
       [c, all] = await card(); ok(!c && !/Unwin/.test(all), 'and where nothing is new nothing is said', [c, all.slice(0, 300)]);
     },
     // Escape stops the game, and does not say no to anything that cannot be asked again. Stopping there clears the table; and it is all there to come back to.
+    // The page beside the buttons is long, and there is nothing on it to press. Down is still down the buttons; and after the last of them, down the page.
+    async downpage() {
+      await fresh(); await jump('map', 2); await page.evaluate(() => window.game.pause('patches')); await wait(500);
+      const on = () => page.evaluate(() => document.activeElement?.textContent ?? ''), top = () => page.evaluate(() => Math.round([...document.querySelectorAll('.layer .scroll')].reduce((a, e) => Math.max(a, e.scrollTop), 0)));
+      const names = []; for (let i = 0; i < 4; i++) { names.push(await on()); await page.evaluate(() => window.app.ui.action('down')); await wait(60); }
+      ok(names[0] === 'Carry on' && names[1] === 'Settings' && new Set(names).size === 4, 'down goes down the buttons', names);
+      const last = await on(), was = await top(); for (let i = 0; i < 3; i++) { await page.evaluate(() => window.app.ui.action('down')); await wait(250); }
+      ok((await on()) === last && (await top()) > was, 'and then down the page', [last, await on(), was, await top()]);
+      await page.evaluate(() => window.app.ui.action('up')); await wait(60); ok((await on()) !== last, 'and up again', [last, await on()]);
+    },
+    // Her last picture is something that happens, and it is over before the front door comes up again.
+    async lastpicture() {
+      await fresh(); await jump('epilogue'); const at = () => page.evaluate(() => { const s = window.app.scene; return { scene: s.constructor.name, laid: s.laid?.filter((k) => k > 0.9).length, stuck: s.stuck, night: s.night, bare: s.pose?.bare, line: s.line2, awake: s.awake?.filter((k) => k > 0.9).length }; });
+      const till = async (f, max) => { for (let t = 0; t < max; t += 1) { const q = await at(); if (f(q)) return q; await ff(1, 0.1); } return at(); };
+      let q = await till((s) => s.laid === 6, 34); ok(q.laid === 6 && q.night === 0, 'six scraps by daylight', q);
+      q = await till((s) => s.stuck && s.night >= 1, 12); ok(q.stuck && q.night >= 1 && q.bare, 'the needle is left standing in it at night', q);
+      q = await till((s) => s.awake === 6, 16); ok(q.awake === 6 && !q.bare && q.line === 1 && !q.stuck, 'and she has taken it, and been through the lot', q);
+      q = await till((s) => s.scene === 'TitleScene', 14); ok(q.scene === 'TitleScene', 'and then there is the front door', q);
+    },
     async quietly() {
       const open = async (kind, band) => { await fresh(); await jump('map', band); await page.evaluate((k) => { window.app.run.buttons = 900; window.game.night.save(); window.square(k); }, kind); for (let i = 0; i < 20 && !(await page.locator('.choose').count()); i++) { await ff(0.6); await wait(100); } await wait(700); };
       for (const [kind, band] of [['tea', 1], ['stall', 0], ['keepsake', 1]]) {
@@ -358,6 +377,14 @@ export default async (page, api) => {
       const top = () => page.evaluate(() => document.querySelector('.panel .scroll')?.scrollTop ?? -1);
       await page.evaluate(() => { window.pad.axes[3] = 1; }); await ff(0.7); await page.evaluate(() => { window.pad.axes[3] = 0; });
       ok((await top()) > 0, 'the right stick turns the page', await top());
+    },
+    // The very first minute, on a keyboard: whatever wakes her, doing as one is told has to work.
+    async spacebar() {
+      await fresh(); await ff(1.4); const say = () => page.evaluate(() => document.querySelector('.prompt')?.textContent ?? ''), on = () => page.evaluate(() => window.app.scene.w?.thread.beads.length ?? -1);
+      await key('Space'); await ff(0.6); ok(/Left click or J/.test(await say()), 'it says both, until it knows', await say());
+      const n = []; for (let i = 0; i < 3; i++) { await key('KeyJ', 40); await ff(0.8, 0.033); n.push(await on()); }
+      ok(n[0] >= 1 && n[2] >= 3 && /Space/.test(await say()), 'J goes through a letter, and through another', [n, await say()]);
+      await key('Space'); await ff(4); ok((await scene()) !== 'TitleScene', 'and the space bar pulls it tight', await scene());
     },
     async front() {
       // Coming back, with nothing but a keyboard; and then with nothing but a pad.

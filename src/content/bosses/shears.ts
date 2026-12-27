@@ -509,7 +509,10 @@ function* heel(e: Enemy, w: World): Generator<void, Way | null, void> {
   while (true) {
     const q = s.trail[0], p = w.toPlayer(e);
     // Not while she is still standing at the end of it. Not for a moment, anyway.
-    if (q && (s.trail.length > 1 || w.t - q.at > BEHIND[s.ph ? 1 : 0])) return s.trail.shift()!;
+    if (q && (s.trail.length > 1 || w.t - q.at > BEHIND[s.ph ? 1 : 0])) {
+      e.n['idle'] = 0;
+      return s.trail.shift()!;
+    }
     const a = lerpAngle(e.n['a'] ?? 0, Math.atan2(p.y, p.x), 1 - Math.exp(-7 * w.dt)), v = clamp((p.d - 180) * 2.6, -80, 240) * w.dt, r = w.arena.resolve(e.x + Math.cos(a) * v, e.y + Math.sin(a) * v, 40);
     pin(e, r.x, r.y);
     e.face = e.n['a'] = a;
@@ -522,7 +525,9 @@ function* heel(e: Enemy, w: World): Generator<void, Way | null, void> {
     }
     // Nowhere to go but where she is.
     if (idle > 0.25 && p.d < 340) {
-      if (s.ph) yield* straight(e, w, 0.55);
+      // (Twice running, and she has not stirred? She has found herself a corner, then.)
+      if ((e.n['idle'] = (e.n['idle'] ?? 0) + 1) % 3 === 0) yield* seek(e, w);
+      else if (s.ph) yield* straight(e, w, 0.55);
       else if (p.d < 200) yield* snips(e, w, 1);
       else yield* longCut(e, w, 0.62, true);
       return null;
@@ -899,6 +904,13 @@ function* browse(e: Enemy, w: World): Brain {
   yield* rest(e, 0.5);
 }
 
+/** Nothing of hers to go by, and nothing doing? Then it goes to where she is, wherever she has tucked herself away, and opens. */
+function* seek(e: Enemy, w: World): Brain {
+  const p = w.player, a = Math.atan2(e.y - p.y, e.x - p.x), q = w.arena.resolve(p.x + Math.cos(a) * 128, p.y + Math.sin(a) * 128, 50), d = dist(e.x, e.y, q.x, q.y);
+  if (d > 40) yield* glide(e, q.x, q.y, clamp(d / 620, 0.2, 0.75));
+  yield* snips(e, w, 2);
+}
+
 /** Opens as wide as the chalk, and shuts. And again, a step nearer. And again. */
 function* snips(e: Enemy, w: World, n: number): Brain {
   const far = 204, half = 0.6;
@@ -1005,7 +1017,13 @@ function* inTurn(e: Enemy, w: World): Brain {
       continue;
     }
     yield* stalk(e, w, 240, n ? 2 : 0);
-    if (!w.thread.strokes.length) yield* browse(e, w);
+    if (!w.thread.strokes.length) {
+      yield* browse(e, w);
+      if (!w.thread.strokes.length) {
+        yield* seek(e, w);
+        continue;
+      }
+    }
     // That one.
     e.setAnim('stand');
     yield* rest(e, 0.3);

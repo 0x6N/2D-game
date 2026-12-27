@@ -44,7 +44,7 @@ export const LESSONS: Lesson[] = [
   { id: 'greed', from: 0, when: (w, c) => c.knows('mend') && w.thread.beads.length >= 1 && w.thread.beads.length < 4, text: () => 'Five on one thread are worth far more than five pulls of one', done: (e) => e.e === 'pull' && e.n >= 5, max: 9 },
   { id: 'eyelet', said: true, from: 1, when: (w, c) => c.knows('mend') && w.thread.laces.length === 1 && w.thread.beads.length > 0, text: () => 'The rings round a tear are **eyelets**. Go through more of them on one thread and it feels the pull more', done: (e, w) => e.e === 'stitch' && w.thread.laces.length >= 2, max: 7 },
   { id: 'spring', from: 0, when: (w, c) => c.knows('mend') && w.tears.some((t) => t.open && !t.dead && t.tugs >= 2 && t.strain > t.maxStrain * 0.3), text: () => 'Small pulls spring back. Bring it something big', said: true, done: (e) => e.e === 'mend', max: 7 },
-  { id: 'boss', from: 0, seam: true, when: (w, c) => !!w.boss && c.knows('pull') && w.t > 3.5, text: () => 'That will not go on a thread. Fill yours with whatever else there is, then finish *on it*', done: (e, w) => e.e === 'pull' && e.n >= 3 && e.anchor === 'ent' && !!w.boss, max: 9 },
+  { id: 'boss', from: 0, seam: true, when: (w, c) => !!w.boss && c.knows('pull') && w.t > 3.5 && !w.chalks.length, text: () => 'That will not go on a thread. Fill yours with whatever else there is, then finish *on it*', done: (e, w) => e.e === 'pull' && e.n >= 3 && e.anchor === 'ent' && !!w.boss, max: 9 },
   // (It lies there for less than two seconds. It cannot wait until somebody else has finished.)
   // Before anything else is said about anything: it is lying across the first square, and there is nothing else like it.
   { id: 'hanging', from: 0, now: true, when: (w) => w.t > 1.2 && w.ghosts.some((g) => g.kind === 'hanging' && g.t > 0 && g.th.strokes.some((s) => inSight(w, { x: s.x1, y: s.y1 }))), text: () => 'That is *your thread*, still hanging where you fell last night. Go through it, and it pulls itself', done: (e) => e.e === 'thread' && !!e.old, max: 8 },
@@ -75,7 +75,9 @@ export class Coach {
   walked = 0;
   private was: [number, number] | null = null;
   private under = 0;
-  private shifted = false;
+  private seam = false;
+  /** How long it has been where it is. It moves out of the way, and out of the way again, but it does not hop about. */
+  private still = 9;
   /** She was asked to lunge just now, and had nothing to do it with. */
   dry = 0;
   /** Something saw the needle coming just now. */
@@ -144,7 +146,7 @@ export class Coach {
 
   /** How much of what is written in the world would be underneath, if it stood up there (or down here). */
   private hides(high: boolean, words: readonly { x: number; y: number; w: number; h: number }[]): number {
-    const W = window.innerWidth, H = window.innerHeight, [y0, y1] = high ? [0.47, 0.6] : H > W ? [0.1, 0.2] : [0.73, 0.86];
+    const W = window.innerWidth, H = window.innerHeight, [y0, y1] = high ? (this.seam ? [0.12, 0.25] : [0.47, 0.6]) : H > W ? [0.1, 0.2] : [0.73, 0.86];
     let n = 0;
     for (const q of words) {
       const [ax, ay] = this.app.toScreen(q.x - q.w, q.y - q.h), [bx, by] = this.app.toScreen(q.x + q.w, q.y + q.h);
@@ -170,17 +172,19 @@ export class Coach {
     const now = LESSONS.find((l) => l.now && l !== this.cur?.l && (!this.cur?.l.now || (l.now === 'first' && this.cur.l.now !== 'first')) && may(l));
     // Not over her head: there are two places for it. It takes the free one, and gets up and goes to the other at most once, if she has come to stand in it.
     const [sx, sy] = this.app.toScreen(p.x, p.y), at = sy / window.innerHeight, high = this.el.classList.contains('high');
-    this.under = Math.abs(sx / window.innerWidth - 0.5) < 0.24 && (high ? at > 0.47 && at < 0.65 : window.innerHeight > window.innerWidth ? at < 0.25 : at > 0.74) ? this.under + dt : 0;
-    if (this.under > (this.cur ? 0.6 : 0) && !this.shifted) {
+    this.under = Math.abs(sx / window.innerWidth - 0.5) < 0.24 && (high ? (this.seam ? at > 0.12 && at < 0.3 : at > 0.47 && at < 0.65) : window.innerHeight > window.innerWidth ? at < 0.25 : at > 0.74) ? this.under + dt : 0;
+    this.still = this.cur ? this.still + dt : 9;
+    // (At a seam there is somebody in the middle of the picture. Its other place there is right up under their name.)
+    if (this.seam !== !!w.boss) this.el.classList.toggle('seam', (this.seam = !!w.boss));
+    if (this.under > (this.cur ? 0.6 : 0) && this.still > 2.4) {
       this.el.classList.toggle('high', !high);
-      this.shifted = this.cur !== null;
+      if (this.cur) this.still = 0;
     }
     // Nor over the very sum that it is talking about, if that has turned up since.
-    if (this.cur && !this.shifted && this.hides(high, words) > this.hides(!high, words) + 16) {
+    if (this.cur && this.still > 2.4 && this.hides(high, words) > this.hides(!high, words) + 16) {
       this.el.classList.toggle('high', !high);
-      this.shifted = true;
+      this.still = 0;
     }
-    if (!this.cur) this.shifted = false;
     // (Since the last frame, not the last step: there are two or more of those to a frame. A lunge is not walking.)
     if (p.state === 'free' && this.was) this.walked += Math.min(20, dist(p.x, p.y, this.was[0], this.was[1]));
     this.was = [p.x, p.y];

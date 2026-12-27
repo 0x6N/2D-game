@@ -229,8 +229,12 @@ export class DawnScene extends Directed {
     yield* this.wait(0.7);
     // Nothing is moving: the moment to sew her fingertips.
     this.fine(true);
+    yield* this.wait(0.2);
+    // She leans over. (Until there is nothing else in the picture, and nothing under the word but the cloth.)
+    yield* this.look(0, LAST_Y + 6, Math.min(2.75, this.app.r.viewW / 118), 1.7);
     yield* this.line(T.oh, 2.2);
     yield* this.mending();
+    yield* this.lastly();
     this.o.onDone();
   }
 

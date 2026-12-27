@@ -142,6 +142,7 @@ export abstract class LastStage extends Directed {
     this.view = new WorldView(app.r, w, LINEN_FLOOR, 404);
     this.view.faded = 0;
     this.view.aimLine = false;
+    this.view.nameless = true;
     this.view.shakeScale = app.settings.shake;
     this.view.threadColor = thread.color;
     this.view.threadGlow = thread.glow;
@@ -602,6 +603,7 @@ export class LastSquare extends LastStage {
     this.also(this.zoom(keep.x, keep.y, keep.zoom, 5));
     for (const l of W.answer) yield* this.line(l, 3.4);
     yield* this.wait(1.2);
+    yield* this.lastly();
     this.o.onDone(word);
   }
 
@@ -683,6 +685,9 @@ export class LastSquare extends LastStage {
       yield* this.leave(1.7);
       yield* this.wait(1.1);
       this.placeCard();
+      // (Not on top of anybody who has stopped there to watch.)
+      const p = this.w.player;
+      if (dist(p.x, p.y, this.cardAt.x, this.cardAt.y) < 104) this.cardAt.x = p.x + 112;
       enter('pinch', this.cardAt.x, this.cardAt.y);
       this.also(this.tween(2, () => (this.card = 0)));
       yield* this.reach(this.cardAt.x + 6, this.cardAt.y - 34, 2);
@@ -800,6 +805,7 @@ export class LastSquare extends LastStage {
     h.leaning = 0;
     for (const l of pick(AFTER.dawn, 3)) yield* this.line(l, 3.4);
     yield* this.wait(1);
+    yield* this.lastly(1.2);
     this.o.onDone(null);
   }
 }

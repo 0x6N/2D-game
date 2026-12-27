@@ -183,6 +183,11 @@ export class Input {
     const b = this.binds[a];
     return keyName((this.keyed ? b.find((c) => !c.startsWith('Mouse')) : undefined) ?? b[0]!);
   }
+  /** What to call this to somebody who has not shown yet how they are going to play. Where there is a mouse and a keyboard that is two things. */
+  either(a: Action): string[] {
+    const b = this.binds[a], two = [b.find((c) => c.startsWith('Mouse')), b.find((c) => !c.startsWith('Mouse'))].filter((c): c is string => !!c);
+    return this.device === 'kbm' && two.length > 1 ? two.map(keyName) : [this.label(a)];
+  }
   /** Changes whenever the same thing would have to be called something else. */
   get hands(): string {
     return this.keyed ? 'keys' : this.device;

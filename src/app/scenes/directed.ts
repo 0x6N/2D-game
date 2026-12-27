@@ -139,6 +139,14 @@ export abstract class Directed implements Scene {
     return `[[${this.app.input.label(a)}]]`;
   }
 
+  /** A while with nobody saying anything; and then the light goes down, so that the accounts of the night do not come up over the picture. */
+  protected *lastly(sec = 1.9): Beat {
+    yield* this.wait(sec);
+    const m = this.mood;
+    this.light({ ...m, ambientK: m.ambientK * 0.26, keyK: m.keyK * 0.2 }, 1.1);
+    yield* this.wait(1.2);
+  }
+
   /** Slides the light toward another mood. */
   light(m: Mood, sec: number): void {
     this.moodFrom = { ...this.mood };

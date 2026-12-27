@@ -48,7 +48,7 @@ import { said } from '../content/meant.ts';
 import { leanOf, seamOrder } from '../content/leans.ts';
 import type { BossDef } from '../content/biomes/types.ts';
 import { num } from '../ui/kit.ts';
-import { LOOSE, looseHooks, loosen, raised, unmannerly } from '../run/loose.ts';
+import { dangling, looseHooks, loosen, raised, unmannerly } from '../run/loose.ts';
 import { bindingIcon } from '../art/bindings.ts';
 import { FIRST_ROW, inBag } from '../run/ragbag.ts';
 import { say } from '../run/say.ts';
@@ -132,7 +132,7 @@ export class Night {
     if (run.mode === 'sleepless' && run.over === 'finished') {
       const had = run.looseThreads, rec = recordOf(run, run.night);
       nextQuilt(run, this.src);
-      const more = LOOSE.slice(had, run.looseThreads).map((t) => `**${t.name}.** ${t.text}`).join('\n');
+      const more = dangling(run, had).map((t) => `**${t.name}.** ${t.text}`).join('\n');
       const quilt = turnable(this.app, rec, 0.8), kept = run.folded?.length ?? 0;
       return void morningCard(this.app, {
         go: 'And another one', name: rec.name, picture: quilt.el, turn: quilt.turn, found: [], best: false,
@@ -531,7 +531,7 @@ export class Night {
   private async block(four: Square[]): Promise<void> {
     for (const s of four) s.block = true;
     void this.app.audio.sting('sting_clear', 0.2, 2.8);
-    const s = await this.pickPatch('Four-Patch', 'Four squares, mended together. The corners hold. One of them can be reinforced, and its numbers double: this is what they would do.', (q) => four.includes(q) && q.level < 2, 2);
+    const s = await this.pickPatch('Four-Patch', 'Four squares, mended together. The corners hold. One of them can be reinforced, and its numbers double: this is what they would do.', (q) => four.includes(q) && q.level < 2, 2, undefined, true);
     if (s) s.level = 2;
   }
 
@@ -574,10 +574,11 @@ export class Night {
 
   /** `as`: show them as they would be at that thickness. */
   /** `at`: where she is, if that is anywhere in particular. The card stands to one side of it then, and she may hold up whichever is being looked at. */
-  private async pickPatch(title: string, text: string, ok: (q: Square) => boolean = () => true, as?: number, at?: { hold?(q: Square): void }): Promise<Square | null> {
+  /** `once`: it will not be offered again. */
+  private async pickPatch(title: string, text: string, ok: (q: Square) => boolean = () => true, as?: number, at?: { hold?(q: Square): void }, once = false): Promise<Square | null> {
     const list = this.run.squares.filter((s) => s.state === 'mended' && s.patch && ok(s));
     if (!list.length) return null;
-    const i = await choose(this.app, { title, text, aside: !!at, on: (o) => list[o] && at?.hold?.(list[o]!), options: [...list.map((s) => {
+    const i = await choose(this.app, { title, text, aside: !!at, stay: once, on: (o) => list[o] && at?.hold?.(list[o]!), options: [...list.map((s) => {
       const d = PATCHES.get(s.patch!)!;
       return { label: d.name + (s.level > 1 ? ' (reinforced)' : ''), note: `${say(d.text, as ?? s.level)}\n*Beside its own cloth:* ${say(d.matched, as ?? s.level)}`, icon: this.app.ui.icon(`patch.${s.patch}.${s.fabric}`, patchThumb(s.patch!, s.fabric), 1.5) };
     }), { label: 'Never mind' }] });
@@ -819,8 +820,9 @@ export class Night {
     this.prepare(w);
     this.app.audio.play(NELL.music, 1.1, 2.3);
     void this.app.audio.sting('sting_boss', 0.3, 1.8);
+    // (Nobody is taught anything any more.)
     this.app.go(() => (dress(this.app.r.atlas, ''), this.app.warm([], spritesOf('nell', true)), new RoomScene(this.app, w, {
-      ...this.common(w), palette: NELL.floor!, mood: { ...NELL.mood! }, seed: 404, card: NELL.saying, lines: NELL.lines, cut: true,
+      ...this.common(w), coach: undefined, palette: NELL.floor!, mood: { ...NELL.mood! }, seed: 404, card: NELL.saying, lines: NELL.lines, cut: true,
       dress: (v) => dressLinen(v, w, words),
       onClear: (r) => {
         this.bank(r);

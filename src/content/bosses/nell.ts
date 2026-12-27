@@ -293,14 +293,14 @@ export const NELL: BossDef = {
     h.n['pose'] = FLAT;
     w.boss = { name: 'I’m fine', hp: 1, max: 1, phase: 0 };
     w.n['strain'] = strainAt(d) * 0.62;
-    // She will not let you fall apart.
-    w.hooks.push({ hurt: (ww, c) => {
-      if (ww.n['mending']) c.cancel = true;
-      else if (ww.player.hp - c.amount <= 0) {
+    // She will not let you fall apart. (However hard it was, and with however many threads left hanging.)
+    w.mercy = (c) => {
+      if (w.n['mending']) c.cancel = true;
+      else if (!c.cancel && w.player.hp + w.player.shield - c.amount <= 0) {
         c.cancel = true;
-        ww.n['fell'] = 1;
+        w.n['fell'] = 1;
       }
-    } });
+    };
   },
   *script(w) {
     const h = w.enemies.find((e) => e.def.id === 'nell')!, strain = w.n['strain']!;

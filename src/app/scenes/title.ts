@@ -25,7 +25,8 @@ const SPOTS = ((): number[] => {
     return at;
   });
 })();
-const letterDef = (ch: string): PropDef => ({ id: `letter-${ch}`, r: 34, solid: false, fixed: false, weight: 4, mass: 0.7 });
+/** (As tall as it is written, near enough: whoever goes through the foot of a letter has gone through the letter.) */
+const letterDef = (ch: string): PropDef => ({ id: `letter-${ch}`, r: 47, solid: false, fixed: false, weight: 4, mass: 0.7 });
 addPack({
   props: [...new Set(WORD)].map((ch) => ({
     id: `letter-${ch}`, shadow: 0,
@@ -145,6 +146,8 @@ export class TitleScene implements Scene {
 
   private keys(): { lunge: string; pull: string } {
     if (this.app.input.device === 'touch') return { lunge: '**Tap**', pull: '**Pull**' };
+    // (The key that woke her says nothing about how anybody is going to play.)
+    if (this.lunges < 1) return { lunge: this.app.input.either('lunge').map((k) => `[[${k}]]`).join(' or '), pull: `[[${this.app.input.label('pull')}]]` };
     return { lunge: `[[${this.app.input.label('lunge')}]]`, pull: `[[${this.app.input.label('pull')}]]` };
   }
 
@@ -161,6 +164,11 @@ export class TitleScene implements Scene {
     app.input.shared = this.menu !== null && !app.ui.modal;
     if (!app.ui.modal) {
       app.hands(this.inp, w);
+      // On the keyboard alone, and no direction given? Then it is the nearest letter that is not on the thread yet.
+      if (this.inp.lunge && app.input.keyed && !this.inp.mx && !this.inp.my) {
+        const p = w.player, near = w.props.filter((q) => !q.dead && !w.thread.has(q)).map((q) => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) })).sort((a, b) => a.d - b.d)[0];
+        if (near) [this.inp.ax, this.inp.ay] = [near.q.x - p.x, near.q.y - p.y];
+      }
       // What presses a button does not pull a thread as well.
       if (this.menu && app.input.answered) this.inp.lunge = this.inp.pull = false;
       app.input.answered = false;

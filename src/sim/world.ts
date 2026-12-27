@@ -1012,11 +1012,14 @@ export class World {
     } else p.iframes = Math.max(p.iframes, 0.16);
   }
 
+  /** Has the last word on a hurt, whatever anybody she is wearing has made of it. */
+  mercy: ((c: HurtCtx) => void) | null = null;
   hurt(amount: number, x: number, y: number, by = this.acting): boolean {
     const p = this.player;
     if (p.iframes > 0 || p.state === 'dead' || p.state === 'held' || this.cleared) return false;
     const c: HurtCtx = { amount, x, y, by, cancel: false, keepThread: false };
     for (const h of this.hooks) h.hurt?.(this, c);
+    this.mercy?.(c);
     if (c.cancel) {
       p.iframes = Math.max(p.iframes, 0.5);
       this.emit({ e: 'guard', x: p.x, y: p.y });

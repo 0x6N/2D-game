@@ -406,6 +406,16 @@ test('the last fight ends', () => {
     check(w.cleared && made >= 9, `came apart ${fell} times, ${at} s into it: ${w.cleared ? 'over' : 'still at it'} after ${w.t.toFixed(0)} s with ${made} rips`);
   }
 });
+test('she never lets her fall apart', () => {
+  // Not with ten threads left hanging, and not whatever anybody she is wearing has to say about it.
+  for (const looseThreads of [0, 5, 10]) for (const hp of [1, 2, 3]) {
+    const w = buildBoss(NELL, 18, 5, ENEMIES), run = { ...newRun({ seed: 5, night: 9, looseThreads }, { patch: () => null, memory: () => '', rule: () => '' }), seams: 4 };
+    equip(w, [], [looseHooks(run)]);
+    w.player.hp = hp;
+    for (let i = 0; i < 6; i++) { w.player.iframes = 0; w.player.state = 'free'; w.hurt(1, w.player.x + 9, w.player.y); }
+    check(w.player.hp > 0 && (w.player.state as string) !== 'dead' && w.n['fell'] === 1, `with ${looseThreads} left hanging and ${hp} stuffing: ${w.player.hp}, ${w.player.state}`);
+  }
+});
 test('rules run', () => {
   for (const r of RULES.values()) {
     const band = r.bands[0] ?? 0, bio = BIOMES[BAND_ORDER[band]!], spec = makeRoom(12, 'patch', band * 4.6 + 2, roomSource(bio), r.id), w = buildWorld(spec, ENEMIES, PROP_DEFS, bio.furnish), bot = new Bot(BOTS['average']!, 4);

@@ -268,7 +268,7 @@ export class WorldView {
         fx.burst(e.x, e.y, 6, [0xe9b44c, 0xf3e6cf, RED], 170, { up: 120 });
         c.pinch(e.x, e.y, 110, 320);
         this.toasts = this.toasts.filter((q) => !q.small);
-        this.toasts.push({ id: e.id, mult: 0, x: e.x, y: e.y - 22, t: 0, life: 0.9, small: true });
+        if (!this.nameless) this.toasts.push({ id: e.id, mult: 0, x: e.x, y: e.y - 22, t: 0, life: 0.9, small: true });
         break;
       }
       case 'thread':
@@ -361,7 +361,7 @@ export class WorldView {
         let py = Math.min(e.ay - 112, this.cam.y + vh - 90);
         if (py - (lines.length - 1) * 30 < this.cam.y - vh + 70) py = Math.max(e.ay + 84, this.cam.y - vh + 70) + (lines.length - 1) * 30;
         this.toasts = this.toasts.filter((q) => !q.small);
-        lines.forEach((l, i) => this.toasts.push({ ...l, x: px, y: py - i * 30 * this.big, t: -i * 0.09, life: 1.25, small: false }));
+        if (!this.nameless) lines.forEach((l, i) => this.toasts.push({ ...l, x: px, y: py - i * 30 * this.big, t: -i * 0.09, life: 1.25, small: false }));
         // And underneath, the sum: what it was all worth, times what. It adds up while the thread winds in.
         if (this.sums && e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 * this.big : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / (e.sum.tear?.wanted?.felt ?? 1) / Math.max(1, e.sum.chips), cut: e.sum.tear?.held ? 0 : e.sum.tear?.wanted?.felt ?? 1 };
         break;
@@ -619,6 +619,8 @@ export class WorldView {
   private pats: { n: string; x: number; y: number; t: number }[] = [];
   private readonly patAt = new Map<string, number>();
   private toasts: { id: PatternId; and?: PatternId; mult: number; x: number; y: number; t: number; life: number; small: boolean; /** What it would have been. */ nearly?: boolean }[] = [];
+  /** Nobody is counting: what a thread was and what it came to are not said. */
+  nameless = false;
   /** Whether sums are any use to anybody yet. */
   sums = false;
   /** What the last pull came to: so many, times so much. */
@@ -1370,7 +1372,8 @@ export class WorldView {
       }
       this.pinned.push({ x, y, w: 27, h: 32 });
       b.shadow(card, x + 4, y + 6, {}, 0.4, 2);
-      b.draw(card, x + (no ? Math.sin(this.t * 19) * 4 : 0), y, { rot: Math.sin(this.t * 1.3 + t.id) * 0.05 + (no ? Math.sin(this.t * 19) * 0.09 : 0), sx: on ? 1.14 + 0.05 * Math.sin(this.t * 14) : 1, glow: on ? 0.35 : 0.1 });
+      // (Not quite as white as it is: there may be a lamp on it, and it has to be read all the same.)
+      b.draw(card, x + (no ? Math.sin(this.t * 19) * 4 : 0), y, { r: 0.82, g: 0.82, b: 0.82, rot: Math.sin(this.t * 1.3 + t.id) * 0.05 + (no ? Math.sin(this.t * 19) * 0.09 : 0), sx: on ? 1.14 + 0.05 * Math.sin(this.t * 14) : 1, glow: on ? 0.35 : 0.1 });
     }
     if (stubborn) return;
     const id = a && a.ent ? a.ent.id : 0;
@@ -1612,7 +1615,16 @@ export class WorldView {
     for (const t of w.tears) if (t.gape > 0.05) r.light(t.x, t.y, 34, t.len * 1.25, 0x8a7cff, 0.95 * t.gape);
     for (const s of w.shots) if (!s.strung) r.light(s.x, s.y, 26, 96, COLD, this.pale ? 0.12 : 1.05);
     const n = w.thread.tally?.beads ?? 0;
-    if (n > 2) for (const q of w.thread.beads) r.light(q.ent.x, q.ent.y, 30, 110, 0xff6a3c, 0.25 + n * 0.04);
+    // (One lamp to a handful of them, and a little brighter for every one that is in it. A lamp each, all in one place, and nobody could see what is written there.)
+    if (n > 2) {
+      const lit: { x: number; y: number; k: number }[] = [], k = 0.25 + Math.min(n, 12) * 0.03;
+      for (const { ent: e } of w.thread.beads) {
+        const by = lit.find((l) => dist(l.x, l.y, e.x, e.y) < 74);
+        if (by) by.k = Math.min(k * 1.7, by.k + k * 0.16);
+        else lit.push({ x: e.x, y: e.y, k });
+      }
+      for (const l of lit) r.light(l.x, l.y, 30, 122, 0xff6a3c, l.k);
+    }
     for (const y of this.yanks) r.light(y.c.ax, y.c.ay, 70, 260, 0xffc890, 0.7);
     for (const q of w.props) {
       const l = PROP_ART.get(q.def.id)?.light;

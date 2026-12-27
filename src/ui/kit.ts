@@ -255,6 +255,8 @@ export class UI {
     const handled = inside?.dispatchEvent(new CustomEvent('ui', { bubbles: true, cancelable: true, detail: a })) === false;
     if (handled) return true;
     if (a === 'back' || a === 'pause') {
+      // (A thumb that was pulling a moment ago is not saying no to anything.)
+      if (this.early()) return true;
       if (top.back) {
         this.onSound('ui.back');
         top.back(a);
@@ -289,12 +291,6 @@ export class UI {
       return true;
     }
     if (a !== 'up' && a !== 'down' && a !== 'left' && a !== 'right') return false;
-    // A page of reading has nothing on it to go to: up and down move the page, until there is no more of it.
-    const page = this.long;
-    if ((a === 'up' || a === 'down') && page && !page.contains(inside) && !this.focusables(page).length) {
-      const below = inside.getBoundingClientRect().top >= page.getBoundingClientRect().bottom - 4;
-      if ((a === 'down' ? !below : below || page.scrollTop > 0) && this.scroll((a === 'down' ? 1 : -1) * page.clientHeight * 0.3)) return true;
-    }
     const r = inside.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     let best: HTMLElement | null = null, bs = Infinity;
     for (const e of list) {
@@ -307,6 +303,13 @@ export class UI {
         bs = s;
         best = e;
       }
+    }
+    // A page of reading has nothing on it to go to: up and down move the page, until there is no more of it.
+    // (Unless there is a column of buttons down the side of it. Then they go down the buttons, and only then down the page.)
+    const page = this.long;
+    if ((a === 'up' || a === 'down') && page && !page.contains(inside) && !this.focusables(page).length) {
+      const pr = page.getBoundingClientRect(), beside = (q: DOMRect): boolean => q.right <= pr.left + 4 || q.left >= pr.right - 4, below = r.top >= pr.bottom - 4;
+      if (!(best && beside(r) && beside(best.getBoundingClientRect())) && (a === 'down' ? !below : below || page.scrollTop > 0) && this.scroll((a === 'down' ? 1 : -1) * page.clientHeight * 0.3)) return true;
     }
     if (best) {
       best.focus({ preventScroll: false });

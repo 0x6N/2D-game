@@ -9,6 +9,8 @@ import { PRESS, type RoomSpec } from './rooms.ts';
 export interface LooseThread {
   name: string;
   text: string;
+  /** It is about the morning. There are nights that do not have one. */
+  dawn?: true;
 }
 export const LOOSE: readonly LooseThread[] = [
   { name: 'A Draught', text: 'Tears draw breath from the very first square, and reach further.' },
@@ -19,9 +21,11 @@ export const LOOSE: readonly LooseThread[] = [
   { name: 'Thin Stuffing', text: 'You set out with 1 less.' },
   { name: 'No Manners', text: 'They walk a little faster, and nobody waits their turn: one more of them may have a go at a time, and one more tear is open at a time.' },
   { name: 'Cold Tea', text: 'Seams, tea and darning mushrooms each give back 1 stuffing less.' },
-  { name: 'Early Light', text: 'It gets light at half past four.' },
+  { name: 'Early Light', text: 'It gets light at half past four.', dawn: true },
   { name: 'Threadbare', text: 'From the theatre up, what holds the seams hurts twice as well.' },
 ];
+/** What is hanging tonight that has anything to say tonight; `from`: only what has come loose since. */
+export const dangling = (run: RunState, from = 0): readonly LooseThread[] => LOOSE.slice(from, run.looseThreads).filter((t) => !t.dawn || run.mode !== 'sleepless');
 /** Buttons are worth this much more for every thread left hanging. */
 export const LOOSE_PAY = 0.08;
 
