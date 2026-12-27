@@ -4,7 +4,7 @@
 import { type Emb, Print, Weave } from '../emb.ts';
 import * as S from '../shape.ts';
 import { mix, ramp, shade, type Rgb } from '../../core/color.ts';
-import { TAU, clamp, clamp01, lerp, smoothstep } from '../../core/math.ts';
+import { TAU, clamp, clamp01, lerp, segIntersect, smoothstep } from '../../core/math.ts';
 import { hash1 } from '../../core/rng.ts';
 import type { ArtPack } from './types.ts';
 import type { Rig } from '../../view/rigs.ts';
@@ -12,7 +12,7 @@ import type { Enemy } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { DrawOpts } from '../../gfx/batch.ts';
 import { FRAY, eye } from '../fray.ts';
-import { FLY, type Line, PINCH, Pup, Rope, type Stage, heightOf, sideOf, stageOf } from '../../content/bosses/puppeteer.ts';
+import { type Batten, FLY, type Line, PINCH, Pup, Rope, type Stage, heightOf, promise, sideOf, stageOf } from '../../content/bosses/puppeteer.ts';
 
 const INK: Rgb = 0x2b2438, NIGHT: Rgb = 0x1b1626, KID: Rgb = 0xe2dad2, KID_DARK: Rgb = 0xa59bb0, CORD: Rgb = 0xe0d6c4, WOOD: Rgb = 0x7a6248, BRASS: Rgb = 0xa48a52;
 
@@ -522,6 +522,39 @@ const stringRecipes: Record<string, (e: Emb) => void> = {
     for (const x of [-30, 30]) e.bead(x, 0, 2.6, BRASS);
     e.satinPath(S.curve(S.pts(0, -10, 0, -18, 6, -23, 11, -18)), 3.2, BRASS, { w: 1.3, gloss: 0.9 });
   },
+  /** The one for special occasions. Seven of them are tied to it, and he has had it regilded. */
+  'pup/batten': (e) => {
+    wood(e, S.blob(S.pts(-10, -13, 10, -13, 12, 13, -12, 13), 5), 5, 0x6d4a30);
+    wood(e, S.rect(-112, -7.5, 224, 15, 7), 8, 0x8a6440);
+    for (const s of [-1, 1]) {
+      e.fabric(S.ellipse(s * 112, 0, 8.4, 9.4), { color: BRASS, weave: Weave.Silk, puff: 7, lift: 1, gloss: 1, shadow: 0.7 });
+      e.satinPath(S.pts(s * 101, -8, s * 101, 8), 3.4, BRASS, { w: 1.4, gloss: 0.9 });
+    }
+    e.run(S.pts(-96, -3.4, 96, -3.4), 0xd8b878, { w: 1.4, len: 4, gap: 2.6 });
+    for (let i = -3; i <= 3; i++) {
+      e.satinPath(S.pts(i * 18 - 1, -8, i * 18 + 1, 8), 5.6, CORD, { w: 1.5 });
+      e.knot(i * 18, 9, 2.8, CORD);
+    }
+    e.satinPath(S.curve(S.pts(0, -12, 0, -22, 8, -28, 14, -21)), 3.8, BRASS, { w: 1.4, gloss: 0.9 });
+  },
+  /** Half of a cross: where somebody is to stand. Torn off with the teeth. */
+  'pup/tape': (e) => {
+    const n = 9, top: number[] = [], bot: number[] = [];
+    for (let i = 0; i <= n; i++) {
+      const y = -7 + (14 * i) / n;
+      top.unshift(-31 + (i % 2) * 3.4, y);
+      bot.push(31 - (i % 2) * 3.4, y);
+    }
+    const q: number[] = [];
+    for (let i = 0; i < top.length; i += 2) q.push(top[i]!, top[i + 1]!);
+    e.fabric([...q, ...bot], { color: 0xe9e2cf, weave: Weave.Linen, puff: 2, lift: 1, shadow: 0.7, pitch: 1.5 });
+    for (const y of [-4.6, 4.6]) e.back(S.pts(-26, y, 26, y), 0xc4b9a2, { w: 1 });
+  },
+  /** The sole and heel of somebody small, in chalk. */
+  'pup/step': (e) => {
+    e.satin(S.blob(S.pts(-3, -8.4, 3, -8.4, 4.4, -3, 3, 2.4, -3, 2.4, -4.4, -3), 5), 0xf0ead8, 0.4, { w: 1.5, gloss: 0.3, shadow: 0.2 });
+    e.satin(S.ellipse(0, 7, 2.9, 2.6), 0xf0ead8, 0.4, { w: 1.4, gloss: 0.3, shadow: 0.2 });
+  },
   /** What his own hands hang from. */
   'pup/gallows': (e) => {
     wood(e, S.rect(-24, -46, 48, 98, 12), 10, 0x5b4836);
@@ -642,7 +675,7 @@ const drawTenor = (g: Rig, q: Pup, t: number): void => {
 };
 
 const drawHorse = (g: Rig, q: Pup, t: number): void => {
-  const P = puppet(g, q), J = q.joints, run = q.anim === 'gallop', trot = q.anim === 'trot', rear = q.anim === 'rear' ? clamp01(q.animT * 3) : 0;
+  const P = puppet(g, q), J = q.joints, run = q.anim === 'gallop', trot = q.anim === 'trot', rear = q.anim === 'rear' ? clamp01(q.animT * 3) : q.kind === 'horse' && q.anim === 'breath' ? clamp01(q.animT * 2) * 0.7 : 0;
   const down = q.state === 'down', rump = J[0]!, back = J[1]!, poll = J[2]!, air = q.z > 4;
   const w0 = run ? 15 : trot ? 11 : 0, ph = q.animT * w0, bob = run ? Math.sin(ph * 2) * 4 : trot ? Math.abs(Math.sin(ph)) * 3 : 0;
   const tilt = Math.atan2(rump.y - back.y, back.x - rump.x) * 0.6 - rear * 0.34 + (run ? Math.sin(ph) * 0.09 : 0) - q.sway * 0.4 * q.dir;
@@ -712,7 +745,16 @@ const drawGirl = (g: Rig, q: Pup, t: number): void => {
   limb(g, 'pup-girl/arm', sh(1), hand(1), 13);
 };
 
-const drawPup = (g: Rig, q: Pup, t: number): void => (q.kind === 'tenor' ? drawTenor : q.kind === 'horse' ? drawHorse : drawGirl)(g, q, t);
+/** One of the five, on a string for once. All it knows is the kick, and all of them know the same one. */
+const drawFinger = (g: Rig, q: Pup, t: number): void => {
+  const P = puppet(g, q), j = q.joints[0]!, air = clamp01(q.z / 20), u = t * 1.7, k = q.anim === 'kick' ? Math.max(0, Math.sin(u * TAU)) : 0, foot = Math.floor(u) % 2 ? 1 : -1;
+  const br = q.anim === 'breath' ? clamp01(q.animT * 2.2) : q.anim === 'sing' ? -0.6 * Math.exp(-q.animT * 5) : 0;
+  const c = P(j.x * 0.6, j.y - 26 + k * 4), a = q.sway * 0.9 * q.dir, sw = Math.sin(t * 2.6 + q.v) * 0.24 * air - q.vx * 0.0014 * q.dir;
+  for (const s of [-1, 1]) g.part('pup-finger/leg', c[0] + s * 4, c[1] + 9, (s === foot ? -k * 1.5 : 0) + sw + a * 0.5);
+  g.part(`pup-finger/${q.v}`, c[0], c[1], a - k * 0.12, 1 + br * 0.16, 1 + br * 0.12);
+};
+
+const drawPup = (g: Rig, q: Pup, t: number): void => (q.kind === 'tenor' ? drawTenor : q.kind === 'horse' ? drawHorse : q.kind === 'finger' ? drawFinger : drawGirl)(g, q, t);
 
 // ------------------------------------------------------------------ over the stage
 
@@ -733,7 +775,7 @@ const taut = (g: Rig, l: { x0: number; y0: number; x1: number; y1: number }, hum
   }
 };
 /** A line that has been cut: the top springs up and hangs in a curl, the rest whips down and is gone. */
-const severed = (g: Rig, l: Line, t: number, w = 1): void => {
+const severed = (g: Rig, l: Line, t: number, w = 1, kept = false): void => {
   const c = l.cut, d = Math.hypot(l.x1 - l.x0, l.y1 - l.y0), ux = (l.x1 - l.x0) / (d || 1), uy = (l.y1 - l.y0) / (d || 1);
   const curl = (x: number, y: number, dir: number, len: number, a: number, wob: number): void => {
     let px = x, py = y, an = Math.atan2(uy * dir, ux * dir);
@@ -749,11 +791,11 @@ const severed = (g: Rig, l: Line, t: number, w = 1): void => {
   };
   const k = Math.exp(-c * 6);
   curl(l.x0, l.y0, 1, lerp(30, d * l.at, k), 1, Math.sin(c * 17) * 1.6 * Math.exp(-c * 2.2) + Math.sin(t * 1.6 + l.x0) * 0.14 + 0.3 * (1 - k));
-  if (c < 0.5) curl(l.x1, l.y1, -1, d * (1 - l.at) * Math.exp(-c * 3), 1 - c * 2, Math.cos(c * 15 + 1) * 2.4 * clamp01(c * 6));
+  if (c < 0.5 && !kept) curl(l.x1, l.y1, -1, d * (1 - l.at) * Math.exp(-c * 3), 1 - c * 2, Math.cos(c * 15 + 1) * 2.4 * clamp01(c * 6));
 };
 
 const drawRope = (g: Rig, r: Rope, t: number): void => {
-  const n = Rope.N, a = r.cut >= 0 ? clamp01(1 - r.cut / 1) : 1, thin = r.strands > 1 || r.cut >= 0 ? 1 : 0.62;
+  const n = Rope.N, a = r.cut >= 0 ? clamp01(1 - r.cut / 1) : 1, thin = r.cut >= 0 ? 1 : 0.62 + (0.38 * (r.strands - 1)) / (r.of - 1);
   for (let i = 0; i + 1 < n; i++) {
     if (r.cut >= 0 && i === r.at) continue;
     const hum = r.taut * Math.sin(t * 80 + i) * 2.2;
@@ -814,16 +856,58 @@ const beckon = (g: Rig, st: Stage, t: number): void => {
   }
 };
 
+const GOLD: DrawOpts = { r: 1.08, g: 0.86, b: 0.42 };
+/** Her next lunge, as she is standing and looking: which of these would it go through? */
+const aimed = (w: World, lines: readonly Line[]): Set<Line> => {
+  const p = w.player, on = new Set<Line>();
+  if (p.state !== 'free' || !p.charges || !lines.length) return on;
+  const c = Math.cos(p.aim), s = Math.sin(p.aim), L = w.leap(p.x, p.y, c, s, w.stats.lungeDist) + 24;
+  const cut = (x0: number, y0: number, x1: number, y1: number): boolean => segIntersect(p.x, p.y - 8, p.x + c * L, p.y - 8 + s * L, x0, y0, x1, y1) !== null;
+  for (const l of lines) if (l.whole && (l.via ? cut(l.x0, l.y0, l.via.x, l.via.y) || cut(l.via.x, l.via.y, l.x1, l.y1) : cut(l.x0, l.y0, l.x1, l.y1))) on.add(l);
+  return on;
+};
+const drawBatten = (g: Rig, b: Batten, t: number, w: World): void => {
+  // Every string that it would has gone quiet, and is waiting for it.
+  const up = b.on && !b.bare && !b.out ? b.up : [], lit = aimed(w, up.flatMap((q) => q.lines)), all = up.length > 2 && up.every((q) => q.lines.every((l) => !l.whole || lit.has(l)));
+  // (Out of reach they are as faint as his own.)
+  const far: DrawOpts | undefined = b.out ? { a: 0.34 } : undefined;
+  for (const q of [...b.old, ...b.cast]) {
+    if (!q.e) continue;
+    for (const l of q.lines) {
+      if (!l.whole) {
+        if (b.cast.includes(q)) severed(g, l, t, 1, q.tie !== null);
+        if (q.tie && q.foe?.strung) strand(g, 'pup/cord', q.tie.x, q.tie.y, l.x1, l.y1);
+        continue;
+      }
+      const o: DrawOpts | undefined = lit.has(l) ? { ...GOLD, glow: all ? 0.6 + 0.25 * Math.sin(t * 13) : 0.34 } : q.state === 'up' ? far : undefined, k = lit.has(l) ? 1.35 : 1;
+      if (l.via) {
+        strand(g, 'pup/cord', l.x0, l.y0, l.via.x, l.via.y, k, o);
+        strand(g, 'pup/cord', l.via.x, l.via.y, l.x1, l.y1, k, o);
+      } else taut(g, l, l.hum, t, k, o);
+      g.part('pup/knot', l.x1, l.y1, 0, 0.8);
+    }
+    if (q.tie && q.foe?.strung) g.part('pup/knot', q.tie.x, q.tie.y);
+    if (!q.e.dead && q.foe?.hidden) {
+      g.at(g.b, q.e.x, q.e.y, 1, q.dir, 0, {});
+      drawPup(g, q, t);
+      world(g);
+    }
+  }
+  // Wound tight, it is one rope and not seven strings.
+  if (b.wound > 0.5 && !b.bare) for (let i = 0; i < 5; i++) strand(g, 'pup/rope', b.x - 9, b.y - b.h * 0.68 - 15 + i * 9, b.x + 9, b.y - b.h * 0.68 - 9 + i * 9, 0.9, { a: smoothstep(0.5, 0.9, b.wound) });
+  if (b.z < 540) g.part('pup/batten', b.x, b.y - b.h, b.tilt + Math.atan2(Math.sin(b.twist) * 0.32, Math.cos(b.twist)), Math.hypot(Math.cos(b.twist), Math.sin(b.twist) * 0.32), 1);
+};
+
 const drawFlies = (g: Rig, t: number, w: World): void => {
   const st = stageOf(w);
   if (!st) return;
   world(g);
   ties(g, w);
   // his own strings, dim until the third act turns the light on them
-  const show = st.act >= 2 ? 1 : 0.16;
-  for (const e of [st.L, st.R]) if (!e.dead) for (const l of st.ownOf(e)) {
+  const show = st.act >= 2 ? 1 : 0.16, own = [st.L, st.R].flatMap((e) => (e.dead ? [] : st.ownOf(e))), lit = st.bar && st.act >= 2 && !st.over ? aimed(w, own) : null;
+  for (const l of own) {
     if (!l.whole) severed(g, l, t, 1.5);
-    else taut(g, l, l.hum, t, st.act >= 2 ? 1.5 : 1, { a: show, glow: st.act >= 2 ? 0.16 : 0 });
+    else taut(g, l, l.hum, t, st.act >= 2 ? 1.5 : 1, lit?.has(l) ? { ...GOLD, glow: lit.size > 3 ? 0.6 + 0.25 * Math.sin(t * 13) : 0.34 } : { a: show, glow: st.act >= 2 ? 0.16 : 0 });
   }
   if (st.act >= 2) g.part('pup/gallows', st.gallows.x, st.gallows.y, st.gallows.rot);
   // the lines, then whoever is up on them
@@ -841,8 +925,15 @@ const drawFlies = (g: Rig, t: number, w: World): void => {
       drawPup(g, q, t);
       world(g);
     }
-    if (!(q.by && q.grip)) drawBar(g, q);
+    if (!(q.by && q.grip) && !st.lean) drawBar(g, q);
   }
+  // Where he drew the line himself, his own cord is laid in with hers.
+  for (const s of w.thread.strokes) if (st.his.has(s)) {
+    const dx = s.x1 - s.x0, dy = s.y1 - s.y0, d = Math.hypot(dx, dy) || 1, n = Math.max(2, Math.round(d / 24));
+    const at = (i: number): [number, number] => [s.x0 + (dx * i) / n - (dy / d) * (i % 2 ? 3.4 : -3.4), s.y0 - 6 + (dy * i) / n + (dx / d) * (i % 2 ? 3.4 : -3.4)];
+    for (let i = 0; i < n; i++) strand(g, 'pup/cord', ...at(i), ...at(i + 1), 0.7);
+  }
+  if (st.bar) drawBatten(g, st.bar, t, w);
   for (const r of st.oldRopes) drawRope(g, r, t);
   for (const r of st.ropes) drawRope(g, r, t);
   for (const e of [st.L, st.R]) {
@@ -880,16 +971,49 @@ const drawHand = (g: Rig, e: Enemy, t: number, w: World, st: Stage): void => {
 const drawBoards = (g: Rig, t: number, w: World): void => {
   const st = stageOf(w);
   if (!st) return;
-  void t;
+  if (st.marks.length) drawMarks(g, t, w, st);
   for (const e of [st.L, st.R]) {
     if (e.dead) continue;
     const h = heightOf(e), k = clamp01(h / FLY);
     if (h > 560) continue;
     g.b.shadow('puppeteer/shade', e.x + h * 0.1, e.y + 26 + h * 0.06, { sx: sideOf(e) * lerp(1.02, 0.8, k), sy: lerp(0.62, 0.5, k) }, lerp(0.62, 0.3, k), lerp(1.4, 4.2, k));
   }
-  for (const q of st.pups) if (q.e && q.state !== 'gone' && q.z < 300) {
+  for (const q of [...st.pups, ...(st.bar?.old ?? []), ...(st.bar?.cast ?? [])]) if (q.e && q.state !== 'gone' && q.z < 300) {
     const r = q.kind === 'horse' ? 2.4 : q.kind === 'tenor' ? 1.6 : 1.05, k = 1 - q.z / 420;
     g.b.shadow('blob', q.e.x + 3 + q.z * 0.05, q.e.y + 4, { sx: r * k, sy: r * 0.8 * k }, 0.42 * k, 1.4 + q.z * 0.01);
+  }
+};
+
+/** Where he would like her, and the way there from where she is. The steps are hers: move, and they start from somewhere else. */
+const drawMarks = (g: Rig, t: number, w: World, st: Stage): void => {
+  world(g);
+  let from: { x: number; y: number } = w.player, good = 0;
+  for (const m of st.marks) {
+    const k = m.t / m.T, left = m.got < 0 ? 1 : clamp01(1.4 - (w.t - m.got));
+    if (m.got < 0 && !st.led && m.n < 2) good = promise(w, m);
+    const lay = (at: number, rot: number): void => {
+      const u = smoothstep(at, at + 0.16, k);
+      if (u > 0) g.part('pup/tape', m.x, m.y + 4, rot, u, 1, { a: left, glow: good === 2 ? 0.34 : 0.08 });
+    };
+    lay(0, 0.7);
+    lay(0.46, -0.75);
+    // Where the dance begins, for anybody who has been moved off it.
+    const o = m.n === 1 && m.got < 0 && good < 2 ? m.rest[3] : undefined;
+    if (o) for (const q of [-1, 1]) g.part('pup/step', o.x + q * 7, o.y + 6, q * 0.22, 1.5, 1.5, { ...GOLD, a: 0.7 + 0.3 * Math.sin(t * 8), glow: 0.5 });
+    // First, second, third.
+    for (let i = 0; i < m.n; i++) g.part('pup/knot', m.x + (i - (m.n - 1) / 2) * 11, m.y - 19, 0, 1.25, 1.25, { a: left });
+    if (m.got >= 0) continue;
+    if (st.led?.m === m) {
+      from = m;
+      continue;
+    }
+    // Heel and toe, all the way there.
+    const dx = m.x - from.x, dy = m.y - from.y, d = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx), n = Math.floor((d - 46) / 25);
+    for (let i = 0; i < n; i++) {
+      const u = d - 36 - i * 25, s = i % 2 ? 1 : -1, on = clamp01(k * 1.6 - (n - i) / Math.max(1, n) * 0.5) * (0.62 + 0.2 * Math.sin(t * 9 - i * 0.9));
+      g.part('pup/step', from.x + (dx / d) * u - (dy / d) * 10 * s, from.y + (dy / d) * u + (dx / d) * 10 * s + 4, a + Math.PI / 2, 1.3, 1.3, good === 2 ? { ...GOLD, a: Math.min(1, on + 0.4), glow: 0.6 } : { a: Math.min(1, on * 1.3), glow: good ? 0.3 : 0.1 });
+    }
+    from = m;
   }
 };
 
@@ -945,7 +1069,9 @@ export const PUPPETEER_ART: ArtPack = {
           e.fabric(S.blob(S.pts(-2.8, 7.4, 2.4, 7.4, 6.4, 11, 0, 12.6, -3, 12)), { color: NIGHT, weave: Weave.Leather, puff: 2.6 });
         },
       },
-      rig: (g, e, t) => {
+      rig: (g, e, t, w) => {
+        const on = e.yank ? undefined : stageOf(w)?.pupOf(e);
+        if (on) return drawFinger(g, on, t);
         const v = (e.n['v'] ?? 0) % 5, a = e.anim, k = e.animT, b = (e.n['beat'] ?? t) * 4.4;
         // One, two, three, kick: all together, or it is nothing.
         const kick = a === 'kick' ? Math.max(0, Math.sin(b * Math.PI)) : a === 'leap' ? 1 : 0, foot = Math.floor(b) % 2 ? 1 : -1;

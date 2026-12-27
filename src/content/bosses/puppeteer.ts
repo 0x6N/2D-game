@@ -5,16 +5,25 @@
 //   2. Whatever falls, a hand comes down for it. He cannot leave anything alone. That is when he can be reached.
 //   3. Both hands on one thread, and he has to clap.
 // So with one hand on your thread the question is always: pull now, or wait for the other one to come and help it?
+//
+// The words are the same every night, but some nights he leans on another one of them. All of his rules still hold:
+//   *all*   and on it comes, everything he ever made, all of it hanging from one bar, and lands on top of you. Then for a moment there it hangs. Take some of it,
+//           and up goes the rest, and that lands on you as well. But somewhere there is one line that goes across every string of it: close under the bar,
+//           where they meet; or where he has wound them together; and by the last act one storey up, because it turns out that he is hanging from a bar himself.
+//   *you*   and it is you he has on the strings. A cross of tape goes down on the boards, and he pulls, and you go, and wherever he takes you, you sew. He says
+//           where to. Where from is up to you. Come alone, and it is nothing to him, and he calls you straight back. But there is a row of partners set out on the
+//           way: come from the far end of that, and the weight of all of them has him down on his knuckles, and the other hand caught where it claps down to
+//           make you stay. (And when he dances you round three sides of a star, the thing to do is to stand quite still.)
 import type { BossDef } from '../biomes/types.ts';
 import type { Brain } from '../../sim/types.ts';
 import { type Enemy, type EnemyDef, type Prop, type PropDef, type Shot, Tear } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { Cinch } from '../../sim/cinch.ts';
 import type { Hooks } from '../../sim/hooks.ts';
-import { type Stroke, newStroke } from '../../sim/patterns.ts';
+import { type Stroke, newStroke, readShape } from '../../sim/patterns.ts';
 import { clock, rush, stop, wait } from '../../sim/brain.ts';
 import { windUp } from '../enemies/garden_more.ts';
-import { angleDiff, clamp, clamp01, damp, dist, lerp, pointInPolygon, segIntersect, smoothstep } from '../../core/math.ts';
+import { angleDiff, clamp, clamp01, damp, dist, lerp, pointInPolygon, segDist2, segIntersect, smoothstep } from '../../core/math.ts';
 import { strainAt } from '../../run/rooms.ts';
 import type { FloorPalette } from '../../art/floors.ts';
 import type { Emb, Weave } from '../../art/emb.ts';
@@ -38,6 +47,12 @@ const HOLD = 1.9;
 const HELP_R = 78;
 /** And, when it has undone you, this wide. */
 const SHOO_R = 150;
+/** What he keeps for you is a good deal stouter than what he uses on other people. He takes a fresh turn of it every time he pulls. */
+const STOUT = 5;
+/** How long he takes over a cross of tape; and how long he stays down for somebody who has come alone. */
+const LAY = [1.5, 1.32, 1.18], ALONE = 0.4;
+/** How high he holds the hand he has got you by; how wide the other one comes down when you are where he wants you, and when you are not. */
+const GRASP = 74, PAT_R = 104, SHIFT_R = 90;
 /** What both hands on one thread are worth. */
 const CLAP = 2.2;
 /** Where a glove pinches, and where its own strings are tied, from its middle. x is mirrored for the left. */
@@ -46,11 +61,12 @@ export const WRISTS = [{ x: -25, y: -80 }, { x: 25, y: -80 }];
 
 /** Line, bar end x, joint x and y when at rest. */
 type Joint = readonly [bar: number, x: number, y: number];
-export type PupKind = 'girl' | 'tenor' | 'horse';
+export type PupKind = 'girl' | 'tenor' | 'horse' | 'finger';
 export const RIG: Record<PupKind, { def: string; joints: readonly Joint[] }> = {
   girl: { def: '', joints: [[-40, -15, 31], [40, 15, 31]] },
   tenor: { def: 'pup-tenor', joints: [[-52, -26, 42], [0, 0, 92], [52, 26, 42]] },
   horse: { def: 'pup-horse', joints: [[-55, -30, 58], [5, 6, 60], [58, 47, 82]] },
+  finger: { def: 'pup-finger', joints: [[0, 0, 38]] },
 };
 
 // ------------------------------------------------------------------ the things on the stage
@@ -68,6 +84,8 @@ export class Line {
   dy = 0;
   /** 1 when plucked, dying away. */
   hum = 0;
+  /** Wound up with the rest of them, it goes by way of here. */
+  via: { x: number; y: number } | null = null;
   get whole(): boolean {
     return this.cut < 0;
   }
@@ -75,9 +93,10 @@ export class Line {
 
 /**
  * up: on its lines. down: lines cut, in a heap, waiting to be picked up or thrown at him. hauled: beaten, but still tied
- * on, so up it goes and down it comes again. loose: the girl, on her own two feet. gone: off.
+ * on, so up it goes and down it comes again. loose: the girl, on her own two feet. gone: off. yours: taken off the one
+ * bar, and hanging from your thread instead.
  */
-export type PupState = 'up' | 'down' | 'hauled' | 'loose' | 'gone';
+export type PupState = 'up' | 'down' | 'hauled' | 'loose' | 'gone' | 'yours';
 
 export class Pup {
   state: PupState = 'gone';
@@ -111,7 +130,9 @@ export class Pup {
   /** The hand on its way down to pick it up. */
   tended: Enemy | null = null;
   back = 0;
-  constructor(readonly kind: PupKind) {
+  /** Where it hangs from your thread, when it does. */
+  tie: { s: Stroke; x: number; y: number } | null = null;
+  constructor(readonly kind: PupKind, readonly v = 0) {
     this.lines = RIG[kind].joints.map(() => new Line());
     this.joints = RIG[kind].joints.map(([, x, y]) => ({ x, y }));
   }
@@ -158,11 +179,12 @@ export class Rope {
   cut = -1;
   at = 0;
   /** Each time she crosses it one of these goes. */
-  strands = 2;
+  strands: number;
   /** Where it is frayed, and how long ago: it cannot be crossed twice in one breath. */
   frayed = -1;
   sore = 0;
-  constructor(readonly by: Enemy, readonly arm: 1 | -1, ax: number, ay: number, bx: number, by_: number) {
+  constructor(readonly by: Enemy, readonly arm: 1 | -1, ax: number, ay: number, bx: number, by_: number, readonly of = 2) {
+    this.strands = of;
     for (let i = 0; i < Rope.N; i++) {
       const u = i / (Rope.N - 1);
       this.x[i] = this.ox[i] = lerp(ax, bx, u);
@@ -200,6 +222,27 @@ export class Rope {
   }
 }
 
+/** "*You*": a cross of tape on the boards, where you are to stand. One strip, and then the other, and he pulls. */
+export interface Mark {
+  x: number;
+  y: number;
+  /** The way back along the row of partners he has set out for her. */
+  ux: number;
+  uy: number;
+  by: Enemy;
+  /** Seconds it has been going down, and how long that takes. */
+  t: number;
+  T: number;
+  /** World time she got there (negative until she has). */
+  got: number;
+  /** How many she brought with her. */
+  with: number;
+  /** He has thought better of it. */
+  off: boolean;
+  /** Which step of the dance it is, if it is a dance; and the corners of the star: the ones that would come after the first, and where she ought to have been to begin with. */
+  n: number;
+  rest: readonly { x: number; y: number }[];
+}
 interface Clapping {
   c: Cinch;
   /** Where they meet: wherever the thread ended. */
@@ -308,9 +351,28 @@ export class Stage {
   }
   private quick = false;
   private caught = new Map<number, number>();
+  /** The word he leans on tonight: 0 none of them, 1 "all", 2 "you". */
+  readonly lean: number;
+  /** "*All*": the one bar. */
+  readonly bar: Batten | null;
+  /** How many numbers he has got through, on those nights; and world time of the last dance. */
+  turns = 0;
+  danced = -99;
+  /** "*You*": where he wants you, and the pull you are in the middle of. */
+  marks: Mark[] = [];
+  led: { m: Mark; dx: number; dy: number; d: number; x: number; y: number; go: boolean; s: Stroke | null } | null = null;
+  /** Strokes he has drawn with her, and which of him it was. His own cord is laid in with them: whatever is on them counts twice, and he is on the other end of it. */
+  readonly his = new WeakMap<Stroke, Enemy>();
 
   constructor(readonly w: World, readonly L: Enemy, readonly R: Enemy) {
     STAGES.set(w, this);
+    this.lean = w.n['lean'] ?? 0;
+    this.bar = this.lean === 1 ? new Batten(this) : null;
+    // The company does not come and go one at a time, those nights.
+    if (this.lean) {
+      this.pups = [new Pup('girl')];
+      this.girl.back = Infinity;
+    }
   }
 
   get girl(): Pup {
@@ -321,6 +383,10 @@ export class Stage {
   }
   ownOf(e: Enemy): Line[] {
     return this.own[e === this.L ? 0 : 1]!;
+  }
+  /** When it is you he has on the strings, a line with nobody on it will not hold him. */
+  holds(k: number): boolean {
+    return this.lean !== 2 || this.w.thread.beads.some((b) => b.k === k);
   }
   /** On the live thread. */
   strung(e: Enemy): boolean {
@@ -357,7 +423,7 @@ export class Stage {
     return this.strung(e) || this.limp(e);
   }
   pupOf(e: Enemy): Pup | undefined {
-    return this.pups.find((p) => p.e === e);
+    return this.pups.find((p) => p.e === e) ?? this.bar?.cast.find((p) => p.e === e) ?? this.bar?.old.find((p) => p.e === e);
   }
 
   // ---------------------------------------------------------------- casting
@@ -398,7 +464,10 @@ export class Stage {
     if (this.bravo) this.bravo.off = true;
     if (this.duet) this.duet.off = true;
     const r = this.ropeOf(e);
-    if (r) this.drop(r);
+    // (Those nights there is no getting off his strings by keeping him busy.)
+    if (r && this.lean !== 2) this.drop(r);
+    for (const m of this.marks) if (m.by === e && m.got < 0 && m.t > 0) m.off = true;
+    this.bar?.ends.delete(e);
     e.n['floor'] = 0;
     this.w.dropChalk(e.id);
   }
@@ -412,13 +481,93 @@ export class Stage {
   ropeOf(e: Enemy): Rope | undefined {
     return this.ropes.find((r) => r.by === e);
   }
+  // ---------------------------------------------------------------- "you"
+
+  mark(x: number, y: number, ux: number, uy: number, by: Enemy, T: number): Mark {
+    const m: Mark = { x, y, ux, uy, by, t: 0, T, got: -1, with: 0, off: false, n: 0, rest: [] };
+    this.marks.push(m);
+    return m;
+  }
+  /** He pulls, and she goes. It is a lunge like any of hers, only that he pays for it, and he says where to. Where from is up to her. */
+  pull(m: Mark): void {
+    const w = this.w, p = w.player, dx = m.x - p.x, dy = m.y - p.y, d = Math.hypot(dx, dy);
+    w.emit({ e: 'sfx', id: 'twang', x: p.x, y: p.y, power: 0.8 });
+    // Standing on it already. There is no pleasing some people.
+    if (d < 44) return void (m.got = w.t);
+    this.led = { m, dx: dx / d, dy: dy / d, d, x: m.x, y: m.y, go: false, s: null };
+    p.charges++;
+    p.landT = 0;
+    p.bufLunge = 0.06;
+  }
+  private stepLed(dt: number): void {
+    const w = this.w, p = w.player, l = this.led;
+    // Dancing, where they were put, and no trouble to anybody who comes to take her place in the line.
+    for (const e of w.enemies) if ((e.n['till'] ?? 0) > w.t && !e.strung && !e.toss) {
+      e.emerge = 0.03;
+      e.n['beat'] = w.t;
+      e.setAnim('kick');
+    }
+    for (const m of this.marks) m.t += dt;
+    this.marks = this.marks.filter((m) => !m.off && (m.got < 0 || w.t - m.got < 1.4));
+    if (!l) return;
+    if (!l.go) {
+      // (Something else had hold of her.)
+      if (p.bufLunge <= 0 || p.state === 'dead') {
+        l.m.off = true;
+        this.led = null;
+      }
+      return;
+    }
+    if (p.state === 'lunge') {
+      // Wherever he takes her, she sews.
+      if (!l.s && (l.s = w.thread.strokes[w.thread.strokes.length - 1] ?? null)) {
+        l.s.loaded = true;
+        this.his.set(l.s, l.m.by);
+        l.d = w.leap(l.s.x0, l.s.y0, l.dx, l.dy, l.d);
+        l.x = l.s.x0 + l.dx * l.d;
+        l.y = l.s.y0 + l.dy * l.d;
+      }
+      // Straight to the tape and no farther, whatever she has sewn on and whoever she meets there; and at his pace, whatever sort of needle she keeps.
+      const dx = l.x - p.x, dy = l.y - p.y, d = Math.hypot(dx, dy), all = Math.min(p.lungeGone + d, l.d + 40) || 1;
+      if (d > 6) {
+        p.ldx = dx / d;
+        p.ldy = dy / d;
+      }
+      p.lungeDist = all;
+      p.lungeDur = clamp(l.d / 1400, 0.1, 0.36);
+      p.lungeT = (1 - Math.max(0, 1 - p.lungeGone / all) ** (1 / 1.7)) * p.lungeDur;
+      p.bend = 0;
+      p.piece = w.stats.steps;
+      p.face = Math.atan2(l.dy, l.dx);
+      p.iframes = Math.max(p.iframes, 0.1);
+      return;
+    }
+    const m = l.m;
+    m.got = w.t;
+    m.with = (l.s?.hits ?? 0) + (this.on.some((o) => o.s === l.s) ? 1 : 0);
+    // And there she stops.
+    p.vx = p.vy = 0;
+    p.iframes = Math.max(p.iframes, 0.3);
+    this.led = null;
+  }
+
+  /** Whoever she has not taken with her comes after her, all down the line. */
+  after(m: Mark): void {
+    const { w } = this;
+    for (const e of w.enemies) if ((e.n['till'] ?? 0) > w.t && !e.strung) {
+      e.n['till'] = 0;
+      e.n['off'] = Math.atan2(-m.uy, -m.ux);
+      e.n['far'] = (e.x - m.x) * m.ux + (e.y - m.y) * m.uy + 74;
+    }
+  }
+
   /** A cord comes off her. */
   drop(r: Rope, at = Rope.N - 2): void {
     this.ropes = this.ropes.filter((q) => q !== r);
     r.cut = 0;
     r.at = at;
     this.oldRopes.push(r);
-    this.nooseT = 9;
+    this.nooseT = this.lean === 2 ? 1.6 : 9;
   }
 
   // ---------------------------------------------------------------- every tick, straight after she moves
@@ -427,6 +576,7 @@ export class Stage {
     const w = this.w, p = w.player;
     this.helpT -= dt;
     for (const q of this.pups) this.stepPup(q, dt);
+    this.bar?.step(dt);
     this.stepOwn(dt);
     for (const r of this.ropes) {
       const h = r.by, s = sideOf(h);
@@ -447,6 +597,7 @@ export class Stage {
     if (this.tufts.length) this.tufts = this.tufts.filter((q) => w.thread.strokes.includes(q.s));
     if (this.on.length) this.on = this.on.filter((o) => w.thread.strokes.includes(o.s) || w.fallen?.th.strokes.includes(o.s));
     this.stepTow();
+    if (this.lean === 2) this.stepLed(dt);
     this.stepClap();
     if (this.over) return;
     // Rule two: one hand is always minding the other.
@@ -512,16 +663,19 @@ export class Stage {
       if (q.state === 'loose') this.stepLoose(q, e, dt);
     }
     if (f) f.hidden = q.aloft;
-    const J = RIG[q.kind].joints, d = q.dir, to = POSE[q.anim]?.[q.kind];
-    const sw = q.state === 'up' ? clamp((e.x - b.x) / FLY, -0.6, 0.6) : 0;
+    this.strings(q, e, q.state === 'up' ? clamp((e.x - b.x) / FLY, -0.6, 0.6) : 0, 1, dt);
+  }
+  /** Its lines, from the bar to wherever the pose has put its joints. */
+  strings(q: Pup, e: Enemy | Prop, sw: number, span: number, dt: number): void {
+    const b = q.bar, J = RIG[q.kind].joints, d = q.dir, to = POSE[q.anim]?.[q.kind];
     q.sway = damp(q.sway, sw, 14, dt);
     q.lines.forEach((l, i) => {
       const [bx, jx, jy] = J[i]!, j = q.joints[i]!, o = to?.[i];
       j.x = damp(j.x, jx + (o?.[0] ?? 0), 15, dt);
       j.y = damp(j.y, jy + (o?.[1] ?? 0), 15, dt);
       const c = Math.cos(b.tilt), sn = Math.sin(b.tilt);
-      l.x0 = b.x + bx * d * c;
-      l.y0 = b.y - b.h + bx * d * sn + 5;
+      l.x0 = b.x + bx * span * d * c;
+      l.y0 = b.y - b.h + bx * span * d * sn + 5;
       l.x1 = e.x + j.x * d + q.sway * j.y * 0.9;
       l.y1 = e.y - j.y - q.z;
       l.hum = Math.max(0, l.hum - dt * 1.7);
@@ -531,7 +685,7 @@ export class Stage {
 
   /** The girl, off her strings. Gets up. Looks at her hands. Goes. */
   private stepLoose(q: Pup, e: Enemy | Prop, dt: number): void {
-    if (this.over) return;
+    if (this.over || this.lean) return;
     if (q.t < 0.5) return;
     if (q.t < 0.95) {
       q.act('up');
@@ -556,12 +710,14 @@ export class Stage {
   private stepOwn(dt: number): void {
     const b = this.gallows;
     if (this.act >= 2 && !this.over) b.y = damp(b.y, -438 + Math.sin(this.w.t * 0.8) * 5, 1.6, dt);
+    if (this.bar) b.x = damp(b.x, clamp(this.bar.x, -400, 400), 2.4, dt);
     b.rot = damp(b.rot, clamp((heightOf(this.L) - heightOf(this.R)) * 0.0005, -0.12, 0.12), 5, dt);
     for (const e of [this.L, this.R]) {
       const s = sideOf(e);
       this.ownOf(e).forEach((l, i) => {
         const j = WRISTS[i]!;
-        const u = s * 230 + (i ? 20 : -20);
+        // (When it is all of it, that is him as well: tied to the middle of a bar, like anybody.)
+        const u = this.bar ? s * 26 + (i ? 7 : -7) : s * 230 + (i ? 20 : -20);
         l.x0 = b.x + u * Math.cos(b.rot);
         l.y0 = b.y + u * Math.sin(b.rot) + 18;
         l.x1 = e.x + j.x;
@@ -592,6 +748,7 @@ export class Stage {
         busy(e, 2);
       }
     }
+    if (this.bar && !this.over) this.bar.cross(ax, ay, bx, by, dx, dy);
     for (const r of this.ropes.slice()) {
       if (r.age < 0.3 || r.sore > 0) continue;
       for (let i = 0; i < Rope.N - 4; i++) {
@@ -604,7 +761,7 @@ export class Stage {
         if (--r.strands > 0) break;
         this.drop(r, i);
         // He was leaning on it.
-        if (!this.strung(h)) {
+        if (!this.strung(h) && !this.limp(h)) {
           this.order(h, stagger(h, w, this));
           this.task(h, 'stagger');
         }
@@ -613,9 +770,9 @@ export class Stage {
     }
   }
 
-  private snip(l: Line, ax: number, ay: number, bx: number, by: number, dx: number, dy: number): boolean {
+  snip(l: Line, ax: number, ay: number, bx: number, by: number, dx: number, dy: number): boolean {
     if (!l.whole) return false;
-    const h = segIntersect(ax, ay, bx, by, l.x0, l.y0, l.x1, l.y1);
+    const v = l.via, h = v ? segIntersect(ax, ay, bx, by, l.x0, l.y0, v.x, v.y) ?? segIntersect(ax, ay, bx, by, v.x, v.y, l.x1, l.y1) : segIntersect(ax, ay, bx, by, l.x0, l.y0, l.x1, l.y1);
     if (!h) return false;
     l.cut = 0;
     l.at = h.u;
@@ -626,7 +783,7 @@ export class Stage {
   }
 
   /** The pin comes back, and the end of his string comes with you. */
-  private reward(x: number, y: number): void {
+  reward(x: number, y: number): void {
     const w = this.w, p = w.player, th = w.thread, s = th.strokes[th.strokes.length - 1];
     if (p.state === 'lunge' && !p.refunded) {
       p.refunded = true;
@@ -758,10 +915,17 @@ export class Stage {
       this.task(h, 'dragged');
       busy(h, 2);
     }
+    // The same goes for anybody he is just tying back on, and for the one he has on them tonight.
+    for (const e of [L, R]) if (!on(e) && !this.limp(e) && ((this.doing[e.id] === 'untie' && e.anim === 'tie') || (this.ropeOf(e) && w.thread.strokes.some((s, k) => this.his.get(s) === e && this.holds(k))))) {
+      this.also.push({ c, e });
+      this.order(e, dragged(e, w, this, c.ax, c.ay));
+      this.task(e, 'dragged');
+      busy(e, 2);
+    }
     for (const e of [L, R]) if (on(e)) {
       if (end !== e) this.also.push({ c, e });
       const a = e.anim;
-      if (this.ropeOf(e) || a === 'pick' || a === 'tie' || a === 'offer') {
+      if ((this.ropeOf(e) && this.lean !== 2) || a === 'pick' || a === 'tie' || a === 'offer') {
         this.order(e, stagger(e, w, this));
         this.task(e, 'stagger');
         busy(e, 2);
@@ -773,6 +937,8 @@ export class Stage {
 
   private stepClap(): void {
     const q = this.clap;
+    // (He was called away in the middle of it, both of him: that is as good as over.)
+    if (q?.hit && this.w.t - this.clapT > 2) this.clap = null;
     if (!q || q.hit) return;
     const c = q.c, k = clamp01((c.t - c.taut) / Math.max(0.16, c.dur)), u = k * k * k;
     // They meet in the air, which is where a clap happens, and out of reach.
@@ -839,6 +1005,299 @@ const bouquet = (w: World, x: number, y: number, last: boolean): void => {
 
 const say = (w: World, i: number): void => w.emit({ e: 'say', id: `boss.${i}`, x: 0, y: 0 });
 
+// ------------------------------------------------------------------ "After *all*": one bar, and everything he ever made on it
+
+/** Left to right: who it is, how far along the bar he has it tied, and how far along the boards that hangs it. */
+const BILL: readonly (readonly [kind: PupKind, v: number, tie: number, x: number])[] = [
+  ['finger', 0, -54, -284], ['horse', 0, -36, -188], ['finger', 1, -18, -92], ['finger', 4, 0, 0], ['finger', 2, 18, 90], ['tenor', 0, 36, 182], ['finger', 3, 54, 278],
+];
+/** How far off the boards they dangle, and how far out they go when they go round. */
+const DANGLE = 46, RING = 230;
+/** How much floor each of them comes down on, and how much of it there is for a needle to meet: how high its middle is, how big. */
+const TREAD: Record<PupKind, number> = { girl: 0, finger: 36, tenor: 46, horse: 56 }, BODY: Record<PupKind, readonly [number, number]> = { girl: [0, 0], finger: [18, 12], tenor: [46, 20], horse: [42, 24] };
+/** Where along the bar he has hold of it. By the end he is holding on to it with both hands. */
+const ENDS = [108, 104, 74];
+/** How long it takes him to feel that somebody is missing: up goes all the rest of it, out of reach. And how high that is. */
+const SOON = [0.5, 0.45, 0.4], SAFE = 210;
+/** This many are not worth his while, neither to hold on to nor to come down for. */
+const SOME = 3;
+
+/** How many finger puppets there are about, and how many is a crowd. */
+const CROWD = 14;
+const crowd = (w: World): number => w.enemies.reduce((n, q) => n + (!q.dead && q.def.id === 'pup-finger' ? 1 : 0), 0);
+
+/** What happens to one of them happens to every one of them. He is rather proud of that. */
+export class Batten {
+  x = 0;
+  y = -40;
+  tilt = 0;
+  /** How high they are. The bar is always as far above them as it ever was. */
+  z = 560;
+  /** 0 hanging straight .. 1 wound up as far as they will go; and how far round the bar is to do it. */
+  wound = 0;
+  twist = 0;
+  /** 0 in a row .. 1 in a ring, and how far round that has got. */
+  ring = 0;
+  turn = 0;
+  cast: Pup[] = [];
+  /** Off an earlier bar, and still about: on her thread, or in a heap. */
+  old: Pup[] = [];
+  /** Whoever has an end of it. He can do it with one hand, if he has to. */
+  readonly ends = new Set<Enemy>();
+  /** Down where everybody can see it. */
+  on = false;
+  /** In the middle of a number, and where that will leave it. */
+  busy = false;
+  to = { x: 0, y: 0 };
+  /** There is nothing left on it. */
+  bare = false;
+  /** How many times she has had the lot. */
+  lots = 0;
+  /** Seconds that somebody has been missing. */
+  missed = 0;
+  /** He has felt it. */
+  shy = false;
+  /** How fast it is coming down, when there is nobody holding it (negative while there is). */
+  down = -1;
+  constructor(readonly st: Stage) {}
+  get h(): number {
+    return FLY + this.z;
+  }
+  get grip(): number {
+    return ENDS[this.st.act]!;
+  }
+  get up(): Pup[] {
+    return this.cast.filter((q) => q.state === 'up');
+  }
+  /** Hanging from your thread. */
+  get gone(): Pup[] {
+    return this.cast.filter((q) => q.state === 'yours' && q.e !== null && q.e.strung > 0);
+  }
+  /** Too high for any needle. */
+  get out(): boolean {
+    return this.shy || this.z > SAFE;
+  }
+
+  /** Where on the boards the i-th of them belongs. */
+  place(i: number): { x: number; y: number } {
+    const a = this.turn + (i / BILL.length) * 6.2832, k = 1 - this.wound * 0.84;
+    return { x: this.x + lerp(BILL[i]![3], Math.cos(a) * RING, this.ring) * k, y: this.y + lerp(i % 2 ? 12 : -8, Math.sin(a) * RING * 0.84, this.ring) * k };
+  }
+
+  /** A fresh lot, up in the flies. */
+  fill(): void {
+    const { w } = this.st;
+    this.old.push(...this.cast.filter((q) => q.e && q.state !== 'up'));
+    this.ring = this.wound = this.twist = this.tilt = this.missed = 0;
+    this.down = -1;
+    this.bare = this.busy = this.shy = false;
+    this.cast = BILL.map(([kind, v], i) => {
+      const q = new Pup(kind, v), { x, y } = this.place(i), e = w.spawn(RIG[kind].def, x, y);
+      e.hidden = true;
+      e.brain = hang();
+      e.n['v'] = v;
+      q.e = e;
+      q.z = this.z;
+      q.dir = x < -10 ? 1 : -1;
+      q.set('up');
+      return q;
+    });
+  }
+
+  step(dt: number): void {
+    const { st } = this;
+    this.cast.forEach((q, i) => this.one(q, i, dt));
+    for (const q of this.old) this.one(q, -1, dt);
+    if (this.old.length) this.old = this.old.filter((q) => q.e);
+    const left = this.up.length, mine = this.cast.filter((q) => (q.state === 'yours' || q.state === 'down') && q.e !== null && q.e.strung > 0).length;
+    if (this.down >= 0 && this.z > 10 - FLY) {
+      this.z = Math.max(10 - FLY, this.z - (this.down += 2600 * dt) * dt);
+      if (this.z === 10 - FLY) st.w.emit({ e: 'slam', x: this.x, y: this.y, power: 500 });
+    }
+    if (!this.on) return;
+    // His own strings, all four. It turns out that the one bar was hanging from another one.
+    if (left && st.limp(st.L) && st.limp(st.R)) {
+      this.on = false;
+      this.down = 0;
+      st.w.emit({ e: 'sfx', id: 'swell', x: this.x, y: this.y, power: 0.6 });
+      st.w.slowmo(0.35, 0.4, false);
+      for (const q of this.up) this.loosen(q, 2.4);
+      return;
+    }
+    this.missed = mine && left && !this.busy ? this.missed + dt : 0;
+    if (this.missed > SOON[st.act]! && !this.shy) {
+      this.shy = true;
+      for (const e of this.ends) e.setAnim('jolt');
+      for (const q of this.up) for (const l of q.lines) l.hum = Math.max(l.hum, 0.8);
+      st.w.emit({ e: 'sfx', id: 'reel', x: this.x, y: this.y, power: 0.8 });
+      // Whichever hand is nearer goes to see about it. The other one has the rest of them to drop on her.
+      const q = this.gone[0]?.tie;
+      if (q && this.ends.size > 1) {
+        const e = q.x < this.x ? st.L : st.R;
+        st.order(e, untie(e, st.w, st));
+        st.task(e, 'untie');
+        busy(e, 1);
+      }
+    }
+    // (Up in the flies it waits for somebody to come and get it.)
+    if (!this.busy && (this.ends.size || this.z < 500)) this.z = damp(this.z, this.shy ? SAFE : DANGLE, 11, dt);
+    // (With nothing on it any more, it spins itself out.)
+    if (this.bare) {
+      this.wound = damp(this.wound, 0, 9, dt);
+      this.twist = damp(this.twist, 0, 3, dt);
+    }
+    // In one hand it hangs crooked.
+    this.tilt = damp(this.tilt, this.ends.size === 1 ? (this.ends.has(st.L) ? 0.2 : -0.2) : 0, 5, dt);
+    if (!left && !this.bare) {
+      this.bare = true;
+      // All of it. He drops everything, except that he has nothing left to drop.
+      if (mine > SOME) {
+        st.w.emit({ e: 'sfx', id: 'swell', x: this.x, y: this.y, power: 0.5 });
+        st.w.slowmo(0.4, 0.28, false);
+        if (!this.lots++) st.w.dropStuffing(this.x, this.y + 40);
+        for (const e of [st.L, st.R]) if (!st.needs(e) && !st.clap && !e.yank) {
+          st.order(e, snatch(e, st.w, st));
+          st.task(e, 'snatch');
+          busy(e, 2);
+        }
+      }
+    }
+    if (this.bare && mine <= SOME) this.on = false;
+  }
+  /** One of them; the i-th along the bar, or (-1) no longer anything to do with it. */
+  private one(q: Pup, i: number, dt: number): void {
+    const { st } = this, e = q.foe, b = q.bar;
+    if (!e) return;
+    q.t += dt;
+    q.animT += dt;
+    if (e.dead) {
+      q.e = q.tie = null;
+      return q.set('gone');
+    }
+    let sw = 0;
+    // (There are other ways of catching people. However it was done, it is hers.)
+    if (q.state === 'up' && (e.strung || e.yank)) this.hers(q, e.x, e.y - 20);
+    if (q.state === 'up') {
+      const to = this.place(i), k = 1 - Math.exp(-(this.ring > 0.5 ? 40 : 14) * dt), ox = e.x;
+      e.x += (to.x - e.x) * k;
+      e.y += (to.y - e.y) * k;
+      q.z = damp(q.z, this.z + this.wound * 24, 24, dt);
+      sw = clamp((ox - e.x) / Math.max(dt, 1e-4) / 1400 + (e.x - this.x) / 2600, -0.4, 0.4);
+    } else if (q.state === 'hauled') {
+      q.z += dt * lerp(120, 760, clamp01(q.t * 1.6));
+      if (q.z > 520) {
+        e.dead = true;
+        e.brain = null;
+        return;
+      }
+    } else {
+      q.z = damp(q.z, 0, 13, dt);
+      if (q.state === 'yours' && !e.strung && !e.yank) return this.loosen(q);
+      if (q.state === 'down' && !q.held && q.t > 2.6 && !st.over) {
+        q.lines = q.lines.map(() => new Line());
+        q.set('hauled');
+      }
+    }
+    // Low enough, they can be had in the ordinary way as well. They are no trouble to touch.
+    e.hidden = (q.state === 'up' && q.z > 56) || q.state === 'hauled';
+    if (q.state === 'up') e.emerge = 0.02;
+    const own = i < 0 || q.state === 'hauled', u = own ? 0 : BILL[i]![2], c = Math.cos(this.twist);
+    b.x = own ? e.x : this.x + u * c * Math.cos(this.tilt);
+    b.y = own ? e.y : this.y + u * Math.sin(this.twist) * 0.32 + u * Math.sin(this.tilt);
+    b.h = own ? FLY + q.z : this.h;
+    st.strings(q, e, sw, 0.1, dt);
+    // Wound up, they all go through the one place.
+    q.lines.forEach((l, j) => {
+      l.via = this.wound > 0.02 && q.state === 'up' ? { x: lerp((l.x0 + l.x1) / 2, this.x + (i - 3) * 1.5 + j, this.wound), y: lerp((l.y0 + l.y1) / 2, this.y - this.h * 0.68 + (i % 3) * 5, this.wound) } : null;
+    });
+  }
+
+  /** The needle, going from A to B: through a string, or through whoever is on the end of it. */
+  cross(ax: number, ay: number, bx: number, by: number, dx: number, dy: number): void {
+    const th = this.st.w.thread, k = th.strokes.length - 1;
+    if (k < 0 || this.out) return;
+    for (const q of this.up) {
+      const e = q.foe!, [mid, r] = BODY[q.kind];
+      let any = false;
+      for (const l of q.lines) if (this.st.snip(l, ax, ay, bx, by, dx, dy)) any = true;
+      if (!any && segDist2(e.x, e.y - q.z - mid, ax, ay, bx, by) < r * r) {
+        this.st.reward(e.x, e.y - q.z - mid);
+        for (const l of q.lines) l.cut = 0;
+        any = true;
+      }
+      if (!any || q.whole) continue;
+      const l = q.lines[q.lines.length >> 1]!, x = lerp(l.x0, l.x1, l.at);
+      this.yours(q, k, th.drawn, x, ay + (by - ay) * clamp01((x - ax) / (bx - ax || 1)));
+    }
+  }
+  /** The needle has gone clean through one of them. */
+  pierced(e: Enemy): void {
+    const q = this.cast.find((z) => z.e === e);
+    if (q?.state === 'up') this.hers(q, e.x, e.y - 20);
+  }
+  /** Off his bar, and hanging from her thread. */
+  private hers(q: Pup, x: number, y: number): void {
+    const th = this.st.w.thread, e = q.foe!, k = th.beads.find((b) => b.ent === e)?.k ?? th.strokes.length - 1;
+    for (const l of q.lines) if (l.whole) l.cut = 0;
+    q.set('yours');
+    q.act('hang');
+    q.tie = { s: th.strokes[k] ?? newStroke(x, y), x, y };
+    e.hidden = false;
+    this.st.w.dropChalk(e.id);
+  }
+  /** Has it come down, or run, on to a line of yours? */
+  trip(q: Pup): void {
+    const w = this.st.w, e = q.foe, h = e && w.thread.touching(e.x, e.y, 20, w.t, 0.06);
+    if (!h) return;
+    for (const l of q.lines) l.cut = 0;
+    this.yours(q, h.k, h.u, h.x, h.y - 6);
+  }
+  /** By the string, then, and not by the middle of him. */
+  private yours(q: Pup, k: number, u: number, x: number, y: number): void {
+    const w = this.st.w, th = w.thread, e = q.foe!, s = th.strokes[k]!;
+    w.catch({ ent: e, how: 'pierced', side: true, k, u, hx: e.x, hy: e.y, t: w.t });
+    this.hers(q, x, y);
+    if (k === th.strokes.length - 1) th.touch(e, u, 0, 0);
+    s.loaded = true;
+    s.hits++;
+    if (!th.drawing) th.read(w.levels);
+    w.hushT = 0.09;
+    w.emit({ e: 'snag', ent: e, x, y, n: th.beads.length });
+  }
+  /** Back where it belongs. */
+  take(q: Pup): void {
+    const w = this.st.w, e = q.foe!;
+    for (const th of [w.thread, w.fallen?.th, ...w.ghosts.map((g) => g.th)]) if (th) {
+      th.beads = th.beads.filter((z) => z.ent !== e);
+      th.ends = th.ends.filter((z) => z.ent !== e);
+    }
+    e.strung = 0;
+    // (Not straight back on to the line it was standing on.)
+    e.n['free'] = w.t + 0.8;
+    q.tie = null;
+    q.lines = q.lines.map(() => Object.assign(new Line(), { hum: 1 }));
+    q.set('up');
+  }
+  /** Nobody has hold of it at all. Some of them have legs of their own. */
+  loosen(q: Pup, dazed = 0.6): void {
+    const { w, over } = this.st, e = q.foe!;
+    q.tie = null;
+    for (const l of q.lines) if (l.whole) l.cut = 0;
+    e.hidden = false;
+    w.dropChalk(e.id);
+    // (Unless there are quite enough of them running about already. Then it can wait to be fetched.)
+    if (q.kind === 'finger' && !over && crowd(w) < CROWD + 5) {
+      e.stun = Math.max(e.stun, dazed);
+      e.brain = e.def.brain(e, w);
+      q.e = null;
+      return q.set('gone');
+    }
+    q.set('down');
+    q.act('heap');
+    w.emit({ e: 'slam', x: e.x, y: e.y, power: 300 });
+  }
+}
+
 // ------------------------------------------------------------------ hands
 
 /** Move a hand over the stage and up or down, easing. */
@@ -895,14 +1354,16 @@ const pinned = (e: Enemy, w: World, st: Stage, r = 38): void => {
   const th = w.thread;
   if (th.empty || st.strung(e)) return;
   const h = th.touching(e.x, e.y + 10, r, w.t, 0.04);
-  if (!h) return;
-  st.hang(e, th.strokes[h.k]!, h.x, h.y);
+  // (There may be one that will hold him just behind one that will not.)
+  const k = !h || st.holds(h.k) ? h?.k ?? -1 : th.strokes.findIndex((s, i) => st.holds(i) && (!th.drawing || i < th.strokes.length - 1) && segDist2(e.x, e.y + 10, s.x0, s.y0, s.x1, s.y1) < r * r);
+  if (!h || k < 0) return;
+  st.hang(e, th.strokes[k]!, h.x, h.y);
   w.emit({ e: 'snag', ent: e, x: h.x, y: h.y, n: th.beads.length });
 };
 
 const shove = (w: World, x: number, y: number, r: number): void => {
   for (const q of w.enemies) {
-    if (q.dead || q.strung || q.hidden || q.boss || dist(q.x, q.y, x, y) > r) continue;
+    if (q.dead || q.strung || q.hidden || q.boss || (q.n['till'] ?? 0) > w.t || dist(q.x, q.y, x, y) > r) continue;
     const d = dist(q.x, q.y, x, y) || 1;
     q.kx += ((q.x - x) / d) * 300;
     q.ky += ((q.y - y) / d) * 300;
@@ -943,7 +1404,7 @@ const shed = (e: Enemy, w: World, st: Stage, n: number): void => {
 };
 
 /** One blow with the flat of the hand, `tell` seconds from now, halfway along to where she is going: strolling on is no way out of it. */
-function* blow(e: Enemy, w: World, st: Stage, tell: number, settle: boolean): Brain {
+function* blow(e: Enemy, w: World, st: Stage, tell: number, settle: boolean, R = SLAM_R): Brain {
   const p = w.player, o = st.other(e);
   let X = p.x + p.vx * tell * 0.5, Y = p.y + p.vy * tell * 0.5;
   // He does not put both of them in the same place.
@@ -956,15 +1417,15 @@ function* blow(e: Enemy, w: World, st: Stage, tell: number, settle: boolean): Br
     }
   }
   const { x, y } = w.arena.resolve(X, Y, 46);
-  w.chalkCircle(e.id, x, y, SLAM_R, tell);
+  w.chalkCircle(e.id, x, y, R, tell);
   if (heightOf(e) < 100) e.setAnim('raise');
   yield* glide(e, w, x, y, HIGH + 24, tell - 0.13);
   e.setAnim('fall');
   yield* glide(e, w, x, y, 0, 0.13, (k) => k * k);
   e.setAnim('slam');
-  w.emit({ e: 'strike', x, y: y + 12, kind: 'slam', r: SLAM_R });
-  if (dist(p.x, p.y, x, y) < SLAM_R) w.hurt(1, x, y);
-  shove(w, x, y, SLAM_R);
+  w.emit({ e: 'strike', x, y: y + 12, kind: 'slam', r: R });
+  if (dist(p.x, p.y, x, y) < R) w.hurt(1, x, y);
+  shove(w, x, y, R);
   // A quick slap bounces. One he leans on will stick to your thread.
   if (settle) pinned(e, w, st);
 }
@@ -980,7 +1441,8 @@ function* slam(e: Enemy, w: World, st: Stage, n: number): Brain {
     const last = i === n - 1;
     yield* blow(e, w, st, i ? [0.58, 0.53, 0.49][act]! : [0.72, 0.64, 0.58][act]!, last);
     if (last) {
-      chord(w, st, e, 9 + act * 2, 158 + act * 16);
+      // (With all of them on the one bar he has nobody to spare for it.)
+      if (!st.bar?.on) chord(w, st, e, 9 + act * 2, 158 + act * 16);
       shed(e, w, st, act ? 4 : 3);
       break;
     }
@@ -1070,14 +1532,14 @@ function* scales(e: Enemy, w: World, st: Stage, d: Duet, first: number): Brain {
 
 /** Up out of the way for a moment, thinking of something else you owe him for. */
 function* hover(e: Enemy, w: World, sec: number): Brain {
-  const s = sideOf(e);
+  const s = sideOf(e), you = stageOf(w)?.lean === 2, p = w.player;
   busy(e, 0);
-  e.setAnim('idle');
+  e.setAnim(you ? 'lead' : 'idle');
   const end = clock(e) + sec;
   while (clock(e) < end) {
-    const k = 1 - Math.exp(-2.6 * w.dt);
-    e.x += (s * 235 + Math.sin(clock(e) * 0.9 + s) * 50 - e.x) * k;
-    e.y += (-30 + Math.cos(clock(e) * 1.1 + s * 2) * 34 - e.y) * k;
+    const k = 1 - Math.exp(-2.6 * w.dt), X = you ? p.x + s * 170 : s * 235, Y = you ? p.y - 70 : -30;
+    e.x += (X + Math.sin(clock(e) * 0.9 + s) * 50 - e.x) * k;
+    e.y += (Y + Math.cos(clock(e) * 1.1 + s * 2) * 34 - e.y) * k;
     seat(e, heightOf(e) + (HIGH - heightOf(e)) * k * 2);
     yield;
   }
@@ -1436,7 +1898,7 @@ function* collapse(e: Enemy, w: World, st: Stage): Brain {
   pinned(e, w, st);
   // Until somebody sees to it.
   let t = 0;
-  while (st.limp(e) && t < 9) {
+  while (st.limp(e) && t < (st.lean && st.limp(st.other(e)) ? 4.2 : 9)) {
     t += w.dt;
     yield;
   }
@@ -1463,9 +1925,9 @@ function* clapped(e: Enemy, w: World, st: Stage): Brain {
 
 /** A loop on the end of a cord. It comes after you; if it drops over you, he has you by that arm. */
 function* noose(e: Enemy, w: World, st: Stage, sure = false): Brain {
-  const p = w.player, s = sideOf(e), R = 62;
+  const p = w.player, s = sideOf(e), you = st.lean === 2, R = 62;
   busy(e, 2);
-  st.nooseT = 12;
+  st.nooseT = you ? 2.4 : 12;
   e.setAnim('twirl');
   w.emit({ e: 'sfx', id: 'swipe', x: e.x, y: e.y, power: 0.5 });
   const over = (x: number, y: number, rate: number): void => {
@@ -1480,7 +1942,7 @@ function* noose(e: Enemy, w: World, st: Stage, sure = false): Brain {
   }
   // A little slower than you can run; then it drops.
   let x = p.x, y = p.y;
-  const c = !sure || s < 0 ? w.chalkCircle(e.id, x, y, R, 1.05) : null;
+  const c = !sure || s < 0 || you ? w.chalkCircle(e.id, x, y, R, 1.05) : null;
   for (const t0 = clock(e); clock(e) < t0 + 1.05; ) {
     if (sure) {
       // The first time, there is no getting out of it.
@@ -1510,8 +1972,9 @@ function* noose(e: Enemy, w: World, st: Stage, sure = false): Brain {
     yield* rest(e, w, st, 1.2);
     return void (yield* rise(e, w));
   }
-  st.ropes.push(new Rope(e, s, e.x + s * PINCH.x, e.y - heightOf(e) + PINCH.y, p.x, p.y - 12));
+  st.ropes.push(new Rope(e, s, e.x + s * PINCH.x, e.y - heightOf(e) + PINCH.y, p.x, p.y - 12, you ? STOUT : 2));
   w.emit({ e: 'sfx', id: 'loop', x, y });
+  if (you) return void (yield* rise(e, w));
   yield* lead(e, w, st);
 }
 
@@ -1622,9 +2085,515 @@ function* flourish(e: Enemy, w: World, st: Stage): Brain {
   yield* wait(e, 1.15);
 }
 
+// ---- "all": what he does with it
+
+/** One end of it. */
+function* bear(e: Enemy, w: World, st: Stage): Brain {
+  const b = st.bar!, s = sideOf(e), t0 = clock(e), x0 = e.x, y0 = e.y, h0 = heightOf(e);
+  busy(e, 1);
+  e.setAnim('reach');
+  while (b.on && !b.bare) {
+    const k = smoothstep(0, 0.36, clock(e) - t0), c = Math.cos(b.twist), u = s * b.grip;
+    e.x = lerp(x0, b.x + u * c * Math.cos(b.tilt), k);
+    e.y = lerp(y0, b.y + u * Math.sin(b.twist) * 0.32, k);
+    seat(e, lerp(h0, b.h + 30 - u * Math.sin(b.tilt), k));
+    if (k >= 1 && !b.ends.has(e)) {
+      b.ends.add(e);
+      e.setAnim('grip');
+    }
+    yield;
+  }
+  b.ends.delete(e);
+}
+/** One or two of them have come off. He is very patient about it. He has had to be. */
+function* untie(e: Enemy, w: World, st: Stage): Brain {
+  const b = st.bar!, s = sideOf(e), q = b.gone[0]?.tie;
+  busy(e, 1);
+  if (q) {
+    e.setAnim('reach');
+    yield* glide(e, w, q.x - s * PINCH.x, q.y - 40, 6, trip(e, q.x, q.y) + 0.2);
+    e.setAnim('tie');
+    for (const end = clock(e) + [1.15, 1, 0.85][st.act]!; clock(e) < end && b.gone.length && !st.strung(e); ) yield;
+    if (!st.strung(e) && b.gone.length) {
+      for (const z of b.gone) b.take(z);
+      w.emit({ e: 'sfx', id: 'stitch', x: e.x, y: e.y, power: 0.6 });
+    }
+  }
+  yield* rest(e, w, st, 0.3);
+  if (b.on && !b.bare) yield* bear(e, w, st);
+}
+/** All of it, gone. Both of them come down after it, and never mind on what. */
+function* snatch(e: Enemy, w: World, st: Stage): Brain {
+  const b = st.bar!, s = sideOf(e), p = w.player, tell = [0.66, 0.6, 0.56][st.act]!;
+  e.setAnim('jolt');
+  yield* wait(e, 0.26);
+  // One at each end of the line that has them.
+  const at = b.gone.map((q) => q.tie!).sort((m, n) => (m.x - n.x) * -s)[0] ?? { x: b.x + s * 90, y: b.y - 60 }, a = w.arena.resolve(at.x + s * 8, at.y, 40), x = a.x, y = a.y;
+  w.chalkCircle(e.id, x, y, HELP_R, tell);
+  e.setAnim('rush');
+  yield* glide(e, w, x, y, HIGH, tell - 0.14);
+  yield* glide(e, w, x, y, 0, 0.14, (k) => k * k);
+  w.emit({ e: 'strike', x, y: y + 10, kind: 'slam', r: HELP_R });
+  if (dist(p.x, p.y, x, y) < HELP_R) w.hurt(1, x, y);
+  pinned(e, w, st, 60);
+  busy(e, 1.5);
+  e.setAnim('grab');
+  yield* rest(e, w, st, 0.9);
+  // Nobody has pulled. In that case he will have it all back.
+  // (Not the end she is still drawing.)
+  const th = w.thread, k = Math.min(Math.max(-1, ...b.gone.map((q) => th.strokes.indexOf(q.tie!.s))), th.strokes.length - (th.drawing ? 2 : 1));
+  for (const q of b.gone) b.take(q);
+  if (k >= 0) w.snap('cut', k + 1);
+  if (b.up.length) b.bare = false;
+  yield* rise(e, w);
+}
+
+/** The world slows for an instant whenever something is caught. So does he. */
+const beat = (w: World): number => (w.hushT > 0 ? w.dt * 0.55 : w.dt);
+/** Up, over, and down, every one of them at once. `last`: and he lets go. */
+function* stamp(w: World, st: Stage, b: Batten, last = false): Brain {
+  const p = w.player, T = [1.2, 1, 0.85][st.act]!, up = b.up, x0 = b.x, y0 = b.y, z0 = b.z, on = BILL[b.cast.indexOf(w.rng.pick(up))]![3];
+  const X = clamp(p.x + p.vx * T * 0.4 - on, -400, 400), Y = clamp(p.y + p.vy * T * 0.4, st.act === 2 ? 70 : -110, 290);
+  b.x = X;
+  b.y = Y;
+  b.to = { x: X, y: Y };
+  const at = new Map(up.map((q) => [q, b.place(b.cast.indexOf(q))]));
+  b.x = x0;
+  b.y = y0;
+  for (const [q, a] of at) {
+    q.act('hang');
+    w.chalkCircle(q.e!.id, a.x, a.y, TREAD[q.kind], T);
+  }
+  for (let t = 0; t < T; t += beat(w)) {
+    if (!b.on) return;
+    const k = smoothstep(0, T * 0.72, t);
+    b.x = lerp(x0, X, k);
+    b.y = lerp(y0, Y, k);
+    b.z = t < T - 0.13 ? lerp(z0, DANGLE + 92, smoothstep(0, T * 0.45, t)) : lerp(DANGLE + 92, 0, ((t - T + 0.13) / 0.13) ** 2);
+    yield;
+  }
+  b.x = X;
+  b.y = Y;
+  b.z = 0;
+  let n = 0;
+  for (const [q, a] of at) {
+    if (q.state !== 'up') continue;
+    if (dist(p.x, p.y, a.x, a.y) < TREAD[q.kind]) w.hurt(1, a.x, a.y);
+    if (n < 3) w.emit(n++ ? { e: 'slam', x: a.x, y: a.y, power: 200 } : { e: 'strike', x: a.x, y: a.y, kind: 'slam', r: TREAD[q.kind] });
+    b.trip(q);
+    if (last && q.state === 'up') b.loosen(q, 1.5);
+  }
+  if (last) return;
+  for (const e of b.ends) e.setAnim('dip');
+  // They all draw breath; and then there is one word out of every one of them, all along the row.
+  w.emit({ e: 'sfx', id: 'puff', x: X, y: Y, power: 0.7 });
+  for (const q of b.up) q.act('breath');
+  const cast = b.cast;
+  w.after(0.55, () => {
+    if (st.over || st.clap || b.cast !== cast) return;
+    const id = st.phrase++, dir = p.y > b.y - 40 ? 1.5708 : -1.5708;
+    b.cast.forEach((q, i) => {
+      if (q.state !== 'up') return;
+      q.act('sing');
+      note(w, { id: q.e!.id, x: q.e!.x, y: q.e!.y - 20 }, dir, id, i, 0, 150 + st.act * 14, 2, 10);
+    });
+  });
+  for (let t = 0; t < 0.3; t += beat(w)) {
+    b.z = DANGLE * smoothstep(0, 0.3, t);
+    yield;
+  }
+  b.z = DANGLE;
+  for (const e of b.ends) e.setAnim('grip');
+}
+
+/** He winds them up as far as they will go. Then he lets go. */
+function* whirl(w: World, st: Stage, b: Batten): Brain {
+  const p = w.player, T = [1.8, 1.7, 1.5][st.act]!, id = st.dolly!.id, x0 = b.x, y0 = b.y, z0 = b.z, way = w.rng.chance(0.5) ? 1 : -1;
+  const X = clamp(p.x, -420, 420), Y = clamp(p.y, st.act === 2 ? 90 : -50, 150), sfx = (s: string, power: number): void => w.emit({ e: 'sfx', id: s, x: b.x, y: b.y, power });
+  let warned = false, half = 0;
+  b.to = { x: X, y: Y };
+  for (let t = 0; t < T; t += beat(w)) {
+    // Everybody is off it: there is nothing to let go of.
+    if (b.bare || !b.on) return w.dropChalk(id);
+    const k = smoothstep(0, T * 0.55, t);
+    b.x = lerp(x0, X, k);
+    b.y = lerp(y0, Y, k);
+    b.z = lerp(z0, DANGLE, k);
+    b.wound = smoothstep(0, T * 0.72, t);
+    b.twist = b.wound * 18.85 * way;
+    if (Math.floor(b.wound * 6) > half) sfx('tear_hit', 0.25 + 0.06 * ++half);
+    if (!warned && t > T - 1) {
+      warned = true;
+      w.chalkCircle(id, X, Y, RING + 34, T - t);
+    }
+    yield;
+  }
+  sfx('reel', 1);
+  b.ring = 1;
+  b.turn = w.rng.angle();
+  const G = 1.9;
+  let swish = 0;
+  for (let t = 0; t < G && b.on; t += beat(w)) {
+    const k = t / G;
+    b.wound = 1 - smoothstep(0, 0.2, k);
+    b.twist = 18.85 * way * (1 - smoothstep(0, 0.8, k));
+    b.turn -= way * lerp(6, 2.2, smoothstep(0.1, 1, k)) * beat(w);
+    if (t > swish * 0.34) sfx('swipe', 0.7 - 0.1 * swish++);
+    for (const q of b.up) {
+      const e = q.foe!;
+      if (k > 0.05 && dist(p.x, p.y, e.x, e.y) < e.r + 8) w.hurt(1, e.x, e.y);
+      // A line left lying is a stick in the wheel.
+      b.trip(q);
+    }
+    yield;
+  }
+  b.wound = b.twist = 0;
+  // Back into line, and look as if it had been meant.
+  for (let t = 0; t < 0.45; t += beat(w)) {
+    b.ring = 1 - smoothstep(0, 0.45, t);
+    yield;
+  }
+  b.ring = 0;
+}
+
+/** All of it, from the top. */
+function* revue(w: World, st: Stage): Brain {
+  const b = st.bar!, p = w.player;
+  while (true) {
+    if (!b.on) {
+      // There is always another lot of them up in the flies. As soon as he has hold of it, down it comes.
+      b.x = clamp(p.x * 0.4, -260, 260);
+      b.y = st.act === 2 ? 90 : -20;
+      b.z = 560;
+      b.fill();
+      b.on = true;
+    }
+    while (b.on && b.up.length + b.gone.length > SOME) {
+      // (One thing at a time: whatever either hand is about to come down on comes first.)
+      if (!b.ends.size || b.bare || !b.up.length || w.chalks.some((c) => c.owner === st.L.id || c.owner === st.R.id)) {
+        yield;
+        continue;
+      }
+      // Winding them up takes both hands. For the rest of it one can manage, and the other one would like a word with her itself.
+      const wind = st.act > 0 && st.turns % 3 === 1;
+      for (let t = 0; wind && t < 2.4 && b.ends.size < 2 && !b.bare; t += beat(w)) yield;
+      if (b.bare || !b.ends.size || !b.up.length) continue;
+      b.busy = true;
+      b.shy = false;
+      yield* (wind && b.ends.size > 1 ? whirl : stamp)(w, st, b);
+      b.busy = false;
+      // (Or every time, if she is standing where the rest of them cannot get at her.)
+      if (!wind && ((st.act ? st.turns % 3 === 2 : st.turns % 2) || (st.act < 2 && p.y < b.y - 110)) && b.on && !b.bare && b.ends.size > 1) {
+        const e = Math.abs(p.x - st.L.x) < Math.abs(p.x - st.R.x) ? st.L : st.R;
+        st.order(e, slam(e, w, st, 1));
+        st.task(e, 'slam');
+        busy(e, 2);
+      }
+      st.turns++;
+      // And there it all is, until somebody touches it. Whatever she leaves on it comes down on her again.
+      for (let t = 0; t < [2.4, 1.9, 1.3][st.act]! && !b.shy; t += beat(w)) yield;
+    }
+    // Two or three are not worth holding on to. She may have those, since she is so fond of them: on her head.
+    if (b.on && !b.bare && b.up.length && crowd(w) < CROWD) {
+      b.busy = true;
+      b.shy = false;
+      yield* stamp(w, st, b, true);
+    }
+    b.on = b.busy = false;
+    // Nobody has it, and nobody is above it either.
+    if (b.down >= 0) {
+      const n = st.claps;
+      while (b.z > 10 - FLY) yield;
+      for (let t = 0; t < 2.4 && st.claps === n; t += beat(w)) yield;
+      b.down = -1;
+    }
+    for (let t = 0; b.z < 560; t += beat(w)) {
+      b.z += (400 + 2400 * t) * beat(w);
+      yield;
+    }
+    // (Whoever is still on it when it goes, goes with it.)
+    for (const q of b.up) {
+      q.e!.dead = true;
+      q.e = null;
+      q.set('gone');
+    }
+    while (st.clap) yield;
+  }
+}
+
+/** "All": both hands on the one bar, unless something has come off it. */
+const pickAll = (e: Enemy, w: World, st: Stage, job: (s: string, b: Brain) => Brain): Brain => {
+  const b = st.bar!, o = st.other(e);
+  // (Between two lots of them there is nothing to hold.)
+  if (!b.on || (b.bare && b.gone.length <= SOME)) return hover(e, w, 0.2);
+  if (b.bare) return job('snatch', snatch(e, w, st));
+  if (b.gone.length && b.ends.size && st.doing[o.id] !== 'untie') return job('untie', untie(e, w, st));
+  return job('bear', bear(e, w, st));
+};
+
+// ---- "you": she is the one on the strings tonight
+
+/** Partners for her, for so many seconds. Anybody standing about is used first; the rest come off his fingers, within reason. */
+const partners = (e: Enemy, w: World, st: Stage, places: readonly { x: number; y: number }[], sec: number): void => {
+  let room = CROWD - crowd(w);
+  const idle = w.enemies.filter((q) => q.def.id === 'pup-finger' && !q.dead && !q.strung && !q.yank && !q.toss && !w.chalks.some((c) => c.owner === q.id));
+  places.forEach(({ x, y }, i) => {
+    const dur = 0.44 + i * 0.03;
+    idle.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y));
+    const old = idle.shift();
+    if (!old && room-- <= 0) return;
+    const q = old ?? w.spawn('pup-finger', e.x, e.y, { emerge: dur });
+    q.emerge = dur;
+    // (On its toes: there is no having it before it gets there.)
+    q.toss = { x0: old ? q.x : e.x, y0: old ? q.y : e.y - heightOf(e) * 0.6, x1: x, y1: y, dur, hop: true };
+    q.kx = q.ky = q.stun = 0;
+    q.n['row'] = -1;
+    if (!old) q.n['v'] = st.next++ % FINGERS;
+    // They keep their places till the music stops.
+    q.n['till'] = w.t + sec;
+  });
+};
+/** Has her by one arm, and puts a cross of tape where he would like her. By the time it is down he has a good grip. `again`: how often he will call her straight back, if she comes alone. */
+function* haul(e: Enemy, w: World, st: Stage, m: Mark, again: number): Brain {
+  const p = w.player, r = st.ropeOf(e), o = st.other(e);
+  busy(e, 2);
+  while (true) {
+    e.setAnim('lead');
+    if (r) r.strands = r.of;
+    w.emit({ e: 'sfx', id: 'stitch', x: m.x, y: m.y, power: 0.7 });
+    // In line with the tape: whoever comes down the line comes through every one of them.
+    partners(e, w, st, Array.from({ length: st.act ? 5 : 4 }, (_, i) => ({ x: m.x + m.ux * (66 + i * 46), y: m.y + m.uy * (66 + i * 46) })), m.T + 0.7);
+    // At the head of the line, with his back to where she is going.
+    const a = w.arena.resolve(m.x - m.ux * 112, m.y - m.uy * 112, 44), x = a.x, y = a.y;
+    yield* glide(e, w, x, y, GRASP, Math.min(m.T * 0.45, trip(e, x, y)));
+    w.emit({ e: 'sfx', id: 'stitch', x: m.x, y: m.y, power: 0.7 });
+    e.setAnim('heave');
+    while (!m.off && (m.t < m.T || p.state !== 'free')) {
+      if (r) r.taut = clamp01(m.t / m.T) ** 2;
+      if (p.state === 'dead' || st.ropeOf(e) !== r) m.off = true;
+      yield;
+    }
+    if (m.off) break;
+    st.pull(m);
+    // (He puts his back into it. She may well find him on her way.)
+    seat(e, 34);
+    e.setAnim('tug');
+    if (r) r.taut = 0.2;
+    while (m.got < 0 && !m.off) yield;
+    // One small doll is nothing to him. With half the company on the line as well, down he comes after it.
+    if (m.with) {
+      e.setAnim('swoon');
+      yield* glide(e, w, e.x, e.y, 0, 0.16);
+      w.emit({ e: 'slam', x: e.x, y: e.y, power: 260 });
+      break;
+    }
+    if (m.off || st.strung(e)) break;
+    // All by herself? He has hardly had to bend. Then she can come over here instead.
+    yield* glide(e, w, e.x, e.y, GRASP, 0.08);
+    if (again-- <= 0 || st.needs(e) || st.needs(o) || o.yank) {
+      st.after(m);
+      break;
+    }
+    const at = whereTo(w);
+    m = st.mark(at.x, at.y, at.ux, at.uy, e, LAY[st.act]!);
+  }
+  if (r) r.taut = 0;
+  busy(e, 1.5);
+  yield* rest(e, w, st, m.with ? [1.3, 1.15, 1][st.act]! : ALONE * 0.3);
+  yield* rise(e, w);
+}
+/** "Not there." And when she is where he wants her: "And now stay there." The other one sees to both. */
+function* pat(e: Enemy, w: World, st: Stage, m: Mark, move: boolean): Brain {
+  const p = w.player, act = st.act, tell = [0.88, 0.78, 0.7][act]!;
+  busy(e, 2);
+  e.setAnim('raise');
+  // Wherever it is that she is standing now, it is not that.
+  if (move) {
+    yield* blow(e, w, st, m.T * 0.62, false, SHIFT_R);
+    yield* wait(e, 0.2);
+  }
+  for (let next: Mark | undefined = m; next && !st.strung(e); ) {
+    m = next;
+    e.setAnim('raise');
+    yield* glide(e, w, m.x + (m.ux < 0 ? -150 : 150), m.y - 20, HIGH + 10, move ? 0.3 : 0.5);
+    // It is on its way before she is there.
+    while (m.got < 0 && !m.off && st.led?.m !== m) yield;
+    if (m.off) return void (yield* rise(e, w, 0.2));
+    const a = w.arena.resolve(m.x, m.y, 40), x = a.x, y = a.y;
+    w.chalkCircle(e.id, x, y, PAT_R, tell);
+    yield* glide(e, w, x, y, HIGH + 24, tell - 0.13);
+    e.setAnim('fall');
+    yield* glide(e, w, x, y, 0, 0.13, (k) => k * k);
+    e.setAnim('slam');
+    w.emit({ e: 'strike', x, y: y + 12, kind: 'slam', r: PAT_R });
+    if (dist(p.x, p.y, x, y) < PAT_R) w.hurt(1, x, y);
+    shove(w, x, y, PAT_R);
+    // On the spot where her thread has just stopped. He did say to stay.
+    pinned(e, w, st, 46);
+    chord(w, st, e, 8 + act * 2, 142 + act * 18, w.rng.angle(), act > 1);
+    yield* wait(e, 0.16);
+    // Called away again already, is she?
+    next = st.marks.find((q) => q.by !== e && q.got < 0 && !q.off && !q.n);
+    move = true;
+  }
+  // Nobody there to speak of? Then he is not stopping.
+  busy(e, 1.5);
+  if (!st.strung(e)) e.setAnim('drum');
+  yield* rest(e, w, st, ALONE);
+  yield* rise(e, w);
+}
+
+/** How big a star they dance. */
+const POINT = 124;
+/** One, two, three: three sides of a star, turn and turn about, and she has only to stand still for it. Then they both stop to be admired; and it is not finished. */
+function* waltz(e: Enemy, w: World, st: Stage, ms: readonly Mark[], cx: number, cy: number): Brain {
+  const p = w.player, s = sideOf(e), r = st.ropeOf(e);
+  busy(e, 2);
+  e.setAnim('count');
+  if (r) r.strands = r.of;
+  for (const m of ms) if (m.by === e) {
+    // (Where he would be standing in front of it, he goes to one side: the one with the better view.)
+    const view = (q: number): number => Math.min(...[...ms, { x: cx, y: cy }].map((o) => segDist2(o.x, o.y, m.x + q, m.y - 60, m.x + q, m.y - 200))), q = view(-180) > view(180) ? -180 : 180;
+    const a = m.uy < -0.35 ? w.arena.resolve(m.x + q, m.y, 44) : w.arena.resolve(m.x - m.ux * 112, m.y - m.uy * 112, 44), x = a.x, y = a.y;
+    yield* glide(e, w, x, y, GRASP, 0.42);
+    e.setAnim('heave');
+    while (!m.off && (m.t < m.T || p.state !== 'free' || st.led)) {
+      if (r) r.taut = clamp01(1 - (m.T - m.t) / 0.5) ** 2;
+      if (p.state === 'dead' || st.ropeOf(e) !== r) for (const q of ms) q.off = q.off || q.got < 0;
+      yield;
+    }
+    if (m.off) break;
+    st.pull(m);
+    w.emit({ e: 'sfx', id: `pluck.c${3 + m.n}`, x: m.x, y: m.y, power: 0.8 });
+    seat(e, 34);
+    e.setAnim('tug');
+    if (r) r.taut = 0.2;
+    yield* wait(e, 0.16);
+  }
+  while (ms.some((m) => m.got < 0 && !m.off)) yield;
+  if (r) r.taut = 0;
+  busy(e, 1.5);
+  if (!ms.some((m) => m.off)) {
+    // Well? (If she was not in her place to begin with, he is not speaking to her.)
+    if (ms[0]!.with) {
+      e.setAnim('offer');
+      yield* glide(e, w, cx + s * 204, cy - 4, 6, 0.36);
+      yield* rest(e, w, st, st.act > 1 ? 1.1 : 2.2);
+    }
+    if (st.act > 1 && !st.needs(e) && !st.needs(st.other(e)) && st.doing[st.other(e).id] === 'waltz') yield* applaud(e, w, st, cx, cy);
+  }
+  yield* rise(e, w);
+}
+/** By the last act he does not wait to be clapped. He sees to it himself, in the middle of what they have danced; and if that is a star, it is a star he has put both hands into. */
+function* applaud(e: Enemy, w: World, st: Stage, x: number, y: number): Brain {
+  const p = w.player, s = sideOf(e), o = st.other(e), REACH = 285, H = 66, tell = 0.95;
+  busy(e, 2);
+  e.setAnim('part');
+  yield* glide(e, w, x + s * REACH, y, 96, 0.3);
+  e.setAnim('wide');
+  if (s < 0) w.chalkLine(e.id, x - REACH + 60, y, x + REACH - 60, y, H * 2, tell);
+  for (const end = clock(e) + tell; clock(e) < end; ) {
+    // It takes two.
+    if (st.doing[o.id] !== 'waltz') return w.dropChalk(e.id);
+    yield;
+  }
+  e.setAnim('smack');
+  w.emit({ e: 'sfx', id: 'swipe', x: e.x, y: e.y });
+  yield* glide(e, w, x + s * 34, y, 0, 0.17, (u) => u * u);
+  if (s < 0) {
+    w.emit({ e: 'strike', x, y, kind: 'slam', r: 130 });
+    if (Math.abs(p.y - y) < H && Math.abs(p.x - x) < REACH - 60) w.hurt(2, x, y + (p.y > y ? -10 : 10));
+  }
+  pinned(e, w, st, 60);
+  e.setAnim('pressed');
+  busy(e, 1.5);
+  yield* rest(e, w, st, 1.4);
+}
+/** The first three of them, chalked out from where she is standing, and five to dance round in the middle. */
+const steps = (w: World, st: Stage): { ms: Mark[]; x: number; y: number } | null => {
+  const p = w.player, a0 = Math.hypot(p.x, p.y + 20) < 90 ? w.rng.angle() : Math.atan2(-20 - p.y, -p.x), x = p.x + Math.cos(a0) * POINT, y = p.y + Math.sin(a0) * POINT, way = w.rng.chance(0.5) ? 1 : -1;
+  const at = (k: number): { x: number; y: number } => ({ x: x + Math.cos(a0 + Math.PI + way * k * 2.5133) * POINT, y: y + Math.sin(a0 + Math.PI + way * k * 2.5133) * POINT });
+  for (let k = 1; k < 5; k++) if (!w.arena.inside(at(k).x, at(k).y, 30)) return null;
+  const ms: Mark[] = [], T = [1.5, 1.5, 1.35][st.act]!, first = st.turns % 2 ? st.L : st.R;
+  for (let k = 1; k < 4; k++) {
+    const q = at(k), o = at(k - 1), d = dist(q.x, q.y, o.x, o.y), m = st.mark(q.x, q.y, (o.x - q.x) / d, (o.y - q.y) / d, k === 2 ? st.other(first) : first, T + (k - 1) * 0.62);
+    m.n = k;
+    m.rest = [2, 3, 4, 0].map(at);
+    ms.push(m);
+  }
+  partners(first, w, st, [0, 1, 2, 3, 4].map((k) => ({ x: x + Math.cos(a0 + k * 1.2566) * POINT * 0.382, y: y + Math.sin(a0 + k * 1.2566) * POINT * 0.382 })), T + 3.8);
+  return { ms, x, y };
+};
+
+/** What being pulled there from where she is standing would be worth to her: 0 nothing, 1 something, 2 worth standing here for. */
+export const promise = (w: World, m: Mark): 0 | 1 | 2 => {
+  const p = w.player, th = w.thread, pr = w.stats.pierceRadius;
+  let n = 0;
+  for (const e of w.enemies) {
+    if (e.dead || e.yank || segDist2(e.x, e.y, p.x, p.y, m.x, m.y) > (e.r + pr) ** 2) continue;
+    // Right through his own hand.
+    if (e === m.by) return 2;
+    if (!e.boss && !e.hidden && !th.has(e)) n++;
+  }
+  const line = (a: { x: number; y: number }, b: { x: number; y: number }): Stroke => ({ ...newStroke(a.x, a.y), x1: b.x, y1: b.y, hits: n, loaded: true });
+  // (A dance is worth being in the right place for, if from here it would make the star.)
+  const round = [p, m, ...m.rest.slice(0, 3), p];
+  if (m.n) return m.n === 1 && readShape(round.slice(1).map((q, i) => line(round[i]!, q))).all.has('star') ? 2 : 1;
+  // Nobody at all is no use to her, whatever it draws.
+  if (!n) return 0;
+  const s = readShape([...th.strokes.slice(-(w.stats.spool - 1)), line(p, m)], w.levels).shape;
+  return n > 2 || (s !== null && s.mult > (th.shape?.mult ?? 0)) ? 2 : 1;
+};
+
+/** Where to put it, and which way the row runs: so that the far end of it is a step or two from where she is. She ought to have something to do. */
+const whereTo = (w: World): { x: number; y: number; ux: number; uy: number } => {
+  const p = w.player;
+  // (And she has to be able to see it, both ends. There is less to be seen below her than there is above.)
+  const seen = (x: number, y: number): boolean => Math.abs(x - p.x) < 440 && y - p.y < 185 && p.y - y < 330;
+  let best = { x: 0, y: 0, ux: 0, uy: 1 }, bs = -Infinity;
+  for (let k = 0; k < 60; k++) {
+    // The end of the line, and then the line. (Never much up the stage from the tape: he would have to stand in the footlights to pull.)
+    const a = w.rng.angle(), r = w.rng.range(115, 225), sx = p.x + Math.cos(a) * r, sy = p.y + Math.sin(a) * r, d = w.rng.range(-0.36, 3.5), ux = Math.cos(d), uy = Math.sin(d), x = sx - ux * 300, y = sy - uy * 300;
+    if (!seen(sx, sy) || !seen(x, y) || !w.arena.inside(sx, sy, 24) || !w.arena.inside(x, y, 70) || !w.arena.inside(x - ux * 112, y - uy * 112, 30)) continue;
+    const v = w.rng.next() - Math.hypot(x / 720, y / 400) * 0.6 - Math.abs(r - 150) / 140 * 0.5;
+    if (v > bs) {
+      bs = v;
+      best = { x, y, ux, uy };
+    }
+  }
+  return best;
+};
+/** "You": one of them leads, the other one sees that she stays where she has been put. */
+const pickYou = (e: Enemy, w: World, st: Stage, job: (s: string, b: Brain) => Brain): Brain => {
+  const o = st.other(e), p = w.player, partner = (o.n['busy'] ?? 0) < 1.2 && !st.needs(o) && !o.yank;
+  // Off his strings? Not for long. He has had this loop ready since before she was born, and there is no getting out of the way of it.
+  if (!st.ropeOf(e)) return st.nooseT <= 0 && st.doing[o.id] !== 'noose' ? job('noose', noose(e, w, st, true)) : hover(e, w, 0.2);
+  if (!partner) return hover(e, w, 0.15);
+  const both = (f: (h: Enemy) => [string, Brain]): Brain => {
+    const [name, b] = f(o);
+    st.order(o, b);
+    st.task(o, name);
+    busy(o, 2);
+    return job(...f(e));
+  };
+  // From the second act on he dances with her now and then; in the third, every other time.
+  const k = st.turns++, act = st.act, two = st.ropeOf(o) !== undefined, d = two && act && (act > 1 ? k % 2 === 1 : k % 3 === 2) ? steps(w, st) : null;
+  if (d) {
+    st.danced = w.t;
+    return both((h) => ['waltz', waltz(h, w, st, d.ms, d.x, d.y)]);
+  }
+  const to = two && k % 2 ? o : e, at = whereTo(w), m = st.mark(at.x, at.y, at.ux, at.uy, to, LAY[act]!);
+  // (The first time, she may stand where she likes.)
+  return both((h) => (h === to ? ['haul', haul(h, w, st, m, act > 1 ? 2 : 1)] : ['pat', pat(h, w, st, m, k + act > 0)]));
+};
+
 const pick = (e: Enemy, w: World, st: Stage): Brain => {
   const o = st.other(e), g = st.girl, act = st.act, p = w.player;
   const job = (s: string, b: Brain): Brain => (st.task(e, s), b);
+  // (Caught on the way up. In that case it is not up.)
+  if (st.lean && st.strung(e)) return job('stagger', stagger(e, w, st));
+  if (st.bar) return pickAll(e, w, st, job);
+  if (st.lean === 2) return pickYou(e, w, st, job);
   // To begin with they both drop everything. Later one goes, and the other wants a word with you about it.
   if (g.state === 'loose' && g.t > 0.35 && (act === 0 || st.doing[o.id] !== 'fetch')) return job('fetch', fetch(e, w, st, g));
   const fallen = st.pups.find((q) => q.state === 'down' && !q.tended && q.t > [1.5, 1.2, 1][act]!);
@@ -1753,6 +2722,23 @@ export const finger: EnemyDef = {
     const wob = w.rng.angle();
     let cool = clock(e) + w.rng.range(0.8, 1.6);
     while (true) {
+      // Left standing in a row, when the row has gone.
+      if (e.n['off'] !== undefined && !e.strung) {
+        const a = e.n['off'], far = e.n['far'] ?? 0;
+        delete e.n['off'];
+        if (far > 40 && far < 420) {
+          stop(e);
+          e.face = a;
+          e.setAnim('ready');
+          if (!(yield* windUp(e, w, w.chalkLine(e.id, e.x, e.y, e.x + Math.cos(a) * far, e.y + Math.sin(a) * far, 28, KICK.tell), KICK.tell))) continue;
+          e.setAnim('leap');
+          yield* rush(e, w, a, KICK.v, far);
+          e.setAnim('dizzy');
+          stop(e);
+          yield* wait(e, KICK.puff);
+        }
+        continue;
+      }
       const p = w.toPlayer(e), row = stageOf(w)?.rows[e.n['row'] ?? -1];
       const cued = row !== undefined && row.cue > (e.n['cued'] ?? 0);
       if (cued) e.n['cued'] = row.cue;
@@ -1825,10 +2811,19 @@ const place = (w: World, d: PropDef, x: number, y: number): Prop => {
 
 const hooksFor = (st: Stage): Hooks => ({
   tick: (_w, dt) => st.tick(dt),
+  lunge: (_w, c) => {
+    const l = st.led;
+    if (!l || l.go) return;
+    l.go = true;
+    c.dx = l.dx;
+    c.dy = l.dy;
+    c.dist = l.d;
+  },
   tally: (w, t) => {
     // Shadows of old threads are counted too, and he is not on those.
     if (t.beads < 1 || t.thread !== w.thread) return;
     t.chips += st.tufts.length * 2;
+    if (st.lean === 2) for (const b of w.thread.beads) if (st.his.has(w.thread.strokes[b.k]!)) t.chips += b.ent.weight * w.stats.beadWeight;
     if (st.both()) t.final *= CLAP;
   },
   damage: (_w, c) => {
@@ -1841,6 +2836,7 @@ const hooksFor = (st: Stage): Hooks => ({
   pierce: (w, q) => {
     const th = w.thread, k = th.strokes.length - 1;
     if (q.ent === st.L || q.ent === st.R) st.hang(q.ent as Enemy, th.strokes[k]!, q.x, q.y);
+    if (q.ent.etype === 'enemy') st.bar?.pierced(q.ent as Enemy);
     if (q.ent.etype !== 'shot' || q.again) return;
     const s = q.ent as Shot, id = s.n['phrase'];
     if (!id) return;
@@ -1873,10 +2869,11 @@ const manage = (w: World, st: Stage, dt: number): void => {
   const p0 = w.player;
   if (st.spot) {
     const p = w.player, g = st.girl.e, e = heightOf(st.L) < heightOf(st.R) ? st.L : st.R;
-    const [x, y] = st.act === 0 ? (g ? [g.x, g.y] : [0, -60]) : st.act === 1 ? [p.x, p.y] : [e.x, e.y];
+    const [x, y] = st.lean ? [p.x, p.y] : st.act === 0 ? (g ? [g.x, g.y] : [0, -60]) : st.act === 1 ? [p.x, p.y] : [e.x, e.y];
     st.spot.x = damp(st.spot.x, x, 3, dt);
     st.spot.y = damp(st.spot.y, y, 3, dt);
   }
+  if (st.bar) return;
   st.nooseT -= dt;
   st.bravoT -= dt;
   st.duetT -= dt;
@@ -1930,6 +2927,7 @@ const manage = (w: World, st: Stage, dt: number): void => {
       r.turns++;
     }
   });
+  if (st.lean) return;
   // Never leave her with nothing to throw: they are queueing in the wings.
   let loose = 0;
   for (const e of w.enemies) if (!e.dead && !e.strung && !e.yank && e.def.id === 'pup-finger') loose++;
@@ -2012,6 +3010,10 @@ export const PUPPETEER: BossDef | null = {
   id: 'puppeteer', saying: 'After all I\'ve done for you', band: 2, music: 'strings',
   mask: ['#########', '#########', '#########', '#########', '.#######.'],
   start: { x: 0, y: 210 },
+  leans: [
+    { id: 'bar', saying: 'After *all* I\'ve done for you', about: 'Everything he ever made, on one bar. What you leave him lands on you. One line goes across the lot.' },
+    { id: 'led', saying: 'After all I\'ve done for *you*', about: 'He has you on strings tonight. He says where to. Where from is up to you. Never come alone.' },
+  ],
   floor: BOARDS, mood: HOUSE_DOWN,
   enemies: [glove, tenor, horse, finger, dolly],
   props: [SET, FLIES, HOUSE, FOOTLIGHT, SPOT, EMPTY, GIRL],
@@ -2023,7 +3025,8 @@ export const PUPPETEER: BossDef | null = {
     w.hazard({ kind: 'pup-boards', x: 0, y: 0, dur: Infinity, dmg: 0 });
     for (let i = -3; i <= 3; i++) place(w, FOOTLIGHT, i * 176, 398);
     const L = w.spawn('puppeteer', -170, -60), R = w.spawn('puppeteer', 170, -60);
-    const hp = Math.round(strainAt(d) * 20);
+    // (With both hands full he has fewer notes to spare, and there is a good deal less to throw at him.)
+    const hp = Math.round(strainAt(d) * [20, 15.5, 16][w.n['lean'] ?? 0]!);
     for (const [e, s] of [[L, -1], [R, 1]] as const) {
       e.maxHp = e.hp = hp;
       e.n['side'] = s;
@@ -2043,24 +3046,40 @@ export const PUPPETEER: BossDef | null = {
     const st = stageOf(w)!, { L, R } = st, b = w.boss!;
     say(w, 0);
     // House lights down. In they come, with the company.
-    st.enter(st.pups[0]!, -170, -60);
-    st.enter(st.pups[1]!, 170, -60);
-    for (const [q, e] of [[st.pups[0]!, L], [st.pups[1]!, R]] as const) {
-      q.by = e;
-      q.grip = true;
-      q.want = 0;
+    if (st.lean) {
+      // The small girl has the night off. She has come to see who is on instead.
+      const g = st.girl;
+      st.enter(g, 436, -322);
+      g.z = 0;
+      g.dir = -1;
+      g.lines = g.lines.map(() => Object.assign(new Line(), { cut: 9 }));
+      g.set('loose');
+      g.act('look');
     }
-    for (let t = 0; t < 1.25; t += w.dt) {
-      const k = smoothstep(0, 1.1, t);
-      for (const e of [L, R]) seat(e, lerp(640, HIGH, k));
-      yield;
+    if (st.bar) yield* allOn(w, st);
+    else if (st.lean) yield* youOn(w, st);
+    else {
+      st.enter(st.pups[0]!, -170, -60);
+      st.enter(st.pups[1]!, 170, -60);
+      for (const [q, e] of [[st.pups[0]!, L], [st.pups[1]!, R]] as const) {
+        q.by = e;
+        q.grip = true;
+        q.want = 0;
+      }
+      for (let t = 0; t < 1.25; t += w.dt) {
+        const k = smoothstep(0, 1.1, t);
+        for (const e of [L, R]) seat(e, lerp(640, HIGH, k));
+        yield;
+      }
+      for (const q of st.pups) q.act('bow');
+      for (let t = 0; t < 0.75; t += w.dt) yield;
+      for (const e of [L, R]) st.release(e);
+      for (const q of st.pups) q.stay = 0.5;
     }
-    for (const q of st.pups) q.act('bow');
-    for (let t = 0; t < 0.75; t += w.dt) yield;
-    for (const e of [L, R]) st.release(e);
-    for (const q of st.pups) q.stay = 0.5;
     st.open = true;
+    const show = st.bar ? revue(w, st) : null;
     while (!st.over) {
+      show?.next();
       b.hp = Math.min(L.hp, R.hp);
       const k = b.hp / b.max;
       // One act at a time, however hard he was hit.
@@ -2081,7 +3100,9 @@ export const PUPPETEER: BossDef | null = {
         st.nooseT = now === 1 ? 0 : 7;
         st.bravoT = 1.2;
         st.duetT = now === 1 ? 6 : 5;
-        for (const q of st.pups) if (q.state === 'gone') q.back = Math.min(q.back, 0.8);
+        if (!st.lean) for (const q of st.pups) if (q.state === 'gone') q.back = Math.min(q.back, 0.8);
+        // (And what is new comes first. But nobody wants to dance twice running.)
+        if (st.lean) st.turns = st.lean === 2 && (now === 1 || w.t - st.danced < 9) ? 2 : 1;
       }
       st.actT += w.dt;
       manage(w, st, w.dt);
@@ -2091,6 +3112,60 @@ export const PUPPETEER: BossDef | null = {
     yield* finale(w, st);
   },
 };
+
+/** "All": the whole bill comes on together, and takes its bow before anybody has asked for one. */
+function* allOn(w: World, st: Stage): Brain {
+  const b = st.bar!;
+  b.y = 170;
+  b.z = 480;
+  b.fill();
+  // (Hands off. It has not started yet.)
+  b.on = b.shy = true;
+  for (const e of [st.L, st.R]) b.ends.add(e);
+  for (let t = 0; t < 2; t += w.dt) {
+    b.z = lerp(480, 150, smoothstep(0, 1, t));
+    for (const q of b.up) q.act(t < 1.2 ? 'hang' : q.kind === 'horse' ? 'rear' : q.kind === 'tenor' ? 'sing' : 'kick');
+    for (const e of [st.L, st.R]) {
+      e.x = b.x + sideOf(e) * b.grip;
+      e.y = b.y;
+      seat(e, b.h + 30);
+    }
+    yield;
+  }
+  for (const q of b.up) q.act('hang');
+  for (const e of [st.L, st.R]) {
+    st.order(e, bear(e, w, st));
+    st.task(e, 'bear');
+  }
+}
+
+/** "You": nobody comes on at all. There is one on already, and he has had her by the arms since before the lights went down. */
+function* youOn(w: World, st: Stage): Brain {
+  const p = w.player;
+  for (const e of [st.L, st.R]) {
+    const s = sideOf(e);
+    e.setAnim('lead');
+    st.ropes.push(new Rope(e, s, e.x + s * PINCH.x, e.y - 640 + PINCH.y, p.x, p.y - 12, STOUT));
+  }
+  let bow = 0;
+  for (let t = 0; t < 2; t += w.dt) {
+    const k = smoothstep(0, 1.1, t);
+    for (const e of [st.L, st.R]) {
+      e.x = lerp(e.x, p.x + sideOf(e) * 150, 1 - Math.exp(-4 * w.dt));
+      e.y = lerp(e.y, p.y - 90, 1 - Math.exp(-4 * w.dt));
+      seat(e, lerp(640, 150, k));
+    }
+    // "Say good evening."
+    if (t > 1.3 + bow * 0.34 && bow < 2) {
+      for (const r of st.ropes) r.taut = 1;
+      for (const e of [st.L, st.R]) e.setAnim('tug');
+      if (p.state === 'free') p.ky -= 380;
+      w.emit({ e: 'sfx', id: 'twang', x: p.x, y: p.y, power: 0.4 + bow++ * 0.2 });
+    }
+    for (const r of st.ropes) r.taut = damp(r.taut, 0, 7, w.dt);
+    yield;
+  }
+}
 
 /** One hand goes. The other bends down to help it. */
 function* finale(w: World, st: Stage): Brain {
@@ -2112,12 +3187,13 @@ function* finale(w: World, st: Stage): Brain {
     if (q.foe) q.foe.brain = hang();
     if (q.state === 'up') q.act('hang');
   }
-  for (const e of w.enemies) if (e.def.id === 'pup-finger') w.kill(e, 'mend');
+  for (const e of w.enemies) if (e.def.id === 'pup-finger' && !st.pupOf(e)) w.kill(e, 'mend');
   const from = [L, R].map((e) => [e.x, e.y, heightOf(e)] as const);
   L.setAnim('ouch');
   R.setAnim('ouch');
   const cuts: Line[] = [];
-  for (const q of st.pups) if (q.state === 'up') cuts.push(...q.lines.filter((l) => l.whole));
+  const all = st.bar?.up ?? [];
+  for (const q of [...st.pups, ...all]) if (q.state === 'up') cuts.push(...q.lines.filter((l) => l.whole));
   let t = 0;
   const till = function* (end: number, f?: (k: number) => void): Brain {
     const t0 = t;
@@ -2142,7 +3218,9 @@ function* finale(w: World, st: Stage): Brain {
       w.emit({ e: 'sfx', id: 'pluck.c5', x: l.x1, y: l.y1, power: 0.7 });
     }
     for (const q of st.pups) if (q.state === 'up' && q.whole === 0) st.fall(q);
+    for (const q of all) if (q.state === 'up' && q.whole === 0) st.bar!.loosen(q);
   });
+  if (st.bar) st.bar.down = 0;
   const ping = (l: Line): void => {
     l.cut = 0;
     l.at = 0.86;
