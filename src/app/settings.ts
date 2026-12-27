@@ -31,12 +31,14 @@ export interface Settings {
   binds: Bindings;
   /** Buttons on the pad. */
   pad: PadBinds;
+  /** Walk with the right stick, aim with the left. */
+  swapSticks: boolean;
 }
 
 export const defaultSettings = (): Settings => ({
   master: 0.8, music: 0.75, sfx: 0.9, shake: 1, flash: 1, textScale: 1, assist: 0.5, aimMode: 'cursor', holdRepeat: true, quality: 'auto',
   calm: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, rumble: true, gentle: 0, strongThread: false, aimLine: true, speed: 1, showTimer: false, outline: false, strip: true,
-  binds: structuredClone(DEFAULT_BINDS), pad: structuredClone(PAD_BINDS),
+  binds: structuredClone(DEFAULT_BINDS), pad: structuredClone(PAD_BINDS), swapSticks: false,
 });
 
 const mem = new Map<string, string>();
@@ -53,6 +55,8 @@ export const store = {
   },
   /** Another window has the box: this one keeps its hands to itself. */
   frozen: false,
+  /** A saved game was found that could not be read. Said once. */
+  torn: false,
   /** Forget what was written this time, and read the shelf again. */
   reread(): void {
     mem.clear();
@@ -88,6 +92,7 @@ export const loadJson = <T extends object>(k: string, fallback: () => T): T => {
   } catch {
     // Unreadable. Keep it by, in case somebody can make something of it.
     if (k !== 'run') store.set(`${k}.torn`, s);
+    if (k === 'meta') store.torn = true;
     return f as T;
   }
 };

@@ -55,13 +55,14 @@ const surface = (color: number, weave: Weave, edge: number, stitch: 'run' | 'bla
 
 export class UI {
   readonly root: HTMLElement;
-  private nav: { el: HTMLElement; back: (() => void) | null; since: number }[] = [];
+  private nav: { el: HTMLElement; back: (() => void) | null; since: number; latest: number }[] = [];
   onSound: (id: string) => void = () => undefined;
 
   constructor(host: HTMLElement, readonly snaps: Snapshots, readonly atlas: Atlas) {
     document.head.append(h('style', null, css));
     this.root = h('div', { id: 'ui' });
     host.append(this.root);
+    window.addEventListener('pointerdown', () => void this.early(), true);
     const set = (n: string, r: Recipe, size = 160, ppu = 2): void => {
       const c = snaps.bake(n, r, ppu, [0, 0, size, size]);
       document.documentElement.style.setProperty(n, `url(${c.toDataURL()})`);
@@ -111,9 +112,14 @@ export class UI {
   push(el: HTMLElement, back: (() => void) | null = null, focus?: HTMLElement, calm = 260): () => void {
     this.root.append(el);
     // Whatever was being hammered when this came up was not meant for it.
-    const entry = { el, back, since: performance.now() + calm };
+    const now = performance.now(), entry = { el, back, since: now + calm, latest: calm >= 500 ? now + 2500 : 0 };
     el.classList.add('fresh');
-    setTimeout(() => el.classList.remove('fresh'), calm);
+    const wake = (): void => {
+      const left = entry.since - performance.now();
+      if (left > 0) setTimeout(wake, left);
+      else el.classList.remove('fresh');
+    };
+    setTimeout(wake, calm);
     this.nav.push(entry);
     const prev = document.activeElement as HTMLElement | null;
     queueMicrotask(() => (focus ?? this.focusables(el)[0])?.focus({ preventScroll: true }));
@@ -148,6 +154,14 @@ export class UI {
     return Math.abs(e.scrollTop - was) > 0.5;
   }
 
+  /** Too soon to be meant. Where something is really being chosen, still hammering away at it starts the wait again (up to a point). */
+  private early(): boolean {
+    const top = this.nav[this.nav.length - 1], now = performance.now();
+    if (!top || now >= top.since) return false;
+    if (top.latest) top.since = Math.max(top.since, Math.min(top.latest, now + 350));
+    return true;
+  }
+
   action(a: UiAction): boolean {
     const top = this.nav[this.nav.length - 1];
     if (!top) return false;
@@ -164,7 +178,7 @@ export class UI {
       return true;
     }
     if (a === 'ok') {
-      if (performance.now() < top.since) return true;
+      if (this.early()) return true;
       if (inside) inside.click();
       else this.focusables(top.el)[0]?.focus({ preventScroll: true });
       return true;

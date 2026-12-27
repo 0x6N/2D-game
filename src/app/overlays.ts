@@ -82,12 +82,21 @@ export const talk = (app: App, owner: Speaker, lines: readonly Line[]): Promise<
 
 const slider = (app: App, label: string, get: () => number, set: (v: number) => void, max = 1, fmt = (v: number): string => `${Math.round(v * 100)}`): HTMLElement => {
   const val = h('span', { class: 'val' }, fmt(get())), fill = h('i', { style: { width: `${(get() / max) * 100}%` } });
-  const bar = h('div', { class: 'bar on', onclick: (e: MouseEvent) => {
+  const bar = h('div', { class: 'bar' }, fill);
+  const at = (e: PointerEvent): void => {
     const r = bar.getBoundingClientRect();
     put(((e.clientX - r.left) / r.width) * max);
-  } }, fill);
+  };
+  // A finger's worth of room around it, and it can be dragged.
+  const reach = h('div', { class: 'reach on', onpointerdown: (e: PointerEvent) => {
+    reach.setPointerCapture(e.pointerId);
+    at(e);
+  }, onpointermove: (e: PointerEvent) => {
+    if (reach.hasPointerCapture(e.pointerId)) at(e);
+  } }, bar);
   const put = (v: number): void => {
     v = Math.round(Math.max(0, Math.min(max, v)) * 20) / 20;
+    if (v === get()) return;
     set(v);
     // (Some things will only go so far.)
     v = get();
@@ -96,7 +105,7 @@ const slider = (app: App, label: string, get: () => number, set: (v: number) => 
     app.apply();
     app.ui.onSound('ui.move');
   };
-  const row = h('div', { class: 'opt on', tabindex: '0', 'data-nav': true }, h('span', { class: 'grow' }, label), bar, val);
+  const row = h('div', { class: 'opt on', tabindex: '0', 'data-nav': true }, h('span', { class: 'grow' }, label), reach, val);
   row.addEventListener('ui', (e) => {
     const a = (e as CustomEvent<string>).detail;
     if (a === 'left' || a === 'right') {
@@ -140,6 +149,8 @@ const ONOFF = [[true, 'On'], [false, 'Off']] as const;
 /** `onRestore` is only given where swapping saves is safe: at the title. */
 export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose?: () => void): void => {
   const s = app.settings;
+  /** Paints every row of keys again: taking a key from one of them shows on that one as well. */
+  let rows: (() => void)[] = [];
   /** Stops waiting for a key. */
   let asking: (() => void) | null = null;
   const tabs: [string, () => HTMLElement[]][] = [
@@ -169,14 +180,16 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
       choice(app, 'Aiming line', ONOFF, () => s.aimLine, (v) => (s.aimLine = v), 'Shows where a lunge will land, and any figure it would finish'),
       slider(app, 'Aim help', () => s.assist, (v) => (s.assist = v)),
     ]],
-    ['Controls', () => [
+    ['Controls', () => ((rows = []), [
       choice(app, 'Lunge toward', [['cursor', 'the pointer'], ['move', 'where you walk']] as const, () => s.aimMode, (v) => (s.aimMode = v)),
       choice(app, 'Hold to keep lunging', ONOFF, () => s.holdRepeat, (v) => (s.holdRepeat = v)),
       choice(app, 'Rumble', ONOFF, () => s.rumble, (v) => (s.rumble = v)),
+      choice(app, 'Swap the sticks', ONOFF, () => s.swapSticks, (v) => (s.swapSticks = v), 'Walk with the right one, aim with the left'),
       ...(['up', 'left', 'down', 'right', 'lunge', 'pull', 'notion', 'interact', 'quilt', 'pause'] as Action[]).map((a) => {
         const names: Record<string, string> = { up: 'Walk up', down: 'Walk down', left: 'Walk left', right: 'Walk right', lunge: 'Lunge', pull: 'Pull', notion: 'Use notion', interact: 'Talk / confirm', quilt: 'See your patches', pause: 'Pause' };
         const keys = h('button', { class: 'keys on', onclick: () => listen() });
         const paint = (): void => keys.replaceChildren(...s.binds[a].map((k) => h('span', { class: 'key' }, keyName(k))), ...(s.pad[a].length ? [h('span', { class: 'key pad' }, s.pad[a].slice(0, 2).map(padName).join(', '))] : []));
+        rows.push(paint);
         const listen = (): void => {
           if (keys.dataset['asking']) return;
           asking?.();
@@ -192,7 +205,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
             // (Until the click that did it is quite over.)
             setTimeout(() => delete keys.dataset['asking'], 250);
             app.apply();
-            paint();
+            for (const f of rows) f();
           };
           const take = (code: string): void => {
             if (code !== 'Escape') {
@@ -246,7 +259,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
         app.apply();
         show(3);
       }, { class: 'quiet small' })),
-    ]],
+    ])],
     ['Save', () => {
       if (!onRestore) return [h('p', null, 'You can keep a copy, bring one back or begin again from the title.')];
       const box = h('textarea', { class: 'savebox on', rows: 4, spellcheck: 'false', 'aria-label': 'Save code' }), said = h('small', { class: 'dim' }, 'The game saves itself. This is for keeping a copy, or for moving house.');

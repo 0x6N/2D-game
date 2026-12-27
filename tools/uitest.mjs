@@ -182,6 +182,42 @@ export default async (page, api) => {
       await key('Enter'); await ff(3);
       ok(await page.evaluate(() => window.app.run?.bindings.length === 2 && !window.app.run.owe), 'and then handed over', await page.evaluate(() => [window.app.run?.bindings, window.app.run?.owe]));
     },
+    async held() {
+      await fresh(); await jump('map', 1); await page.evaluate(() => window.square('patch')); await ff(2.4);
+      await page.evaluate(() => { window.pad = { connected: true, mapping: 'standard', id: 'test', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.pad]; });
+      const set = (i, v) => page.evaluate(([k, on]) => { window.pad.buttons[k] = { pressed: on, value: on ? 1 : 0 }; }, [i, v]);
+      await set(9, true); await ff(0.1); await set(9, false); await ff(0.1); await wait(500);
+      ok((await layers()).includes('Paused'), 'Start pauses', await layers());
+      const at = () => page.evaluate(() => { const p = window.app.scene.world.player; return [Math.round(p.x), Math.round(p.y), p.charges]; });
+      const was = await at();
+      await set(0, true); await ff(0.05); await wait(50); await ff(0.5);
+      ok(JSON.stringify(await at()) === JSON.stringify(was) && !(await layers()).length, 'the A that chose Carry on does not lunge as well', [was, await at(), await layers()]);
+      await set(0, false); await ff(0.1); await set(0, true); await ff(0.1);
+      ok((await at())[2] < was[2], 'and the next one does', [was, await at()]);
+      await set(0, false);
+    },
+    async hammering() {
+      await fresh(); await jump('map', 1);
+      await page.evaluate(() => void window.game.night.binding());
+      for (let i = 0; i < 9; i++) { await page.keyboard.press('Space'); await wait(140); }
+      ok((await layers()).includes('The seam holds'), 'hammering through the end of a boss chooses nothing', await layers());
+      await wait(700); await key('Enter'); ok(!(await layers()).includes('The seam holds'), 'and one calm press does');
+    },
+    async sliders() {
+      await fresh(); await click('Settings');
+      const r = await page.evaluate(() => { const e = document.querySelector('.reach').getBoundingClientRect(); return [e.left, e.top, e.width, e.height]; });
+      await page.mouse.move(r[0] + r[2] * 0.9, r[1] + r[3] - 3); await page.mouse.down(); await page.mouse.move(r[0] + r[2] * 0.2, r[1] + r[3] / 2, { steps: 5 }); await page.mouse.up(); await wait(100);
+      const v = await page.evaluate(() => document.querySelector('.opt .val').textContent);
+      ok(v === '20', 'a slider can be dragged, and need not be hit exactly', v);
+    },
+    async credits() {
+      await fresh(); await page.evaluate(() => { const m = window.game.meta; m.done = true; m.nights = 9; m.learned.push('pull'); window.game.save(); });
+      const meta = await page.evaluate(() => localStorage.getItem('whipstitch.meta'));
+      await fresh({ meta }); await click('Pick up'); await ff(1.5);
+      ok((await scene()) === 'EpilogueScene', 'the epilogue waits for somebody who closed the lid during the credits', await scene());
+      await fresh({ meta: meta.slice(0, 300) }); await wait(200);
+      ok((await layers()).includes('A page was torn out'), 'a damaged save is mentioned', await layers());
+    },
     async letters() {
       await fresh(); await jump('word', 0); await ff(8);
       const err = [];

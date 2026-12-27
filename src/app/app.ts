@@ -94,6 +94,7 @@ export class App {
     this.input.assistScale = s.assist * 2;
     this.input.holdToRepeat = s.holdRepeat;
     this.input.padBinds = s.pad;
+    this.input.swapSticks = s.swapSticks;
     this.r.batch.flashes = s.flash;
     this.letters();
     document.documentElement.classList.toggle('calm', s.calm);

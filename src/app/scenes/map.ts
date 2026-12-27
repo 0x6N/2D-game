@@ -73,6 +73,7 @@ export class MapScene implements Scene {
   private byKeys = true;
   private lastMouse = '';
   private gone = false;
+  private deaf = 0.45;
   private t = 0;
 
   constructor(private readonly app: App, private readonly run: RunState, private readonly o: MapOpts) {
@@ -93,7 +94,7 @@ export class MapScene implements Scene {
       const q = run.squares[o.fresh];
       if (q) {
         this.view.bloom(q);
-        this.view.dive = { ...squarePos(q.c, q.r), k: 1 };
+        if (!app.settings.calm) this.view.dive = { ...squarePos(q.c, q.r), k: 1 };
       }
     }
     const prev = app.input.onUi;
@@ -196,7 +197,7 @@ export class MapScene implements Scene {
     if (tn && def) kids.push(h('div', { class: 'row kind' }, u.icon(`type.${q.type}`, (e) => typeEmblem(e, q.type, 0, 0, 1)), h('span', null, tn)));
     if (def) {
       kids.push(h('h2', null, def.name));
-      kids.push(h('div', { class: 'chip', style: { background: look.css } }, def.rarity === 'heirloom' ? 'Heirloom - counts as every cloth' : `${look.name}${def.rarity === 'fine' ? ' - fine' : ''}`));
+      kids.push(h('div', { class: 'chip', style: { background: look.label } }, def.rarity === 'heirloom' ? 'Heirloom - counts as every cloth' : `${look.name}${def.rarity === 'fine' ? ' - fine' : ''}`));
       kids.push(h('p', { class: 'fx' }, rich(def.text)));
       kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, 'Beside its own cloth: '), rich(def.matched)));
       if (link.nine) kids.push(h('p', { class: 'small block' }, h('b', null, 'Nine-Patch. '), 'Mended all the way round: it works twice over.'));
@@ -213,10 +214,15 @@ export class MapScene implements Scene {
 
   private go(p: Pick): void {
     // Whatever was still being pressed when the map came up was not a choice.
-    if (this.gone || !p || !this.view.canGo(p) || this.app.busy || this.t < 0.45) return;
+    if (this.gone || !p || !this.view.canGo(p) || this.app.busy) return;
+    if (this.t < this.deaf) {
+      // Still hammering away? Then not yet.
+      this.deaf = Math.max(this.deaf, Math.min(2.2, this.t + 0.35));
+      return;
+    }
     this.gone = true;
     // Down into the cloth, and the room comes up to meet you.
-    this.view.dive = { ...(p.kind === 'seam' ? seamPos(p.band) : squarePos(p.q.c, p.q.r)), k: 0 };
+    if (!this.app.settings.calm) this.view.dive = { ...(p.kind === 'seam' ? seamPos(p.band) : squarePos(p.q.c, p.q.r)), k: 0 };
     this.el.classList.add('leave');
     this.tip?.remove();
     this.o.onGo(p);
@@ -271,7 +277,9 @@ export class MapScene implements Scene {
       this.sayT = 5.4;
       this.tip?.remove();
       this.tip = h('div', { class: `prompt rise maptip ${this.o.intro?.includes(t) ? 'why' : ''}` }, rich(t));
-      this.app.ui.root.append(this.tip);
+      // Held upright, there is only the space between the clock and the card.
+      if (window.innerHeight > window.innerWidth) this.el.insertBefore(this.tip, this.card);
+      else this.app.ui.root.append(this.tip);
     }
     this.t += dt;
     if (!this.app.ui.modal && !this.gone && this.app.input.take('quilt')) this.o.onPatches();

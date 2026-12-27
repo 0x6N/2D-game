@@ -173,6 +173,7 @@ export class BoxScene implements Scene {
         this.tag.style.display = best ? '' : 'none';
         this.tag.onclick = () => this.act();
         this.tag.classList.toggle('on', d === 'touch');
+        this.tag.classList.toggle('tapme', d === 'touch');
       }
       if (this.near && (app.input.take('interact') || (click && app.input.device === 'pad'))) this.act();
       this.newsT -= dt;

@@ -30,7 +30,7 @@ a puzzle book, a shared quilt every day, a night that never gets light, and ten 
 | Tonight's patches | Tab | Select | on the map |
 | Pause | Esc | Start | II |
 
-Every key can be changed. Under *Settings, Help* there are gentle nights (five steps, down to not being hurt at all), a thread that survives being hurt, game speed, an aiming line and
+Every key and every button can be changed. Under *Settings, Help* there are gentle nights (five steps, down to not being hurt at all), a thread that survives being hurt, game speed, an aiming line and
 aim help; under *Picture*, text size, screen shake, flashes and calmer motion. Nothing is locked away for using any of it. The game saves itself, and *Settings, Save* gives you the whole
 save as a piece of text to keep.
 

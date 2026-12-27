@@ -59,6 +59,7 @@ export class Input {
   /** Somebody wants to know which button is pressed next, and it goes no further. */
   onPad: ((button: number) => void) | null = null;
   holdToRepeat = true;
+  swapSticks = false;
   touches: TouchZone[] = [];
   onDevice: ((d: Device) => void) | null = null;
   onUi: ((a: UiAction) => void) | null = null;
@@ -68,6 +69,9 @@ export class Input {
   capture = true;
 
   private down = new Set<string>();
+  /** Still held down from before: these mean nothing until they have been let go. */
+  private staleKeys = new Set<string>();
+  private stalePad = new Set<number>();
   private pressed = new Set<Action>();
   private pad: Gamepad | null = null;
   private padPrev: boolean[] = [];
@@ -105,7 +109,11 @@ export class Input {
       }
       this.uiKey(code, e.repeat);
     });
-    on('keyup', (e) => void this.down.delete(e.code));
+    const up = (code: string): void => {
+      this.down.delete(code);
+      this.staleKeys.delete(code);
+    };
+    on('keyup', (e) => up(e.code));
     on('blur', () => this.down.clear());
     on('mousemove', (e) => {
       this.mouseX = e.clientX;
@@ -125,7 +133,7 @@ export class Input {
       this.press(`Mouse${e.button}`);
     };
     this.el.addEventListener('mousedown', md);
-    on('mouseup', (e) => void this.down.delete(`Mouse${e.button}`));
+    on('mouseup', (e) => up(`Mouse${e.button}`));
     on('contextmenu', (e) => e.preventDefault());
     this.touch();
   }
@@ -161,8 +169,9 @@ export class Input {
   }
 
   private held(a: Action): boolean {
-    for (const c of this.binds[a]) if (this.down.has(c)) return true;
-    if (this.pad) for (const b of this.padBinds[a]) if (this.pad.buttons[b]?.pressed) return true;
+    const walk = a === 'up' || a === 'down' || a === 'left' || a === 'right';
+    for (const c of this.binds[a]) if (this.down.has(c) && (walk || !this.staleKeys.has(c))) return true;
+    if (this.pad) for (const b of this.padBinds[a]) if (this.pad.buttons[b]?.pressed && (walk || !this.stalePad.has(b))) return true;
     return false;
   }
 
@@ -175,8 +184,11 @@ export class Input {
   take(a: Action): boolean {
     return this.pressed.delete(a);
   }
+  /** Forget everything that has been pressed, and whatever is being leaned on now. */
   flush(): void {
     this.pressed.clear();
+    this.staleKeys = new Set(this.down);
+    this.stalePad = new Set(this.pad ? this.pad.buttons.flatMap((b, i) => (b.pressed ? [i] : [])) : []);
     this.swipe = null;
     this.tapAt = null;
   }
@@ -209,6 +221,7 @@ export class Input {
     if (!p) return;
     const now = p.buttons.map((b) => b.pressed || b.value > 0.5);
     now.forEach((v, i) => {
+      if (!v) this.stalePad.delete(i);
       if (v && !this.padPrev[i]) {
         this.setDevice('pad');
         this.presses++;
@@ -254,7 +267,7 @@ export class Input {
         const k = Math.min(1, (l - DEAD) / (1 - DEAD - 0.05)) / l;
         return [x * k, y * k];
       };
-      const l = stick(0), r = stick(2);
+      const l = stick(this.swapSticks ? 2 : 0), r = stick(this.swapSticks ? 0 : 2);
       if (l[0] || l[1]) [mx, my] = l;
       if (r[0] || r[1]) [ax, ay] = r;
       else if (mx || my) [ax, ay] = [mx, my];

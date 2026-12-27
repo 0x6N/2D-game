@@ -78,12 +78,13 @@ export class Game {
   title(): void {
     this.app.coat = this.meta.coat;
     const m = this.meta, resume = loadJson<{ v?: number }>('run', () => ({}));
-    const fresh = m.nights === 0 && !m.learned.includes('pull');
+    const fresh = m.nights === 0 && !m.learned.includes('pull'), late = m.done && !m.learned.includes('epilogue');
     this.app.audio.play('title');
     this.app.go(() => new TitleScene(this.app, {
-      fresh, canContinue: resume.v === 1,
+      // (Closed the lid during the credits? There is one more thing to see.)
+      fresh, canContinue: resume.v === 1 || late,
       onBegin: () => (fresh ? this.setOut(true) : this.box(false)),
-      onContinue: () => this.resume(),
+      onContinue: () => (resume.v === 1 ? this.resume() : this.epilogue()),
       onSettings: () => settings(this.app, () => {
         this.app.settings = loadSettings();
         this.app.apply();
@@ -93,6 +94,10 @@ export class Game {
       }),
       onCredits: () => this.credits(false),
     }), fresh ? 0.5 : 1);
+    if (store.torn) {
+      store.torn = false;
+      void notice(this.app, 'A page was torn out', 'The saved game could not be read, so this is a new one. The old one has been put by, just as it was, in case somebody can make something of it. If you kept a copy, *Settings, Save* will take it.');
+    }
   }
 
 
@@ -326,7 +331,14 @@ export class Game {
   private credits(first: boolean): void {
     this.app.go(() => new CreditsScene(this.app, this.meta, { first, onDone: () => {
       if (!this.meta.done) return this.title();
-      this.app.go(() => new EpilogueScene(this.app, { onPause: () => this.pause(), onDone: () => this.title() }), 0.5);
+      this.epilogue();
+    } }), 0.5);
+  }
+  private epilogue(): void {
+    this.app.go(() => new EpilogueScene(this.app, { onPause: () => this.pause(), onDone: () => {
+      if (!this.meta.learned.includes('epilogue')) this.meta.learned.push('epilogue');
+      this.save();
+      this.title();
     } }), 0.5);
   }
 

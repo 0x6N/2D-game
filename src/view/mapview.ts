@@ -224,12 +224,13 @@ export class MapView {
     this.cloth.update(dt);
     this.fx.update(dt);
 
-    const hy = r.viewH / 2 / 0.88, lo = this.y0 + hy, hi = this.y0 + this.h - hy;
-    const want = clamp((focusY ?? this.doll.y) - 70, lo, Math.max(lo, hi));
-    this.cam.y = damp(this.cam.y, want, 4, dt);
+    const tall = r.width < r.height, zoom = tall ? Math.min(0.8, r.viewW / (this.w + 10)) : 0.88;
+    // Held upright, the clock lies over the top of it and the card over the bottom: what matters goes in between.
+    const hy = r.viewH / 2 / zoom, lo = this.y0 + hy * (tall ? 0.62 : 1), hi = this.y0 + this.h - hy * (tall ? 0.44 : 1);
+    const want = clamp((focusY ?? this.doll.y) + (tall ? hy * 0.12 : -70), lo, Math.max(lo, hi));
+    this.cam.y = this.t < 0.05 && tall ? want : damp(this.cam.y, want, 4, dt);
     const c = r.cam;
-    const tall = r.width < r.height;
-    c.zoom = tall ? Math.min(0.8, r.viewW / (this.w + 10)) : 0.88;
+    c.zoom = zoom;
     c.x = tall ? 0 : (r.viewW / c.zoom) * 0.156;
     c.y = this.cam.y;
     if (this.dive) {
