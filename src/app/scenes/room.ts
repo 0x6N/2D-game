@@ -80,6 +80,10 @@ const w0 = (w: World): number => 0.25 + 0.75 * Math.min(1, w.thread.beads.length
 
 export class RoomScene implements Scene {
   readonly menuAt = 'right';
+  /** Something is still to be decided here. */
+  get fighting(): boolean {
+    return !this.o.puzzle && !this.world.cleared && this.world.player.hp > 0;
+  }
   get askew(): boolean {
     return !this.world.boss && this.view.askew;
   }

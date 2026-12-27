@@ -356,13 +356,13 @@ export default async (page, api) => {
       ok((await page.evaluate(() => window.app.scene.world.t)) > t, 'and where one may not ask, the night goes on without');
     },
     async halfway() {
-      // A fight left in the middle was never begun. One that has been lost is lost, whatever is done with the window.
+      // A fight left in the middle begins again from the start, but what it has cost it has cost. One that has been lost is lost, whatever is done with the window.
       await fresh(); await jump('map', 1);
-      await page.evaluate(() => { const r = window.app.run; r.notions = ['plaster', 'needles']; r.hp = 5; window.square('patch'); }); await ff(2.4);
+      await page.evaluate(() => { const r = window.app.run; r.notions = ['chalk', 'tape']; r.hp = 5; window.square('patch'); }); await ff(2.4);
       await page.evaluate(() => { const r = window.app.run, w = window.app.scene.world; w.player.hp = 2; w.notion?.(); r.stats.pulls += 9; window.game.night.save(); });
       const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('whipstitch.run') ?? 'null'));
       const half = await kept();
-      ok(half.hp === 5 && half.notions.length === 2 && half.stats.pulls === 0, 'stopping in the middle of a fight puts it all back', [half.hp, half.notions, half.stats.pulls]);
+      ok(half.hp === 2 && half.notions.length === 1 && half.stats.pulls === 0, 'stopping in the middle of a fight begins it again, and does not undo it', [half.hp, half.notions, half.stats.pulls]);
       await page.evaluate(() => { const w = window.app.scene.world; w.player.hp = 1; w.player.iframes = w.player.shield = 0; w.hurt(9, w.player.x + 5, w.player.y); }); await ff(0.4);
       ok((await kept())?.over === 'fell', 'a lost fight cannot be taken back by shutting the window', (await kept())?.over);
       // And something that will not open does not leave anybody in the dark.
