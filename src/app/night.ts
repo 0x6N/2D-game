@@ -575,13 +575,13 @@ export class Night {
   /** `as`: show them as they would be at that thickness. */
   /** `at`: where she is, if that is anywhere in particular. The card stands to one side of it then, and she may hold up whichever is being looked at. */
   /** `once`: it will not be offered again. */
-  private async pickPatch(title: string, text: string, ok: (q: Square) => boolean = () => true, as?: number, at?: { hold?(q: Square): void }, once = false): Promise<Square | null> {
+  private async pickPatch(title: string, text: string, ok: (q: Square) => boolean = () => true, as?: number, at?: { hold?(q: Square): void }, once = false, no = 'Never mind'): Promise<Square | null> {
     const list = this.run.squares.filter((s) => s.state === 'mended' && s.patch && ok(s));
     if (!list.length) return null;
     const i = await choose(this.app, { title, text, aside: !!at, stay: once, on: (o) => list[o] && at?.hold?.(list[o]!), options: [...list.map((s) => {
       const d = PATCHES.get(s.patch!)!;
       return { label: d.name + (s.level > 1 ? ' (reinforced)' : ''), note: `${say(d.text, as ?? s.level)}\n*Beside its own cloth:* ${say(d.matched, as ?? s.level)}`, icon: this.app.ui.icon(`patch.${s.patch}.${s.fabric}`, patchThumb(s.patch!, s.fabric), 1.5) };
-    }), { label: 'Never mind' }] });
+    }), { label: no }] });
     return list[i] ?? null;
   }
 
@@ -750,7 +750,7 @@ export class Night {
         if (a === 'reinforce') {
           const c = mine.filter((s) => s.level < 2);
           if (!c.length) return '';
-          const s = (await this.pickPatch('Reinforce which?', 'Double stitched. This is what each of them would do then, until morning.', (p) => p.level < 2, 2)) ?? rng.pick(c);
+          const s = (await this.pickPatch('Reinforce which?', 'Double stitched. This is what each of them would do then, until morning.', (p) => p.level < 2, 2, undefined, true, 'Whichever comes to hand')) ?? rng.pick(c);
           s.level = 2;
           return `${PATCHES.get(s.patch!)!.name} is reinforced.`;
         }
