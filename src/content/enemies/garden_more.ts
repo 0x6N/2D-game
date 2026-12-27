@@ -13,13 +13,17 @@ import { angleDiff, clamp, dampAngle, dist, len, segCircle, segDist2, segInterse
 
 // ------------------------------------------------------------------ things to know about the live thread
 
-/** How far along (x,y) -> (x+dx, y+dy) the first laid stroke lies: 0..1, or -1 if the way is clear. */
-const fence = (w: World, x: number, y: number, dx: number, dy: number): number => {
+/** How far along (x,y) -> (x+dx, y+dy) the first line of stitching lies: 0..1, or -1 if the way is clear. Shadows of old lines stop things
+ *  just as well. One that has been knocked out of her hand only counts for whatever is under it. */
+const fence = (w: World, x: number, y: number, dx: number, dy: number, dropped = false): number => {
   let best = -1;
-  for (const s of w.thread.strokes) pieces(s, (ax, ay, bx, by) => {
+  const read = (l: World['thread']): void => l.strokes.forEach((s) => pieces(s, (ax, ay, bx, by) => {
     const h = segIntersect(x, y, x + dx, y + dy, ax, ay, bx, by);
     if (h && (best < 0 || h.t < best)) best = h.t;
-  });
+  }));
+  read(w.thread);
+  for (const g of w.ghosts) read(g.th);
+  if (dropped && w.fallen) read(w.fallen.th);
   return best;
 };
 
@@ -508,7 +512,7 @@ export const moleskin: EnemyDef = {
         const p = w.toPlayer(e), t = now(e) - from, s = Math.sin(t * 3.1 + wob) * 0.5 * clamp(p.d / 220, 0, 1);
         go(e, w, p.x - p.y * s, p.y + p.x * s, UNDER * clamp(0.5 + t * 0.8, 0, 1), 5);
         const v = len(e.vx, e.vy) || 1, ux = e.vx / v, uy = e.vy / v;
-        const f = fence(w, e.x - ux * 6, e.y - uy * 6, ux * 24, uy * 24);
+        const f = fence(w, e.x - ux * 6, e.y - uy * 6, ux * 24, uy * 24, true);
         if (f >= 0 && v > 30) {
           e.x += ux * (f * 24 - 11);
           e.y += uy * (f * 24 - 11);

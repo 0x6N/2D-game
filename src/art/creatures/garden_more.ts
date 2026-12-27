@@ -31,6 +31,11 @@ const tone = (g: Rig, x: number, y: number, rx: number, ry: number, rot: number,
     g.b.put(sp, g.x + x * g.s, g.y + y * g.s, c * sx, s * sx, -s * sy, c * sy, up ? { r: 1, g: 0.95, b: 0.88, a: al } : { r: 0.06, g: 0.045, b: 0.1, a: al }, 1, blur);
   }
 };
+/** Cloth with something underneath it: a padded shape, soft at the rim and half see-through, so that the lamp catches it and the print goes over the top. */
+const swell = (g: Rig, nm: string, x: number, y: number, rot: number, sx: number, sy: number, a: number, soft = 1.7): void => {
+  const c = Math.cos(rot) * g.s, s = Math.sin(rot) * g.s;
+  g.b.put(g.b.atlas.get(nm), g.x + x * g.s, g.y + y * g.s, c * sx, s * sx, -s * sy, c * sy, { a }, 0, soft);
+};
 /** A crumb of earth, large or small. */
 const crumb = (g: Rig, big: boolean, x: number, y: number, rot: number, a: number): void => g.part('garden-crumbs/a', x, y, rot, big ? 1 : 0.65, undefined, big ? { a } : { a, r: 0.7, g: 0.68, b: 0.7 });
 /** One stitch of a given colour. */
@@ -855,34 +860,39 @@ export const GARDEN_MORE_ART: ArtPack = {
       },
     },
     {
-      // The travelling bump. Nothing but light and shade: it is the cloth, and whatever is printed on it goes over him.
+      // The travelling bump. It is the cloth, with him under it: padded, drawn tight over the top of him, and gathering in from the sides.
       kind: 'garden-hump',
-      recipes: {},
+      recipes: {
+        'garden-hump/lump': (e) => void e.fabric(S.ellipse(0, 0, 25, 19.5), { color: 0x8c8494, weave: Weave.Linen, puff: 19, lift: 0.7, shadow: 0 }),
+      },
       draw: (g, h, t, w) => {
         const k = h.data;
         if (k < 0.02) return;
         const e = w.enemies.find((q) => q.id === h.owner), heave = e?.anim === 'heave' ? clamp01(e.animT / 0.6) : 0, v = e ? Math.hypot(e.vx, e.vy) : 0, a = e && v > 5 ? Math.atan2(e.vy, e.vx) : 0;
-        const z = k * (1 + heave * 0.55 + wob(t, heave ? 44 : 15, heave ? 0.05 * heave : 0.03)), y = -3 - heave * 5, st = 1 + Math.min(0.16, v * 0.0009);
-        tone(g, 8, 11, 33 * z * st, 22 * z, a, -0.5);
-        tone(g, 0, y + 1, 25 * z * st, 18 * z, a, 0.15);
-        tone(g, -7 * z, y - 6 * z, 17 * z, 11 * z, a * 0.5, 0.34);
-        tone(g, 8 * z, y + 9 * z, 18 * z, 8 * z, 0.35, -0.34);
-        // Drawn tight over the top of him, and gathering in from the sides.
-        for (let i = 0; i < 15; i++) {
-          const b = (i / 15) * TAU + 0.13, r = 25 + (i % 3) * 2.2, l = 0.7 + ((i * 5) % 4) * 0.16;
-          bit(g, Math.cos(b) * (r + 5) * z * st, 1 + Math.sin(b) * (r + 5) * 0.76 * z, Math.atan2(Math.sin(b) * 0.76, Math.cos(b)), l * (0.8 + 0.4 * heave), 0.55, i % 2 ? DEEP : PALE, (i % 2 ? 0.4 : 0.3) * k);
+        const z = k * (1 + heave * 0.5 + wob(t, heave ? 44 : 15, heave ? 0.05 * heave : 0.035)), y = -2 - heave * 6, st = 1 + Math.min(0.16, v * 0.0009);
+        tone(g, 7, 9, 31 * z * st, 21 * z, a, -0.5);
+        swell(g, 'garden-hump/lump', 0, y, a, z * st, z * (1 + heave * 0.12), 0.62 * k);
+        tone(g, 7 * z, y + 9 * z, 17 * z, 7 * z, 0.35, -0.3);
+        tone(g, -8 * z, y - 8 * z, 11 * z, 6 * z, -0.5, 0.1);
+        // Folds, each a dark stitch with the light on one side of it.
+        for (let i = 0; i < 13; i++) {
+          const b = (i / 13) * TAU + 0.2, c = Math.cos(b), s2 = Math.sin(b), r = (25 + ((i * 7) % 5)) * z, f = Math.atan2(s2 * 0.78, c), l = (1.25 + ((i * 5) % 4) * 0.22) * (0.85 + 0.45 * heave), px = c * r * st, py = y * 0.5 + 2 + s2 * r * 0.78;
+          bit(g, px, py, f, l, 0.62, DEEP, 0.62 * k);
+          bit(g, px - 0.9, py - 1.5, f, l * 0.8, 0.45, PALE, 0.3 * k);
         }
       },
     },
     {
-      // The way he came: a ridge, lying down again behind him.
+      // The way he came: a tunnel, lying down again behind him, and the stitches it has pulled along either side.
       kind: 'garden-run',
-      recipes: {},
+      recipes: {
+        'garden-run/roll': (e) => void e.fabric(S.ellipse(0, 0, 18, 9), { color: 0x8c8494, weave: Weave.Linen, puff: 8.6, lift: 0.7, shadow: 0 }),
+      },
       draw: (g, h) => {
-        const k = (1 - h.t / h.dur) ** 1.2, a = Math.atan2(h.y2 - h.y, h.x2 - h.x), x = (h.x2 - h.x) / 2, y = (h.y2 - h.y) / 2;
-        tone(g, x + 4, y + 7, 20, 10 * (0.6 + 0.4 * k), a, -0.44 * k);
-        tone(g, x - 2, y - 3, 18, 7 * (0.5 + 0.5 * k), a, 0.26 * k);
-        for (const s of [-1, 1]) bit(g, x - Math.sin(a) * 11 * s, y + Math.cos(a) * 9 * s, a + 1.57 + s * 0.3, 0.6, 0.5, DEEP, 0.34 * k);
+        const k = (1 - h.t / h.dur) ** 1.2, a = Math.atan2(h.y2 - h.y, h.x2 - h.x), x = (h.x2 - h.x) / 2, y = (h.y2 - h.y) / 2, wd = 0.55 + 0.45 * k;
+        tone(g, x + 3, y + 5, 19, 9 * wd, a, -0.36 * k);
+        swell(g, 'garden-run/roll', x, y - 1, a, 1, wd, 0.5 * k, 1.4);
+        for (const s of [-1, 1]) for (const u of [-0.25, 0.25]) bit(g, x + Math.cos(a) * u * 25 - Math.sin(a) * 11.5 * wd * s, y + Math.sin(a) * u * 25 + Math.cos(a) * 11.5 * wd * s, a + 1.57 + s * 0.35, 0.62, 0.55, DEEP, 0.5 * k);
       },
     },
     {

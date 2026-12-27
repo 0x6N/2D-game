@@ -84,6 +84,8 @@ def sing(tr, t, seq, vel=80, legato=0.97, shape=None, bite=112):
             fl = raw[len(raw.rstrip(FLAGS)):]
             v = vel * (shape(at / total) if shape else 1) * (1.1 if '!' in fl else 1)
             ln = dur * 0.55 if '.' in fl else dur + 0.05 if '~' in fl else dur if '/' in fl else dur * legato
+            if tr.inst == 'bassoon':  # evened out, note by note; played softer and nearer, so that there is breath left to do it with
+                v *= 0.7 * 10 ** (-uneven_breath(tr.inst, name, ln * 60 / BPM) / 29.2)
             k = 0.0
             while k < min(ln, dur) - 1e-6:
                 x = k / ln
@@ -178,7 +180,7 @@ def build():
     clock += [(bar(23, k), 'swish', 0.05 + 0.016 * k, 0.42) for k in range(15)]     # steam
     c.perc('base', clock, gain=3, send=0.22)
     # ================================================================ tune: a sentence, started five times
-    bn = seat('tune', 'bassoon', gain=2, pan=-0.14, send=0.22, human=0.010)
+    bn = seat('tune', 'bassoon', gain=5.6, pan=-0.14, send=0.22, human=0.010)
     vn = seat('tune', 'violin', gain=1.5, pan=-0.28, send=0.34, human=0.012)
     vs = seat('tune', 'vfast', gain=-3, pan=-0.36, send=0.34, human=0.010)
     mt = seat('tune', 'mute', gain=-8, pan=0.14, send=0.3, human=0.008)
@@ -297,7 +299,7 @@ def build():
     for tr in c.stems['base']:      # when nobody is fighting, this is the whole kitchen: it may speak up
         tr.gain += 1
     c.percs = [(stem, e, g + (stem == 'base'), *rest) for stem, e, g, *rest in c.percs]
-    return c
+    return even_touch(c)
 
 
 if __name__ == '__main__':

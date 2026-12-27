@@ -25,7 +25,7 @@ BPM = 60
 BARS = 20
 METER = 3
 KEY = 'Dm'
-LUFS = -24.0
+LUFS = -23.7
 
 # what the letters sound like when she sews them: the harmony this phrase would have, if there were any harmony. Nothing sharp, nothing leading
 # anywhere, and no two of them a semitone apart, because a word is several letters and they ring into one another.
@@ -43,11 +43,15 @@ def build():
         v = 8192 - int(5.5 * 81.92)
         b.cc += [(0, 101, 0), (0, 100, 1), (0, 38, v & 127), (0, 6, v >> 7)]
 
+    halo = {k: c.track('main', k, gain=9, pan=0.06, send=0.62, human=0, vel_human=0, hi=2200, width=0.7) for k in piano}
+
     def press(t, p, v, until):
-        """One key. The felt is down, so it is all string and no hammer."""
+        """One key. The felt is down, so it is all string and no hammer. The pedal is down too, so the string an octave above, which nobody has
+        touched, hums along with it: that is also how the bottom of this gets out of a very small loudspeaker."""
         who, even = STRING[p]
         for tr in piano[who]:
             tr.note(t, until - t, p, v * 10 ** (even / 40))
+        halo[who].note(t + 0.012, until - t, n(p) + 12, v * 0.6)
 
     # The tune keeps its own long-short-long, however slowly; only where they give up does the short note get to be a long one.
     # -------------------------------------------------------------- one stitch

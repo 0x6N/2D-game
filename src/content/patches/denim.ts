@@ -149,13 +149,15 @@ export const DENIM: PatchDef[] = [
     },
   },
   {
-    // Hammer one thing until it gives. (QUICK, ANCHORS)
+    // Hammer one thing until it gives. Four goes and it is as flat as it will get. (QUICK, ANCHORS)
     id: 'bar-tack', name: 'Bar Tack', fabric: 'denim', rarity: 'plain',
-    text: 'Keep ending on the same thing, and each pull in a row is worth another 25%.', matched: 'Another 50%.',
+    text: 'Keep ending on the same thing, and each pull in a row is worth another 25%, up to double.', matched: 'Another 50%, up to 3 times as much.',
     make: (c) => {
-      let on = 0, n = 0, seen = 0;
+      let on = 0, n = 0, seen = 0, worn = 0;
       return {
-        tally: (_w, t) => void (n > 0 && t.thread.anchor()?.ent?.id === on && (t.final *= 1 + n * (c.matched ? 0.5 : 0.25) * c.lv)),
+        roomStart: () => void worn++,
+        // In a Nine-Patch it is added twice over, not squared.
+        tally: (_w, t) => void (n > 0 && t.thread.anchor()?.ent?.id === on && (t.final *= (1 + Math.min(4, n) * (c.matched ? 0.5 : 0.25) * c.lv * Math.max(1, worn)) ** (1 / Math.max(1, worn)))),
         pull: (w, k, th) => {
           if (k.id === seen || th !== w.thread) return;
           seen = k.id;
@@ -165,7 +167,7 @@ export const DENIM: PatchDef[] = [
           if (!id) return;
           if (n) {
             flash(w, 'bar-tack', k.ax, k.ay);
-            w.emit({ e: 'darn', x: k.ax, y: k.ay, r: 22 + Math.min(60, n * 12) });
+            w.emit({ e: 'darn', x: k.ax, y: k.ay, r: 22 + Math.min(4, n) * 14 });
           }
           n++;
         },
@@ -207,6 +209,7 @@ export const DENIM: PatchDef[] = [
           if (e.etype === 'prop') e.wobble = 1;
           if (n < c.lv) return;
           th.beads.splice(th.beads.indexOf(b), 1);
+          th.ends = th.ends.filter((q) => q.ent !== e);
           e.strung = 0;
           if (e.etype === 'enemy') {
             e.n['free'] = w.t + 1.2;
@@ -224,11 +227,11 @@ export const DENIM: PatchDef[] = [
   {
     // Spend a pull to have the room to yourself. (COMFORT, FIGURES, ANCHORS)
     id: 'gong', name: 'Dinner Gong', fabric: 'denim', rarity: 'plain',
-    text: 'End a pull on a reel or other furniture and the room stands still, 0.5 seconds for each thing on your thread.', matched: 'And comes in close first.',
+    text: 'End a pull on a reel or other furniture and the room stands still, 0.6 seconds for each thing you bring it.', matched: 'And comes in close first.',
     make: (c) => ({
       knot: (w, k) => {
-        if (!furniture(k.anchor.ent) || k.n < 2) return;
-        const s = k.n * 0.5 * c.lv;
+        const n = k.still.length + k.flights.filter((f) => f.ent !== k.anchor.ent).length, s = n * 0.6 * c.lv;
+        if (!furniture(k.anchor.ent) || !n) return;
         flash(w, 'gong', k.ax, k.ay);
         sound(w, 'bell', k.ax, k.ay);
         for (const r of [130, 240, 360]) w.emit({ e: 'darn', x: k.ax, y: k.ay, r });
@@ -250,7 +253,7 @@ export const DENIM: PatchDef[] = [
   {
     // Steer past the tin things, not through them. (SETS, FIGURES)
     id: 'magnet', name: 'Magnetic Clasp', fabric: 'denim', rarity: 'plain',
-    text: 'The nearest steel or loose furniture jumps into the path of every lunge.', matched: 'From anywhere in the room.',
+    text: 'The nearest bit of steel or loose furniture jumps into the path of every lunge.', matched: 'From anywhere in the room.',
     make: (c) => {
       const far = c.matched ? Infinity : 120;
       let on = false, got: { e: Enemy | Prop; u: number }[] = [];
@@ -325,7 +328,7 @@ export const DENIM: PatchDef[] = [
   {
     // Moor yourself to a reel, go round the back of everybody, and come home through the middle. (ANCHORS, FIGURES)
     id: 'bootstraps', name: 'Bootstraps', fabric: 'denim', rarity: 'fine',
-    text: 'Pull with only a reel on your thread and you fly to it, stringing everything you pass.', matched: 'And everything near where you land.',
+    text: 'Pull with only a reel or other fixture on your thread and you fly to it, stringing everything you pass.', matched: 'And everything near where you land.',
     make: (c) => {
       const REACH = 36;
       let on: { th: Thread; x: number; y: number; to: Prop | null } | null = null;
@@ -473,13 +476,21 @@ export const DENIM: PatchDef[] = [
     // One heavy thing, one clean line, and mind nothing blunders into it. (QUICK, ANCHORS)
     id: 'hammer-loop', name: 'Hammer Loop', fabric: 'denim', rarity: 'fine',
     text: 'With only 1 thing on your thread, a pull is worth 8 times as much.', matched: '12 times as much.',
-    make: (c) => ({
-      tally: (_w, t) => void (t.beads === 1 && (t.final *= 1 + (c.matched ? 11 : 7) * c.lv)),
-      knot: (w, k) => {
-        if (k.n !== 1) return;
-        flash(w, 'hammer-loop', k.ax, k.ay);
-        w.emit({ e: 'slam', x: k.ax, y: k.ay, power: 620 });
-      },
-    }),
+    make: (c) => {
+      const more = (c.matched ? 11 : 7) * c.lv;
+      return {
+        // All the Hammer Loops in the room are added up, not multiplied: working twice is x15, not x64.
+        roomStart: (w) => {
+          w.n['hammer'] = (w.n['hammer'] ?? 0) + more;
+          w.n['hammers'] = (w.n['hammers'] ?? 0) + 1;
+        },
+        tally: (w, t) => void (t.beads === 1 && (t.final *= (1 + (w.n['hammer'] ?? more)) ** (1 / (w.n['hammers'] ?? 1)))),
+        knot: (w, k) => {
+          if (k.n !== 1) return;
+          flash(w, 'hammer-loop', k.ax, k.ay);
+          w.emit({ e: 'slam', x: k.ax, y: k.ay, power: 620 });
+        },
+      };
+    },
   },
 ];

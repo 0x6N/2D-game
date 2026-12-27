@@ -38,11 +38,10 @@ const layers = (c: PatchCtx): { on: () => void; n: () => number } => {
   return { on: () => void k++, n: () => c.lv * Math.max(1, k) };
 };
 
-/** Stops something in its tracks; tough things for half as long. Returns whether it made any difference. */
+/** Stops something in its tracks. Returns whether it made any difference. */
 const halt = (e: Enemy, sec: number): boolean => {
-  const s = e.tough ? sec / 2 : sec;
-  if (!loose(e) || e.stun >= s) return false;
-  e.stun = s;
+  if (!loose(e) || e.stun >= sec) return false;
+  e.stun = sec;
   return true;
 };
 
@@ -266,7 +265,8 @@ export const WOOL: PatchDef[] = [
           for (const e of [...on.keys()]) if (e.dead || (e.yank && e.yank !== HELD) || p.state === 'dead' || w.cleared) drop(e);
           // Knocked out of a lunge, or stopped short by something hard: still on her.
           if (p.state !== 'lunge') for (const e of on.keys()) e.yank = 0;
-          if (p.state === 'free' && !w.cleared) for (const e of w.enemies) {
+          // Walk into, it says: anybody just standing there gets what anybody standing there gets.
+          if (p.state === 'free' && p.moving && !w.cleared) for (const e of w.enemies) {
             if (!small(e) || !loose(e) || e.emerge > 0 || e.spiky || dist(e.x, e.y, p.x, p.y) > e.r + p.bodyR + 3) continue;
             on.set(e, Math.atan2(e.y - p.y, e.x - p.x));
             e.strung = 1;
@@ -360,7 +360,7 @@ export const WOOL: PatchDef[] = [
   {
     // Find out about the scissors once, and then walk straight at them. (COMFORT, living dangerously, GROWTH)
     id: 'hard-wearing', name: 'Hard-Wearing', fabric: 'wool', rarity: 'plain',
-    text: 'Once a kind of thing has hurt you, nothing else of its kind can for the rest of the square.', matched: 'Until morning.',
+    text: 'Once anything but a boss has hurt you, nothing of its kind can again for the rest of the square.', matched: 'Until morning.',
     make: (c) => {
       const worn = new Set<string>(), eyes = witness(), hit = struck(), on = layers(c);
       const over = (e: Ent): boolean => worn.has(e.species) || (c.matched && c.mem[`by ${e.species}`] === 1);
@@ -396,7 +396,7 @@ export const WOOL: PatchDef[] = [
   {
     // A good deal of what goes into a tear is perfectly good stuffing. (BIG, COMFORT)
     id: 'bolster', name: 'Bolster', fabric: 'wool', rarity: 'plain',
-    text: 'Sew 12 or more things into a tear in one pull and 1 stuffing comes back.', matched: 'If you are full, it becomes padding.',
+    text: 'Sew 12 or more creatures into a tear in one pull and 1 stuffing comes back.', matched: 'If you are full, it becomes padding.',
     make: (c) => ({
       hurt: soak,
       mend: (w, m) => {
@@ -446,6 +446,8 @@ export const WOOL: PatchDef[] = [
           if (!f || !f.th.beads.length || w.cleared || p.state === 'dead' || !(p.pullT === 0 || (c.matched && f.t <= dt))) return;
           w.fallen = null;
           floor = f.th;
+          // There was nothing in her hand to pull; but something came, so no dry click.
+          w.events = w.events.filter((e) => e.e !== 'emptyPull');
           w.emit({ e: 'twang', x: f.x, y: f.y, r: 70 });
           w.emit({ e: 'spill', x: p.x, y: p.y, x2: f.x, y2: f.y });
           fire(w, 'mitten-string', f.x, f.y);
@@ -499,13 +501,15 @@ export const WOOL: PatchDef[] = [
   {
     // Nobody ever threw out a jumper for having been mended. (GROWTH, DROPPED THREAD)
     id: 'visible-mending', name: 'Visible Mending', fabric: 'wool', rarity: 'fine',
-    text: 'Every dropped thread you pick back up adds +0.1 multiplier to your pulls until morning.', matched: '+0.15 each.',
+    text: 'Pick a dropped thread back up and your pulls gain +0.1 multiplier until morning, up to twice a square.', matched: '+0.15 each time.',
     make: (c) => {
-      let at = -1;
+      let at = -1, done = 0;
       return {
         regrab: (w) => {
-          if (at === w.ticks) return;
+          // Twice a square: or anybody who can afford to be hit all day would stand there being hit all day.
+          if (at === w.ticks || done >= 2) return;
           at = w.ticks;
+          done++;
           const p = w.player;
           c.mem['n'] = (c.mem['n'] ?? 0) + 1;
           w.emit({ e: 'notion', x: p.x, y: p.y });
@@ -525,9 +529,10 @@ export const WOOL: PatchDef[] = [
       return {
         roomStart: on.on,
         hurt: (w, h) => {
-          const p = w.player;
-          if (h.cancel || p.hp + p.shield > h.amount || w.thread.beads.length < (c.matched ? 1 : 3 / on.n())) return;
-          h.amount = Math.max(0, p.hp + p.shield - 1);
+          const p = w.player, all = p.hp + p.shield;
+          // Reinforced, it takes fewer things to hold her together, and there is 2 stuffing no hit can get at.
+          if (h.cancel || all - h.amount >= on.n() || w.thread.beads.length < (c.matched ? 1 : 3 / on.n())) return;
+          h.amount = Math.max(0, all - on.n());
           w.emit({ e: 'twang', x: p.x, y: p.y, r: 110 });
           w.emit({ e: 'sfx', id: 'low', x: p.x, y: p.y, power: 1.2 });
           fire(w, 'thermal-vest');

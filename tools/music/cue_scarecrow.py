@@ -66,11 +66,12 @@ def put(tr, bar, u, seq, vel=80, leg=0.9, shape=None):
     return tr
 
 
-def bow(tr, marks, acc=12, bloom=6, fade=12, weight=0.6, room=0):
+def bow(tr, marks, acc=12, bloom=6, fade=12, weight=0.6, room=0, hide=False):
     """The sampled winds and bows ignore velocity; only breath moves them. So: a phrase line (marks are beat, level) and on top
     of it every note gets a tongue, a small bloom if it is long, and an end. Velocities written above become breath here.
-    room: blow that much softer and stand that much nearer, so there is always some breath left for an accent."""
-    tr.gain += 0.15 * room
+    room: blow that much softer and stand that much nearer, so there is always some breath left for an accent.
+    hide: make up for the weak and the strong notes of the instrument (softer and nearer again, to have the breath for it)."""
+    tr.gain += 0.15 * room + (4.5 if hide else 0)
     ns = sorted(tr.notes)
     on = [x[0] for x in ns]
     mt, mv = zip(*marks)
@@ -83,7 +84,10 @@ def bow(tr, marks, acc=12, bloom=6, fade=12, weight=0.6, room=0):
             a, d, v = max(0, q - on[i]), ns[i][1], ns[i][3]
             x, long = a / d, min(1, d / 1.5)
             lv += weight * (v - 80) + acc * np.exp(-a / 0.17) + long * (bloom * np.sin(np.pi * x) - fade * max(0, x - 0.65) / 0.35)
-        lv = int(max(8, min(127, lv - room)))
+        lv -= room
+        if hide and i >= 0:
+            lv *= 0.7 * 10 ** (-uneven_breath(tr.inst, ns[i][2], ns[i][1] * 60 / BPM) / 29.2)
+        lv = int(max(8, min(127, lv)))
         if lv != last:
             tr.cc.append((q, 11, lv))
             last = lv
@@ -274,20 +278,21 @@ def base(c):
 
 def tune(c):
     """Him, his fiddle, and the crows."""
-    bn = c.track('tune', 'bassoon', gain=1.3, pan=0.12, send=0.16, human=0.008, delay=-0.04)
+    bn = c.track('tune', 'bassoon', gain=0.8, pan=0.12, send=0.16, human=0.008, delay=-0.04)
     vc = c.track('tune', 'cello', gain=-4.6, pan=0.26, send=0.13, human=0.010, delay=-0.07)
     fd = c.track('tune', 'fiddle', gain=-0.2, pan=-0.30, send=0.20, human=0.010, delay=-0.15)
     c1 = c.track('tune', 'clarinet', gain=-3.4, pan=-0.08, send=0.24, human=0.010, delay=-0.05)
     ob = c.track('tune', 'oboe', gain=-3.8, pan=0.36, send=0.21, human=0.010, delay=-0.05)
     c2 = c.track('tune', 'clarinet', gain=-3.4, pan=0.54, send=0.23, human=0.010, delay=-0.05)
     fl = c.track('tune', 'flute', gain=-1.5, pan=0.42, send=0.5)
+    b2 = c.track('tune', 'bassoon', gain=0.8, pan=0.16, send=0.16, human=0.008, delay=-0.04)
     P = []
 
     def says(bar, u, s, v, fiddle=None, down=True):
         """bassoon in octaves, and the fiddle on top when he means it"""
         put(bn, bar, u, s, v, leg=0.74)
         if down:
-            put(bn, bar, u, transpose(s.replace('!', ''), -12), v, leg=0.74)
+            put(b2, bar, u, transpose(s.replace('!', ''), -12), v, leg=0.74)
         if fiddle:
             put(fd, bar, u, transpose(s.replace('!', ''), 12), fiddle, leg=0.74)
 
@@ -387,7 +392,7 @@ def tune(c):
     put(c1, 36, 11, transpose(RING_ROUND, 12).replace('E6:2 F6:1 G6:1 A6:1 A6:1', 'C#6:2 D6:1 E6:1 A5:1 A5:1'), 84, leg=0.78)
     for t, a, f, x, y in ((160, 'F#4', 'F#5', 'D6', 'A5'), (162, 'E4', 'E5', 'C#6', 'G5'), (164, 'D4', 'D5', 'D6', 'F#5')):
         bn.note(t, 1.7, a, 110)
-        bn.note(t, 1.7, n(a) - 12, 110)
+        b2.note(t, 1.7, n(a) - 12, 110)
         vc.note(t, 1.7, n(a) - 12, 108)
         fd.note(t, 1.7, f, 104)
         fd.note(t, 1.7, 'A4', 96)
@@ -399,7 +404,9 @@ def tune(c):
     c2.note(166 + U + 0.52, 0.28, 'Bb4', 54)
 
     c.perc('tune', P, gain=0)
-    bow(bn, [(0, 102), (28, 108), (31, 106), (44, 108), (48, 88), (60, 94), (76, 108), (94, 112), (96, 84), (104, 94), (111, 84), (112, 82), (126, 76), (128, 62), (134, 70), (136, 88), (143, 112), (144, 116), (148, 108), (160, 114), (167, 104)], acc=15, fade=10, room=16)
+    him = [(0, 102), (28, 108), (31, 106), (44, 108), (48, 88), (60, 94), (76, 108), (94, 112), (96, 84), (104, 94), (111, 84), (112, 82), (126, 76), (128, 62), (134, 70), (136, 88), (143, 112), (144, 116), (148, 108), (160, 114), (167, 104)]
+    for tr in (bn, b2):
+        bow(tr, him, acc=15, fade=10, room=16, hide=True)
     bow(vc, [(0, 90), (98, 64), (106, 80), (112, 78), (124, 66), (135, 80), (143, 104), (148, 102), (160, 110), (167, 104)], acc=12, bloom=7, fade=10, room=14)
     bow(fd, [(0, 98), (28, 106), (47, 110), (58, 108), (62, 96), (76, 108), (94, 112), (96, 70), (110, 78), (112, 88), (116, 100), (124, 78), (127, 60), (136, 96), (144, 114), (148, 106), (159, 112), (160, 116), (166, 110)], acc=12, bloom=8, fade=10, room=13)
     for tr in (c1, ob, c2):
@@ -579,7 +586,7 @@ def build():
     tune(c)
     drive(c)
     tidy(c)
-    return c
+    return even_touch(c)
 
 
 if __name__ == '__main__':

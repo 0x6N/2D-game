@@ -50,6 +50,13 @@ function* warn(e: Enemy, w: World, c: Chalk, sec: number): Generator<void, boole
   w.dropChalk(e.id);
   return ok;
 }
+/** So far along a line, or to the edge of the quilt. Nobody threatens the dark beyond it. `wide` is half the width of whatever is coming. */
+const asFar = (w: World, x: number, y: number, dx: number, dy: number, want: number, wide = 0): number => {
+  let r = want;
+  const on = (u: number): boolean => w.arena.inside(x + dx * r - dy * u, y + dy * r + dx * u);
+  while (r > 60 && !on(0) && !on(wide) && !on(-wide)) r -= 10;
+  return r;
+};
 /** Knocked off its feet, it forgets what it was going to do. Except the kettle: she has started, and the ring goes where she goes. */
 export const startled = (w: World): void => {
   for (const c of w.chalks.slice()) {
@@ -58,6 +65,8 @@ export const startled = (w: World): void => {
     if (e.def.id === 'kettle') {
       c.x = e.x;
       c.y = e.y;
+      // Dragged about in somebody's hand between one thread and the next, she holds her breath. So does the ring.
+      if (e.strung && e.stun > 0 && !w.thread.has(e) && !w.fallen?.th.has(e)) w.dropChalk(e.id);
     } else if (e.stun > 0 && !e.strung && !e.boss) w.dropChalk(e.id);
   }
 };
@@ -129,6 +138,8 @@ export interface Sentence {
   tick: number;
   /** Owner of its chalk, so that no one word's end wipes the warning. */
   mark: number;
+  /** Where it is going to go; and, once it has started, how much of that is left. */
+  lane: Extract<Chalk, { kind: 'line' }> | null;
 }
 const talk = new WeakMap<World, Sentence[]>();
 export const sentenceOf = (w: World, e: Enemy): Sentence | null => talk.get(w)?.find((s) => s.words.includes(e)) ?? null;
@@ -218,7 +229,7 @@ const join = (w: World, e: Enemy): Sentence | null => {
       }
     }
     if (!other) return null;
-    best = { words: [other, e], seats: [], half: 0, x: (e.x + other.x) / 2, y: (e.y + other.y) / 2, st: 'form', t: 0, hold: 0, dx: 0, dy: 0, gone: 0, reach: 0, tick: -1, mark: w.id() };
+    best = { words: [other, e], seats: [], half: 0, x: (e.x + other.x) / 2, y: (e.y + other.y) / 2, st: 'form', t: 0, hold: 0, dx: 0, dy: 0, gone: 0, reach: 0, tick: -1, mark: w.id(), lane: null };
     all.push(best);
   }
   measure(best);
@@ -259,12 +270,13 @@ const stepSentence = (w: World, s: Sentence): void => {
       s.t = 0;
       s.dx = flat ? -Math.sign(ox) : 0;
       s.dy = flat ? 0 : oy < 0 ? 1 : -1;
-      s.reach = flat ? 310 : 285;
-      if (flat) w.chalkLine(s.mark, s.x - s.dx * (s.half + 4), s.y, s.x + s.dx * (s.half + s.reach), s.y, 38, BREATH);
-      else w.chalkLine(s.mark, s.x, s.y - s.dy * 16, s.x, s.y + s.dy * (s.reach + 16), s.half * 2 + 14, BREATH);
+      s.reach = flat ? asFar(w, s.x + s.dx * s.half, s.y, s.dx, 0, 310) : asFar(w, s.x, s.y, 0, s.dy, 285, s.half * 0.9);
+      const c = flat ? w.chalkLine(s.mark, s.x - s.dx * (s.half + 4), s.y, s.x + s.dx * (s.half + s.reach), s.y, 38, LONG) : w.chalkLine(s.mark, s.x, s.y - s.dy * 16, s.x, s.y + s.dy * (s.reach + 16), s.half * 2 + 14, LONG);
+      s.lane = c.kind === 'line' ? c : null;
       sfx(w, s, 'mutter');
     } else if (s.t > 9) endSentence(w, s);
   } else if (s.st === 'breath') {
+    if (s.lane) fill(s.lane, s.t / BREATH);
     if (s.t >= BREATH) {
       s.st = 'said';
       s.gone = 0;
@@ -274,6 +286,12 @@ const stepSentence = (w: World, s: Sentence): void => {
     s.gone += SAY * dt;
     s.x += s.dx * SAY * dt;
     s.y += s.dy * SAY * dt;
+    if (s.lane) {
+      // The chalk stays down until they have been over it, and goes as they go.
+      fill(s.lane, 1);
+      if (s.dx) s.lane.x = s.x - s.dx * (s.half + 4);
+      else s.lane.y = s.y - s.dy * 16;
+    }
     if (s.gone >= s.reach) {
       for (const q of s.words) echo(q, w, s.dx, s.dy);
       endSentence(w, s, true);
@@ -305,7 +323,7 @@ const follow = (w: World, e: Enemy, s: Sentence): void => {
 
 /** By itself: a small one, and it has to get up the nerve. */
 function* mutter(e: Enemy, w: World): Brain {
-  const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), L = 150;
+  const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), L = asFar(w, e.x, e.y, p.x, p.y, 150);
   stop(e);
   e.n['lx'] = p.x;
   e.n['ly'] = p.y;
@@ -696,7 +714,8 @@ export const kettle: EnemyDef = {
       let k = 0;
       while (k < 1 && num(e, 'h') >= SING) {
         k = (clock(e) - t0) / WHISTLE;
-        // The warning goes where she goes, at the speed she is boiling.
+        // The warning goes where she goes, at the speed she is boiling, and it is there whenever she is.
+        if (rubbed(w, c)) w.chalks.push(c);
         if (c.kind === 'circle') {
           c.x = e.x;
           c.y = e.y;
@@ -823,7 +842,8 @@ export const shoulder: EnemyDef = {
           const left = turn(e, w, to, 5), close = p.d < HUG - 14;
           // Right behind you. If it is not its turn, it stands there on tiptoe until it is.
           if (left < 0.7) e.setAnim('creep');
-          if (left < 0.7 && !close) go(e, w, p.x, p.y, e.def.speed * (p.d > 200 ? 2.1 : 1.6));
+          // The longer nobody looks round, the bolder it gets.
+          if (left < 0.7 && !close) go(e, w, p.x, p.y, e.def.speed * lerp(1.7, 3, clamp((alone - 0.4) / 1.3, 0, 1)));
           else stop(e);
           if (close && left < 0.7 && !hushed(w, e.x, e.y) && w.mayStrike(e, 1)) yield* embrace(e, w);
         } else stop(e);
@@ -855,7 +875,7 @@ export const shoulder: EnemyDef = {
 
 // ------------------------------------------------------------------ Wishbone
 
-const STAND = 58, REACH = STAND + 20, POINT = 27;
+const STAND = 58, REACH = STAND + 20, POINT = 34;
 const twinOf = (e: Enemy, w: World): Enemy | null => byId(w, num(e, 'twin'));
 const steady = (e: Enemy): boolean => !e.strung && !e.yank && e.stun <= 0;
 const place = (w: World, e: Enemy, x: number, y: number, z: number): void => {
@@ -991,16 +1011,17 @@ function* half(e: Enemy, w: World): Brain {
     }
     const dx = o ? o.x - e.x : w.player.x - e.x, dy = o ? o.y - e.y : w.player.y - e.y, d = Math.hypot(dx, dy) || 1;
     if (!o && p.d < 130 && !hushed(w, e.x, e.y) && w.mayStrike(e, 1)) {
+      const L = asFar(w, e.x, e.y, p.x, p.y, 140);
       stop(e);
       e.setAnim('crouch');
-      if (!(yield* warn(e, w, w.chalkLine(e.id, e.x, e.y, e.x + p.x * 140, e.y + p.y * 140, 28, LONG), 0.6))) {
+      if (!(yield* warn(e, w, w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 28, LONG), 0.6))) {
         if (!e.strung) e.setAnim('half');
         yield;
         continue;
       }
       e.setAnim('hop');
       sfx(w, e, 'swipe', 0.45);
-      yield* rush(e, w, Math.atan2(p.y, p.x), 430, 140, () => {
+      yield* rush(e, w, Math.atan2(p.y, p.x), 430, L, () => {
         if (!e.strung && dist(e.x, e.y, w.player.x, w.player.y) < e.r * 0.85 + w.player.r) harm(w, e.x, e.y);
       });
       e.setAnim('half');
@@ -1048,7 +1069,7 @@ export const wishbone: EnemyDef = {
         continue;
       }
       const d = Math.min(dist(e.x, e.y, w.player.x, w.player.y), dist(b.x, b.y, w.player.x, w.player.y));
-      if (d < 88 && !hushed(w, e.x, e.y) && !hushed(w, b.x, b.y) && num(e, 'steps') >= 2 && w.mayStrike(e, 1.4)) {
+      if (d < 112 && !hushed(w, e.x, e.y) && !hushed(w, b.x, b.y) && num(e, 'steps') >= 2 && w.mayStrike(e, 1.4)) {
         e.n['steps'] = 0;
         yield* pirouette(e, b, w);
       }
@@ -1200,6 +1221,10 @@ function* drift(e: Enemy, w: World): Brain {
     const line = w.thread.touching(e.x, e.y, 900, w.t, 0), tx = line ? line.x : w.player.x, ty = line ? line.y : w.player.y, d = dist(e.x, e.y, tx, ty);
     if (d > 14) go(e, w, tx - e.x, ty - e.y, e.def.speed * (line ? 1.25 : 0.8), 2);
     else stop(e);
+    // A hole has to have some cloth round it.
+    const q = w.arena.resolve(e.x, e.y, Math.min(76, maw(e) + 10)), k = 1 - Math.exp(-6 * w.dt);
+    e.x += (q.x - e.x) * k;
+    e.y += (q.y - e.y) * k;
     yield;
   }
 }

@@ -116,6 +116,36 @@ OUT_OF_TUNE = dict(
     whistle='D5:7 E5:2 F5:7 F#5:-5 G5:-1 A5:6 Bb5:0 B5:14 C#6:2 D6:13 E6:3 F6:12 G6:16 B6:5')  # (a tin whistle may stay a hair sharp)
 _tune = {}
 
+# Nor is any plucked player even from key to key: a bass walking from E to F gets three times as loud, and there are two notes in the violas, B and C, that
+# honk. dB against each one's own median, measured; each figure holds until the next.
+UNEVEN_TOUCH = dict(
+    bpizz='E1:2 F1:1 A1:0 C#2:-2 F2:6 A2:3 B2:0', cpizz='C2:2 C#2:1 D2:0 Ab2:2 A2:3 B2:-1 C#3:1 D3:-4 Eb3:0 E3:-1 F3:-2 F#3:-1 G3:-2 A3:2 B3:-4 C4:1 C#4:0 D4:-2',
+    vapizz='C3:2 D3:-1 E3:0 F#3:2 G3:1 A3:4 B3:8 C#4:0 Eb4:1 E4:2 F4:1 F#4:-1 A4:0 B4:1 C#5:-1 D5:-2 E5:-3',
+    vpizz='G3:1 Ab3:3 A3:0 Bb3:-1 C4:1 C#4:2 Eb4:3 E4:1 F#4:2 G4:1 Ab4:3 A4:-1 B4:-2 C5:2 D5:0 F#5:-3 G5:0 Ab5:-1 B5:-2 C#6:-1',
+    harp='A1:0 E2:-1 B2:2 Ab3:1 C4:4 Eb4:-1 F#4:0 A4:3 Bb4:2 C5:-1 Eb5:-2 E5:-5')
+
+
+def even_touch(c, only=None, per=34):
+    """Call last thing in build(). Every plucked player makes up for his own instrument with his finger (`per` dB for ten times the velocity), and as a whole
+    stays exactly as loud as he was. (Not for players whose cue already does this for them: all of box, tea and trial, and whoever goes through `strike`.)"""
+    for tr in (tr for ts in c.stems.values() for tr in ts if tr.inst in (only or UNEVEN_TOUCH) and tr.notes):
+        tab = [(n(q.split(':')[0]), float(q.split(':')[1])) for q in UNEVEN_TOUCH[tr.inst].split()]
+        off = [next((x for q, x in reversed(tab) if p >= q), 0.0) for _, _, p, _ in tr.notes]
+        w = [(v / 80) ** (per / 10) for *_, v in tr.notes]
+        tr.gain += 10 * np.log10(sum(a * 10 ** (o / 10) for a, o in zip(w, off)) / sum(w))
+        tr.notes = [(t, d, p, int(max(1, min(127, round(v * 10 ** (-o / per)))))) for (t, d, p, v), o in zip(tr.notes, off)]
+    return c
+
+
+# Two of the blown and squeezed players, the same way: dB on a held note / on a quick one. The bassoon mumbles just where his big notes are.
+UNEVEN_BREATH = dict(bassoon='Bb1:-2/-4 C2:0/-1 F2:0/0 D3:1/0 F3:-3/-3 Ab3:3/2 B3:1/0 D4:-5/-6 F4:-1/-4', bandoneon='G3:4/1 C4:1/0 C#4:-3/-3 F#4:-2/-3 Bb4:0/0 F5:1/2 G5:3/1 A5:2/2')
+
+
+def uneven_breath(inst, p, sec):
+    """How many dB too loud this player will be on this note, if it lasts so many seconds."""
+    w = next((q.split(':')[1] for q in reversed(UNEVEN_BREATH.get(inst, '').split()) if n(q.split(':')[0]) <= n(p)), '0/0')
+    return float(np.interp(sec, [0.2, 0.6], [float(x) for x in w.split('/')[::-1]]))
+
 
 def intonate(inst, notes, delay=0.0):
     """Channel fine tuning (RPN 1), set just before each note of a line. Nothing for chords, or for anybody who is already in tune."""

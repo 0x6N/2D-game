@@ -77,7 +77,7 @@ function* rest(e: Enemy, sec: number): Brain {
  * Returns whether it still means it.
  */
 function* windUp(e: Enemy, w: World, sec: number, marks: readonly Chalk[], each?: (k: number) => boolean | void): Generator<void, boolean, void> {
-  const t0 = clock(e), at = (): number => (clock(e) - t0) / sec;
+  const t0 = clock(e), at = (): number => (clock(e) - t0) / sec, full = marks.map((c) => c.dur);
   let off = false;
   w.hazard({
     kind: 'mark', x: e.x, y: e.y, dur: Infinity, dmg: 0, owner: e.id,
@@ -87,8 +87,12 @@ function* windUp(e: Enemy, w: World, sec: number, marks: readonly Chalk[], each?
       if (e.hidden) e.stun = 0;
       if (k < 1 && (e.dead || e.strung > 0 || e.yank !== 0 || (e.stun > 0 && !e.tough))) off = true;
       if (off || k >= 1) h.dead = true;
-      for (const c of marks) if (off) c.t = c.dur;
-      else if (k < 1) c.t = k * sec;
+      marks.forEach((c, i) => {
+        // Full means now. Whoever else has been at it (a gong will hold a mark back) does not get to say otherwise.
+        c.dur = full[i]!;
+        if (off) c.t = c.dur;
+        else if (k < 1) c.t = k * sec;
+      });
     },
   });
   while (!off && at() < 1) {
@@ -98,11 +102,27 @@ function* windUp(e: Enemy, w: World, sec: number, marks: readonly Chalk[], each?
   return !off;
 }
 
-/** Something that goes on for a moment after it lands: the mark stays, filled in, until it is over. */
-const linger = (w: World, c: Chalk, sec: number): void => {
-  c.dur = sec * 100;
-  c.t = sec * 99;
+/**
+ * It has gone off, and goes on going off: the mark stays, filled in, until it is over or whoever drew it has been stopped, and not a tick
+ * longer. It is nobody's from here on, so nothing that makes a sleeper's chalk wait for him can make this one wait. Returns how to end it.
+ */
+const live = (e: Enemy, w: World, c: Chalk): (() => void) => {
+  let on = true;
+  c.owner = 0;
+  c.dur = 100;
+  c.t = 99;
   if (!w.chalks.includes(c)) w.chalks.push(c);
+  w.hazard({
+    kind: 'mark', x: e.x, y: e.y, dur: Infinity, dmg: 0, owner: e.id,
+    tick: (h) => {
+      h.dead = !on || e.dead || e.strung > 0 || e.yank !== 0 || e.stun > 0;
+      c.t = h.dead ? c.dur : 99;
+    },
+  });
+  return () => {
+    on = false;
+    c.t = c.dur;
+  };
 };
 
 /** Keeps the outline of a mark on the cloth for exactly as long as `e` is still at it, whatever else happens to him meanwhile. */
@@ -118,16 +138,15 @@ const outline = (e: Enemy, w: World, c: Chalk, anim: string): void => void w.haz
 
 type Lane = Extract<Chalk, { kind: 'line' }>;
 /** Uses up a chalked line from the near end: what is left of it is what is still to come. */
-const eatUp = (w: World, c: Lane, x: number, y: number): void => {
-  if (dist(x, y, c.x2, c.y2) < 6) return void (c.t = c.dur);
+const eatUp = (c: Lane, x: number, y: number): void => {
+  if (dist(x, y, c.x2, c.y2) < 1) return;
   c.x = x;
   c.y = y;
-  linger(w, c, 0.05);
 };
 
 /** Off down its line, no further than was chalked, hurting her on the way through. Knocked out of its stride, it does not pick it up again. */
 function* charge(e: Enemy, w: World, a: number, far: number, speed: number, reach: number, mark: Lane, each?: (gone: number) => boolean | void): Generator<void, number, void> {
-  const x0 = e.x, y0 = e.y, cx = Math.cos(a), cy = Math.sin(a);
+  const x0 = e.x, y0 = e.y, cx = Math.cos(a), cy = Math.sin(a), over = live(e, w, mark);
   let gone = 0, stuck = 0, t = w.t;
   while (gone < far - 0.5 && !e.strung && stuck < 4 && w.t - t < 0.05) {
     t = w.t;
@@ -136,14 +155,14 @@ function* charge(e: Enemy, w: World, a: number, far: number, speed: number, reac
     e.vy = cy * v;
     if (touches(w, e.x, e.y, reach)) w.hurt(1, e.x, e.y);
     if (each?.(gone) === false) break;
-    eatUp(w, mark, e.x, e.y);
+    eatUp(mark, e.x, e.y);
     yield;
     const g = (e.x - x0) * cx + (e.y - y0) * cy;
     stuck = g > gone + 0.02 ? 0 : stuck + 1;
     gone = Math.max(gone, g);
   }
   stop(e);
-  mark.t = mark.dur;
+  over();
   return gone;
 }
 
@@ -198,7 +217,7 @@ function* nip(e: Enemy, w: World): Brain {
 /** Limpet: your thread is bait. It climbs aboard by itself, comes toward you, and gets fatter with every inch. */
 export const limpet: EnemyDef = {
   id: 'limpet', name: 'Limpet', about: 'Climbs your thread, and fattens on the way. Then it reaches you.',
-  kind: 'button', hp: 7, r: 12, mass: 0.7, speed: 100, weight: 3, contact: 1, cost: 1, loot: 0.6,
+  kind: 'button', hp: 7, r: 12, mass: 0.7, speed: 100, weight: 4, contact: 1, cost: 1, loot: 0.6,
   /** Along the thread, stitch by stitch, toward whoever is holding it. One you have put a needle through stays where you put it. */
   onHeld(e, w, _held, dt) {
     const n = e.n, p = w.player, th = w.thread, b = beadOf(w, e);
@@ -396,7 +415,7 @@ function* dart(e: Enemy, w: World, nth: number): Brain {
 /** Sprat: one of a shoal. They will not cross a line. They turn, all of them, and run along it, whichever side of it you are. */
 export const sprat: EnemyDef = {
   id: 'sprat', name: 'Sprat', about: 'Will not cross your thread, unless it is already on its way.',
-  kind: 'steel', hp: 6, r: 10, mass: 0.35, speed: 122, weight: 3, contact: 0, cost: 1, loot: 0.5,
+  kind: 'steel', hp: 6, r: 10, mass: 0.35, speed: 122, weight: 4, contact: 0, cost: 1, loot: 0.5,
   *brain(e, w) {
     let hx = Math.cos(e.face), hy = Math.sin(e.face), think = 0, spin = e.id % 7 < 4 ? 1 : -1, tired = 0;
     const steer = (tx: number, ty: number, v: number, grip: number): void => {
@@ -480,7 +499,7 @@ const CROSSED = 3;
 /** Starfish: somewhere to put a cross. Means no harm, gets about by cartwheel, and is worth three of itself if your thread crosses on top of it. */
 export const starfish: EnemyDef = {
   id: 'starfish', name: 'Starfish', about: 'Harmless. Cross your thread on top of it and it is worth three.',
-  kind: 'fluff', hp: 8, r: 13, mass: 0.6, speed: 104, weight: 4, contact: 0, cost: 1, loot: 0.6,
+  kind: 'fluff', hp: 8, r: 13, mass: 0.6, speed: 104, weight: 5, contact: 0, cost: 1, loot: 0.6,
   onHeld(e, w) {
     const on = w.thread.crossings.some((c) => dist(c.x, c.y, e.x, e.y) < e.r + 17);
     if (on === (e.n['crossed'] ?? 0) > 0) return;
@@ -986,17 +1005,17 @@ function* cast(e: Enemy, w: World): Brain {
   w.emit({ e: 'sfx', id: 'swipe', x: e.x, y: e.y, power: 0.7 });
   n['got'] = 0;
   n['out'] = 1;
-  const ox = e.x, oy = e.y;
+  const ox = e.x, oy = e.y, over = live(e, w, c);
   for (let r = 24; r < REACH && !e.strung;) {
     const x0 = ox + cx * r, y0 = oy + cy * r;
     r = Math.min(REACH, r + 1150 * w.dt);
     n['hx'] = ox + cx * r;
     n['hy'] = oy + cy * r;
     if (bite(e, w, x0, y0, n['hx'], n['hy'])) break;
-    eatUp(w, c, n['hx'], n['hy']);
+    eatUp(c, n['hx'], n['hy']);
     yield;
   }
-  c.t = c.dur;
+  over();
   if (e.strung) return;
   if (!n['got']) {
     // Nothing. It lies there. He has all day.
@@ -1248,7 +1267,7 @@ export const doily: EnemyDef = {
       if (on) {
         e.setAnim('sting');
         w.emit({ e: 'shatter', x: e.x, y: e.y, r: STING });
-        linger(w, c, OUT);
+        const over = live(e, w, c);
         // She is not particular who she stings.
         for (const q of w.enemies) if (q !== e && loose(q) && !q.strung && q.def !== e.def && dist(q.x, q.y, e.x, e.y) < STING + q.r * 0.4) q.stun = Math.max(q.stun, 1.7);
         for (let t = w.t, end = w.t + OUT; w.t < end && w.t - t < 0.05 && !e.strung;) {
@@ -1256,7 +1275,7 @@ export const doily: EnemyDef = {
           if (touches(w, e.x, e.y, STING)) w.hurt(1, e.x, e.y);
           yield;
         }
-        w.dropChalk(e.id);
+        over();
         if (e.strung) continue;
       }
       e.setAnim('limp');

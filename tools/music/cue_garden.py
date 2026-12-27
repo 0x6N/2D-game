@@ -336,7 +336,7 @@ def build():
     for tr in sum(c.stems.values(), []):  # the whole band one step back from the microphone
         tr.gain -= 3
     c.percs = [(s, e, g - 3, *rest) for s, e, g, *rest in c.percs]
-    return tidy(c)
+    return even_touch(tidy(c))
 
 
 nm = lambda m: f"{['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'][m % 12]}{m // 12 - 1}"

@@ -3,7 +3,7 @@
 //
 // Nothing here makes her safe while she stands still, and nothing gives a lunge back for ever: whatever returns a pin does it
 // once a thread, or once for each thing on it.
-import type { PatchDef } from '../../run/types.ts';
+import type { PatchCtx, PatchDef } from '../../run/types.ts';
 import type { Chalk, Ent, Hazard } from '../../sim/types.ts';
 import type { Enemy, Prop, Shot, Tear } from '../../sim/ents.ts';
 import type { Stats } from '../../sim/stats.ts';
@@ -18,7 +18,7 @@ import { clamp, dist, segDist2, segIntersect } from '../../core/math.ts';
  * A stat that moves during the fight. The sheet is made afresh whenever the build changes, so this remembers which sheet it is
  * writing on and what it has already written there.
  */
-const live = (key: 'lungeDist' | 'lungeTime'): ((w: World, k: number) => void) => {
+const live = (key: 'lungeDist' | 'lungeTime' | 'speed'): ((w: World, k: number) => void) => {
   let sheet: Stats | null = null, on = 1;
   return (w, k) => {
     if (w.stats !== sheet) {
@@ -29,6 +29,15 @@ const live = (key: 'lungeDist' | 'lungeTime'): ((w: World, k: number) => void) =
     w.stats[key] *= k / on;
     on = k;
   };
+};
+
+/**
+ * How strong a patch is altogether. In the middle of a Nine-Patch the same hooks go on twice: whatever is added up simply happens
+ * twice over, and whatever cannot (a distance, a time, a width) asks here instead.
+ */
+const might = (c: PatchCtx): { on: () => void; n: () => number } => {
+  let k = 0;
+  return { on: () => void k++, n: () => c.lv * Math.max(1, k) };
 };
 
 /**
@@ -140,11 +149,10 @@ export const SILK: PatchDef[] = [
   {
     // THROUGH. BIG, FIGURES: looks along rows. A line of five takes her clean across the room.
     id: 'slip', name: 'Slip Stitch', fabric: 'silk', rarity: 'plain',
-    text: 'Everything a lunge goes through carries it 40 paces further.', matched: 'And you have 1 more pin.',
+    text: 'Everything a lunge goes through carries it 40 paces further.', matched: '60 paces.',
     make: (c) => {
-      const each = 40 * c.lv;
+      const each = (c.matched ? 60 : 40) * c.lv;
       return {
-        stats: (s) => void (c.matched && (s.pins += c.lv)),
         // The aiming line stretches as it sweeps over things, so she can see where it will put her down.
         roomStart: (w) => {
           const see = w.foresee;
@@ -164,15 +172,18 @@ export const SILK: PatchDef[] = [
     },
   },
   {
-    // COMFORT, BIG, and time to see the next figure. The room stays slow for exactly as long as she keeps catching things.
+    // COMFORT, FIGURES, LACING, and time to see the next one. The room stays slow for exactly as long as she keeps finding new
+    // things to go through; matched, she can also stroll out of trouble while it does.
     id: 'nimble', name: 'Stocking Feet', fabric: 'silk', rarity: 'plain',
-    text: 'Whenever you catch something, everything but you slows to half speed for 0.4 seconds.', matched: 'For 0.7 seconds.',
+    text: 'Every new thing you lunge through slows everything but you to half speed for 0.4 seconds.', matched: 'And you walk half as fast again while it lasts.',
     make: (c) => {
+      const m = might(c), walk = live('speed');
       let quiet = -9;
       return {
+        roomStart: m.on,
         pierce: (w, q) => {
-          if (q.again || (q.ent.etype !== 'enemy' && q.ent.etype !== 'prop')) return;
-          w.hushT = Math.max(w.hushT, (c.matched ? 0.7 : 0.4) * c.lv);
+          if (q.again) return;
+          w.hushT = Math.max(w.hushT, 0.4 * m.n());
           // Said once at the start of a quiet spell, not at every step.
           if (w.t - quiet > 1.2) {
             w.emit({ e: 'patch', id: 'nimble', x: q.x, y: q.y });
@@ -180,6 +191,7 @@ export const SILK: PatchDef[] = [
           }
           quiet = w.t;
         },
+        tick: (w) => void (c.matched && walk(w, w.hushT > 0 ? 1 + Math.min(1, 0.5 * m.n()) : 1)),
       };
     },
   },
@@ -188,11 +200,14 @@ export const SILK: PatchDef[] = [
     id: 'casting-on', name: 'Casting On', fabric: 'silk', rarity: 'plain',
     text: 'The first lunge of every thread goes twice as far.', matched: 'So does the second.',
     make: (c) => {
-      const far = live('lungeDist'), slow = live('lungeTime'), n = c.matched ? 2 : 1;
-      let th: Thread | null = null, used = 0;
+      const m = might(c), far = live('lungeDist'), slow = live('lungeTime'), n = c.matched ? 2 : 1;
+      let th: Thread | null = null, used = 0, at = -1;
       return {
+        roomStart: m.on,
         lunge: (w) => {
-          if (used < n && w.stats.lungeDist > 0) w.emit({ e: 'patch', id: 'casting-on', x: w.player.x, y: w.player.y });
+          if (at === w.ticks) return;
+          at = w.ticks;
+          if (used < n) w.emit({ e: 'patch', id: 'casting-on', x: w.player.x, y: w.player.y });
           used++;
         },
         // Picked up off the floor it is the same old thread.
@@ -205,8 +220,8 @@ export const SILK: PatchDef[] = [
             th = w.thread;
             used = 0;
           }
-          far(w, used < n ? 1 + c.lv : 1);
-          slow(w, used < n ? 1 + 0.5 * c.lv : 1);
+          far(w, used < n ? 1 + m.n() : 1);
+          slow(w, used < n ? 1 + 0.5 * m.n() : 1);
         },
       };
     },
@@ -216,14 +231,13 @@ export const SILK: PatchDef[] = [
     id: 'rolled-hem', name: 'Rolled Hem', fabric: 'silk', rarity: 'plain',
     text: 'Lunges bounce off the edge of the cloth and carry on.', matched: 'And whatever they string after it counts double.',
     make: (c) => {
-      const more = 1 + 0.5 * (c.lv - 1), book = ledger();
-      let banked = false;
-      let want = 0, fresh = false, out: { at: number; dx: number; dy: number; rx: number; ry: number; far: number } | null = null;
+      const m = might(c), book = ledger();
+      let banked = false, want = 0, fresh = false, out: { at: number; dx: number; dy: number; rx: number; ry: number; far: number } | null = null;
       /** Needles that bend go straight after a bounce, or they would only turn back into the wall. */
       let bent: { s: Stats; curve: number; steps: number } | null = null;
       /** Which way off the edge just ahead of (x, y), and how far. The cloth is cut square, so ask which way is barred. */
       const off = (w: World, x: number, y: number, dx: number, dy: number, rest: number): { rx: number; ry: number; far: number } | null => {
-        const m = w.player.bodyR * 0.8, barX = !w.arena.inside(x + Math.sign(dx) * 8, y, m), barY = !w.arena.inside(x, y + Math.sign(dy) * 8, m), both = barX === barY;
+        const r = w.player.bodyR * 0.8, barX = !w.arena.inside(x + Math.sign(dx) * 8, y, r), barY = !w.arena.inside(x, y + Math.sign(dy) * 8, r), both = barX === barY;
         for (const [rx, ry] of [[both || barX ? -dx : dx, both || barY ? -dy : dy], [-dx, -dy]] as const) {
           const far = w.leap(x, y, rx, ry, rest);
           if (far >= 60) return { rx, ry, far };
@@ -252,6 +266,7 @@ export const SILK: PatchDef[] = [
         w.emit({ e: 'patch', id: 'rolled-hem', x: p.x, y: p.y });
       };
       return {
+        roomStart: m.on,
         lunge: (_w, l) => {
           want = l.dist;
           fresh = true;
@@ -277,7 +292,7 @@ export const SILK: PatchDef[] = [
             fresh = false;
             // Stopped short of where it was going: only the edge does that.
             if (p.lungeDist < want - 14) {
-              const at = p.lungeDist, rest = Math.max(120, st.lungeDist - at) * more;
+              const at = p.lungeDist, rest = Math.max(120, st.lungeDist - at) * (1 + 0.5 * (m.n() - 1));
               const o = bendy ? { rx: 0, ry: 0, far: rest } : off(w, p.x + p.ldx * at, p.y + p.ldy * at, p.ldx, p.ldy, rest);
               if (o) {
                 out = { at, dx: p.ldx, dy: p.ldy, ...o };
@@ -310,22 +325,23 @@ export const SILK: PatchDef[] = [
     id: 'eye-of-the-needle', name: 'Eye of the Needle', fabric: 'silk', rarity: 'plain',
     text: 'Lunge through the gap between two creatures and both are caught.', matched: 'And count in full.',
     make: (c) => {
-      const wide = GAP * (1 + 0.35 * (c.lv - 1));
+      const m = might(c), wide = (): number => GAP * (1 + 0.35 * (m.n() - 1));
       let said = -1;
       return {
         // A lunge that threads a gap draws, and the aiming line should know it.
         roomStart: (w) => {
+          m.on();
           const see = w.foresee;
           w.foresee = (ang, far, hits) => {
             const r = see.call(w, ang, far, hits), p = w.player;
-            return r.better || hits !== undefined || !gate(w, p.x, p.y, r.x, r.y, wide) ? r : see.call(w, ang, far, 2);
+            return r.better || hits !== undefined || !gate(w, p.x, p.y, r.x, r.y, wide()) ? r : see.call(w, ang, far, 2);
           };
         },
         tick: (w) => {
           const p = w.player, th = w.thread, s = th.strokes[th.strokes.length - 1];
           if (p.state !== 'lunge' || !s) return;
           for (let k = 0; k < 6; k++) {
-            const g = gate(w, p.px, p.py, p.x + p.ldx * TIP, p.y + p.ldy * TIP, wide);
+            const g = gate(w, p.px, p.py, p.x + p.ldx * TIP, p.y + p.ldy * TIP, wide());
             if (!g) return;
             for (const e of [g.a, g.b]) {
               // Which side it came in from is the side it hangs.
@@ -392,10 +408,11 @@ export const SILK: PatchDef[] = [
     id: 'pucker', name: 'Pucker', fabric: 'silk', rarity: 'plain',
     text: 'Where your thread crosses itself, everything loose nearby is dragged onto it.', matched: 'From half as far away again.',
     make: (c) => {
-      const R = (c.matched ? 255 : 170) * (1 + 0.4 * (c.lv - 1));
+      const m = might(c);
       return {
+        roomStart: m.on,
         lungeEnd: (w) => {
-          const th = w.thread, k = th.strokes.length - 1;
+          const th = w.thread, k = th.strokes.length - 1, R = (c.matched ? 255 : 170) * (1 + 0.4 * (m.n() - 1));
           for (const x of th.crossings) {
             if (x.b !== k) continue;
             const near = w.enemies.filter((e) => loose(e, w) && !e.fixed && dist(e.x, e.y, x.x, x.y) < R + e.r * 0.5);
@@ -412,7 +429,7 @@ export const SILK: PatchDef[] = [
   {
     // QUICK, LACING, living dangerously: she can only dodge by going through something.
     id: 'featherstitch', name: 'Featherstitch', fabric: 'silk', rarity: 'fine',
-    text: 'Each lunge in a row that catches something adds +0.1 multiplier to your pulls, up to +1, until you miss.', matched: '+0.17 each, up to +1.7.',
+    text: 'Each lunge in a row that catches something adds +0.1 multiplier to pulls, up to +1, until you miss or are hurt.', matched: '+0.17 each, up to +1.7.',
     make: (c) => {
       let was = 0;
       return {
@@ -432,13 +449,14 @@ export const SILK: PatchDef[] = [
     id: 'blind-stitch', name: 'Blind Stitch', fabric: 'silk', rarity: 'fine',
     text: 'Lunges that catch nothing still count towards figures.', matched: 'And use up no thread.',
     make: (c) => {
-      const kind = (c.matched ? 1 : 0) + (c.lv - 1), blind = new Set<Stroke>();
+      const m = might(c), kind = (): number => (c.matched ? 1 : 0) + m.n() - 1, blind = new Set<Stroke>();
       // Reinforced and matched, two on each thread cost no pin either; afresh only after a pull with something on it, or an
       // empty tug would buy a free lunge.
       let sheet: Stats | null = null, lent = 0, spare = 2;
       return {
         // The aiming line is drawn from what the world foresees: let it see these too.
         roomStart: (w) => {
+          m.on();
           const see = w.foresee;
           w.foresee = (ang, far, hits) => {
             const r = see.call(w, ang, far, hits);
@@ -452,7 +470,7 @@ export const SILK: PatchDef[] = [
         },
         lungeEnd: (w) => {
           const p = w.player;
-          if (kind < 2 || spare <= 0 || p.refunded || p.charges >= w.stats.pins) return;
+          if (kind() < 2 || spare <= 0 || p.refunded || p.charges >= w.stats.pins) return;
           spare--;
           p.charges++;
           w.emit({ e: 'charge', n: p.charges });
@@ -461,7 +479,7 @@ export const SILK: PatchDef[] = [
         tick: (w) => {
           const th = w.thread, s = th.strokes[th.strokes.length - 1];
           if (s && th.drawing && w.player.state === 'lunge') s.loaded = true;
-          if (kind < 1) return;
+          if (kind() < 1) return;
           // The thread is let out by as many strokes as there are blind ones on it.
           if (s && !th.drawing && s.hits === 0 && s.loaded) blind.add(s);
           for (const q of blind) if (!th.strokes.includes(q)) blind.delete(q);
@@ -558,7 +576,7 @@ export const SILK: PatchDef[] = [
   {
     // GROWTH, QUICK, FIGURES. Finish in the air every time, and by the Kitchen she crosses rooms.
     id: 'seven-league', name: 'Seven-League Slippers', fabric: 'silk', rarity: 'fine',
-    text: 'Shut a tear with a pull in mid-lunge and your lunges go 8 paces further until morning.', matched: '12 paces.',
+    text: 'Shut a tear with a pull in mid-lunge and your lunges go 6 paces further until morning.', matched: '9 paces.',
     make: (c) => {
       const due = new Set<Tear>(), BASE = 236;
       let air = false, was = 0, last: Tear | null = null;
@@ -577,7 +595,7 @@ export const SILK: PatchDef[] = [
           if (last !== m.tear) {
             last = m.tear;
             was = c.mem['far'] ?? 0;
-            c.mem['far'] = was + (c.matched ? 12 : 8) * c.lv;
+            c.mem['far'] = was + (c.matched ? 9 : 6) * c.lv;
             // Once the tear has had its moment: a ring, as far out as she can go now.
             w.after(0.5, () => {
               const p = w.player;

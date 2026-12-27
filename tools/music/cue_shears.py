@@ -345,7 +345,7 @@ def build():
     for b in [x for x in dance if 5 <= x <= 15 or 29 <= x <= 36 or x >= 54]:
         for q, v in [(3, 84), (4.5, 60), (5, 88), (5.5, 62), (6, 78), (6.5, 66)][3 * (b in SLASH):]:
             ca.note(bar(b, q), 0.2, 'C4', v if b < 54 else v - 14)
-    return c
+    return even_touch(c)
 
 
 if __name__ == '__main__':

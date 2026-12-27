@@ -5,7 +5,8 @@
                        (E4 | C5. B4: the Stitch) and takes a bow (E5 | G#4 A4: the Stitch upside down). The second bow is deeper.
   9-16   Same act      ... over the lament, chromatic, down the back stairs in the tuba: A G# G F# F E. B flat turns out to be a door.
   17-32  Star turn     D minor, l'istesso tempo: the beat stays, its thirds become fourths, and it is a tango. The violin's number is
-                       Nell's Lullaby in too much rouge (A4 | F5. E5, with a shameless slide) over D C# C Bb A.
+                       Nell's Lullaby in too much rouge (A4 | F5. E5, with a shameless slide) over D C# C Bb A. She does not know the
+                       last note either. She does a higher one, with a swoop, and people clap.
   33-40  Trapdoor      The cadential trill, the surest promise in music, is not kept. Silence; one button rolling; a small bird, where it
                        has no business being. Then, from under the stage, in three: the tune of the person who holds the strings.
   41-56  Grand finale  Both numbers at once, in D minor. This time the trill is allowed to land.
@@ -148,10 +149,10 @@ LONG2T = "D5:1! C5:0.5 A4:0.25 G#4:0.25 A4:0.25 C5:0.25 D5:0.5 | F5:1! G#4:0.5 B
 
 # The violin's number, as a tango (four to the beat) ...
 TANGO1 = "F5:2.25! E5:0.375 D5:0.375 | E5:0.375 F5:0.75! E5:0.375 D5:0.75 A4:0.75 | D5:2.25! C5:0.375 Bb4:0.375 | C#5:0.375 D5:0.75! C#5:0.375 A4:1.5"
-TANGO2 = "A5:2.25! G5:0.375 F5:0.375 | G5:0.375 Ab5:0.75! G5:0.375 F5:0.75 Eb5:0.75 | E5:0.75! G5:0.375 F5:0.375 E5:0.75 C#5:0.75 | D5:1.5 r:0.75 D5:0.75"
+TANGO2 = "A5:2.25! G5:0.375 F5:0.375 | G5:0.375 Ab5:0.75! G5:0.375 F5:0.75 Eb5:0.75 | E5:0.75! G5:0.375 F5:0.375 E5:0.75 C#5:0.75 | A5:1.5! r:0.75 D5:0.75"
 # ... and in the tenor for the finale, back in three, with its elbows in so that the trumpet can dance on top.
 TENOR1 = "F4:2! E4:0.5 D4:0.5 | E4:0.5 F4:0.5! E4:0.5 D4:1 A3:0.5 | D4:2! C4:0.5 Bb3:0.5 | C#4:1 E4:0.5 G4:1.5"
-TENOR2 = "A4:2! G4:0.5 F4:0.5 | Bb4:1! Ab4:0.5 G4:0.5 F4:0.5 Eb4:0.5 | E4:1! D4:0.5 C#4:1 A3:0.5 | D4:1.5 r:1.5"
+TENOR2 = "A4:2! G4:0.5 F4:0.5 | Bb4:1! Ab4:0.5 G4:0.5 F4:0.5 Eb4:0.5 | E4:1! D4:0.5 C#4:1 E4:0.5 | F4:1.5 r:1.5"
 
 # The Machine. Every chord as two Stitches: low, up a sixth, step down. Six to a bar they are a tarantella; eight to a bar they fall 3+3+2.
 CELL = {
@@ -173,7 +174,7 @@ def build():
     # ================================================================ base: the café band, which stays when the fight has gone
     tu = c.track('base', 'tuba', gain=-1.5, pan=0.12, send=0.16, human=0.008, lo=45)
     pf = c.track('base', 'piano', gain=-4.0, pan=-0.22, send=0.22, human=0.008, lo=60)
-    bn = c.track('base', 'bandoneon', gain=-5.0, pan=0.3, send=0.28, human=0.010, lo=150)
+    bn = c.track('base', 'bandoneon', gain=-1.6, pan=0.3, send=0.28, human=0.010, lo=150)
     cs = c.track('base', 'castanets', gain=-11.0, pan=-0.45, send=0.2, human=0.005, lo=400)
     hc = c.track('base', 'harpsi', gain=-5.5, pan=0.2, send=0.6, human=0.008, lo=110)
     bite(tu, 1200)
@@ -271,14 +272,18 @@ def build():
             bn.chord(bar(b) + k * 0.75, 0.34, V[at(b)[0]][1], (84, 64, 76, 64)[k] + (b - 25) * 2)
     for b, p, v in [(31, 'A3 D4 F4', 74), (32, 'G3 C#4 E4', 92), (39, 'G3 Bb3 D4', 60), (40, 'G3 C#4 E4', 84)]:
         bn.chord(bar(b), 2.88, p.split(), v)
-    sing(bn, 41, f"{TENOR1} | {TENOR2}", 76, legato=0.98, bars=8)  # when the fight is over this is who still remembers the tune
+    sing(bn, 41, f"{TENOR1} | {TENOR2.replace('r:1.5', 'F#4:1.5')}", 76, legato=0.98, bars=8)  # when the fight is over this is who still remembers the tune
     for b in range(49, 57):
         bn.chord(bar(b), 2.85, V[at(b)[0]][1], 70 + (b - 49) * 3)
     for b in range(57, 63):
         bn.chord(bar(b), 0.5, V[at(b)[0]][1], 92)
     for t, d, p, v in [(bar(63), 1.4, 'B3 D4 E4', 74), (bar(63) + 1.5, 1.4, 'G#3 B3 D4', 70), (bar(64), 0.4, 'G#3 D4 E4', 92), (bar(64) + 1.5, 0.4, 'G#3 B3 D4', 92)]:
         bn.chord(t, d, p.split(), v)
-    express(bn, front=1.4, swell=1.2)
+    alone = {}
+    for t, *_ in bn.notes:
+        alone[round(t, 3)] = alone.get(round(t, 3), 0) + 1
+    bn.notes = [(t, d, p, v * 10 ** (-uneven_breath('bandoneon', p, d * 60 / BPM) / 40) if alone[round(t, 3)] == 1 else v) for t, d, p, v in bn.notes]  # (`express` makes 40 dB of ten times the velocity)
+    express(bn, base=76, front=1.4, swell=1.2)
 
     # --- under the stage: a harpsichord, a waltz, in three. Nobody is supposed to be able to hear.
     for b, bass, ch in [(35, 'D3', 'F3 A3 D4'), (36, 'D3', 'G3 Bb3 D4'), (37, 'C#3', 'G3 A3 E4'), (38, 'D3', 'F3 A3 D4')]:
@@ -371,7 +376,7 @@ def build():
     sing(vn, 21, TANGO2, 88, legato=0.98, shape=arch(0.95, 1.05), bars=4)
     sing(vn, 25, "Bb5:1.875! A5:0.375 G5:0.375 A5:0.375 | Bb5:0.375 A5:0.75! G5:0.375 E5:0.75 C5:0.75 | A5:1.875! G5:0.375 F5:0.375 G5:0.375 | A5:0.375 G5:0.75! F5:0.375 D5:0.75 Bb4:0.75", 90, legato=0.98, shape=arch(0.94, 1.06), bars=4)
     sing(vn, 29, "G5:1.125! F5:0.375 E5:0.75 D5:0.75 | C#5:0.75 E5:0.75 G5:0.75 Bb5:0.75 | D6:2.25! C#6:0.375 D6:0.375", 90, legato=0.98, shape=rise(0.94, 1.12), bars=3)
-    for b, f in ((17, 'A4'), (21, 'A4'), (25, 'D5'), (27, 'C5'), (29, 'Bb4'), (31, 'Bb5')):
+    for b, f in ((17, 'A4'), (21, 'A4'), (24, 'C#5'), (25, 'D5'), (27, 'C5'), (29, 'Bb4'), (31, 'Bb5')):
         slide(vn, bar(b), f, 150)
 
     def shake(t, dur, a, z, v0, v1, step):
@@ -384,7 +389,7 @@ def build():
     slide(vn, bar(33), 'F6', 430)
     vn.note(bar(40) + 2.5, 0.48, 'A3', 84)
     sing(vn, 41, TENOR1, 92, legato=0.98, bars=4)
-    sing(vn, 45, TENOR2.replace('D4:1.5 r:1.5', 'D4:1.5 r:1 D5:0.5'), 92, legato=0.98, bars=4)
+    sing(vn, 45, TENOR2.replace('F4:1.5 r:1.5', 'F4:1.5 r:1 D5:0.5'), 92, legato=0.98, bars=4)
     slide(vn, bar(41), 'A3', 130)
     slide(vn, bar(43), 'A3', 110)
     sing(vn, 49, "Bb5:1.5! A5:0.5 G5:0.5 A5:0.5 | Bb5:0.5 A5:0.5! G5:0.5 E5:1 C5:0.5 | A5:1.5! G5:0.5 F5:0.5 G5:0.5 | A5:0.5 G5:0.5! F5:0.5 D5:1 Bb4:0.5", 94, legato=0.98, bars=4)

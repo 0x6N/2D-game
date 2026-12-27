@@ -56,7 +56,7 @@ CHASE = ['Cm', 'F7', 'Bb', 'Eb', 'Am7b5', 'D7', 'Gm', 'G7', 'Cm', 'Cm', 'Eb', 'E
 FOG = ['Gm', 'Gm', 'Gm', 'F', 'F', 'Eb6', 'Eb6', 'D7', 'D7sus', 'D7sus']
 DOZE = ['Ab', 'Gm', 'D7/F#', 'Eb6', 'D7sus', 'D7']
 CH = WAVES + STAIRS + CHASE + FOG + WAVES + SAGGING + DOZE
-GUIDE = {17: ['C4', 'Eb4'], 18: ['A3', 'Eb4'], 19: ['Bb3', 'D4'], 20: ['G3', 'Eb4'], 21: ['G3', 'C4'], 22: ['F#3', 'C4'], 23: ['G3', 'Bb3'], 24: ['F3', 'B3']}  # what the pad holds in the chase
+GUIDE = {17: ['C4', 'Eb4'], 18: ['A3', 'Eb4'], 19: ['Bb3', 'D4'], 20: ['G3', 'Bb3'], 21: ['G3', 'C4'], 22: ['F#3', 'C4'], 23: ['G3', 'Bb3'], 24: ['F3', 'B3']}  # what the pad holds in the chase
 STAGGER = (8, 15, 50, 57, 61)                                         # bars where everybody misses the same step: three crotchets
 assert len(CH) == BARS
 
@@ -238,12 +238,12 @@ def build():
     sing(bn, b(62), "G4:7\\", [(0, 66), (7, 46)], vib=44)
 
     # ============================================================================================ base
-    bp = c.track('base', 'bpizz', gain=-1.5, pan=0.1, send=0.18)
-    tu = c.track('base', 'tuba', gain=-0.5, pan=0.24, send=0.3, human=0.010)
-    hp = c.track('base', 'harp', gain=-8.5, pan=-0.5, send=0.35)
-    ac = c.track('base', 'accordion', gain=-8, pan=0.4, send=0.22)
-    vc = c.track('base', 'cello', gain=-4.5, pan=0.3, send=0.35, human=0.014)
-    pz = c.track('base', 'vapizz', gain=-7.5, pan=-0.3, send=0.25)
+    bp = c.track('base', 'bpizz', gain=-2.6, pan=0.1, send=0.18)
+    tu = c.track('base', 'tuba', gain=-1.0, pan=0.24, send=0.3, human=0.010)
+    hp = c.track('base', 'harp', gain=-7.0, pan=-0.5, send=0.35)
+    ac = c.track('base', 'accordion', gain=-6.8, pan=0.4, send=0.22)
+    vc = c.track('base', 'cello', gain=-4.0, pan=0.3, send=0.35, human=0.014)
+    pz = c.track('base', 'vapizz', gain=-7.0, pan=-0.3, send=0.25)
     pad = c.track('base', 'vaslow', gain=-14.5, pan=0.05, send=0.5, width=1.2)
     be = c.track('base', 'tubular', gain=-8, pan=0.6, send=0.7)
     for i, q in enumerate(CH):
@@ -279,6 +279,9 @@ def build():
         if bar <= 8 or 51 <= bar <= 58:
             for k, j in enumerate((0, 1, 2, 3, 2, 1)):
                 hp.note(t + k * 0.5, min(1.0, 3 - k * 0.5), fan[j], 76 if k == 0 else 62 if k == 3 else 54)
+        elif bar == 43:  # and the harp has the tune by heart, though it would not say so in front of a fiddle
+            for s, L, p in notes_of(WAVE, t):
+                hp.note(s, min(1.5, L + 0.4), p, 98 if L >= 1.5 else 90 if L == 1 else 80)
         elif 33 <= bar <= 42 or bar >= 59:
             for k in range(4):  # four in the time of six: the water keeps its own time
                 hp.note(t + k * 0.75, min(1.6, 3 - k * 0.75), fan[k], 60 - k * 3 - (6 if bar >= 59 else 0))
@@ -303,6 +306,10 @@ def build():
     CL2 = "G3:3 Bb3:3 D4:3 Bb3:3 C4:3 G4:3 F4:3 Eb4 D4 C4 Eb4:3 C4:3 D4:3 Bb3:3 C4:2 A3:2 F#3:2 G3:5"
     sing(vc, b(1), CL1 + CL2, [(0, 74), (30, 84), (48, 78), (66, 88), (95, 66)], legato=1.0, vib=40)
     sing(vc, b(51), CL2.replace('D4:3 Bb3:3 C4:2', 'Db4:3 Bb3:3 C4:2'), [(0, 80), (18, 90), (47, 70)], legato=1.0, vib=40)
+    # the chase, as it looks from a window: its own subject at a quarter of the speed (G | Eb D C, F | D C Bb ...), so that it is a canon by augmentation too.
+    # When nobody is being chased this is all there is of it, and it turns out to have been a slow tune
+    sing(vc, b(17), "G3:3 Eb4:5 D4 C4:3 F3:3 D4:5 C4 Bb3:3 Eb3:3 C4:5 Bb3 A3:3 D3:3 Bb3:3 B3:4 D4:2 "
+                    "G3:3 Eb4:6 D4 C4:2 Bb3:3 G4:6 F4 Eb4:2 Db4:3 Bb4:6 Ab4 Gb4:2 E4:3 C#5:3 D5!.", [(0, 74), (24, 78), (36, 70), (48, 74), (72, 88), (90, 100)], legato=1.0, vib=40)
     # the tuba walks down the stairs, and in the fog it sings
     stairs = "Eb3:5 Eb3 D3:5 D3 C3:5 C3 Bb2:3 r Bb2 Bb2 Ab2:3 Ab2:3 G2:3 G2:3 F#2:2 D2:2 F#2:2 G2:3 r:3"
     sing(tu, b(9), stairs, [(0, 68), (24, 62), (48, 66)], legato=0.9, vib=10)
@@ -400,7 +407,7 @@ def build():
     pat = [(t, a, v * plan(t), q) for t, a, v, q in pat if not hush(t)]
     pat += [(b(32), 'deep', 1.0, 0), (b(32), 'tape', 0.7, 0.3), (b(16, 4), 'zipu', 0.6, -0.3), (b(58, 3), 'zipd', 0.45, 0.2)]
     c.perc('drive', pat, gain=1.0, send=0.08)
-    return c
+    return even_touch(c)
 
 
 def hush(t):

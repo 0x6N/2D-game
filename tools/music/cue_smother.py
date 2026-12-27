@@ -367,7 +367,7 @@ def build():
             p = {'mach': 'x-ox-ox-ox-o', 'thump': 'X.....X.....' if bar <= 5 else 'X..o..X..o..', 'pat': '...x.....x..', 'snip': '..o.....o...' if bar <= 10 else '..o..o..o..o'}
         pat += grid(p, b(bar), 1, 3, D)
     c.perc('drive', [(t, a, v * plan(t), q) for t, a, v, q in pat], gain=0.3, send=0.08)
-    return c
+    return even_touch(c)
 
 
 def notes_of(seq, t, unit=0.5):

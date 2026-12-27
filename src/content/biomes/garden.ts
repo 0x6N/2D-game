@@ -69,7 +69,7 @@ const spill = (p: Prop, w: World): void => {
   w.hazard({ kind: 'garden-puddle', x: p.x, y: p.y, dur: 7, dmg: 0, r: SPLASH * 0.62, tick: (h) => {
     for (const e of w.enemies) if (!e.def.flying && !e.hidden && dist(e.x, e.y, h.x, h.y) < h.r) e.chill = Math.max(e.chill, 0.25);
   } });
-  w.emit({ e: 'sfx', id: 'puff', x: p.x, y: p.y, power: 1.1 });
+  w.emit({ e: 'sfx', id: 'hush', x: p.x, y: p.y, power: 1.2 });
   w.emit({ e: 'slam', x: p.x, y: p.y, power: 260 });
   // A sunflower that has given everything will do it all again for a drink. Once.
   for (const q of w.props) if (q.def.id === 'sunflower' && !q.n['drank'] && (q.n['pips'] ?? PIPS) <= 0 && dist(q.x, q.y, p.x, p.y) < SPLASH + q.r) {
@@ -102,7 +102,7 @@ const smash = (p: Prop, w: World, power: number): void => {
   p.dead = true;
   w.hazard({ kind: 'garden-shards', x: p.x, y: p.y, dur: 2.6, dmg: 0, r: 0, data: p.id });
   w.emit({ e: 'slam', x: p.x, y: p.y, power: 330 });
-  w.emit({ e: 'sfx', id: 'pierce_button', x: p.x, y: p.y, power: 1.3 });
+  w.emit({ e: 'sfx', id: 'crockery', x: p.x, y: p.y, power: 0.9 });
   w.areaDamage(p.x, p.y, 74, 8 + power * 0.25, 'impact', p.yank, 240);
   // Somebody always keeps something under one of them.
   w.dropButtons(p.x, p.y, p.id % 4 === 0 ? 4 : 1);

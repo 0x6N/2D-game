@@ -198,7 +198,7 @@ def build():
         tr.notes = [(turn(t), _clock(t + d) - _clock(t), p, v) for t, d, p, v in tr.notes]
         tr.cc = sorted(((turn(t), k, v) for t, k, v in tr.cc), key=lambda e: e[0])
     c.percs = [(s, [(turn(e[0]), *e[1:]) for e in ev], *rest) for s, ev, *rest in c.percs]
-    return tidy(c)
+    return even_touch(tidy(c), only=('vapizz',))
 
 
 if __name__ == '__main__':

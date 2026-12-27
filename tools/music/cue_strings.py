@@ -415,7 +415,7 @@ def build():
     dr += [(bar(b + 1) - 0.7, 'tape', 0.6, 0.3) for b in (6, 23, 47, 54, 62)] + [(bar(48), 'deep', 1.0, 0.0)]
     dr += [(bar(b) + 2.05 + k * 0.13, 'btnl', 0.16 + 0.05 * k, -0.6 + 0.3 * k) for b in (50, 52) for k in range(5)]  # a bow; buttons
     c.perc('drive', dr, gain=0.0, send=0.1)
-    return tidy(c)
+    return even_touch(tidy(c))
 
 
 if __name__ == '__main__':

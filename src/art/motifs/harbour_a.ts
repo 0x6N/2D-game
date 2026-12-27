@@ -490,7 +490,7 @@ const seal: Recipe = (e) => put(e, { x: -2, y: 5, s: 0.95 }, () => {
   const stone: Rgb = 0xaa9f90;
   const quay = S.pts(47, -30, 95, -32, 95, 62, 62, 60);
   felt(e, quay, shade(stone, -0.16), { puff: 3, shadow: 1 });
-  for (let j = 0; j < 8; j++) for (const [x0, x1] of (j % 2 ? [[51, 74], [76, 94]] : [[48, 64], [66, 94]]) as const) {
+  for (let j = 0; j < 8; j++) for (const [x0, x1] of (j % 2 ? [[51, 74], [76, 94]] : [[48, 64], [66, 94]]) as [number, number][]) {
     if (j > 4 && x1 < 76) continue;
     const y = -29 + j * 11.4, l = x0 + (x0 < 60 ? j * 1.7 : 0);
     e.satin(S.pts(l, y, x1, y - 0.6, x1, y + 9.4, l + 1.4, y + 9.8), (_x, yy, r) => shade(stone, 0.05 - (yy - y) * 0.012 + (r - 0.5) * 0.06), 0, { w: 2.5, len: 30, shadow: 0.2, gloss: 0.2 });

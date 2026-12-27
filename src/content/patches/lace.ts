@@ -1,8 +1,8 @@
 // Lace is about holes: how a tear is laced, how it is shut and what comes out of it; rings of thread; and things caught out of the air.
-import type { PatchDef } from '../../run/types.ts';
+import type { PatchCtx, PatchDef } from '../../run/types.ts';
 import type { World } from '../../sim/world.ts';
 import type { Enemy, Shot, Tear } from '../../sim/ents.ts';
-import type { Thread } from '../../sim/thread.ts';
+import type { Loop, Thread } from '../../sim/thread.ts';
 import { materialOf } from '../../sim/world.ts';
 import { SHAPE_IDS, type ShapeId } from '../../sim/patterns.ts';
 import { tearDamage } from '../../sim/cinch.ts';
@@ -34,6 +34,12 @@ const loose = (e: Enemy): boolean => !e.dead && !e.strung && !e.yank && !e.hidde
 const flying = (w: World): Shot[] => w.shots.filter((s) => !s.dead && !s.strung && !s.yank && !s.solid);
 const shotsOn = (th: Thread): number => th.beads.reduce((n, b) => n + (b.ent.etype === 'shot' ? 1 : 0), 0);
 
+/** In the middle of a Nine-Patch the same hooks go on twice. What cannot simply happen twice asks how many layers there are. */
+const layers = (c: PatchCtx): { on: () => void; n: () => number } => {
+  let k = 0;
+  return { on: () => void k++, n: () => c.lv * Math.max(1, k) };
+};
+
 export const LACE: PatchDef[] = [
   // ------------------------------------------------------------------ out of the air
   {
@@ -59,35 +65,26 @@ export const LACE: PatchDef[] = [
     }),
   },
   {
-    // Shots are food, for as long as your hands are full. So do not let go. (BIG, COMFORT, SETS, living dangerously)
+    // Shots are food, for as long as your hands are full. So fill them, and then go and stand in the way. (BIG, SETS, COMFORT, living dangerously)
     id: 'string-vest', name: 'String Vest', fabric: 'lace', rarity: 'plain',
-    text: 'With 4 or more things strung, any shot or wing that hits you is strung too, instead of hurting you.', matched: 'With 2 or more.',
+    text: 'With 4 or more things strung, any shot or wing that comes near you is strung too.', matched: 'With 2 or more.',
     make: (c) => {
-      const need = Math.max(1, Math.round((c.matched ? 2 : 4) / c.lv));
-      const hang = (w: World, e: Shot | Enemy): void => {
-        const th = w.thread;
-        if (e.etype === 'shot') e.vx = e.vy = 0;
-        else e.stun = Math.max(e.stun, 0.35);
-        // It hangs where it met her, off to one side: the line does not go out of its way for it.
-        w.catch({ ent: e, how: 'snagged', k: th.strokes.length - 1, u: th.drawn, hx: e.x, hy: e.y, t: w.t, side: true });
-        w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
-        lit(w, 'string-vest', e.x, e.y);
-      };
+      const NEAR = 60, on = layers(c), need = (): number => Math.max(1, Math.round((c.matched ? 2 : 4) / on.n()));
       return {
+        roomStart: on.on,
         tick: (w) => {
-          const p = w.player;
-          if (w.thread.beads.length < need || p.state === 'lunge' || p.state === 'dead') return;
-          // A little before it would have landed, so that a whole volley is caught and not only the first of it.
-          const met = (e: Shot | Enemy): boolean => dist2(e.x, e.y, p.x, p.y) < (e.r + p.r + 5) ** 2;
-          for (const s of flying(w)) if (met(s)) hang(w, s);
-          for (const e of w.enemies) if (loose(e) && e.emerge <= 0 && materialOf(e) === 'wing' && met(e)) hang(w, e);
-        },
-        // Some of them have a longer reach than that: a point, a ring, a yard of ribbon.
-        hurt: (w, h) => {
-          const e = h.cancel || w.thread.beads.length < need ? undefined : w.enemies.find((q) => loose(q) && materialOf(q) === 'wing' && dist2(q.x, q.y, h.x, h.y) < 1);
-          if (!e) return;
-          h.cancel = true;
-          hang(w, e);
+          const p = w.player, th = w.thread;
+          if (th.beads.length < need() || p.state === 'lunge' || p.state === 'dead') return;
+          const near = [...flying(w), ...w.enemies.filter((e) => loose(e) && e.emerge <= 0 && materialOf(e) === 'wing')].filter((e) => dist2(e.x, e.y, p.x, p.y) < (e.r + NEAR) ** 2);
+          for (const e of near) {
+            if (e.etype === 'shot') e.vx = e.vy = 0;
+            else e.stun = Math.max(e.stun, 0.35);
+            // It hangs where it met her, off to one side: the line does not go out of its way for it.
+            w.catch({ ent: e, how: 'snagged', k: th.strokes.length - 1, u: th.drawn, hx: e.x, hy: e.y, t: w.t, side: true });
+            w.emit({ e: 'arc', x: p.x, y: p.y, x2: e.x, y2: e.y });
+            w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
+            lit(w, 'string-vest', e.x, e.y);
+          }
         },
       };
     },
@@ -96,12 +93,14 @@ export const LACE: PatchDef[] = [
   {
     // One eyelet is next to nothing. All of them is a Cross-Stitch. (LACING, BIG; matched, QUICK)
     id: 'picot', name: 'Picot Edge', fabric: 'lace', rarity: 'plain',
-    text: 'Each eyelet you lace adds more multiplier than the last: +0.1, +0.2, +0.3 and so on.', matched: 'And the last one of a tear adds +1.',
+    text: 'Each eyelet you lace in a tear adds more multiplier than the last: +0.1, +0.2, +0.3 and so on.', matched: 'And the last one of a tear adds +1.',
     make: (c) => ({
       tally: (_w, t) => {
-        const n = t.thread.laces.length;
-        t.mult += 0.05 * n * (n + 1) * c.lv;
-        if (c.matched) for (const z of new Set(t.thread.laces.map((l) => l.tear))) if (t.thread.lacedOf(z) >= z.eyelets.length) t.mult += c.lv;
+        for (const z of new Set(t.thread.laces.map((l) => l.tear))) {
+          const n = t.thread.lacedOf(z);
+          t.mult += 0.05 * n * (n + 1) * c.lv;
+          if (c.matched && n >= z.eyelets.length) t.mult += c.lv;
+        }
       },
       pierce: (w, p) => {
         if (p.ent.etype !== 'tear' || p.again) return;
@@ -114,13 +113,13 @@ export const LACE: PatchDef[] = [
   {
     // Sewing brings its own things to sew. (LACING, SETS, BIG)
     id: 'hook-and-eye', name: 'Hook and Eye', fabric: 'lace', rarity: 'plain',
-    text: 'Lace an eyelet and the nearest loose thing is hooked onto your thread.', matched: 'The nearest 2.',
+    text: 'Lace an eyelet and the nearest loose creature within a lunge of it is hooked onto your thread.', matched: 'The nearest 2.',
     make: (c) => ({
       pierce: (w, p) => {
         const l = w.thread.laces[w.thread.laces.length - 1];
         if (p.ent.etype !== 'tear' || p.again || !l) return;
         for (let i = (c.matched ? 2 : 1) * c.lv; i > 0; i--) {
-          const e = w.nearestEnemy(p.x, p.y, 210, (q) => !loose(q) || q.fixed);
+          const e = w.nearestEnemy(p.x, p.y, 236, (q) => !loose(q) || q.fixed);
           if (!e) return;
           w.emit({ e: 'arc', x: p.x, y: p.y, x2: e.x, y2: e.y });
           lit(w, 'hook-and-eye', e.x, e.y);
@@ -138,16 +137,30 @@ export const LACE: PatchDef[] = [
     id: 'school-shoes', name: 'School Shoes', fabric: 'lace', rarity: 'fine',
     text: 'Eyelets stay laced after you pull, until the tear is shut.', matched: 'And every tear opens with 2 laced already.',
     make: (c) => {
-      const left = new Map<Tear, Set<number>>(), met = new Set<Tear>();
+      const left = new Map<Tear, Set<number>>(), met = new Set<Tear>(), more = layers(c);
+      let last = 0;
+      /** What was done up before is on this thread as well, from where it goes through that tear; and on no thread that does not. */
+      const tie = (th: Thread, t: Tear, k: number, u: number): void => {
+        for (const i of left.get(t) ?? []) if (!th.laces.some((l) => l.tear === t && l.eyelet === i)) th.laces.push({ tear: t, eyelet: i, k, u });
+      };
       return {
-        pull: (w, _p, th) => {
+        roomStart: more.on,
+        pierce: (w, p) => {
+          const th = w.thread, t = p.ent as Tear, on = p.ent.etype === 'tear' ? left.get(t) : undefined;
+          if (!on) return;
+          th.laces = th.laces.filter((l) => l.tear !== t || !on.has(l.eyelet));
+          tie(th, t, th.strokes.length - 1, th.drawn);
+        },
+        pull: (w, p, th) => {
+          if (p.id === last) return;
+          last = p.id;
           for (const t of new Set(th.laces.map((l) => l.tear))) {
             const on = left.get(t) ?? new Set<number>(), had = on.size;
             for (const l of th.laces) if (l.tear === t) on.add(l.eyelet);
             // Reinforced, the next hole along is done up as well.
-            for (let i = 0, more = c.lv - 1; i < t.eyelets.length && more > 0; i++) if (!on.has(i)) {
+            for (let i = 0, extra = more.n() - 1; i < t.eyelets.length && extra > 0; i++) if (!on.has(i)) {
               on.add(i);
-              more--;
+              extra--;
             }
             left.set(t, on);
             if (on.size > had) lit(w, 'school-shoes', t.x, t.y);
@@ -161,7 +174,7 @@ export const LACE: PatchDef[] = [
             const on = left.get(t) ?? new Set<number>();
             left.set(t, on);
             // Never quite all of them: somebody has to finish the job.
-            for (let i = 0; i < Math.min(2 * c.lv, t.eyelets.length - 1); i++) {
+            for (let i = 0; i < Math.min(2 * more.n(), t.eyelets.length - 1); i++) {
               on.add(i);
               const q = t.eyeletPos(i);
               w.emit({ e: 'stitch', x: q.x, y: q.y, tear: t, have: i + 1, need: t.eyelets.length });
@@ -171,10 +184,10 @@ export const LACE: PatchDef[] = [
           for (const [t, on] of left) {
             if (t.dead) left.delete(t);
             if (!wide(t)) continue;
-            for (const i of on) {
-              t.eyelets[i] = 1;
-              if (!th.empty && !th.laces.some((l) => l.tear === t && l.eyelet === i)) th.laces.push({ tear: t, eyelet: i, k: 0, u: 0 });
-            }
+            for (const i of on) t.eyelets[i] = 1;
+            // Laced some other way than by going through it.
+            const l = th.laces.find((q) => q.tear === t);
+            if (l) tie(th, t, l.k, l.u);
           }
         },
       };
@@ -201,19 +214,25 @@ export const LACE: PatchDef[] = [
     // Make yourself somewhere to stand. (LOOPS, COMFORT)
     id: 'antimacassar', name: 'Antimacassar', fabric: 'lace', rarity: 'plain',
     text: 'Catch something in a loop and it leaves a mat that shots and walkers cannot cross for 6 seconds.', matched: '12 seconds.',
-    make: (c) => ({
-      loop: (w, l) => {
-        if (l.n < 1) return;
-        let x = 0, y = 0;
-        const m = l.poly.length / 2;
-        for (let i = 0; i < m; i++) {
-          x += l.poly[i * 2]! / m;
-          y += l.poly[i * 2 + 1]! / m;
-        }
-        w.mat(x, y, clamp(Math.sqrt(Math.abs(polygonArea(l.poly)) / Math.PI) * 1.1, 70, 130), (c.matched ? 12 : 6) * c.lv);
-        lit(w, 'antimacassar', x, y);
-      },
-    }),
+    make: (c) => {
+      const on = layers(c);
+      let last: Loop | null = null;
+      return {
+        roomStart: on.on,
+        loop: (w, l) => {
+          if (l.n < 1 || l === last) return;
+          last = l;
+          let x = 0, y = 0;
+          const m = l.poly.length / 2;
+          for (let i = 0; i < m; i++) {
+            x += l.poly[i * 2]! / m;
+            y += l.poly[i * 2 + 1]! / m;
+          }
+          w.mat(x, y, clamp(Math.sqrt(Math.abs(polygonArea(l.poly)) / Math.PI) * 1.1, 70, 130), (c.matched ? 12 : 6) * on.n());
+          lit(w, 'antimacassar', x, y);
+        },
+      };
+    },
   },
   // ------------------------------------------------------------------ shutting them
   {
@@ -439,15 +458,15 @@ export const LACE: PatchDef[] = [
   {
     // The hardest finish there is, and then the only one worth having. (GROWTH, LACING, BIG)
     id: 'bottom-drawer', name: 'Bottom Drawer', fabric: 'lace', rarity: 'fine',
-    text: 'Shut a tear with a WHIPSTITCH and every WHIPSTITCH after it is worth a tenth more, until morning.', matched: 'A sixth more.',
+    text: 'Once a square, shut a tear with a WHIPSTITCH and every one after it is worth a tenth more until morning.', matched: 'A sixth more.',
     make: (c) => {
-      let last = 0;
+      let done = false;
       const more = (c.matched ? 1 / 6 : 0.1) * c.lv;
       return {
         knot: (w, k) => {
-          // Only the ones that shut something: or she could leave one open, and practise on it.
-          if (k.forms.whipstitch === undefined || !k.tear?.closes || k.id === last) return;
-          last = k.id;
+          // Only one that shuts something, or she could leave a tear open and practise on it; and only one a square, or she would in School Shoes.
+          if (done || k.forms.whipstitch === undefined || !k.tear?.closes) return;
+          done = true;
           c.mem['put by'] = (c.mem['put by'] ?? 0) + 1;
           w.emit({ e: 'notion', x: k.ax, y: k.ay });
           lit(w, 'bottom-drawer', k.ax, k.ay);

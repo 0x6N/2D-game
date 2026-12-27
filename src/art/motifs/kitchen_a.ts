@@ -749,4 +749,4 @@ export const KITCHEN_A: Record<string, Recipe> = {
   'kitchen.pipes': pipes, 'kitchen.soup': soup, 'kitchen.salt': salt, 'kitchen.television': television, 'kitchen.plate': supper, 'kitchen.suitcase': suitcase, 'kitchen.train': train, 'kitchen.hook': hook,
   'kitchen.doll': doll, 'kitchen.milk': milkman, 'kitchen.casserole': casserole, 'kitchen.mitten': found, 'kitchen.wireless': wireless, 'kitchen.beans': beans, 'kitchen.eggcups': eggcups,
 };
-void [ramp, smoothstep, FONT, Print, letter, measure, along, edge, fingers, foliage, fuzz, glass, mitten, needle, paper, pocket, rounded, ruled, scrawl, steam, twine, wood, bitten, dyed];
+void [ramp, smoothstep, FONT, letter, measure, along, edge, fingers, foliage, fuzz, glass, mitten, needle, paper, pocket, rounded, ruled, scrawl, steam, twine, wood, bitten, dyed];

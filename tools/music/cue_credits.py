@@ -325,7 +325,7 @@ def build():
         strike(pf, D(23) + i * 0.05, 5, p, v)
     ev += [(D(24) + 2.0, 'pat', 0.40, -0.2), (D(25) + 0.6, 'spooll', 0.6, 0.45)]              # the lid. The latch.
     c.perc('main', [(nom(b), a, v, p) for b, a, v, p in ev], gain=-1, send=0.22)
-    return c
+    return even_touch(c, only=('vapizz',))
 
 
 def _map():

@@ -223,13 +223,14 @@ export const COTTON: PatchDef[] = [
     make: (c) => ({
       lungeEnd: (w, hits) => {
         const th = w.thread, k = th.strokes.length - 1, s = th.strokes[k];
-        if (hits > 0 || !s || w.cleared || !w.defs.has('lint')) return;
+        // A full room gets no fuller, or a thread that never lets go of anything could be fed for ever.
+        if (hits > 0 || !s || w.cleared || w.enemies.length > 24 || !w.defs.has('lint')) return;
         for (let i = 0; i < c.lv; i++) {
           const q = along(s, (i + 1) / (c.lv + 1)), e = w.spawn('lint', q.x, q.y);
           e.poor = true;
           // It has been in there for years, and there is plenty more behind it.
           if (c.matched) {
-            const n = (c.mem['fluff'] = Math.min((15 - e.weight) * c.lv, (c.mem['fluff'] ?? 0) + 1)), big = 1 + n * 0.07;
+            const n = (c.mem['fluff'] = Math.min(15 - e.weight, (c.mem['fluff'] ?? 0) + 1)), big = 1 + n * 0.07;
             fatten(e, n, big);
             e.r *= Math.sqrt(big);
           }
@@ -243,25 +244,36 @@ export const COTTON: PatchDef[] = [
   // ------------------------------------------------------------------ fine
   {
     id: 'hand-me-down', name: 'Hand-Me-Down', fabric: 'cotton', rarity: 'fine',
-    text: 'When you pull, the first thing on your thread stays in your hand and starts the next one.', matched: 'And is worth 2 more every time.',
+    text: 'Pull 2 or more things and the first of them stays in your hand, to start the next thread.', matched: 'And is worth 2 more every time, up to 20.',
     make: (c) => {
       let kept: (Enemy | Prop)[] = [];
+      const grow = (e: Enemy | Prop): void => {
+        const n = Math.min(2, 20 - e.weight);
+        if (n <= 0) return;
+        if (e.etype === 'enemy') fatten(e, n, Math.min(2.2, e.scale * 1.09));
+        else {
+          e.weight += n;
+          e.wobble = 1;
+        }
+      };
       return {
         pull: (w, k, th) => {
           if (th !== w.thread) return;
-          const old = th.beads.slice().sort((a, b) => a.t - b.t);
+          // Something always has to go. On its own, the first thing is also the last, and is thrown like anything else.
+          const going = (): number => k.flights.length + k.still.length + (k.anchor.kind === 'ent' && !k.flights.some((f) => f.ent === k.anchor.ent) ? 1 : 0);
           let n = c.lv;
-          for (const b of old) {
-            if (n <= 0) break;
+          for (const b of th.beads.slice().sort((x, y) => x.t - y.t)) {
+            if (n <= 0 || going() < 2) break;
             const i = k.flights.findIndex((f) => f.ent === b.ent);
             if (i < 0 || b.ent.etype === 'shot') continue;
+            const e = b.ent as Enemy | Prop;
             k.flights.splice(i, 1);
-            b.ent.yank = 0;
-            b.ent.strung = 1;
-            kept.push(b.ent as Enemy | Prop);
-            if (c.matched && b.ent.etype === 'enemy') fatten(b.ent as Enemy, 2 * c.lv, Math.min(2.2, (b.ent as Enemy).scale * 1.09));
+            e.yank = 0;
+            e.strung = 1;
+            kept.push(e);
+            if (c.matched) grow(e);
             n--;
-            fire(w, 'hand-me-down', b.ent.x, b.ent.y);
+            fire(w, 'hand-me-down', e.x, e.y);
           }
         },
         tick: (w, dt) => {
@@ -339,7 +351,7 @@ export const COTTON: PatchDef[] = [
   },
   {
     id: 'knot-in-the-end', name: 'Knot in the End', fabric: 'cotton', rarity: 'fine',
-    text: 'Nothing slips off the far end of your thread any more, but what bunches up there counts for half.', matched: 'It counts in full.',
+    text: 'Loose things no longer slip off the far end of your thread: they bunch up there, and count for half.', matched: 'They count in full.',
     make: (c) => {
       const slid = new WeakSet<Bead>(), share = (c.matched ? 1 : 0.5) * c.lv;
       let worn = 0;
@@ -349,7 +361,7 @@ export const COTTON: PatchDef[] = [
         lunge: (w) => {
           const th = w.thread, n = th.strokes.length - w.stats.spool + 1, s = th.strokes[n];
           if (n <= 0 || !s) return;
-          const on = th.beads.filter((b) => b.k < n && !b.ent.fixed && b.ent.etype !== 'shot');
+          const on = th.beads.filter((b) => b.k < n && !b.ent.fixed && !b.ent.dead);
           if (!on.length) return;
           on.forEach((b, i) => {
             const a = i * 2.4, r = 9 * Math.sqrt(i);

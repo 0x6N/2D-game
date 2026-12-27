@@ -155,16 +155,18 @@ export const VELVET: PatchDef[] = [
     },
   },
   {
-    // COMFORT, FIGURES: showing off as a means of self-defence. In trouble, draw a cross.
+    // COMFORT, FIGURES: a figure on the thread is a shield in the hand. Pull it when it is worth most, or when something is about to
+    // land on you?
     id: 'swagger-coat', name: 'Swagger Coat', fabric: 'velvet', rarity: 'plain',
-    text: 'Finish a figure and nothing can touch you for 1 second.', matched: 'For 2 seconds.',
+    text: 'Pull a figure and nothing can touch you for 1 second.', matched: 'For 2 seconds.',
     make: (c) => {
-      const sec = (c.matched ? 2 : 1) * c.lv;
-      let until = -1, on = false, beat = 0;
+      let until = -1, on = false, beat = 0, layers = 0;
       return {
-        shape: (w) => {
+        roomStart: () => void layers++,
+        pull: (w, q, th) => {
+          if (th !== w.thread || !q.tally.shape) return;
+          until = w.t + (c.matched ? 2 : 1) * c.lv * Math.max(1, layers);
           if (!on) flash(w, 'swagger-coat', w.player.x, w.player.y);
-          until = w.t + sec;
           on = true;
         },
         tick: (w) => {
@@ -271,14 +273,14 @@ export const VELVET: PatchDef[] = [
   {
     // SETS: four of a kind, and then stop at one that is not.
     id: 'odd-sock', name: 'Odd Sock', fabric: 'velvet', rarity: 'plain',
-    text: 'A Matched set with exactly one odd one out in it counts three times over.', matched: 'Five times over.',
+    text: 'A Matched set with exactly one odd one out in it counts three times over.', matched: 'Four times over.',
     make: (c) => {
       const odd = (t: Tally): boolean => {
         const k = MATERIALS.map((m) => t.kinds[m]);
         return t.set?.id === 'matched' && k.reduce((a, b) => a + b, 0) - Math.max(...k) === 1;
       };
       return {
-        tally: (_w, t) => void (odd(t) && swell(t, 'matched', t.set!.mult * (c.matched ? 4 : 2) * c.lv)),
+        tally: (_w, t) => void (odd(t) && swell(t, 'matched', t.set!.mult * (c.matched ? 3 : 2) * c.lv)),
         pull: (w, q) => void (odd(q.tally) && flash(w, 'odd-sock', q.ax, q.ay)),
       };
     },
@@ -303,7 +305,7 @@ export const VELVET: PatchDef[] = [
   {
     // BUTTONS, ANCHORS: where you end is where the money falls, and then you have to not walk on it.
     id: 'costume-jewellery', name: 'Costume Jewellery', fabric: 'velvet', rarity: 'fine',
-    text: 'Buttons stay where they fall, and each one left lying adds +0.05 multiplier to your pulls.', matched: '+0.08 each.',
+    text: 'Buttons stay where they fall, and each one left lying adds +0.05 multiplier to pulls, up to +3.', matched: '+0.1 each, up to +5.',
     make: (c) => {
       const turn = calls(), lying = (w: World): number => w.pickups.reduce((n, k) => n + (k.kind === 'button' && !k.dead ? k.value : 0), 0);
       let reach = 0;
@@ -323,7 +325,7 @@ export const VELVET: PatchDef[] = [
             k.vy = damp(k.vy, (dy / d) * 620, 14, dt);
           }
         },
-        tally: (w, t) => void (t.mult += lying(w) * (c.matched ? 0.08 : 0.05) * c.lv),
+        tally: (w, t) => void (t.mult += (c.matched ? Math.min(5, lying(w) * 0.1) : Math.min(3, lying(w) * 0.05)) * c.lv),
         pull: (w, q) => {
           const b = w.pickups.filter((k) => k.kind === 'button' && !k.dead);
           if (!b.length || turn(w) > 1) return;

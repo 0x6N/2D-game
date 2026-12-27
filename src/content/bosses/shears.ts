@@ -32,7 +32,7 @@ const MEND = 0.024;
 /** How many cuts may lie open before the cloth closes over the oldest by itself: with the pair, and with the two of them. */
 const OPEN = 4, OPEN2 = 6;
 /** How wide a cut is: the pair of them, running open; the first blade, which only scores the line, and the second, which opens it; and the last act, when there is all the time in the world. */
-const WIDE = 78, SCORE = 48, BROAD = 84, GRAND = 82;
+const WIDE = 78, SCORE = 48, BROAD = 98, GRAND = 82;
 /** Nobody can keep that up. After so many rounds of it they start having to stop for breath, longer each time. */
 const breath = (rounds: number, from: number): number => clamp((rounds - from) * 0.3, 0, 2.4);
 const PUFF = 8;
@@ -295,8 +295,8 @@ const daze = (w: World, s: Act, e: Enemy, sec: number, anim: string): void => {
   e.brain = e.def.brain(e, w);
 };
 
-/** Seconds they are any use to nobody: knocked together, and shut properly, on the screw. */
-const KNOCK = 1.05, SHUT = 3.2;
+/** Seconds they are any use to nobody: knocked together, which only interrupts them, and shut properly, on the screw. */
+const KNOCK = 0.6, SHUT = 3.2;
 /** Shut on each other. */
 const clash = (w: World, s: Act, sec: number): void => {
   const a = s.lead!, b = s.second!, x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
@@ -315,6 +315,12 @@ const clash = (w: World, s: Act, sec: number): void => {
   sfx(w, 'snip', { x, y }, 1.2);
   w.freeze(sec > 2 ? 0.09 : 0.04);
   if (sec > 2) w.slowmo(0.3, 0.3);
+};
+
+/** Is she in it? Square at both ends, exactly like the chalk: `from` and `to` are how much of the line the steel is on just now. */
+const inLane = (px: number, py: number, x0: number, y0: number, dx: number, dy: number, L: number, wide: number, from: number, to: number): boolean => {
+  const u = (px - x0) * dx + (py - y0) * dy, v = Math.abs((py - y0) * dx - (px - x0) * dy);
+  return v < wide / 2 + 3 && u > Math.max(-4, from) && u < Math.min(L + 4, to);
 };
 
 interface Cut {
@@ -367,13 +373,13 @@ function* cutAlong(e: Enemy, w: World, c: Cut): Generator<void, boolean, void> {
     // The other one is stuck fast in the middle of the line. It did not think to look.
     if (pal && pal.anim === 'jam' && pal.stun > 0 && segDist2(pal.x, pal.y, x, y, tx, ty) < 30 * 30) {
       q.gone = true;
-      clash(w, s, 1.6);
+      clash(w, s, 1);
       yield;
       return true;
     }
     w.cutThread(px, py, tx, ty);
     const p = w.player;
-    if (segDist2(p.x, p.y, x - dx * 10, y - dy * 10, tx, ty) < (c.w / 2 + 3) ** 2) {
+    if (inLane(p.x, p.y, c.x0, c.y0, dx, dy, L, c.w, u - back - 10, u - back + c.reach + 6)) {
       const f = (p.x - x) * dx + (p.y - y) * dy;
       w.hurt(1, x + dx * f, y + dy * f);
     }
@@ -659,11 +665,12 @@ function* first(e: Enemy, w: World): Brain {
   const s = act(w);
   if (e.n['sprung']) yield* spring(e, w);
   e.setAnim('stand');
-  yield* rest(e, e.n['woke'] ? 0.5 : 1);
+  yield* rest(e, e.n['woke'] ? 0.15 : 1);
   e.n['woke'] = 1;
   while (true) {
-    // The first time through it is short, and slow enough to follow. After that every other phrase is answered alongside; and later on, in the mirror.
-    const once = s.phrase === 0, fierce = !once && s.hp < s.max * CONTRARY, odd = s.phrase % 2 === 1, flip = fierce && odd, aside = !once && !odd, n = once ? 2 : fierce ? 6 : 5;
+    // The first time through it is short, and slow enough to follow; the second is the same thing at speed. After that the answer comes in
+    // alongside, wherever she has gone to get out of the way; and later on, every other time, in the mirror.
+    const once = s.phrase === 0, fierce = !once && s.hp < s.max * CONTRARY, flip = fierce && s.phrase % 2 === 1, aside = s.phrase > 1 && !flip, n = once ? 2 : fierce ? 6 : 5;
     s.phrase++;
     s.beat = once ? BEAT * 1.5 : BEAT;
     if (flip) {
@@ -694,7 +701,7 @@ function* first(e: Enemy, w: World): Brain {
       const ok = yield* cutAlong(e, w, { x0, y0, x1: c.x1, y1: c.y1, w: SCORE, warn: s.beat * 1.4, time: s.beat * 0.6, reach: POINT });
       if (!ok) {
         // The other one has already been told about this line, and will be along.
-        daze(w, s, e, 1, 'jam');
+        daze(w, s, e, 0.75, 'jam');
         return;
       }
       w.hazard({ kind: 'shears.score', x: x0, y: y0, x2: c.x1, y2: c.y1, dur: 2.4, dmg: 0, r: 0 });
@@ -702,13 +709,13 @@ function* first(e: Enemy, w: World): Brain {
     const out = breath(s.phrase, PUFF);
     s.puffed = out > 0.5;
     e.setAnim(s.puffed ? 'puff' : 'stand');
-    yield* rest(e, s.beat * 1.5 + out);
+    yield* rest(e, s.beat + out);
     s.puffed = false;
   }
 }
 
 /** The same line, moved over to where she went to get away from it. Where it was the first time is the place to be. */
-const ASIDE = 84;
+const ASIDE = 92;
 const sidestep = (w: World, q: Note): void => {
   const a = Math.atan2(q.y1 - q.y0, q.x1 - q.x0), nx = -Math.sin(a), ny = Math.cos(a), p = w.player, d = ASIDE * ((p.x - q.x0) * nx + (p.y - q.y0) * ny < 0 ? -1 : 1);
   const A = w.arena.resolve(q.x0 + nx * d, q.y0 + ny * d, 28), x0 = A.x, y0 = A.y, c = ruler(w, x0, y0, q.x1 + nx * d, q.y1 + ny * d, 0, 120, 800);
@@ -752,7 +759,7 @@ function* echo(e: Enemy, w: World): Brain {
       },
     });
     if (!ok) {
-      daze(w, s, e, 1, 'jam');
+      daze(w, s, e, 0.75, 'jam');
       return;
     }
     if (q.last) {
@@ -1005,14 +1012,14 @@ function* tailor(e: Enemy, w: World): Brain {
           wx = q[0];
           wy = q[1];
         }
-        const k = Math.min(1, u), v = (k * k * (3 - 2 * k) + k) / 2, half = front ? W * 0.7 : W / 2, dx = Math.cos(a), dy = Math.sin(a), p = w.player;
+        const k = Math.min(1, u), v = (k * k * (3 - 2 * k) + k) / 2, half = front ? W * 0.7 : W / 2, dx = Math.cos(a), dy = Math.sin(a), len = dist(q[0], q[1], q[2], q[3]), p = w.player;
         tx = lerp(q[0], q[2], v);
         ty = lerp(q[1], q[3], v);
         ang = a;
         for (const [n, m] of (front ? [1] : [1, -1]).entries()) {
           w.cutThread(wx * m, wy, tx * m, ty);
-          const along = (p.x * m - q[0]) * dx + (p.y - q[1]) * dy;
-          if (along > -8 && segDist2(p.x * m, p.y, tx - dx * 44, ty - dy * 44, tx + dx * 12, ty + dy * 14) < (half + 2) ** 2) w.hurt(front ? 2 : 1, (q[0] + dx * along) * m, q[1] + dy * along);
+          const along = (p.x * m - q[0]) * dx + (p.y - q[1]) * dy, tip = v * len;
+          if (inLane(p.x * m, p.y, q[0], q[1], dx, dy, len, half * 2, tip - 72, tip + 14)) w.hurt(front ? 2 : 1, (q[0] + dx * along) * m, q[1] + dy * along);
           const c = lines[j]![n]!.c;
           if (c.kind === 'line') {
             c.x = q[2] * m;

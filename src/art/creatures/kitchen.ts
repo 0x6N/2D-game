@@ -10,6 +10,7 @@ import type { Rig } from '../../view/rigs.ts';
 import type { DrawOpts } from '../../gfx/batch.ts';
 import type { Enemy } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
+import type { Hazard } from '../../sim/types.ts';
 
 import { eye } from '../fray.ts';
 import { snowdrop } from '../floors_kitchen.ts';
@@ -52,7 +53,7 @@ const GILT: [number, number, number] = [1.42, 1.12, 0.5];
 const INKS: [Rgb, Rgb] = [0x695e80, 0x322942];
 const sewn = (g: Glyph): Recipe => (e) => {
   // A pale raw edge first, so that it can be read on anything.
-  for (const q of g.s) e.satinPath(q.p, 8.6, (_x, _y, r) => mix(0xe6dfea, 0xb7aec4, r), { w: 1.9, spacing: 1.35, closed: q.closed ?? false, shadow: 0.85, gloss: 0.15, jitter: 0.45 });
+  for (const q of g.s) e.satinPath(q.p, 9.4, (_x, _y, r) => mix(0xfbf6ff, 0xd8cfe4, r), { w: 1.9, spacing: 1.35, closed: q.closed ?? false, shadow: 0.85, gloss: 0.15, jitter: 0.45 });
   for (const q of g.s) e.satinPath(q.p, 4.9, (_x, y, r) => shade(mix(INKS[0], INKS[1], clamp01((y + 17) / 17)), (r - 0.5) * 0.05), { w: 1.45, closed: q.closed ?? false, shadow: 0.45, gloss: 0.7 });
 };
 
@@ -648,14 +649,11 @@ const silenceArt: HazardArt = {
       }
       frayed(e, HOLE, 15, 2.6, [0xb7b1c2, 0x8d879b, 0x6d6780, 0xcac4d2]);
     },
-    'silence/holes': (e) => {
-      // Where stitches used to be. A quarter of the way round; it is gone round four times.
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 48) * TAU;
-        if (i === 7) continue;
-        e.satin(S.ellipse(Math.cos(a) * 50, Math.sin(a) * 50, 0.95, 0.95, 0, 8), 0x241d30, 0, { w: 0.8, shadow: 0 });
-        if (i % 3 === 0) e.line(Math.cos(a) * 50, Math.sin(a) * 50, Math.cos(a + 0.07) * 51.4, Math.sin(a + 0.07) * 51.4, 0xd8d2de, { w: 0.7, shadow: 0.2 });
-      }
+    // Where stitches used to be; and one with a bit of thread still in it.
+    'silence/prick': (e) => void e.satin(S.ellipse(0, 0, 1.9, 1.9, 0, 10), 0x241d30, 0, { w: 1.1, shadow: 0 }),
+    'silence/end': (e) => {
+      e.satin(S.ellipse(0, 0, 1.9, 1.9, 0, 10), 0x241d30, 0, { w: 1.1, shadow: 0 });
+      e.line(0, 0, 2.6, 6.8, 0xd8d2de, { w: 1.3, shadow: 0.3 });
     },
     'silence/eyes': (e) => {
       for (const s of [-1, 1]) {
@@ -672,12 +670,18 @@ const silenceArt: HazardArt = {
     if (!e) return;
     const o = holeOf(e), k = smoothstep(0, 1, n(e, 'open')), ring = hushRadius(e) * k, R = maw(e) * k, gulp = Math.exp(-Math.max(0, w.t - (e.n['gulp'] ?? -9)) * 5), breathe = 1 + wave(t, 1.1, e.id) * 0.012;
     if (k < 0.02) return;
-    g.part('silence/veil', 0, 0, 0, (ring / 25) * breathe, (ring / 25) * breathe, { a: 0.34 * k });
-    for (let i = 0; i < 4; i++) g.part('silence/holes', 0, 0, t * 0.05 + i * (TAU / 4), (ring / 50) * breathe, (ring / 50) * breathe, { a: 0.9 });
+    // Nothing hangs over the edge of the quilt, not even quiet.
+    let room = ring * breathe;
+    while (room > R && !w.arena.inside(h.x, h.y, room)) room -= 3;
+    g.part('silence/veil', 0, 0, 0, room / 25, room / 25, { a: 0.34 * k });
+    for (let i = 0; i < 48; i++) {
+      const b = t * 0.05 + (i / 48) * TAU, x = Math.cos(b) * ring * breathe, y = Math.sin(b) * ring * breathe;
+      if (i % 12 !== 7 && w.arena.inside(h.x + x, h.y + y)) g.part(i % 3 ? 'silence/prick' : 'silence/end', x, y, b, 1, 1, { a: 0.9 });
+    }
     // It starts small. Everything that is only a pinprick now was cloth yesterday.
     for (let i = 0; i < 9; i++) {
-      const b = i * 0.73 + 0.4, q = R * (1.27 + hash1(i * 3 + 1) * 0.42), z = (0.06 + hash1(i * 5) * 0.1) * (R / 52);
-      g.part('silence/hole', Math.cos(b) * q, Math.sin(b) * q, i * 1.3, z, z);
+      const b = i * 0.73 + 0.4, q = R * (1.27 + hash1(i * 3 + 1) * 0.42), z = (0.06 + hash1(i * 5) * 0.1) * (R / 52), x = Math.cos(b) * q, y = Math.sin(b) * q;
+      if (w.arena.inside(h.x + x, h.y + y, 6)) g.part('silence/hole', x, y, i * 1.3, z, z);
     }
     g.part('silence/hole', 0, 0, 0, (R / 52) * (breathe + gulp * 0.12), (R / 52) * (breathe - gulp * 0.05));
     // Something down there takes an interest.
@@ -721,7 +725,7 @@ const silenceBody: CreatureArt = {
   rig: (g) => {
     g.flip = 1;
     g.part('silence/veil', 0, 0, 0, 3.8, 3.8, { a: 0.5 });
-    for (let i = 0; i < 4; i++) g.part('silence/holes', 0, 0, 0.1 + i * (TAU / 4), 1.9, 1.9);
+    for (let i = 0; i < 48; i++) if (i % 12 !== 7) g.part(i % 3 ? 'silence/prick' : 'silence/end', Math.cos((i / 48) * TAU) * 95, Math.sin((i / 48) * TAU) * 95, (i / 48) * TAU);
     g.part('silence/hole', 0, 0);
     g.part('silence/eyes', 2, 2, 0, 1, 1, { glow: 0.3 });
     g.part('silence/darn', 3, -24, -0.3, 1.02, 1);
@@ -742,6 +746,32 @@ const giveWay = (w: World, x: number, y: number): number => {
     k = Math.max(k, smoothstep(280, 130, Math.hypot(cx - x, cy - y)) * clamp01((c.t / c.dur) * 8) * clamp01((1 - c.t / c.dur) * 8));
   }
   return 1 - 0.5 * k;
+};
+/**
+ * Frost and flowers lie flat on the cloth, and the cloth gets yanked about. How much of a hold each of them has on it: all of it, most
+ * of the time; none, while a big pull is bunching the floor up underneath them. `at` is when it last let go with a crack.
+ */
+interface Hold {
+  k: number;
+  t: number;
+  at: number;
+}
+const holds = new WeakMap<Hazard, Hold>();
+const holding = (h: Hazard, t: number, w: World): Hold => {
+  let q = holds.get(h);
+  if (!q) holds.set(h, (q = { k: 1, t, at: -9 }));
+  const dt = clamp(t - q.t, 0, 0.05);
+  q.t = t;
+  let yank = 0;
+  for (const c of w.cinches) {
+    // As far as the floor gathers for a pull of this size, and about as hard.
+    const star = c.forms.star !== undefined, r = star ? 620 : 170 + c.n * 24, u = 1 - ((h.x - c.ax) ** 2 + (h.y - c.ay) ** 2) / (r * r);
+    if (u > 0) yank = Math.max(yank, u * u * (star ? 1500 : 420 + c.n * 90));
+  }
+  const lost = smoothstep(110, 400, yank);
+  if (lost > 0.5 && q.k > 0.8 && h.data > 40 && t - q.at > 0.7) q.at = t;
+  q.k = lost > 1 - q.k ? Math.max(1 - lost, q.k - dt * 18) : Math.min(1 - lost, q.k + dt * 2.6);
+  return q;
 };
 /** A frond as it grows on a window: a spine, and barbs that lean the way it is going. */
 const fern = (e: Emb, x0: number, x1: number, w0: number, w1: number, seed: number): void => {
@@ -786,11 +816,22 @@ const frostArt: HazardArt = {
     'frost/a': (e) => fern(e, -6, 66, 44, 40, 1),
     'frost/b': (e) => fern(e, -4, 62, 40, 32, 5),
     'frost/c': (e) => fern(e, -4, 58, 31, 5, 9),
+    'frost/flake': (e) => {
+      e.stem(S.pts(-7, 0, 7, 0), RIB, { w: 1.7, gloss: 1, shadow: 0.4 });
+      for (const [x, d, l] of [[-3.4, 1, 5], [0.4, -1, 5.6], [3.6, 1, 3.6]] as const) e.line(x, 0, x + l * 0.62, d * l * 0.78, ICE(0.3), { w: 1.2, gloss: 0.9, shadow: 0.25 });
+    },
   },
-  draw: (g, h, _t, w) => {
+  draw: (g, h, t, w) => {
     const len = h.data, dx = h.x2 - h.x, dy = h.y2 - h.y;
     if (len < 6) return;
-    const a = Math.atan2(dy, dx), c = Math.cos(a), s = Math.sin(a), dim = giveWay(w, h.x + dx * 0.5, h.y + dy * 0.5);
+    const a = Math.atan2(dy, dx), c = Math.cos(a), s = Math.sin(a), hold = holding(h, t, w), dim = giveWay(w, h.x + dx * 0.5, h.y + dy * 0.5) * hold.k;
+    // Shaken off: it goes up in bits, and has grown back before you have finished looking.
+    const u = (t - hold.at) / 0.6;
+    if (u < 1) for (let i = 0; i < 5; i++) {
+      const q = hash1(h.id * 11 + i * 5), r = hash1(h.id * 3 + i * 17) - 0.5, d = len * (0.16 + q * 0.7);
+      g.part('frost/flake', c * d - s * r * 62, s * d + c * r * 62 - Math.sin(u * Math.PI) * (16 + q * 22), q * TAU + u * r * 9, 0.7 + q * 0.6, undefined, { a: clamp01((1 - u) * 2.2) });
+    }
+    if (dim < 0.02) return;
     // Grows a length at a time, and each length opens as it comes.
     const at = (d: number): [number, number] => [c * d, s * d], up = h.id % 2 ? 1 : -1;
     g.part('frost/satin', 0, 0, a, Math.max(0.12, len / 170), (0.45 + 0.55 * clamp01(len / 90)) * up, { a: 0.62 * clamp01(len / 40) * dim });
@@ -857,12 +898,13 @@ const FLOWERS: Record<string, Recipe> = {
 const thawArt: HazardArt = {
   kind: 'thaw',
   recipes: FLOWERS,
-  draw: (g, h, t) => {
-    const r = hash1(h.id * 3 + 1), m = r < 0.4 ? 3 : 2;
+  draw: (g, h, t, w) => {
+    // They duck, when the floor goes.
+    const r = hash1(h.id * 3 + 1), m = r < 0.4 ? 3 : 2, hold = holding(h, t, w);
     for (let i = 0; i < m; i++) {
       const q = hash1(h.id * 7 + i * 13), u = clamp01((h.t - 0.15 - i * 0.16 - q * 0.3) / 0.5);
       if (u <= 0) continue;
-      const kind = q < 0.62 ? 'kitchen/snowdrop' : q < 0.8 ? 'kitchen/crocus' : 'kitchen/blades', s = (0.72 + hash1(h.id + i * 5) * 0.34) * (u < 1 ? u * (1 + 0.5 * Math.sin(u * Math.PI)) : 1);
+      const kind = q < 0.62 ? 'kitchen/snowdrop' : q < 0.8 ? 'kitchen/crocus' : 'kitchen/blades', s = (0.72 + hash1(h.id + i * 5) * 0.34) * (u < 1 ? u * (1 + 0.5 * Math.sin(u * Math.PI)) : 1) * (0.3 + 0.7 * hold.k);
       g.part(kind, (i - (m - 1) / 2) * 26 + (r - 0.5) * 14, (hash1(h.id * 5 + i) - 0.5) * 22, wave(t, 1.3, h.x + i * 2) * 0.04, s, s);
     }
   },
