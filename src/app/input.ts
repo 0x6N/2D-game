@@ -97,6 +97,8 @@ export class Input {
   /** When the mouse last moved, and whether the last lunge was asked for on the keyboard. */
   private mouseT = -1e9;
   private byKey = false;
+  /** She has been sent somewhere with a mouse. */
+  private clicked = false;
   private typed = false;
   private readonly off: (() => void)[] = [];
 
@@ -153,9 +155,9 @@ export class Input {
     for (const f of this.off) f();
   }
 
-  /** Playing on the keyboard alone: something has been typed, and no mouse has stirred for a while. */
+  /** Playing on the keyboard alone: something has been typed, and no mouse has stirred for a while. (Walking is typed by everybody. What counts is what she was last asked to lunge with.) */
   get keyed(): boolean {
-    return this.device === 'kbm' && this.typed && performance.now() - this.mouseT > 4000;
+    return this.device === 'kbm' && this.typed && performance.now() - this.mouseT > 4000 && (this.byKey || !this.clicked);
   }
   /** What to call this, to somebody playing the way they are playing now. */
   label(a: Action): string {
@@ -177,6 +179,7 @@ export class Input {
   private press(code: string): void {
     if (this.binds.lunge.includes(code)) {
       this.byKey = !code.startsWith('Mouse');
+      this.clicked ||= !this.byKey;
       this.lungeAt = performance.now();
     }
     for (const a of Object.keys(this.binds) as Action[]) if (this.binds[a].includes(code)) this.pressed.add(a);
