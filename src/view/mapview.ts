@@ -151,7 +151,8 @@ export class MapView {
         continue;
       }
       const look = FABRIC[q.fabric], on = q.state === 'mended';
-      e.fabric(S.rect(p.x - h, p.y - h, SQ, SQ, 5), { ...look.cloth, puff: 24, lift: 0.62, shadow: 0.35, fray: q.state === 'loose' ? 5 : 0 });
+      // (By night, and with half its colour gone, teal is just another blue. It is the cloth that has to be told apart up here, so it is dyed a little greener until it is mended.)
+      e.fabric(S.rect(p.x - h, p.y - h, SQ, SQ, 5), { ...look.cloth, ...(on || q.fabric !== 'silk' ? {} : { color: 0x2fa583 }), puff: 24, lift: 0.62, shadow: 0.35, fray: q.state === 'loose' ? 5 : 0 });
       e.run(S.rect(p.x - h + 9, p.y - h + 9, SQ - 18, SQ - 18, 8), on ? 0xfff4e2 : look.thread, { w: 1.7, closed: true });
       if (on && !this.stage.live && q.stitch && q.stitch.length >= 4) {
         const k = SQ * 0.9, pts: number[] = [];
@@ -275,7 +276,7 @@ export class MapView {
     const cv = r.camVec(), b = r.batch, rb = this.ribbons;
     r.beginMaterials();
     this.uploadMask();
-    r.drawFloor(this.floor, this.cloth, 1, EMPTY, 0, { tex: this.mask, x0: -COLS * SQ * 0.5, y0: LAST_Y - 100, w: COLS * SQ, h: SQ / 2 + 120 - (LAST_Y - 100), keep: this.stage.live ? 0.2 : 0.42 });
+    r.drawFloor(this.floor, this.cloth, 1, EMPTY, 0, { tex: this.mask, x0: -COLS * SQ * 0.5, y0: LAST_Y - 100, w: COLS * SQ, h: SQ / 2 + 120 - (LAST_Y - 100), keep: this.stage.live ? 0.2 : 0.55 });
 
     if (this.stage.live) this.threads(rb);
     if (this.stage.bird) b.draw('story/linnet', 14, LAST_Y + 14, { sx: 0.34 });

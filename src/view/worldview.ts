@@ -247,7 +247,8 @@ export class WorldView {
         this.numbers.add('!', e.x, e.y - e.ent.r - 26, 21, 0xf6ead2, { life: 0.55 });
         break;
       case 'nearly': {
-        // So close: the lunge that went through nothing blinks, and it says what it would have been.
+        // So close: the lunge that went through nothing blinks, and it says what it would have been. (Nobody who has not mended a tear yet has heard of figures.)
+        if (!this.sums) break;
         for (const k of e.strokes) {
           const q = this.w.thread.strokes[k];
           if (q) this.blanks.push({ x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1, t: 0 });
@@ -395,7 +396,7 @@ export class WorldView {
         this.aber = Math.max(this.aber, k * 0.034);
         // And the whole quilt hears about it.
         if (k > 0.72) this.swells.push({ x: e.x, y: e.y, t: 0, k });
-        this.numbers.add(String(e.total), e.x, e.y - 40, 24 + k * 56, k > 0.72 ? 0xffe9a8 : k > 0.42 ? 0xffd27a : 0xfff1d6, { life: 0.95 + k * 0.7, vy: -60, punch: 0.9 + k * 1.3, rot: this.rng.spread(0.08) });
+        this.numbers.add(String(e.felt), e.x, e.y - 40, 24 + k * 56, k > 0.72 ? 0xffe9a8 : k > 0.42 ? 0xffd27a : 0xfff1d6, { life: 0.95 + k * 0.7, vy: -60, punch: 0.9 + k * 1.3, rot: this.rng.spread(0.08) });
         break;
       }
       case 'hit':
@@ -1617,7 +1618,7 @@ export class WorldView {
       q.t += dt;
       if (q.t < 0) continue;
       const u = q.t / q.life, a = u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1;
-      const k = clamp01(q.t / 0.1), s = (0.6 + 0.4 * k) * (1 + 0.4 * Math.max(0, 1 - q.t / 0.14)) * (q.small ? 0.72 : 1);
+      const k = clamp01(q.t / 0.1), s = (0.6 + 0.4 * k) * (1 + 0.4 * Math.max(0, 1 - q.t / 0.14)) * (q.small ? 0.8 : 1);
       const m = q.mult > 0 ? `+${q.mult.toFixed(1).replace(/\.0$/, '')}` : '';
       const ws = s * 0.92, ms = 0.5 * s, W = (id: PatternId): number => textWidth(PATTERNS[id].name, (ws * 27) / 40), ww = W(q.id), aw = q.and ? W(q.and) + 10 * s : 0, mw = m ? textWidth(m, ms) + 9 * s : 0;
       const half = (aw + ww + mw) / 2;

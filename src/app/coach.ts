@@ -39,12 +39,13 @@ const LESSONS: Lesson[] = [
   { id: 'loop', from: 3, when: (w, c) => c.knows('cross') && w.enemies.length >= 5, text: () => 'Close a loop around things and they are caught, all of them', done: (e) => e.e === 'loop' && e.n >= 2, max: 10 },
   { id: 'spool', from: 0, now: true, when: (w) => w.thread.strokes.length >= w.stats.spool && w.thread.beads.length > 0, text: (k) => `Your thread is only **seven lunges** long. After that the far end slips loose, and whatever is on it. ${k('pull')}`, done: (e) => e.e === 'pull' && e.n >= 1, max: 6 },
   { id: 'hop', from: 0, now: true, when: (_w, c) => c.hop > 0, text: () => 'Some of them have begun to watch the needle. It hops aside **once**. Take it while it is winding up, or close a loop round it', done: () => false, max: 6.5 },
-  { id: 'nearly', from: 0, now: true, when: (_w, c) => c.near > 0, text: () => 'So nearly a figure. Every lunge of it has to go *through* something, new or not', done: () => false, max: 5 },
+  { id: 'nearly', from: 1, now: true, when: (_w, c) => c.near > 0 && c.knows('mend') && c.knows('cross'), text: () => 'So nearly a figure. Every lunge of it has to go *through* something, new or not', done: () => false, max: 5 },
   { id: 'pins', from: 0, now: true, when: (_w, c) => c.dry > 0, text: () => 'Out of pins. Every lunge takes one, and they come back by themselves: watch your feet', done: () => false, max: 4.5 },
 ];
 
 export class Coach {
   walked = 0;
+  private was: [number, number] | null = null;
   /** She was asked to lunge just now, and had nothing to do it with. */
   dry = 0;
   /** Something saw the needle coming just now. */
@@ -85,7 +86,9 @@ export class Coach {
     this.hop = events.some((e) => e.e === 'hop') ? 0.8 : Math.max(0, this.hop - dt);
     this.near = events.some((e) => e.e === 'nearly') ? 0.6 : Math.max(0, this.near - dt);
     const now = this.cur?.l.now ? undefined : LESSONS.find((l) => l.now && !this.knows(l.id) && !this.fresh.has(l.id) && l.from <= this.rooms && l.when(w, this));
-    this.walked += dist(p.x, p.y, p.px, p.py) * (p.state === 'free' ? 1 : 0);
+    // (Since the last frame, not the last step: there are two or more of those to a frame. A lunge is not walking.)
+    if (p.state === 'free' && this.was) this.walked += Math.min(20, dist(p.x, p.y, this.was[0], this.was[1]));
+    this.was = [p.x, p.y];
     for (const l of LESSONS) {
       if (this.knows(l.id)) continue;
       for (const e of events) if (l.done(e, w, this)) this.learn(l.id);

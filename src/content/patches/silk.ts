@@ -150,7 +150,7 @@ export const SILK: PatchDef[] = [
     // THROUGH. BIG, FIGURES: looks along rows. A line of five takes her clean across the room.
     // Weight: Reach, not worth: it weighs 0, and bots do not look for rows.
     id: 'slip', name: 'Satin Slip', fabric: 'silk', rarity: 'plain',
-    text: 'Everything a lunge goes through carries it {a sixth|a third} further.', matched: '{A quarter.|A half.}',
+    text: 'For each thing a lunge goes through, it goes {a sixth|a third} further.', matched: '{A quarter|A half} further.',
     make: (c) => {
       const each = (c.matched ? 60 : 40) * c.lv;
       return {

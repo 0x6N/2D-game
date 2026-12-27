@@ -37,7 +37,7 @@ export type SimEvent =
   | { e: 'snap'; x: number; y: number; lost: number; cause: 'hit' | 'cut' | 'break'; pts: number[] }
   | { e: 'pull'; id: number; n: number; total: number; /** Where it all came from. */ sum: Sum; /** Off the thread in her hand, not the shadow of one. */ mine: boolean; patterns: PatternHit[]; ax: number; ay: number; anchor: 'ent' | 'tear' | 'tack'; closes: boolean; flying: boolean; heft: number }
   | { e: 'land'; id: number; ent: Ent; x: number; y: number; i: number; n: number; speed: number; heft: number }
-  | { e: 'knot'; id: number; x: number; y: number; n: number; total: number; heft: number; r: number; anchor: 'ent' | 'tear' | 'tack'; /** It ended on a tear, and the tear held. */ failed: boolean }
+  | { e: 'knot'; id: number; x: number; y: number; n: number; total: number; /** What came of it: on a tear, what the tear felt, which is the number that was at the needle. */ felt: number; heft: number; r: number; anchor: 'ent' | 'tear' | 'tack'; /** It ended on a tear, and the tear held. */ failed: boolean }
   | { e: 'cross'; x: number; y: number; r: number }
   | { e: 'star'; x: number; y: number }
   | { e: 'emptyPull'; x: number; y: number; /** What had been laid, two points a stroke. */ pts: number[] }

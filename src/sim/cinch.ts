@@ -229,7 +229,7 @@ const knot = (w: World, c: Cinch): void => {
   const r = st.knotRadius + Math.min(70, c.n * 7) + Math.min(110, Math.log2(1 + over) * 42);
   // Straining at something that will not give is not an occasion.
   const failed = c.tear !== null && !c.tear.closes && !c.tear.tear.dead, heft = c.heft * (failed ? 0.45 : 1);
-  w.emit({ e: 'knot', id: c.id, x: c.ax, y: c.ay, n: c.n, total: c.total, heft, r, anchor: a.kind, failed });
+  w.emit({ e: 'knot', id: c.id, x: c.ax, y: c.ay, n: c.n, total: c.total, felt: c.tear?.dmg ?? c.total, heft, r, anchor: a.kind, failed });
   if (a.ent) {
     a.ent.yank = 0;
     if (a.ent.etype === 'enemy' && !a.ent.dead) {
