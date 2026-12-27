@@ -56,15 +56,23 @@ export class Shelf {
   async open(): Promise<Found | null> {
     const h = host();
     if (!h?.use || typeof CompressionStream === 'undefined') return null;
-    const got = await within(20000, Promise.all([h.use('db'), h.use('user')]));
+    // (Where there is nobody to answer it can take a minute and more to say so. Nothing is waiting for this.)
+    const got = await within(90000, Promise.all([h.use('db'), h.use('user')]));
     const db = got?.[0] as { doc(p: string): Ref } | null | undefined, user = got?.[1] as { id(): Promise<string | null> } | null | undefined;
     if (!db || !user) return null;
-    const id = await within(8000, user.id());
+    const id = await within(30000, user.id());
     if (!id) return null;
     this.ref = db.doc(`data/users/${id}/box`);
-    const d = await within(12000, this.ref.get());
+    // The first answer may be a copy from an earlier visit, which is no use for telling which is the newer. It is asked for until it is the thing itself.
+    let d: Doc | null = null;
+    for (let i = 0; i < 6; i++) {
+      d = await within(15000, this.ref.get());
+      if (d && !d.metadata.fromCache) break;
+      d = null;
+      await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+    }
     // No answer is not the same as nothing there. What cannot be read must not be written over.
-    if (!d || (!d.exists && d.metadata.fromCache)) return null;
+    if (!d) return null;
     this.ready = true;
     const v = d.exists ? d.data() : undefined;
     this.at = Number(v?.['at']) || 0;

@@ -215,5 +215,15 @@ export const bank = (m: Meta, run: RunState, by: string): void => {
     ...(s.bestSum ? { hand: { n: s.bestSum.n, by: telling(s.bestSum) } } : {}),
     squares: run.squares.filter((q) => q.state === 'mended').map((q) => ({ c: q.c, r: q.r, f: q.fabric, p: q.patch, m: q.memory, s: q.stitch })),
   });
-  m.gallery.length = Math.min(m.gallery.length, 30);
+  hang(m.gallery);
+};
+
+/** There is only so much wall. What comes down first is the oldest that never got to the top; tonight's stays up whatever it is. */
+const WALL = 40;
+export const hang = (wall: { end: string }[]): void => {
+  while (wall.length > WALL) {
+    let i = wall.length - 1;
+    while (i > 0 && wall[i]!.end === 'finished') i--;
+    wall.splice(i > 0 ? i : wall.length - 1, 1);
+  }
 };

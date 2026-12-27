@@ -25,7 +25,7 @@ import { PIN_DEFS } from '../src/content/pins.ts';
 import { PUZZLES, puzzleWorld } from '../src/content/trials.ts';
 import '../src/content/load.ts';
 import { BUTTON_LIST, CONVOS, KEEPSAKE_LIST, MEMORY_LIST } from '../src/content/words.ts';
-import { bank, holds, newMeta, nextConvo } from '../src/run/meta.ts';
+import { bank, hang, holds, newMeta, nextConvo } from '../src/run/meta.ts';
 import { seamOrder } from '../src/content/leans.ts';
 import { Rng } from '../src/core/rng.ts';
 import { BADGES, earn } from '../src/run/badges.ts';
@@ -463,6 +463,19 @@ test('loose threads', () => {
   check(room(10).stats.buttonGain > room(0).stats.buttonGain * 1.5, 'it should pay');
 });
 
+test('the wall of quilts', () => {
+  const wall: { end: string; n: number }[] = [];
+  // Two finished ones early on, and then sixty nights of trying.
+  for (let n = 0; n < 62; n++) {
+    wall.unshift({ end: n === 3 || n === 7 ? 'finished' : 'fell', n });
+    hang(wall);
+    check(wall[0]!.n === n, `tonight's quilt hangs in front (${n})`);
+  }
+  check(wall.length === 40 && wall.some((q) => q.n === 3) && wall.some((q) => q.n === 7), `what was finished stays up: ${wall.map((q) => q.n).join(' ')}`);
+  // Nothing but finished ones: then it is the oldest that comes down.
+  for (let n = 100; n < 150; n++) { wall.unshift({ end: 'finished', n }); hang(wall); }
+  check(wall.length === 40 && wall[0]!.n === 149 && wall.at(-1)!.n === 110, `and then the oldest comes down: ${wall.map((q) => q.n).join(' ')}`);
+});
 test('the wardrobe', () => {
   check(COATS.every((c) => c.id === '' || DRESS[c.id] !== undefined), 'something in the bag has never been sewn');
   check(Object.keys(DRESS).every((id) => coatById(id)), 'something was sewn that is not in the bag');
