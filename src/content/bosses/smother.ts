@@ -8,22 +8,29 @@
 //                                       Pulling takes the fence away. What she has caught there she will tug loose.
 //   One hand always comes to help the other.   Mittens on a string: tie both, pull, and the string goes tight across her back.
 // Under each layer is a smaller one. Under all of them is a child's coat with a button missing.
+//
+// Leaning on another word (w.n['lean']):
+//   "catch"   She plays it, with a ball of wool. What you pull to her she catches, and bowls back. A line across its way stops it: one line, and then two,
+//             and then three; and every pull uses up the lines. It only gets bigger, and she can only hold so much. Stop it and do nothing, and she
+//             comes for it, and takes the line as well; but nobody can catch while they are reaching for something.
+//             Then piggy in the middle; and then somebody with nobody to play with.
+//   "death"   She has caught it. Thread that is left lying freezes, sooner under every layer: worth more and more, and it only has to be trodden on.
 import type { BossDef } from '../biomes/types.ts';
 import { type Enemy, type EnemyDef, type Prop, type PropDef, Tear } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { Brain, Chalk, Ent, Hazard } from '../../sim/types.ts';
 import type { Cinch } from '../../sim/cinch.ts';
 import { chase, clock, facePlayer, go, rush, stop, wait, wander } from '../../sim/brain.ts';
-import { pieces } from '../../sim/patterns.ts';
-import { TAU, clamp, clamp01, damp, dist, dist2, lerp, segDist2, segIntersect, smoothstep } from '../../core/math.ts';
+import { type Stroke, pieces } from '../../sim/patterns.ts';
+import { TAU, clamp, clamp01, damp, dist, dist2, lerp, segDist2, segIntersect, segT, smoothstep } from '../../core/math.ts';
 import { deal } from '../../sim/deal.ts';
 import { strainAt } from '../../run/rooms.ts';
 import { windUp } from '../enemies/garden_more.ts';
 
 // ---------------------------------------------------------------------------------------------- state
 
-/** What has hold of her: the scarf, two mittens, a coat over the head, her arms, or the wool of the last act. */
-export type Grip = 'scarf' | 'hands' | 'coat' | 'arms' | 'wool';
+/** What has hold of her: the scarf, two mittens, a coat over the head, her arms, or the wool of the last act. Leaning on "catch", the ball; on "death", ice. */
+export type Grip = 'scarf' | 'hands' | 'coat' | 'arms' | 'wool' | 'ball' | 'ice';
 
 export interface Hold {
   by: Grip;
@@ -49,12 +56,53 @@ export interface Hold {
 }
 
 export type ScarfMode = 'home' | 'wind' | 'swing' | 'spent' | 'caught' | 'held' | 'off';
-export type HandMode = 'none' | 'home' | 'reach' | 'clap' | 'clasp' | 'grip' | 'tied' | 'limp';
+export type HandMode = 'none' | 'home' | 'reach' | 'clap' | 'clasp' | 'grip' | 'tied' | 'limp' | 'stand' | 'pass';
 
 export const ROPE = 16;
 
+/** Leaning on "catch": a ball of wool, and who has it. */
+export interface Game {
+  /** She has: that one, or whatever else she last caught. */
+  has: boolean;
+  /** Out on the floor, or on your thread. */
+  ball: Enemy | null;
+  /** Things wound up in what she is holding, and how many times you have sent it back to her. */
+  n: number;
+  goes: number;
+  /** How many times running it has come home with nothing in its way. She is getting her eye in. */
+  eye: number;
+  /** Straight back with it: she has only this moment caught it. */
+  hot: boolean;
+  /** A pull she has seen coming; whether she can hold it; and whether the ball was on it. */
+  coming: Cinch | null;
+  holds: boolean;
+  back: boolean;
+  /** What is left of its way across the floor, and the lines of yours it has already gone over. */
+  lane: Chalk | null;
+  over: Stroke[];
+  /** Piggy in the middle: how many more times it goes across, and which mitten has it. */
+  passes: number;
+  hand: 0 | 1;
+}
+
+/** Leaning on "death": the cold itself. */
+export interface Cold {
+  /** How far each length of your thread has frozen where it lies. 1 is through and through; and after that, for how many seconds it has been. */
+  on: WeakMap<Stroke, number>;
+  /** The last sneeze, on its way across the floor. */
+  gust: { x: number; y: number; a: number; half: number; R: number; t: number } | null;
+  /** What is left of a frozen thread that has been pulled, or trodden on. */
+  bits: { x0: number; y0: number; x1: number; y1: number; t: number }[];
+  /** Pulls on their way in, and how much ice there was on them. */
+  hard: { c: Cinch; n: number }[];
+}
+
 export interface Smother {
   e: Enemy;
+  /** The word she leans on: 0 none of them, 1 "catch", 2 "death". */
+  lean: number;
+  game: Game | null;
+  cold: Cold | null;
   /** 0 the heap, 1 the jumper, 2 the little coat. */
   ph: 0 | 1 | 2;
   begun: boolean;
@@ -86,9 +134,9 @@ export interface Smother {
   tail: Enemy | null;
   caughtT: number;
   // ---- mittens
-  hands: { mode: HandMode; t: number; x: number; y: number; ax: number; ay: number; m: [Enemy | null, Enemy | null]; pairs: number; back: number; help: number; next: number; pinned: number; ring: Chalk | null };
+  hands: { mode: HandMode; t: number; x: number; y: number; ax: number; ay: number; m: [Enemy | null, Enemy | null]; pairs: number; back: number; help: number; next: number; pinned: number; ring: Chalk | null; /** How far off each of them can stand, when you are in the middle. */ off: [number, number] };
   // ---- clothes in the air
-  air: { p: Prop; x0: number; y0: number; x1: number; y1: number; r: number; t: number; T: number; v: number; big: boolean; ring: Chalk }[];
+  air: { p: Prop; x0: number; y0: number; x1: number; y1: number; r: number; t: number; T: number; v: number; big: boolean; ring: Chalk; /** Right off the edge, and good riddance. */ out?: boolean }[];
   // ---- the last act: wool laid on the floor behind it
   wool: { x0: number; y0: number; x1: number; y1: number; t: number }[];
   /** The same lines, for whoever is looking out for trouble. Being held is not being hurt, so these never hurt anybody. */
@@ -119,10 +167,10 @@ export const smotherIn = (w: World): Smother | undefined => STATE.get(w);
 const trail = (from: number, step: number): number[] => Array.from({ length: ROPE }, (_, i) => from + i * step);
 
 const fresh = (e: Enemy): Smother => ({
-  e, ph: 0, begun: false, shed: -1, turning: false, hold: null, hug: -1, grace: 0, bundle: null, mood: '', moodT: 0,
+  e, lean: 0, game: null, cold: null, ph: 0, begun: false, shed: -1, turning: false, hold: null, hug: -1, grace: 0, bundle: null, mood: '', moodT: 0,
   scarf: 'home', rx: trail(e.x, 5.6), ry: trail(e.y, 1.5), rpx: trail(e.x, 5.6), rpy: trail(e.y, 1.5),
   len: 90, lift: 0, swing: null, phrase: 0, tail: null, caughtT: 0,
-  hands: { mode: 'none', t: 0, x: 0, y: 0, ax: 1, ay: 0, m: [null, null], pairs: 0, back: 0, help: 0, next: 1.2, pinned: 0, ring: null },
+  hands: { mode: 'none', t: 0, x: 0, y: 0, ax: 1, ay: 0, m: [null, null], pairs: 0, back: 0, help: 0, next: 1.2, pinned: 0, ring: null, off: [0, 0] },
   air: [], wool: [], flags: [], taut: 0, sewn: [], watch: [], yanked: false, seen: 0, lintT: 2.5, hat: 0, hugs: 0, lonely: 0, wrap: null, seam: new Tear(0, { x: e.x, y: e.y, ang: 0, eyelets: 1 }), over: false,
 });
 
@@ -131,7 +179,7 @@ export const STUFFED = 88;
 /** Nobody can keep this up for ever. After so many seconds everything tells on her a little more, and then a little more than that. */
 const TIRED = { after: 95, more: 0.012 };
 /** What her own things do to her, as shares of all there is of her: however poor the sewing, the right answer is worth having. */
-const BITE = { coat: 0.022, greatcoat: 0.045, scarf: 0.012, cuffs: 0.045, trip: 0.045 } as const;
+const BITE = { coat: 0.022, greatcoat: 0.045, scarf: 0.012, cuffs: 0.045, trip: 0.045, ball: 0.045 } as const;
 /** Loose things there should always be on the floor, whatever is already on the thread. */
 const PLENTY = 7;
 /** Her size under each layer. */
@@ -146,9 +194,13 @@ const GRIPS: Record<Grip, { coils: number; T: readonly [number, number, number] 
   hands: { coils: 4, T: [1.5, 1.5, 1.5] },
   coat: { coils: 4, T: [2.1, 1.8, 1.8] },
   wool: { coils: 4, T: [1.4, 1.4, 1.4] },
+  ball: { coils: 5, T: [2.1, 1.8, 1.7] },
+  ice: { coils: 3, T: [1.9, 1.7, 1.5] },
 };
+/** Nobody is on the other end of these. You are only wrapped up, and cannot see, and here she comes. */
+const PARCEL = new Set<Grip>(['coat', 'ball', 'ice']);
 /** Chalk that belongs to nobody in particular, so that interrupting her does not rub it out. */
-const RING = -77, HANDS = -78;
+const RING = -77, HANDS = -78, BALL = -79;
 /** Arms, hands and coats take this long to close: a lunge that ends inside them has not got out. */
 const CLOSING = 0.26;
 /** What one more layer adds to the time you have, in seconds. */
@@ -221,13 +273,20 @@ const letGo = (w: World, s: Smother, how: Out, quiet = false): void => {
     const a = Math.atan2(p.ldy, p.ldx) + Math.PI, q = w.arena.resolve(p.x + Math.cos(a) * 40, p.y + Math.sin(a) * 40, 24);
     drop(w, q.x, q.y, h.v, h.big);
   }
+  if (h.by === 'ball' && s.game) {
+    if (how === 'hug') s.game.has = true;
+    else {
+      const a = Math.atan2(p.ldy, p.ldx) + Math.PI, q = w.arena.resolve(p.x + Math.cos(a) * 46, p.y + Math.sin(a) * 46, 24);
+      putDown(w, s, q.x, q.y);
+    }
+  }
   if (how === 'hug') return;
   p.iframes = Math.max(p.iframes, 0.4);
   sfx(w, 'slip', p.x, p.y);
   if (quiet) return;
   // All that affection with nobody in it: she topples.
   if (how === 'through') interrupt(w, s, 'dizzy', 1.15);
-  else if (how === 'wriggle' && h.by !== 'coat') interrupt(w, s, 'stagger', 0.55);
+  else if (how === 'wriggle' && !PARCEL.has(h.by)) interrupt(w, s, 'stagger', 0.55);
   else if (how === 'struck') interrupt(w, s, 'stagger', 0.45);
 };
 
@@ -273,11 +332,12 @@ const stepHold = (w: World, s: Smother, dt: number): void => {
   }
   const near = e.r * 0.75 + 12;
   let d = dist(p.x, p.y, e.x, e.y);
-  if (h.by === 'coat') {
+  if (PARCEL.has(h.by)) {
     // Blind, and up to the knees in somebody else's sleeves.
     if (p.state === 'free') {
-      p.x = p.px + (p.x - p.px) * 0.35;
-      p.y = p.py + (p.y - p.py) * 0.35;
+      const k = h.by === 'ice' ? 0 : 0.35;
+      p.x = p.px + (p.x - p.px) * k;
+      p.y = p.py + (p.y - p.py) * k;
     }
   } else {
     const L = lerp(Math.max(h.len0, near), near, smoothstep(0.1, 1, h.t / h.T)) + (p.state === 'lunge' ? 46 : 0);
@@ -290,7 +350,7 @@ const stepHold = (w: World, s: Smother, dt: number): void => {
   }
   h.ring.kind === 'circle' && ((h.ring.x = p.x), (h.ring.y = p.y + 6));
   if (h.t < h.T) return;
-  if (h.by === 'coat' && d > e.r + 90) return letGo(w, s, 'lapse');
+  if (PARCEL.has(h.by) && d > e.r + 90) return letGo(w, s, 'lapse');
   if (p.state === 'lunge') {
     // Caught in mid-wriggle: the needle stops where it is.
     w.thread.drawing = false;
@@ -401,6 +461,15 @@ const fling = (w: World, s: Smother, x1: number, y1: number, v: number, T: numbe
   sfx(w, 'swipe', e.x, e.y, 0.7);
 };
 
+/** Off to play: she will not be wanting it. */
+const castOff = (w: World, s: Smother, v: number, big: boolean): void => {
+  const e = s.e, sd = e.x < 0 ? -1 : 1, p = w.addProp(smotherAir, e.x, e.y);
+  p.yank = -1;
+  Object.assign(p.n, { v, big: big ? 1 : 0, h0: big ? 128 : 60, out: 1 });
+  s.air.push({ p, x0: e.x, y0: e.y, x1: sd * (w.arena.w / 2 + 170), y1: e.y * 0.6 - 40, r: 0, t: 0, T: 1.15, v, big, ring: { kind: 'circle', x: 0, y: 0, r: 0, t: 0, dur: 1, owner: 0 }, out: true });
+  sfx(w, 'swipe', e.x, e.y, 0.9);
+};
+
 const stepAir = (w: World, s: Smother, dt: number): void => {
   for (const a of s.air) {
     a.t += dt;
@@ -408,9 +477,14 @@ const stepAir = (w: World, s: Smother, dt: number): void => {
     a.p.x = lerp(a.x0, a.x1, k);
     a.p.y = lerp(a.y0, a.y1, k);
     a.p.n['k'] = k;
+    if (a.out) {
+      a.p.dead = k >= 1;
+      continue;
+    }
     if (a.t < a.T + CLOSING - 0.03) linger(a.ring);
     if (k < 1) continue;
     if (a.t - dt < a.T) {
+      tread(w, s, a.x1, a.y1, a.r);
       sfx(w, 'puff', a.x1, a.y1, a.big ? 1.3 : 1);
       w.emit({ e: 'strike', x: a.x1, y: a.y1, kind: 'sweep', r: a.r * 0.9 });
     }
@@ -568,6 +642,7 @@ const coatBrain = (big: boolean) => function* (e: Enemy, w: World): Brain {
       // Hauls itself along by the sleeves.
       const u = Math.max(0, Math.sin(e.animT * (big ? 4.4 : 6.2)));
       go(e, w, t.x - e.x, t.y - e.y, e.def.speed * (0.15 + 1.9 * u), 9);
+      if (s) tread(w, s, e.x, e.y, big ? 26 : 14);
       ready = !q && !rail && !cold && d < near && w.mayStrike(e, 1.2);
       yield;
     }
@@ -587,6 +662,7 @@ const coatBrain = (big: boolean) => function* (e: Enemy, w: World): Brain {
       yield;
     }
     const s = STATE.get(w);
+    if (s) tread(w, s, x, y, R);
     sfx(w, 'puff', x, y);
     const t2 = clock(e);
     while (s && clock(e) - t2 < CLOSING && !e.strung) {
@@ -834,6 +910,58 @@ const cuff = (w: World, s: Smother, c: Cinch): void => {
   s.hands.t = -0.8;
 };
 
+/** One either side of you, and the ball in one of them. */
+const stand = (w: World, s: Smother): void => {
+  const g = s.game!, h = s.hands, p = w.player, d = w.toPlayer(s.e), sg = d.y > 0.2 ? -1 : 1, T = [0.6, 0.56, 0.52, 0.5][pace(g)]!, q = w.freeSpot(p.x + p.vx * 0.12, p.y + p.vy * 0.12, 30);
+  g.over = [];
+  Object.assign(h, { mode: 'stand', t: 0, x: q.x, y: q.y, ax: -d.y * sg, ay: d.x * sg });
+  h.off = [w.leap(q.x, q.y, -h.ax, -h.ay, ASIDE), w.leap(q.x, q.y, h.ax, h.ay, ASIDE)];
+  const [x, y] = post(h, g.hand), [x2, y2] = post(h, g.hand ? 0 : 1);
+  h.ring = w.chalkLine(HANDS, x, y, x2, y2, ballR(g) * 2 + 8, T);
+};
+/** Where that one stands. */
+const post = (h: Smother['hands'], i: 0 | 1): [number, number] => [h.x + h.ax * (i ? 1 : -1) * h.off[i], h.y + h.ay * (i ? 1 : -1) * h.off[i]];
+/** Her mittens are out, and so is the ball. */
+const playing = (s: Smother): boolean => s.hands.mode === 'stand' || s.hands.mode === 'pass';
+/** The mitten that has it, if she has not got it herself. */
+export const carried = (s: Smother): Enemy | null => {
+  const m = s.game?.has && s.ph === 1 ? s.hands.m[s.game.hand] : null;
+  return m && !m.hidden && !m.strung && !m.yank ? m : null;
+};
+const stepPiggy = (w: World, s: Smother): void => {
+  const g = s.game!, h = s.hands, [L, R] = h.m, b = g.ball;
+  if (!playing(s)) return;
+  const [A, B] = g.hand ? [R, L] : [L, R];
+  if (!A || !B || A.strung || B.strung || A.yank || B.yank || s.hold || s.shed >= 0 || s.bundle) {
+    // Take hold of either and they have forgotten what they were doing.
+    w.dropChalk(HANDS);
+    if (g.has) putDown(w, s, (A ?? s.e).x, (A ?? s.e).y);
+    h.mode = 'home';
+    h.t = 0;
+    return;
+  }
+  // They keep well up off the floor. It is the ball that your lines are for.
+  A.n['free'] = B.n['free'] = w.t + 0.1;
+  if (h.mode === 'stand') {
+    const c = h.ring!, [x, y] = post(h, g.hand), [x2, y2] = post(h, g.hand ? 0 : 1), a = Math.atan2(y2 - y, x2 - x), L = dist(x, y, x2, y2);
+    c.t = Math.min(h.t, c.dur - 0.02);
+    mark(w, g, c, x, y, a, 0, L);
+    if (h.t < c.dur) return;
+    roll(w, s, x, y, a, L, 450 + pace(g) * 70, c);
+    h.mode = 'pass';
+    h.t = 0;
+  } else if (!b || b.strung || b.yank) {
+    // Oh.
+    h.mode = 'limp';
+    h.t = 0;
+  } else if (!(b.n['v']! > 0) || dist(b.x, b.y, B.x, B.y) < 16) {
+    pickUp(w, s, true);
+    g.hand = g.hand ? 0 : 1;
+    if (--g.passes > 0) stand(w, s);
+    else h.mode = 'home';
+  }
+};
+
 const stepHands = (w: World, s: Smother, dt: number): void => {
   const h = s.hands, e = s.e, p = w.player;
   if (h.mode === 'none') return;
@@ -873,8 +1001,9 @@ const stepHands = (w: World, s: Smother, dt: number): void => {
       interrupt(w, s, 'stagger', 0.4);
     }
   }
+  if (s.game) stepPiggy(w, s);
   // Give me your hand. Both of them. They do not wait for the rest of her.
-  if (h.mode === 'home' && L && R && !L.strung && !R.strung && L.emerge <= 0 && R.emerge <= 0 && s.shed < 0 && !s.bundle && !s.hold && s.hug < 0 && p.state !== 'dead') {
+  if (!s.game && h.mode === 'home' && L && R && !L.strung && !R.strung && L.emerge <= 0 && R.emerge <= 0 && s.shed < 0 && !s.bundle && !s.hold && s.hug < 0 && p.state !== 'dead') {
     h.next -= dt;
     if (h.next <= 0) {
       const d = w.toPlayer(e), q = w.arena.resolve(p.x + p.vx * 0.2, p.y + p.vy * 0.2, 30);
@@ -897,15 +1026,19 @@ const stepHands = (w: World, s: Smother, dt: number): void => {
     w.dropChalk(HANDS);
   }
   if (h.ring && (h.mode === 'reach' || h.mode === 'clap')) linger(h.ring);
+  // It is the ball they have come for. They do not look what it is hanging on.
+  if (s.game && h.mode === 'reach') L!.n['free'] = R!.n['free'] = w.t + 0.2;
   if (h.mode === 'reach' && h.t >= COMING) {
     h.mode = 'clap';
     h.t = 0;
   }
   if (h.mode === 'clap') {
     if (h.t - dt < 0.1 && h.t >= 0.1) {
+      tread(w, s, h.x, h.y, REACH);
       w.emit({ e: 'strike', x: h.x, y: h.y, kind: 'sweep', r: 44 });
       sfx(w, 'land', h.x, h.y);
     }
+    if (s.game && h.t >= 0.1) takeBack(w, s, h.x, h.y, REACH + 20);
     const got = h.t >= 0.1 && flat(REACH, h.x, h.y, w) && grab(w, s, 'hands');
     if (got || h.t > 0.1 + CLOSING) {
       h.mode = got ? 'grip' : 'clasp';
@@ -915,11 +1048,13 @@ const stepHands = (w: World, s: Smother, dt: number): void => {
   }
   // Missed, they hold each other; and if you have sewn their string down, they stay there holding each other.
   if (h.mode === 'clasp') {
+    // (With the ball in their hands there is no reason to hang about.)
+    const stay = s.game ? 0.8 : 1.35;
     if (s.sewn.length && h.pinned < 2.4) {
       h.pinned += dt;
-      h.t = Math.min(h.t, 0.9);
+      h.t = Math.min(h.t, stay - 0.45);
     }
-    if (h.t > 1.35) h.mode = 'home';
+    if (h.t > stay) h.mode = 'home';
   } else h.pinned = 0;
   if (h.mode === 'limp' && h.t > 0.9) h.mode = 'home';
   for (const i of [0, 1] as const) {
@@ -935,7 +1070,11 @@ const stepHands = (w: World, s: Smother, dt: number): void => {
     const away = h.mode === 'home' && !(o && o.strung && !o.yank);
     if (!away) m.hidden = false;
     else if (!m.hidden && dist(m.x, m.y, tx, ty) < 26) m.hidden = true;
-    if (h.mode === 'reach') {
+    if (playing(s)) {
+      [tx, ty] = post(h, i);
+      k = 11;
+      m.setAnim('open');
+    } else if (h.mode === 'reach') {
       tx = h.x + h.ax * sd * 112;
       ty = h.y + h.ay * sd * 112;
       k = 9;
@@ -1014,9 +1153,9 @@ const stepString = (w: World, s: Smother, dt: number): void => {
     return;
   }
   const now: { x: number; y: number; t: number }[] = [];
-  for (const q of lines) laid(w, (ax, ay, bx, by) => {
+  for (const q of lines) laid(w, (ax, ay, bx, by, k) => {
     const h = segIntersect(q.x0, q.y0, q.x1, q.y1, ax, ay, bx, by);
-    if (!h) return;
+    if (!h || iced(s, w.thread.strokes[k]!) >= 1) return;
     const x = q.x0 + (q.x1 - q.x0) * h.t, y = q.y0 + (q.y1 - q.y0) * h.t;
     if (dist(x, y, s.e.x, s.e.y) < s.e.r) return;
     const old = s.sewn.find((o) => dist2(o.x, o.y, x, y) < 64);
@@ -1035,6 +1174,307 @@ const stepString = (w: World, s: Smother, dt: number): void => {
   }
 };
 
+// ---------------------------------------------------------------------------------------------- leaning on "catch"
+
+/** How many times running she can hold it. There is less of her to do it with under each layer; and once more than that has her over. */
+const HOLDS = [2, 1, 0] as const;
+/** What is left of a pull that has been caught, and how much worse everything is for whoever is flat on her back. */
+const SOFT = 0.5, FLOORED = 1.5;
+/** Seconds she spends there; and how fast she can go when somebody else has the ball. */
+const DOWN = [2.6, 2.3, 2] as const, WANTS = [100, 128, 0] as const;
+/** How long she leaves it on your line before she goes for it. */
+const BIDE = 1.2;
+/** Each mitten's distance from you, when you are in the middle; and how far the ball goes before it bounces. */
+const ASIDE = 148;
+export const LOB = 104;
+
+/** How big it is by now. */
+export const ballR = (q: { n: number; goes: number }): number => 19 + q.goes * 6 + Math.min(9, q.n * 0.6);
+const wound = (b: Enemy): void => {
+  const n = b.n['n'] ?? 0, goes = b.n['goes'] ?? 0;
+  b.r = ballR({ n, goes });
+  b.weight = 8 + n * 2 + goes * 6;
+};
+
+const ballOut = (w: World, s: Smother, x: number, y: number): Enemy => {
+  const g = s.game!, b = (g.ball = w.spawn('woolball', x, y));
+  g.has = false;
+  b.n['n'] = g.n;
+  b.n['goes'] = g.goes;
+  wound(b);
+  return b;
+};
+/** Nobody is playing with it. (If the ball is out already, it is only what she last caught, and that goes back to being lint.) */
+const putDown = (w: World, s: Smother, x: number, y: number): void => {
+  const g = s.game!;
+  if (!g.ball) return ballOut(w, s, x, y).setAnim('lie');
+  g.has = false;
+  shed(w, s, clamp(Math.round(g.n * 0.5), 3, 6));
+};
+/** How hard it comes: every time you have sent it back, and every time running that nobody has stopped it. */
+const pace = (g: Game): number => Math.min(3, g.goes + g.eye);
+/** Lines it takes to stop it: one, and one more for every time you have sent it back. */
+const takes = (goes: number): number => Math.min(3, 1 + goes);
+/** Lines of yours across its way that it has not been over yet, nearest first, and how far off. One that starts where you were standing counts. */
+const across = (w: World, g: Game, x: number, y: number, a: number, from: number, L: number): { st: Stroke; d: number }[] => {
+  const c = Math.cos(a), n = Math.sin(a), out: { st: Stroke; d: number }[] = [], R = 10;
+  laid(w, (ax, ay, bx, by, k) => {
+    const st = w.thread.strokes[k]!, u0 = (ax - x) * c + (ay - y) * n, v0 = (ay - y) * c - (ax - x) * n, u1 = (bx - x) * c + (by - y) * n, v1 = (by - y) * c - (bx - x) * n;
+    if (Math.max(v0, v1) < -R || Math.min(v0, v1) > R || g.over.includes(st)) return;
+    const at = (v: number): number => (Math.abs(v1 - v0) < 1e-6 ? u0 : lerp(u0, u1, clamp01((clamp(v, -R, R) - v0) / (v1 - v0)))), p = at(v0), q = at(v1), d = Math.max(from, Math.min(p, q)), had = out.find((o) => o.st === st);
+    if (Math.max(p, q) < from || d > L) return;
+    if (had) had.d = Math.min(had.d, d);
+    else out.push({ st, d });
+  });
+  return out.sort((p, q) => p.d - q.d);
+};
+/** Its way over the floor, marked as far as it is going to get. */
+const mark = (w: World, g: Game, c: Chalk, x: number, y: number, a: number, from: number, L: number): void => {
+  const d = across(w, g, x, y, a, from, L)[takes(g.ball?.n['goes'] ?? g.goes) - g.over.length - 1]?.d ?? L;
+  Object.assign(c, { x2: x + Math.cos(a) * d, y2: y + Math.sin(a) * d });
+};
+/** Along the floor, underarm. `back`: one end of it is still in her hand. */
+const roll = (w: World, s: Smother, x: number, y: number, a: number, L: number, v: number, lane: Chalk, back = false): Enemy => {
+  const b = ballOut(w, s, x, y);
+  b.face = a;
+  // Out of a hand it is off the floor to begin with, and goes over anything that is right in front of her. (What stops it is its own business: see `across`.)
+  Object.assign(b.n, { x0: x, y0: y, L, v, back: back ? 1 : 0, free: 1e9 });
+  b.spiky = true;
+  lane.owner = BALL;
+  Object.assign(s.game!, { lane, hot: false });
+  sfx(w, 'swipe', x, y, 0.8);
+  return b;
+};
+/** Hers again, and whatever she had in her hands is wound into it. `home`: it came of its own accord, and nobody had stopped it. */
+const pickUp = (w: World, s: Smother, home = false): void => {
+  const g = s.game!, b = g.ball!;
+  for (const th of [w.thread, w.fallen?.th]) if (th) th.beads = th.beads.filter((o) => o.ent !== b);
+  b.dead = true;
+  w.dropChalk(BALL);
+  Object.assign(g, { ball: null, lane: null, has: true, goes: b.n['goes'] ?? 0, eye: home ? g.eye + 1 : 0, n: (b.n['n'] ?? 0) + (g.has ? g.n : 0) });
+  sfx(w, 'slip', b.x, b.y);
+};
+
+/** How long you have had it on your line; or -1. (On a thread that you have dropped, it is anybody's.) */
+const kept = (w: World, b: Enemy): number => {
+  const q = w.thread.beads.find((o) => o.ent === b);
+  return q ? w.t - q.t : -1;
+};
+/** It was on your line, and it is hers. The line comes with it. */
+const takeBack = (w: World, s: Smother, x: number, y: number, r: number): void => {
+  const b = s.game!.ball;
+  if (!b || b.dead || b.yank || b.n['v']! > 0 || dist(b.x, b.y, x, y) > r) return;
+  const q = w.thread.beads.find((o) => o.ent === b);
+  if (q) tearLoose(w, q.k), tick(w, 'taken back');
+  pickUp(w, s);
+};
+
+/** Out of anybody's hands. It winds in whatever it rolls over, and it is worth all of it. */
+export const woolball: EnemyDef = {
+  id: 'woolball', name: 'A Ball of Wool', about: 'The needles are still in it. A line across its way stops it.', kind: 'fluff', hp: 900, r: 19, mass: 1.6, speed: 0, weight: 8, contact: 0, cost: 99, loot: 0,
+  guard: (e) => (e.spiky ? 'block' : 'ok'),
+  *brain(e, w) {
+    const n = e.n;
+    while (true) {
+      yield;
+      const s = STATE.get(w), g = s?.game, c = g?.lane;
+      if (!s || !g || e.strung || !((n['v'] ?? 0) > 0)) {
+        // On your line, or lying about.
+        if (c && g!.ball === e) w.dropChalk(BALL), (g!.lane = null);
+        e.spiky = false;
+        n['v'] = 0;
+        if (n['free']! > 1e8) n['free'] = 0;
+        stop(e);
+        e.setAnim(e.strung ? 'strung' : 'lie');
+        continue;
+      }
+      e.setAnim('roll');
+      if (n['back'] === 2) e.face = Math.atan2(s.e.y - e.y, s.e.x - e.x);
+      e.vx = Math.cos(e.face) * n['v']!;
+      e.vy = Math.sin(e.face) * n['v']!;
+      for (const q of w.enemies) if (q !== e && !q.dead && !q.strung && !q.yank && !q.hidden && !q.boss && q.emerge <= 0 && q.def.cost < 3 && dist(q.x, q.y, e.x, e.y) < e.r + q.r + 8) {
+        q.dead = true;
+        n['n'] = (n['n'] ?? 0) + 1;
+        sfx(w, 'puff', q.x, q.y, 0.5);
+        tick(w, 'wound in');
+      }
+      for (const q of w.shots) if (!q.dead && !q.strung && !q.yank && dist(q.x, q.y, e.x, e.y) < e.r + q.r) (n['n'] = (n['n'] ?? 0) + 0.5), w.endShot(q);
+      wound(e);
+      if (flat(e.r, e.x, e.y, w) && grab(w, s, 'ball')) {
+        w.dropChalk(BALL);
+        Object.assign(g, { ball: null, lane: null, n: n['n'], goes: 0 });
+        e.dead = true;
+        return;
+      }
+      const home = n['back'] === 2, x = home ? e.x : n['x0']!, y = home ? e.y : n['y0']!, L = home ? dist(e.x, e.y, s.e.x, s.e.y) - s.e.r : n['L']!, from = n['back'] === 1 ? LOB : 0, next = across(w, g, x, y, e.face, from, L)[0];
+      if (c) {
+        mark(w, g, c, x, y, e.face, from, L);
+        if (home || !n['back']) Object.assign(c, { x: e.x, y: e.y });
+      }
+      if (next && dist(e.x, e.y, x, y) > next.d - 6 - n['v']! * w.dt) {
+        g.over.push(next.st);
+        const q = w.thread.touching(e.x, e.y, e.r + 16, w.t, 0) ?? { k: w.thread.strokes.indexOf(next.st), u: 0, x: e.x, y: e.y };
+        if (g.over.length >= takes(n['goes']!)) {
+          w.catch({ ent: e, how: 'snagged', k: q.k, u: q.u, hx: q.x, hy: q.y, t: w.t });
+          w.emit({ e: 'snag', ent: e, x: q.x, y: q.y, n: w.thread.beads.length });
+          continue;
+        }
+        // Over that one, and it has taken something out of it.
+        n['v']! *= 0.8;
+        w.emit({ e: 'twang', x: e.x, y: e.y, r: 34 });
+      }
+      // Up against something that will not let it by.
+      n['jam'] = dist(e.x, e.y, n['wx'] ?? 1e9, n['wy'] ?? 0) < n['v']! * w.dt * 0.2 ? (n['jam'] ?? 0) + w.dt : 0;
+      n['wx'] = e.x;
+      n['wy'] = e.y;
+      const jammed = n['jam']! > 0.2;
+      if (jammed) n['jam'] = 0;
+      if (home) {
+        if (dist(s.e.x, s.e.y, e.x, e.y) < s.e.r + e.r * 0.5) return pickUp(w, s, true);
+        if (jammed) n['v'] = 0;
+      } else if (jammed || dist(e.x, e.y, n['x0']!, n['y0']!) >= n['L']! || n['wall']) {
+        // Far enough. Back it comes, if there is anybody to come back to.
+        if (n['back']) (n['back'] = 2), sfx(w, 'taut', e.x, e.y, 0.5);
+        else n['v'] = 0;
+      }
+    }
+  },
+  onLand: (e, w, into, power) => {
+    const s = STATE.get(w), g = s?.game;
+    if (!g || into !== s!.e) return;
+    // It lands as hard as everything in it would have.
+    w.damage(s!.e, power * w.stats.impact * Math.min(16, e.n['n'] ?? 0), 'impact');
+    // (Two at once is one more than she has room for.)
+    if (g.has) shed(w, s!, 3);
+    Object.assign(g, { ball: null, has: false, back: true, n: e.n['n'] ?? 0, goes: e.n['goes'] ?? 0 });
+    e.dead = true;
+  },
+};
+
+/** Both hands free, and nothing else on her mind. */
+const handy = (s: Smother): boolean => !s.game!.has && !s.hold && !s.bundle && READY.has(s.e.anim) && (s.ph === 0 || (s.ph === 1 && s.hands.mode === 'home' && !s.hands.m.some((m) => m?.strung)));
+const READY = new Set(['keep', 'bowl']);
+
+/** Too much for her: over she goes, and it comes apart all over the floor. */
+const bowledOver = (w: World, s: Smother): void => {
+  const e = s.e, g = s.game!, n = g.n;
+  Object.assign(g, { has: false, n: 0, goes: 0, eye: 0, hot: false });
+  if (e.dead || s.shed >= 0) return;
+  if (s.hold) letGo(w, s, 'struck');
+  w.emit({ e: 'slam', x: e.x, y: e.y, power: 600 });
+  sfx(w, 'cross_burst', e.x, e.y);
+  tick(w, 'over');
+  interrupt(w, s, 'over', DOWN[s.ph]);
+  w.damage(e, e.maxHp * BITE.ball, 'impact');
+  shed(w, s, clamp(Math.round(n * 0.5), 4, 8));
+};
+
+const stepGame = (w: World, s: Smother): void => {
+  const g = s.game!, e = s.e, c = g.coming, b = g.ball;
+  if (b?.dead) g.ball = null;
+  else if (b && (b.strung || b.yank) && b.n['v']! > 0) {
+    // Got it.
+    b.n['v'] = 0;
+    g.eye = 0;
+    w.player.charges = Math.min(w.stats.pins, w.player.charges + 1);
+    w.emit({ e: 'twang', x: b.x, y: b.y, r: 60 + b.r });
+    tick(w, 'netted');
+  } else if (b && b.n['v']! > 0) {
+    // Nothing that happens to it on the way puts it off, and its mark stays down for as long as it is on it.
+    b.stun = b.kx = b.ky = 0;
+    if (g.lane) linger(g.lane);
+  }
+  // Pull anything into the ball and it is wound in with the rest.
+  for (const q of s.watch) if (q.c.done && g.ball && q.c.anchor.ent === g.ball) (g.ball.n['n'] = (g.ball.n['n'] ?? 0) + q.c.n - 1), wound(g.ball);
+  if (c?.done) {
+    const ball = g.back;
+    g.coming = null;
+    g.back = false;
+    g.n = c.n + (ball ? g.n - 1 : 0);
+    g.goes = ball ? g.goes + 1 : g.ball ? 0 : 1;
+    if (!g.holds) bowledOver(w, s);
+    else if (s.shed < 0) {
+      // Got it. Back she goes a step, and further every time.
+      const p = w.toPlayer(e);
+      g.has = g.hot = true;
+      e.kx -= p.x * 130 * g.goes;
+      e.ky -= p.y * 130 * g.goes;
+      w.emit({ e: 'strike', x: e.x, y: e.y - e.r * 1.6, kind: 'clap', r: 34 + g.goes * 12 });
+      tick(w, 'caught it');
+      interrupt(w, s, 'got', 0.36);
+    }
+  } else if (!c && g.back) {
+    // She was not looking.
+    g.back = false;
+    bowledOver(w, s);
+  }
+};
+
+// ---------------------------------------------------------------------------------------------- leaning on "death"
+
+/** Seconds a length of thread takes to freeze. Every layer that comes off lets more of it in; and by her feet it is twice as quick. */
+const SETS = [3.4, 2.6, 1.9] as const, BESIDE = 84;
+/** What thread is worth in this cold: as it comes, and more for every length of it that has frozen. */
+const RAW = 0.85, FROZEN = 0.25, MOST = 7;
+/** How much of the floor she treads on at once. */
+const FEET = [30, 24, 15] as const;
+
+/** How far gone is it? */
+export const iced = (s: Smother, st: Stroke): number => s.cold?.on.get(st) ?? 0;
+const freeze = (w: World, s: Smother, st: Stroke): void => {
+  if (iced(s, st) >= 1) return;
+  s.cold!.on.set(st, 1);
+  sfx(w, 'ice', (st.x0 + st.x1) / 2, (st.y0 + st.y1) / 2, 0.28);
+  tick(w, 'froze');
+};
+const shards = (s: Smother, st: Stroke): void => pieces(st, (x0, y0, x1, y1) => void s.cold!.bits.push({ x0, y0, x1, y1, t: 0 }));
+
+/** Something heavy comes down here. Red, it gives. Frozen, it goes, and everything older goes with it. */
+const tread = (w: World, s: Smother, x: number, y: number, r: number): void => {
+  if (!s.cold) return;
+  const th = w.thread;
+  for (let k = th.strokes.length - (th.drawing ? 2 : 1); k >= 0; k--) {
+    let at: { x: number; y: number } | null = null;
+    if (iced(s, th.strokes[k]!) >= 1) pieces(th.strokes[k]!, (ax, ay, bx, by) => {
+      const u = segT(x, y, ax, ay, bx, by), qx = lerp(ax, bx, u), qy = lerp(ay, by, u);
+      if (!at && dist2(x, y, qx, qy) < r * r) at = { x: qx, y: qy };
+    });
+    const q = at as { x: number; y: number } | null;
+    if (!q) continue;
+    for (const st of th.strokes.slice(0, k + 1)) if (iced(s, st) >= 1) shards(s, st);
+    w.emit({ e: 'shatter', x: q.x, y: q.y, r: 62 });
+    tick(w, 'trodden');
+    return tearLoose(w, k);
+  }
+};
+
+const stepCold = (w: World, s: Smother, dt: number): void => {
+  const c = s.cold!, e = s.e, th = w.thread, m = th.strokes.length - (th.drawing ? 1 : 0), r = (e.r + BESIDE) ** 2;
+  for (const st of th.strokes.slice(0, m)) {
+    const was = iced(s, st);
+    let near = false;
+    if (was < 1) pieces(st, (ax, ay, bx, by) => void (near ||= segDist2(e.x, e.y, ax, ay, bx, by) < r));
+    const now = was + (was < 1 ? (dt / SETS[s.ph]) * (near ? 2 : 1) : dt);
+    if (was < 1 && now >= 1) freeze(w, s, st);
+    else c.on.set(st, now);
+  }
+  for (const b of c.bits) b.t += dt;
+  if (c.bits.length) c.bits = c.bits.filter((b) => b.t < 0.7);
+  if (c.gust && (c.gust.t += dt) > 1.1) c.gust = null;
+  if (!e.hidden && Math.hypot(e.vx, e.vy) > 14) tread(w, s, e.x, e.y + e.r * 0.4, FEET[s.ph]);
+  // Pulled while it is hard, it goes off like a tray of glasses, and she is left standing there.
+  for (const q of c.hard) if (q.c.done) {
+    w.emit({ e: 'shatter', x: q.c.ax, y: q.c.ay, r: 70 + q.n * 22 });
+    if (q.n > 2 && !s.hold && s.hug < 0) interrupt(w, s, 'stiff', 0.3 + q.n * 0.16), tick(w, 'stiff');
+  }
+  if (c.hard.length) c.hard = c.hard.filter((q) => !q.c.done);
+};
+
+const inCone = (x: number, y: number, q: { x: number; y: number; a: number; half: number }, R: number, pad = 0): boolean => {
+  const dx = x - q.x, dy = y - q.y, d = Math.hypot(dx, dy) || 1, da = Math.atan2(dy, dx) - q.a;
+  return d < R + pad && (d < 20 || Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) < q.half + pad / d);
+};
+
 // ---------------------------------------------------------------------------------------------- how it behaves
 
 function* sulk(e: Enemy, w: World, s: Smother): Brain {
@@ -1047,7 +1487,15 @@ function* sulk(e: Enemy, w: World, s: Smother): Brain {
   if (mood === 'hug') while (s.hug >= 0) yield;
   else if (mood === 'tug') while (s.scarf === 'caught') yield;
   else if (mood === 'tied') while (s.hands.mode === 'tied') yield;
+  else if (mood === 'snatch') while (s.game?.coming) yield;
   else yield* wait(e, sec);
+  if (mood !== 'over') return;
+  // Up she gets, and everything falls out of her pockets.
+  e.setAnim('pockets');
+  e.animT = 0;
+  sfx(w, 'flutter', e.x, e.y);
+  yield* wait(e, 0.6);
+  mothballs(w, e, [12, 10, 5][s.ph]!, 200, w.rng.angle());
 }
 
 /** Arms pinned in her own sleeves. In the end the buttons go. */
@@ -1089,12 +1537,12 @@ function* reelIn(e: Enemy, w: World, s: Smother): Brain {
     const h = s.hold, p = w.toPlayer(e);
     e.setAnim(h.by === 'arms' ? 'cuddle' : 'reel');
     facePlayer(e, w, 8);
-    const v = h.by === 'coat' || h.by === 'hands' ? [118, 150, 170][s.ph]! : h.by === 'arms' ? 0 : PACE[s.ph] * 0.8;
+    const v = PARCEL.has(h.by) || h.by === 'hands' ? [118, 150, 170][s.ph]! : h.by === 'arms' ? 0 : PACE[s.ph] * 0.8;
     if (p.d > e.r + 14) go(e, w, p.x, p.y, v, 6);
     else {
       stop(e);
       // She has got to you: no need to wait for the wool.
-      if (h.by === 'coat' && h.t > 0.7) h.t = Math.max(h.t, h.T);
+      if (PARCEL.has(h.by) && h.t > 0.7) h.t = Math.max(h.t, h.T);
     }
     yield;
   }
@@ -1181,6 +1629,7 @@ function* cuddle(e: Enemy, w: World, s: Smother): Brain {
   const R = e.r + 58, T = [0.62, 0.52, 0.5][s.ph]!, c = w.chalkCircle(e.id, e.x, e.y, R, T);
   if (!(yield* windUp(e, w, c, T))) return;
   e.setAnim('close');
+  tread(w, s, e.x, e.y, R);
   w.emit({ e: 'strike', x: e.x, y: e.y, kind: 'sweep', r: R * 0.8 });
   const end = clock(e) + CLOSING;
   while (clock(e) < end) {
@@ -1303,6 +1752,7 @@ function* little(e: Enemy, w: World, s: Smother): Brain {
       e.y = lerp(sy, y, g / L);
       st.x1 = e.x;
       st.y1 = e.y;
+      tread(w, s, e.x, e.y, FEET[2]);
       if (!met && dist(e.x, e.y, w.player.x, w.player.y) < 30) met = grab(w, s, 'wool');
       yield;
     }
@@ -1312,7 +1762,31 @@ function* little(e: Enemy, w: World, s: Smother): Brain {
     if (rolling(w) < 12) mothballs(w, e, 2, 195, Math.atan2(w.player.y - e.y, w.player.x - e.x) + w.rng.spread(0.3), 0.7);
     yield* wait(e, 0.16);
   }
-  // And pulls.
+  yield* haul(e, w, s);
+}
+
+/** Over its own feet, toward whatever it was that caught them. */
+function* trip(e: Enemy, w: World, s: Smother, q: { x: number; y: number }, n: number): Brain {
+  e.setAnim('trip');
+  e.animT = 0;
+  tick(w, 'sewn');
+  w.damage(e, e.maxHp * BITE.trip * (0.7 + 0.3 * Math.min(3, n)), 'impact');
+  const t0 = clock(e), sx = e.x, sy = e.y, d = dist(q.x, q.y, sx, sy) || 1, k = Math.min(1, 130 / d), { x, y } = q;
+  while (clock(e) - t0 < 0.2) {
+    const u = smoothstep(0, 1, (clock(e) - t0) / 0.2);
+    e.x = lerp(sx, lerp(sx, x, k), u);
+    e.y = lerp(sy, lerp(sy, y, k), u);
+    yield;
+  }
+  w.emit({ e: 'slam', x: e.x, y: e.y, power: 420 });
+  s.wool = [];
+  e.setAnim('down');
+  // (There is still the ball to think of.)
+  yield* wait(e, s.game ? 1.3 : 2);
+}
+
+/** And pulls. */
+function* haul(e: Enemy, w: World, s: Smother): Brain {
   e.setAnim('haul');
   e.animT = 0;
   const marks = s.wool.map((q) => w.chalkLine(e.id, q.x0, q.y0, q.x1, q.y1, 30, HAUL));
@@ -1323,23 +1797,7 @@ function* little(e: Enemy, w: World, s: Smother): Brain {
   if (n > 0) {
     // You have sewn it to the floor.
     if (s.hold) letGo(w, s, 'struck', true);
-    const q = s.sewn[0]!;
-    e.setAnim('trip');
-    e.animT = 0;
-    tick(w, 'sewn');
-    w.damage(e, e.maxHp * BITE.trip * (0.7 + 0.3 * Math.min(3, n)), 'impact');
-    const t0 = clock(e), sx = e.x, sy = e.y, d = dist(q.x, q.y, sx, sy) || 1, k = Math.min(1, 130 / d);
-    while (clock(e) - t0 < 0.2) {
-      const u = smoothstep(0, 1, (clock(e) - t0) / 0.2);
-      e.x = lerp(sx, lerp(sx, q.x, k), u);
-      e.y = lerp(sy, lerp(sy, q.y, k), u);
-      yield;
-    }
-    w.emit({ e: 'slam', x: e.x, y: e.y, power: 420 });
-    s.wool = [];
-    e.setAnim('down');
-    yield* wait(e, 2);
-    return;
+    return void (yield* trip(e, w, s, s.sewn[0]!, n));
   }
   if (!s.hold) for (const q of s.wool) if (segDist2(w.player.x, w.player.y, q.x0, q.y0, q.x1, q.y1) < 24 * 24 && grab(w, s, 'wool')) break;
   if (s.hold) {
@@ -1351,11 +1809,342 @@ function* little(e: Enemy, w: World, s: Smother): Brain {
   yield* wait(e, 0.85);
 }
 
+/** Full length, the way goalkeepers do. Whatever is in between she has hold of; and then she has to get up again. */
+function* dive(e: Enemy, w: World, s: Smother): Brain {
+  const b = s.game!.ball!, a = Math.atan2(b.y - e.y, b.x - e.x), { x, y } = w.freeSpot(b.x + Math.cos(a) * 10, b.y + Math.sin(a) * 10, e.r * 0.8), sx = e.x, sy = e.y, L = dist(sx, sy, x, y) || 1;
+  stop(e);
+  e.face = a;
+  e.setAnim('poise');
+  e.animT = 0;
+  const c = w.chalkLine(e.id, sx, sy, x, y, 92, 0.75);
+  if (!(yield* windUp(e, w, c, 0.75))) return;
+  e.setAnim('dive');
+  e.animT = 0;
+  sfx(w, 'swipe', sx, sy, 1.2);
+  let d = 0, met = false;
+  while (d < L) {
+    d = Math.min(L, d + 860 * w.dt);
+    e.x = lerp(sx, x, d / L);
+    e.y = lerp(sy, y, d / L);
+    linger(c);
+    if (!met && dist(w.player.x, w.player.y, e.x, e.y) < 50) met = grab(w, s, 'arms');
+    yield;
+  }
+  w.dropChalk(e.id);
+  w.emit({ e: 'slam', x: e.x, y: e.y, power: 560 });
+  if (met) return void (yield* reelIn(e, w, s));
+  takeBack(w, s, e.x, e.y, e.r + 30);
+  e.setAnim('flop');
+  e.animT = 0;
+  yield* wait(e, s.game!.has ? 0.7 : 1.3);
+}
+
+/** She does not go herself. That is what mittens are for. */
+function* fetch(e: Enemy, w: World, s: Smother): Brain {
+  const h = s.hands, b = s.game!.ball!, dx = b.x - e.x, dy = b.y - e.y, d = Math.hypot(dx, dy) || 1, sg = dy > d * 0.2 ? -1 : 1;
+  stop(e);
+  Object.assign(h, { mode: 'reach', t: 0, x: b.x, y: b.y, ax: (-dy / d) * sg, ay: (dx / d) * sg, ring: w.chalkCircle(HANDS, b.x, b.y, REACH, COMING) });
+  while (h.mode !== 'home') {
+    if (s.hold) return void (yield* reelIn(e, w, s));
+    e.setAnim('watch');
+    facePlayer(e, w, 6);
+    yield;
+  }
+}
+
+/** Arms out, on her toes, between you and wherever you were going. If the ball is about, she would like it back. */
+function* keep(e: Enemy, w: World, s: Smother, sec: number): Brain {
+  const g = s.game!, h = s.hands, end = clock(e) + sec;
+  while (clock(e) < end && !g.has) {
+    if (s.hold) return void (yield* reelIn(e, w, s));
+    const b = g.ball, p = w.toPlayer(e);
+    e.setAnim('keep');
+    if (b && !(b.n['v']! > 0) && !b.yank) {
+      const d = dist(b.x, b.y, e.x, e.y), had = kept(w, b);
+      if (had > BIDE && d < 340) {
+        // (If her mittens are busy, or caught, she will have to go herself after all.)
+        if (!s.ph || had > BIDE + 2) return void (yield* dive(e, w, s));
+        if (h.mode === 'home' && h.m.every((m) => m && !m.dead && !m.strung && !m.yank)) return void (yield* fetch(e, w, s));
+      }
+      // (On your line it is only a matter of getting near enough to jump.)
+      if (d >= (had < 0 ? e.r + b.r + 6 : 260)) go(e, w, b.x - e.x, b.y - e.y, WANTS[s.ph], 6);
+      else if (had >= 0) stop(e);
+      else {
+        stop(e);
+        pickUp(w, s);
+        e.setAnim('got');
+        return void (yield* wait(e, 0.25));
+      }
+    } else if (!b && p.d > e.r + 60) go(e, w, p.x, p.y, PACE[s.ph] * 0.7, 5);
+    else stop(e);
+    facePlayer(e, w, 6);
+    yield;
+  }
+  stop(e);
+}
+
+/** It is on your line, and it is not much of a tug. But it has three goes at it, and then it takes the line as well. */
+function* tug(e: Enemy, w: World, s: Smother): Brain {
+  const b = s.game!.ball!;
+  stop(e);
+  for (let i = 0; i < 3; i++) {
+    const end = clock(e) + 0.36;
+    while (clock(e) < end) {
+      if (s.hold || b.dead || !b.strung || b.yank) return;
+      e.setAnim('tug');
+      e.face = Math.atan2(b.y - e.y, b.x - e.x);
+      yield;
+    }
+    sfx(w, 'tear_hit', b.x, b.y, 0.6 + i * 0.2);
+    e.n['jerk'] = 1;
+    b.kx -= Math.cos(e.face) * 260;
+    b.ky -= Math.sin(e.face) * 260;
+  }
+  takeBack(w, s, e.x, e.y, 90);
+}
+
+/** Here it comes. Every time harder, for as long as there is nothing in its way. */
+function* bowl(e: Enemy, w: World, s: Smother): Brain {
+  const g = s.game!, p = w.player, k = pace(g), T = [0.68, 0.6, 0.54, 0.5][k]!, a = Math.atan2(p.y + p.vy * 0.1 - e.y, p.x + p.vx * 0.1 - e.x), x = Math.cos(a), y = Math.sin(a), r = e.r * 0.7;
+  const L = w.leap(e.x, e.y, x, y, clamp(w.toPlayer(e).d + 190, 340, 560));
+  stop(e);
+  g.over = [];
+  e.face = a;
+  e.setAnim('aim');
+  e.animT = 0;
+  const c = w.chalkLine(e.id, e.x, e.y, e.x + x * L, e.y + y * L, ballR(g) * 2 + 8, T);
+  if (!(yield* windUp(e, w, c, T, () => mark(w, g, c, e.x, e.y, a, r + LOB, L)))) return;
+  e.setAnim('bowl');
+  e.animT = 0;
+  roll(w, s, e.x + x * r, e.y + y * r, a, L - r, 480 + k * 90, c, true);
+  yield* wait(e, 0.3);
+}
+
+/** There is always more wool. */
+function* wind(e: Enemy, w: World, s: Smother, sec: number): Brain {
+  stop(e);
+  e.setAnim('windup');
+  e.animT = 0;
+  sfx(w, 'flutter', e.x, e.y, 0.8);
+  yield* wait(e, sec);
+  Object.assign(s.game!, { has: true, n: 0, goes: 0, eye: 0 });
+}
+
+/** Something in her hands, and the ball still out. It had better not come back just now. */
+function* juggle(e: Enemy, w: World, s: Smother): Brain {
+  const g = s.game!, end = clock(e) + 1.3;
+  while (g.has && g.ball && clock(e) < end) {
+    if (s.hold) return void (yield* reelIn(e, w, s));
+    e.setAnim('got');
+    stop(e);
+    facePlayer(e, w, 6);
+    yield;
+  }
+  if (g.has && g.ball) putDown(w, s, e.x, e.y);
+}
+
+/** Catch, for two. */
+function* catcher(e: Enemy, w: World, s: Smother): Brain {
+  const g = s.game!;
+  if (g.has && g.ball) return void (yield* juggle(e, w, s));
+  if (!g.has && !g.ball) return void (yield* wind(e, w, s, 0.7));
+  if (g.has) {
+    // Three running, and then she has to get her breath, and has a look in her pockets while she is about it. So she does before each new game.
+    if (g.eye > 2) g.eye = 0;
+    if (s.phrase++ && !g.hot && !g.eye && rolling(w) < 11) yield* pockets(e, w, s, 7);
+    if (s.hold) return;
+    yield* bowl(e, w, s);
+  }
+  yield* keep(e, w, s, w.rng.range(1.2, 1.7));
+  if (!s.hold && !g.has && w.toPlayer(e).d < e.r + 80) yield* cuddle(e, w, s);
+}
+
+/** Piggy in the middle. Her mittens can manage it without her; and she can manage nothing without them. */
+function* piggy(e: Enemy, w: World, s: Smother): Brain {
+  const g = s.game!, h = s.hands, [L, R] = h.m;
+  if (!g.has || g.ball || g.hot || s.phrase % 2 || h.mode !== 'home' || !L || !R) return void (yield* catcher(e, w, s));
+  s.phrase++;
+  g.passes = 4;
+  g.hand = w.rng.chance(0.5) ? 1 : 0;
+  stand(w, s);
+  while (playing(s)) {
+    if (s.hold) return void (yield* reelIn(e, w, s));
+    e.setAnim('watch');
+    facePlayer(e, w, 6);
+    yield;
+  }
+}
+
+/** It has a ball, and nobody to throw it to. So it throws it, and runs after it. */
+function* alone(e: Enemy, w: World, s: Smother): Brain {
+  const g = s.game!;
+  if (!g.has && !g.ball) yield* wind(e, w, s, 0.6);
+  e.setAnim('scurry');
+  const end = clock(e) + w.rng.range(0.5, 0.8), side = w.rng.chance(0.5) ? 1 : -1;
+  while (clock(e) < end) {
+    const p = w.toPlayer(e), k = p.d < 190 ? -1 : p.d > 300 ? 1 : 0;
+    go(e, w, p.x * k - p.y * side, p.y * k + p.x * side, PACE[2], 9);
+    yield;
+  }
+  // You have got it. It comes with its arms out, jumping; and things fall out of its pocket; and if you do not throw it, well, it is not much of a tug.
+  let next = clock(e) + 0.4;
+  while (g.ball && !g.has && !s.hold) {
+    const b = g.ball;
+    e.setAnim('beg');
+    if (clock(e) > next && rolling(w) < 9) mothballs(w, e, 1, 170, w.rng.angle()), (next = clock(e) + 0.5);
+    if (dist(b.x, b.y, e.x, e.y) < e.r + b.r + 4 && !b.yank) {
+      if (kept(w, b) >= 0) yield* tug(e, w, s);
+      else pickUp(w, s);
+    } else go(e, w, b.x - e.x, b.y - e.y, PACE[2] * 0.8, 7);
+    yield;
+  }
+  s.wool = [];
+  s.taut = 0;
+  // It has always made them too big. There was nobody to tell it when to stop.
+  g.goes = Math.max(1, g.goes);
+  const runs = e.hp < e.maxHp * 0.15 ? 4 : 3;
+  for (let i = 0; i < runs && !s.hold && g.has; i++) {
+    stop(e);
+    const p = w.player, t = w.toPlayer(e), a = Math.atan2(p.y + p.vy * 0.14 - e.y, p.x + p.vx * 0.14 - e.x), q = w.arena.resolve(e.x + Math.cos(a) * clamp(t.d + 105, 200, 370), e.y + Math.sin(a) * clamp(t.d + 105, 200, 370), 30);
+    const x = q.x, y = q.y, T = i ? 0.5 : 0.56, L = dist(e.x, e.y, x, y) || 1, sx = e.x, sy = e.y, f = Math.atan2(y - sy, x - sx);
+    g.over = [];
+    e.face = f;
+    e.setAnim('crouch');
+    e.animT = 0;
+    const c = w.chalkLine(e.id, sx, sy, x, y, ballR(g) * 2 + 6, T);
+    if (!(yield* windUp(e, w, c, T, () => mark(w, g, c, sx, sy, f, 16, L)))) return;
+    const b = roll(w, s, sx + Math.cos(f) * 16, sy + Math.sin(f) * 16, f, L - 16, 640, c), st = { x0: sx, y0: sy, x1: sx, y1: sy, t: 0 };
+    e.setAnim('dash');
+    e.animT = 0;
+    s.wool.push(st);
+    let d = 0, met = false;
+    while (d < L) {
+      // Eyes on the ball, which has stopped. Its feet have not.
+      if (b.strung && dist(b.x, b.y, e.x, e.y) < e.r + 12) return void (yield* trip(e, w, s, b, 1));
+      d = Math.min(L, d + 560 * w.dt);
+      e.x = lerp(sx, x, d / L);
+      e.y = lerp(sy, y, d / L);
+      st.x1 = e.x;
+      st.y1 = e.y;
+      if (!met && dist(e.x, e.y, w.player.x, w.player.y) < 30) met = grab(w, s, 'wool');
+      yield;
+    }
+    if (g.ball && !g.ball.strung && !g.ball.yank) pickUp(w, s);
+    e.setAnim('land');
+    e.animT = 0;
+    // (It is still the same pocket.)
+    if (rolling(w) < 12) mothballs(w, e, 2, 195, Math.atan2(w.player.y - e.y, w.player.x - e.x) + w.rng.spread(0.3), 0.7);
+    yield* wait(e, 0.16);
+  }
+  if (s.wool.length > 1) yield* haul(e, w, s);
+  else s.wool = [];
+}
+
+/** It has been coming for some time. Whatever it goes over freezes where it is: lint, thread, and anybody who has not got out of the way. */
+function* sneeze(e: Enemy, w: World, s: Smother, R: number, half: number, T: number): Brain {
+  stop(e);
+  const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), c = w.chalkCone(e.id, e.x, e.y, R, a, half, T);
+  e.face = a;
+  e.setAnim('ahh');
+  e.animT = 0;
+  sfx(w, 'inhale', e.x, e.y, 0.9);
+  if (!(yield* windUp(e, w, c, T))) return;
+  const q = (s.cold!.gust = { x: e.x, y: e.y, a, half, R, t: 0 });
+  e.setAnim('choo');
+  e.animT = 0;
+  sfx(w, 'puff', e.x, e.y, 1.6);
+  sfx(w, 'ice', e.x, e.y, 0.8);
+  tick(w, 'sneezed');
+  // The trouble with sneezing is that one goes backwards.
+  const v = [150, 230, 420][s.ph]!;
+  e.kx -= Math.cos(a) * v;
+  e.ky -= Math.sin(a) * v;
+  let got = false;
+  while (q.t < 0.32) {
+    const far = R * clamp01(q.t / 0.24);
+    linger(c);
+    tread(w, s, e.x, e.y + e.r * 0.4, FEET[s.ph]);
+    laid(w, (ax, ay, bx, by, k) => {
+      const st = w.thread.strokes[k]!, n = Math.ceil(dist(ax, ay, bx, by) / 18);
+      if (iced(s, st) < 1) for (let i = 0; i <= n; i++) if (inCone(lerp(ax, bx, i / n), lerp(ay, by, i / n), q, far)) return void freeze(w, s, st);
+    });
+    for (const o of w.enemies) if (!o.dead && !o.boss && !o.yank && !o.hidden && inCone(o.x, o.y, q, far, o.r * 0.5)) (o.chill = Math.max(o.chill, 3)), (o.stun = Math.max(o.stun, 1.6));
+    if (!got && inCone(w.player.x, w.player.y, q, far, 4)) got = grab(w, s, 'ice');
+    yield;
+  }
+  w.dropChalk(e.id);
+  if (s.hold) return void (yield* reelIn(e, w, s));
+  yield* wait(e, 0.3);
+}
+
+/** To get the feeling back into her feet. */
+function* stamp(e: Enemy, w: World, s: Smother, R: number, T: number): Brain {
+  stop(e);
+  e.setAnim('stamp');
+  e.animT = 0;
+  const c = w.chalkCircle(e.id, e.x, e.y, R, T), x = e.x, y = e.y;
+  if (!(yield* windUp(e, w, c, T))) return;
+  w.dropChalk(e.id);
+  e.setAnim('stamped');
+  e.animT = 0;
+  w.emit({ e: 'strike', x, y, kind: 'slam', r: R * 0.85 });
+  tread(w, s, x, y, R);
+  const shake = (o: { x: number; y: number; kx: number; ky: number }, v: number): void => {
+    const d = dist(o.x, o.y, x, y) || 1;
+    if (d < R) (o.kx += ((o.x - x) / d) * v), (o.ky += ((o.y - y) / d) * v);
+  };
+  for (const o of w.enemies) if (!o.dead && !o.boss && !o.strung && !o.yank && !o.fixed) shake(o, 330);
+  if (w.player.state === 'free' && !s.hold) shake(w.player, 420);
+  yield* wait(e, 0.4);
+}
+
+/** She has caught it already. */
+function* poorly(e: Enemy, w: World, s: Smother): Brain {
+  const near = (): boolean => w.toPlayer(e).d < e.r + 74;
+  yield* shuffle(e, w, s, w.rng.range(0.4, 0.8));
+  if (s.phrase++ && rolling(w) < 11) yield* pockets(e, w, s, 7);
+  if (s.hold) return;
+  yield* sneeze(e, w, s, 330, 0.44, 0.95);
+  if (s.hold) return;
+  yield* shuffle(e, w, s, w.rng.range(0.5, 0.9));
+  if (s.hold) return;
+  yield* near() ? cuddle(e, w, s) : stamp(e, w, s, 205, 0.9);
+  yield* rest(e, w, s, 0.5);
+}
+
+/** And there is not so much of her between it and you. */
+function* streaming(e: Enemy, w: World, s: Smother): Brain {
+  const near = (): boolean => w.toPlayer(e).d < e.r + 66;
+  yield* shuffle(e, w, s, w.rng.range(0.4, 0.7));
+  yield* sneeze(e, w, s, 330, 0.52, 0.85);
+  if (s.hold) return;
+  yield* shuffle(e, w, s, 0.4);
+  if (s.hold) return;
+  if (near()) yield* cuddle(e, w, s);
+  else if (++s.phrase % 2) yield* stamp(e, w, s, 190, 0.8);
+  else if (rolling(w) < 11) yield* pockets(e, w, s, 6);
+  yield* rest(e, w, s, 0.4);
+}
+
+/** Runs to keep warm. It does not work. */
+function* perishing(e: Enemy, w: World, s: Smother): Brain {
+  yield* little(e, w, s);
+  if (s.hold || s.bundle) return;
+  yield* sneeze(e, w, s, 240, 0.55, 0.7);
+  if (s.hold) return;
+  // Off its feet, every time.
+  e.setAnim('down');
+  yield* wait(e, 0.9);
+}
+
 /** A layer comes off. Somebody ought to say something. */
 function* undress(e: Enemy, w: World, s: Smother): Brain {
   const first = s.ph === 0;
   s.shed = 0;
   s.bundle = null;
+  // (It takes both hands.)
+  if (s.game) s.game.goes = s.game.eye = 0;
+  if (s.game?.has) putDown(w, s, e.x + (w.player.x > e.x ? 1 : -1) * e.r, e.y + e.r * 0.5);
   if (s.swing) endSwing(w, s, 'home');
   e.setAnim(first ? 'unbutton' : 'overhead');
   e.animT = 0;
@@ -1370,17 +2159,21 @@ function* undress(e: Enemy, w: World, s: Smother): Brain {
   }
   s.ph = first ? 1 : 2;
   s.phrase = 0;
+  // Everything on the floor feels that.
+  if (s.cold) for (const st of w.thread.strokes) if (!w.thread.drawing || st !== w.thread.strokes.at(-1)) freeze(w, s, st);
   s.turning = false;
   e.r = GIRTH[s.ph];
   w.boss!.phase = s.ph;
   sfx(w, 'mend', e.x, e.y, 0.8);
   const p = w.player, a = Math.atan2(p.y - e.y, p.x - e.x) + (w.rng.chance(0.5) ? 0.9 : -0.9);
   if (first) {
-    fling(w, s, e.x + Math.cos(a) * 210, e.y + Math.sin(a) * 170, 0, 0.95, true);
+    if (s.game) castOff(w, s, 0, true);
+    else fling(w, s, e.x + Math.cos(a) * 210, e.y + Math.sin(a) * 170, 0, 0.95, true);
     s.hands.mode = 'home';
     s.hands.back = 0;
   } else {
-    fling(w, s, e.x + Math.cos(a) * 190, e.y + Math.sin(a) * 150, 4, 0.95);
+    if (s.game) castOff(w, s, 4, false);
+    else fling(w, s, e.x + Math.cos(a) * 190, e.y + Math.sin(a) * 150, 4, 0.95);
     // The string went with the jumper.
     for (const m of s.hands.m) if (m && !m.dead) w.kill(m, 'other');
     s.hands.mode = 'none';
@@ -1397,6 +2190,9 @@ function* undress(e: Enemy, w: World, s: Smother): Brain {
   }
   s.shed = -1;
 }
+
+/** Act by act, for every way of saying it. */
+const WAYS = [[heap, jumper, little], [catcher, piggy, alone], [poorly, streaming, perishing]] as const;
 
 export const smother: EnemyDef = {
   id: 'smother', name: 'You\'ll Catch Your Death', about: 'She throws you a coat. String it, finish on her, and pull.', hp: 100, r: GIRTH[0], mass: 80, speed: PACE[0], weight: 0, contact: 0, cost: 99, loot: 40, rank: 'boss', thread: 'over', kind: 'fluff',
@@ -1418,13 +2214,15 @@ export const smother: EnemyDef = {
       if (s.hold) yield* reelIn(e, w, s);
       // Layers come off only when she is next on her feet.
       if (s.ph < 2 && e.hp <= e.maxHp * TURNS[s.ph] + 1) yield* undress(e, w, s);
-      yield* [heap, jumper, little][s.ph]!(e, w, s);
+      yield* WAYS[s.lean]![s.ph]!(e, w, s);
     }
   },
   // Nobody has a layer off her that she did not take off herself.
   onHurt: (e, w) => {
     const s = STATE.get(w);
     if (!s) return;
+    // (Being thrown to is not being hit.)
+    if (s.game?.coming && s.game.holds) e.flash = 0;
     const floor = Math.ceil(e.maxHp * TURNS[s.ph]);
     if (s.ph === 2) {
       // The last of her does not come apart. It stops.
@@ -1450,13 +2248,16 @@ export const smother: EnemyDef = {
 export const smotherAir: PropDef = { id: 'smother-air', r: 10, solid: false, fixed: true, weight: 0, mass: 1 };
 /** Whatever is wound round the doll. */
 export const smotherWrap: PropDef = { id: 'smother-wrap', r: 10, solid: false, fixed: true, weight: 0, mass: 1 };
+/** What has grown on your thread; and what is coming down on everybody. One is drawn under all of them, and the other over. */
+export const smotherIce: PropDef = { id: 'smother-ice', r: 10, solid: false, fixed: true, weight: 0, mass: 1 };
+export const smotherSnow: PropDef = { id: 'smother-snow', r: 10, solid: false, fixed: true, weight: 0, mass: 1 };
 /** What is left. */
 export const littleCoat: PropDef = { id: 'little-coat', r: 16, solid: false, fixed: true, weight: 0, mass: 1 };
 
 // ---------------------------------------------------------------------------------------------- the room
 
 /** Poses in which she has no arms to spare. */
-const HELPLESS = new Set(['pile', 'rise', 'dizzy', 'stagger', 'tied', 'cuffed', 'strain', 'burst', 'content', 'hug', 'down', 'trip', 'cold', 'bared', 'dash']);
+const HELPLESS = new Set(['pile', 'rise', 'dizzy', 'stagger', 'tied', 'cuffed', 'strain', 'burst', 'content', 'hug', 'down', 'trip', 'cold', 'bared', 'dash', 'snatch', 'got', 'over', 'watch', 'poise', 'dive', 'flop', 'ahh', 'choo', 'stiff']);
 
 const oversee = (w: World, s: Smother, real: number): void => {
   // When something is caught the room holds its breath, and so does she.
@@ -1471,6 +2272,13 @@ const oversee = (w: World, s: Smother, real: number): void => {
     s.seen = c.id;
     const on = (m: Enemy | null): boolean => !!m && (c.anchor.ent === m || c.flights.some((f) => f.ent === m));
     s.watch.push({ c, hands: on(s.hands.m[0]) && on(s.hands.m[1]) });
+    // She has seen it coming, and she has nothing in her hands.
+    if (s.game && c.anchor.ent === e && handy(s)) {
+      const b = s.game.ball;
+      s.game.holds = (b && c.flights.some((f) => f.ent === b) ? b.n['goes']! : 0) < HOLDS[s.ph];
+      s.game.coming = c;
+      interrupt(w, s, 'snatch', 9);
+    }
   }
   for (const q of s.watch) if (q.c.done) {
     // Holding on to you takes both hands. The harder a pull lands on her, the more turns of wool it costs her.
@@ -1489,6 +2297,8 @@ const oversee = (w: World, s: Smother, real: number): void => {
       w.damage(e, q.c.total * 0.5, 'impact');
     }
   }
+  if (s.game) stepGame(w, s);
+  if (s.cold) stepCold(w, s, dt);
   if (s.watch.some((q) => q.c.done)) s.watch = s.watch.filter((q) => !q.c.done);
   // Walk into her arms and that is where you are.
   if (!s.hold && s.shed < 0 && s.begun && !s.bundle && !HELPLESS.has(e.anim) && dist(p.x, p.y, e.x, e.y) < e.r * 0.8 + p.r) {
@@ -1507,7 +2317,7 @@ const oversee = (w: World, s: Smother, real: number): void => {
     s.wrap.y = arms ? e.y + 26 : p.y + 11;
   }
   // One of them always comes back for it.
-  if (s.ph === 2 && s.shed < 0 && !s.bundle && loose(w) + s.air.length === 0) {
+  if (s.ph === 2 && !s.game && s.shed < 0 && !s.bundle && loose(w) + s.air.length === 0) {
     s.lonely += dt;
     if (s.lonely > 3.2) {
       s.lonely = 0;
@@ -1531,9 +2341,13 @@ export const SMOTHER: BossDef = {
   id: 'smother', saying: 'You\'ll catch your death', band: 1, music: 'smother',
   mask: ['.######.', '########', '########', '########', '.######.'],
   start: { x: 0, y: 250 },
-  enemies: [smother, coat, greatcoat, tot, hanger, mitten, scarfend],
-  props: [smotherAir, smotherWrap, littleCoat],
+  enemies: [smother, coat, greatcoat, tot, hanger, mitten, scarfend, woolball],
+  props: [smotherAir, smotherWrap, smotherIce, smotherSnow, littleCoat],
   lines: ['You\'ll catch your death.', 'Put something round your neck.', 'You\'re not going out like that.', 'It\'s cold out. That\'s all.'],
+  leans: [
+    { id: 'catch', saying: 'You\'ll *catch* your death', about: 'She catches what you pull to her, and bowls it back harder. Have a line in its way. Then have two.' },
+    { id: 'death', saying: 'You\'ll catch your *death*', about: 'Thread left lying freezes. Frozen, it is worth far more, until she treads on it.' },
+  ],
   setup: (w, d) => {
     // There is a great deal of lint in a coat, and no reason for it all to wait its turn.
     w.nerve += 1;
@@ -1542,6 +2356,12 @@ export const SMOTHER: BossDef = {
     w.boss = { name: 'You\'ll catch your death', hp: e.hp, max: e.maxHp, phase: 0 };
     const s = fresh(e);
     STATE.set(w, s);
+    s.lean = w.n['lean'] ?? 0;
+    if (s.lean === 2) {
+      s.cold = { on: new WeakMap(), gust: null, bits: [], hard: [] };
+      w.addProp(smotherIce, 0, -5000).yank = w.addProp(smotherSnow, 0, 5000).yank = -1;
+    }
+    if (s.lean === 1) s.game = { has: true, ball: null, n: 0, goes: 0, eye: 0, hot: false, coming: null, holds: false, back: false, lane: null, over: [], passes: 0, hand: 0 };
     s.wrap = w.addProp(smotherWrap, w.player.x, w.player.y);
     s.wrap.yank = -1;
     w.hazard({ kind: 'smother-floor', x: 0, y: 0, dur: 1e9, dmg: 0 });
@@ -1553,6 +2373,8 @@ export const SMOTHER: BossDef = {
     w.hooks.push({ damage: (_w, c) => {
       if (c.ent !== e) return;
       if (s.bundle) c.amount *= 1.5;
+      if (s.game?.coming && s.game.holds && c.src !== 'prick') c.amount *= SOFT;
+      if (e.anim === 'over') c.amount *= FLOORED;
       if (w.t > TIRED.after) c.amount *= 1 + (w.t - TIRED.after) * TIRED.more;
       if (s.hold && c.src === 'cinch') s.yanked = true;
     } });
@@ -1563,6 +2385,17 @@ export const SMOTHER: BossDef = {
       c.cancel = true;
       tick(w, 'hat');
     } });
+    const cold = s.cold;
+    if (cold) w.hooks.push({
+      tally: (_w, t) => void (t.final *= RAW + FROZEN * Math.min(MOST, t.thread.strokes.reduce((n, st) => n + (iced(s, st) >= 1 ? 1 : 0), 0))),
+      pull: (_w, c, th) => {
+        const hard = th.strokes.filter((st) => iced(s, st) >= 1);
+        if (!hard.length) return;
+        for (const st of hard) shards(s, st);
+        sfx(w, 'ice', c.ax, c.ay, 0.5 + hard.length * 0.1);
+        cold.hard.push({ c, n: c.anchor.ent === e ? hard.length : 0 });
+      },
+    });
     say(w, 0);
     let ph = 0;
     while (!s.over) {
@@ -1598,6 +2431,8 @@ export const SMOTHER: BossDef = {
     e.invuln = 1e9;
     stop(e);
     e.kx = e.ky = 0;
+    // (The ball goes and sits with it. That is only a picture: see `little-coat`.)
+    if (s.game?.ball) s.game.ball.dead = true;
     // Nobody has the heart to go on with it.
     w.chalks = [];
     w.player.iframes = Math.max(w.player.iframes, 6);

@@ -2,18 +2,22 @@
 import { type Emb, Kind, Print, Weave } from '../emb.ts';
 import * as S from '../shape.ts';
 import { mix, shade, type Rgb } from '../../core/color.ts';
-import { TAU, clamp, clamp01, lerp, pointInPolygon, smoothstep } from '../../core/math.ts';
+import { TAU, clamp, clamp01, dist2, lerp, pointInPolygon, segDist2, segIntersect, smoothstep } from '../../core/math.ts';
+import { hash1 } from '../../core/rng.ts';
 import type { ArtPack } from './types.ts';
 import type { Rig } from '../../view/rigs.ts';
 import type { DrawOpts } from '../../gfx/batch.ts';
-import type { Enemy } from '../../sim/ents.ts';
+import type { Enemy, Prop } from '../../sim/ents.ts';
+import type { Stroke } from '../../sim/patterns.ts';
 import type { World } from '../../sim/world.ts';
-import { HAT, type Smother, smotherIn } from '../../content/bosses/smother.ts';
+import { HAT, LOB, type Smother, ballR, carried, iced, smotherIn } from '../../content/bosses/smother.ts';
 import { FRAY } from '../fray.ts';
+import { KITCHEN_ART } from './kitchen.ts';
 
 const BONE = 0xd9d0c0 as Rgb, INK = 0x2b2438 as Rgb, DARK = 0x17111f as Rgb;
 const WOOL = { bone: 0xcdc4b6 as Rgb, plum: 0x5f4a70 as Rgb, slate: 0x5c6f86 as Rgb, oat: 0xa9a1a8 as Rgb, oatDark: 0x716a7c as Rgb };
 const TWEED = { base: 0x434259 as Rgb, hi: 0x6f7089 as Rgb, lo: 0x2f2c43 as Rgb };
+const HALF = Math.PI / 2;
 
 // ---------------------------------------------------------------------------------------------- stitches of its own
 
@@ -385,6 +389,114 @@ const layers: Record<string, (e: Emb) => void> = {
   },
 };
 
+// ---------------------------------------------------------------------------------------------- leaning on "catch"
+
+/** Radius the ball was wound at. */
+const BALL = 24;
+const games: Record<string, (e: Emb) => void> = {
+  /** Wound by somebody who had been told to sit still: a few times one way, and then a few times another. */
+  'smother/ball': (e) => {
+    e.fabric(S.ellipse(0, 0, BALL, BALL - 0.5), { color: shade(WOOL.plum, -0.12), weave: Weave.Felt, puff: 21, lift: 1.15, shadow: 0.95 });
+    const wind = (rot: number, from: number, n: number, bow: number, c: Rgb, c2 = c): void => {
+      for (let i = 0; i < n; i++) {
+        const d = from + i * 4.1, h = Math.sqrt(Math.max(0, (BALL - 1.6) ** 2 - d * d));
+        if (h < 6) continue;
+        const p = S.xf(S.curve(S.pts(-h, d * 0.86, -h * 0.5, d + bow * 0.76, 0, d + bow, h * 0.5, d + bow * 0.76, h, d * 0.86), 5), { rot });
+        e.satinPath(p, 4.7, shade(i % 3 === 1 ? c2 : c, -0.2), { w: 2.2, gloss: 0.05, shadow: 0.5 });
+        e.stem(p, (x, y) => shade(i % 3 === 1 ? c2 : c, -((x * x + y * y) / (BALL * BALL)) * 0.13 - y * 0.0016), { w: 3.1, len: 7, gloss: 0.18, twist: 0.9, shadow: 0.3 });
+      }
+    };
+    wind(0.5, -19, 10, 4, WOOL.plum, 0x6f5880 as Rgb);
+    wind(-0.95, -20, 5, -4.5, WOOL.bone);
+    wind(1.9, -21, 4, -5, WOOL.slate, 0x6d8198 as Rgb);
+    wind(0.12, 6.5, 4, 4, WOOL.bone, WOOL.oat);
+    wind(-0.5, -4, 3, 3, 0x6f5880 as Rgb, WOOL.plum);
+    // The end of it, tucked in. It will not stay.
+    e.stem(S.curve(S.pts(7, 11, 14, 15, 21, 13, 27, 17, 31, 14)), WOOL.bone, { w: 2.6, len: 6, gloss: 0.1, shadow: 0.7 });
+  },
+  /** Both of them, and right through it. Steel, for socks. */
+  'smother/needles': (e) => {
+    for (const [a, l] of [[-0.62, 46], [0.44, 43]] as const) {
+      const c = Math.cos(a), n = Math.sin(a), at = (u: number, v = 0): [number, number] => [c * u - n * v, n * u + c * v];
+      const shaft = S.pts(...at(-l, -1.7), ...at(l - 9, -1.7), ...at(l, 0), ...at(l - 9, 1.7), ...at(-l, 1.7));
+      e.fabric(S.offset(shaft, 0.7), { color: 0x4a5468, weave: Weave.Silk, puff: 1, lift: 0.7, shadow: 0.95 });
+      e.stem([...at(-l, 0), ...at(l - 7, 0)], 0xaab4c4, { w: 2.7, len: 12, gloss: 1, twist: 0 });
+      e.line(...at(l - 9), ...at(l + 1), 0xdfe6f0, { w: 1.7, gloss: 1, shadow: 0.2 });
+      // The knob at the other end, that stops it all from coming off.
+      const k = at(-l - 2);
+      e.fabric(S.ellipse(k[0], k[1], 4.6, 4.6), { color: WOOL.bone, weave: Weave.Leather, puff: 4, lift: 1, shadow: 0.9, gloss: 0.8 });
+      e.bead(k[0] - 1, k[1] - 1.3, 1.1, 0xffffff, { shadow: 0 });
+    }
+  },
+  /** Knitted for somebody with much bigger hands, or for this. Wrist at the pivot, open, palm to us. */
+  'smother/mitt': (e) => {
+    const palm = S.blob(S.pts(-14, 2, -19, -14, -20, -32, -15, -47, 0, -54, 15, -47, 20, -32, 18, -14, 14, 2), 6), thumb = S.blob(S.pts(11, -8, 21, -16, 29, -30, 37, -31, 39, -23, 32, -10, 19, 1), 5);
+    e.fabric(thumb, { color: shade(WOOL.plum, -0.12), weave: Weave.Felt, puff: 9, lift: 1, shadow: 0.9 });
+    knit(e, S.curve(S.pts(14, -3, 25, -12, 34, -27)), 12.5, () => WOOL.plum, { cw: 4.9, rh: 4.4, w: 2.7, round: 0.22 });
+    e.fabric(palm, { color: shade(WOOL.plum, -0.12), weave: Weave.Felt, puff: 17, lift: 1.05, shadow: 0.9 });
+    knit(e, S.pts(0, -52, 0, 0), (t) => (t < 0.45 ? 13 + 25 * Math.sin((t / 0.45) * HALF) : 38 - (t - 0.45) * 17), (r) => (r % 6 < 2 ? WOOL.bone : WOOL.plum), { cw: 5, rh: 4.6, w: 2.8, round: 0.2 });
+    // Leather, where it is going to be hit. It has been hit there before.
+    const p = S.blob(S.pts(-9, -11, -13, -22, -12, -36, -2, -40, 10, -37, 13, -26, 11, -14, 2, -9), 5);
+    e.fabric(p, { color: 0x6e5b62, weave: Weave.Leather, puff: 7, lift: 1, shadow: 0.8 });
+    e.back(S.curve(S.pts(11, -31, 3, -29, -2, -21, -2, -12)), 0x453a45, { w: 1.5 });
+    e.run(S.offset(p, -2.4), 0xa89a86, { w: 1.3, closed: true });
+    rib(e, S.curve(S.pts(-15, 5, 0, 8, 15, 5)), 13, WOOL.oat, 2.2);
+  },
+};
+
+// ---------------------------------------------------------------------------------------------- leaning on "death"
+
+/** Silver, as in the Kitchen. White is chalk. */
+const RIME = (u: number): Rgb => (u < 0.5 ? mix(0xe2e9f1, 0xb4c4d8, u * 2) : mix(0xb4c4d8, 0x8395b4, u * 2 - 1));
+const icicle = (e: Emb, x: number, y: number, l: number, wd: number, a = HALF): void => {
+  const q = S.leaf(x, y, l, wd, a, 0.14);
+  e.fabric(S.offset(q, 0.6), { color: 0x5b6d92, weave: Weave.Silk, puff: 1, lift: 0.5, shadow: 0.7 });
+  e.satin(q, (px, py, r) => mix(0xe6eef7, 0x86a6cc, clamp01((Math.hypot(px - x, py - y) / l) * 0.95 + (r - 0.5) * 0.4)), a + 0.25, { w: 1.2, gloss: 1, shadow: 0.1 });
+};
+const colds: Record<string, (e: Emb) => void> = {
+  /** What grows on a washing line overnight: needles, on both sides, and the line still to be seen between them. */
+  'smother/hoar': (e) => {
+    for (const sd of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = -14 + i * 2.5 + (e.rnd() - 0.5) * 1.6, l = 3.6 + e.rnd() * 5.4, a = sd * (HALF - 0.5 - e.rnd() * 0.5), qx = x + Math.cos(a) * l, qy = sd * 1.7 + Math.sin(a) * l;
+        e.line(x, sd * 1.7, qx, qy, RIME(e.rnd() * 0.75), { w: 1.3, gloss: 1, shadow: 0.35 });
+        if (l > 6) for (const d of [-0.8, 0.8]) e.line(lerp(x, qx, 0.55), lerp(sd * 1.7, qy, 0.55), lerp(x, qx, 0.55) + Math.cos(a + d) * 2.6, lerp(sd * 1.7, qy, 0.55) + Math.sin(a + d) * 2.6, RIME(0.3 + e.rnd() * 0.5), { w: 0.95, gloss: 1, shadow: 0.15 });
+      }
+      e.back(S.pts(-15, sd * 2, 15, sd * 2), RIME(0.15), { w: 1.5, len: 5, gloss: 1, shadow: 0.4 });
+    }
+  },
+  /** Hanging off the edge of something: a few together, and no two of them the same age. */
+  'smother/icicles': (e) => {
+    for (const [x, l, wd, a] of [[-15, 9, 3.6, 0.03], [-9.5, 21, 4.8, -0.02], [-4, 6, 3.2, 0], [1, 30, 5.4, 0.01], [6.5, 13, 4.2, -0.03], [12, 5, 3, 0], [15.5, 17, 4.4, 0.02]] as const) icicle(e, x, -1, l, wd, HALF + a);
+    for (let i = 0; i < 9; i++) e.knot(-17 + i * 4.2 + e.rnd() * 1.4, -1 + e.rnd() * 1.6, 1.3 + e.rnd() * 0.7, RIME(e.rnd() * 0.4), { shadow: 0.3, gloss: 0.9 });
+  },
+  /** Snow, where it has been let lie. */
+  'smother/snow': (e) => {
+    const b = S.blob(S.pts(-31, 3, -27, -5, -17, -10, -4, -9, 8, -13, 20, -9, 29, -4, 32, 3, 20, 5, 9, 8, -2, 5, -14, 8, -24, 5), 6);
+    e.fabric(b, { color: 0xdfe7f1, weave: Weave.Felt, puff: 9, lift: 1.15, shadow: 0.5, pitch: 1.5 });
+    e.paint(S.offset(b, -0.8), (x, y, r) => mix(0xf6f8fc, 0xbccade, clamp01((y + 11) / 20 + Math.abs(x) / 90 + (r - 0.5) * 0.3)), (x) => 0.1 + x * 0.008, { w: 2.1, len: 6.4, gloss: 0.5, shadow: 0.2 });
+    for (let i = 0; i < 7; i++) e.knot(-24 + i * 8 + e.rnd() * 3, -3 - e.rnd() * 5, 1 + e.rnd() * 0.6, 0xffffff, { shadow: 0.1, gloss: 1 });
+  },
+  'smother/flake': (e) => {
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI + 0.26, c = Math.cos(a), n = Math.sin(a);
+      e.line(-c * 9, -n * 9, c * 9, n * 9, RIME(0.05), { w: 1.8, gloss: 1, shadow: 0.35 });
+      for (const sd of [-1, 1]) for (const d of [-0.9, 0.9]) e.line(c * 5 * sd, n * 5 * sd, c * 5 * sd + Math.cos(a + d) * 3.6 * sd, n * 5 * sd + Math.sin(a + d) * 3.6 * sd, RIME(0.3), { w: 1.4, gloss: 1, shadow: 0.2 });
+    }
+    e.knot(0, 0, 1.5, 0xf4f8fd, { shadow: 0.2 });
+  },
+  /** One row of what she is stuck in: it has come up round her out of the floor. */
+  'smother/rind': (e) => {
+    for (const [x, a, l, wd] of [[-12, -2.35, 21, 8], [12, -0.8, 19, 7.6], [-6.4, -1.86, 30, 9.6], [6.6, -1.2, 26, 9], [0.4, -1.52, 18, 9]] as const) {
+      const q = S.leaf(x, 7, l, wd, a, 0.3), c = Math.cos(a), n = Math.sin(a);
+      e.fabric(S.offset(q, 0.9), { color: 0x4d6290, weave: Weave.Silk, puff: 1.5, lift: 0.7, shadow: 0.85, gloss: 1 });
+      // One face to the light, and one not.
+      e.satin(q, (px, py, r) => mix((px - x) * -n + (py - 7) * c > 0 ? 0x6f97c9 : 0xcfe0f2, 0xa9c6e4, clamp01(((px - x) * c + (py - 7) * n) / l) * 0.5 + r * 0.12), a, { w: 1.5, len: 9, gloss: 1, shadow: 0.1 });
+      e.line(x + c * 2, 7 + n * 2, x + c * l * 0.92, 7 + n * l * 0.92, 0xffffff, { w: 1.1, gloss: 1, shadow: 0 });
+    }
+  },
+};
+
 // ---------------------------------------------------------------------------------------------- loose clothes
 
 interface Cut { cloth: import('../emb.ts').FabricOpts; seam: Rgb; trim: (e: Emb) => void; colors: Rgb[] }
@@ -564,8 +676,11 @@ interface Pose {
   /** Where the face is pointing. */
   fx: number;
   fy: number;
+  /** Mittens: 0 hanging off the end of the arm, 1 held up with the palms to us. */
+  m: number;
+  x: number;
 }
-const REST: Pose = { y: 0, lean: 0, sx: 1, sy: 1, l: 0.2, r: 0.2, kl: 1, kr: 1, open: 0.14, hat: 0, fx: 0, fy: 0 };
+const REST: Pose = { y: 0, lean: 0, sx: 1, sy: 1, l: 0.2, r: 0.2, kl: 1, kr: 1, open: 0.14, hat: 0, fx: 0, fy: 0, m: 0, x: 0 };
 type Eyes = 'open' | 'shut' | 'wide' | 'cross' | 'none' | 'narrow';
 
 interface View {
@@ -579,7 +694,7 @@ interface View {
   blink: number;
 }
 const VIEWS = new WeakMap<object, View>();
-const zero = (): Pose => ({ y: 0, lean: 0, sx: 0, sy: 0, l: 0, r: 0, kl: 0, kr: 0, open: 0, hat: 0, fx: 0, fy: 0 });
+const zero = (): Pose => ({ y: 0, lean: 0, sx: 0, sy: 0, l: 0, r: 0, kl: 0, kr: 0, open: 0, hat: 0, fx: 0, fy: 0, m: 0, x: 0 });
 
 const settle = (key: Enemy, want: Pose, t: number, k = 190, c = 17): View => {
   let q = VIEWS.get(key);
@@ -630,8 +745,8 @@ const mood = (e: Enemy, s: Smother | undefined, t: number): { p: Pose; eyes: Eye
   p.sy = 1 + wob(t, f, 0.014);
   p.sx = 1 - wob(t, f, 0.01);
   switch (e.anim) {
-    case 'pile': p.sy = 0.4; p.sx = 1.24; arms(0.9); p.kl = p.kr = 0.7; p.hat = -16; eyes = T > 0.72 ? 'narrow' : 'none'; p.open = 0.3; break;
-    case 'rise': p.sy = 1.06; p.sx = 0.96; arms(0.7); eyes = 'wide'; p.hat = 6; break;
+    case 'pile': p.m = 0.5; p.sy = 0.4; p.sx = 1.24; arms(0.9); p.kl = p.kr = 0.7; p.hat = -16; eyes = T > 0.72 ? 'narrow' : 'none'; p.open = 0.3; break;
+    case 'rise': p.sy = 1.06; p.sx = 0.96; arms(s?.game ? 3.15 : 0.7); p.m = 1; eyes = 'wide'; p.hat = 6; break;
     case 'walk': {
       const w = heavy ? 4.4 : 7, g = Math.sin(t * w);
       p.lean = g * (heavy ? 0.055 : 0.075);
@@ -685,26 +800,64 @@ const mood = (e: Enemy, s: Smother | undefined, t: number): { p: Pose; eyes: Eye
     case 'haul': { const w = clamp01(T / 0.5); p.lean = -side * (0.1 + 0.24 * w); arms(1.2 + wob(t, 21, 0.1)); p.sy = 0.95; shake = 0.5; eyes = 'narrow'; break; }
     case 'trip': p.lean = side * 1.2; arms(2.2); p.y = -8; eyes = 'wide'; break;
     case 'down': p.lean = side * (1.45 + Math.sin(T * 8) * 0.06 * Math.exp(-T)); p.y = 6; arms(1.5 + wob(t, 5, 0.12), 1.7 - wob(t, 5, 0.12)); shake = 0; eyes = 'cross'; break;
+    // ---- leaning on "catch"
+    case 'keep': {
+      // From one foot to the other. Hands up.
+      const g = Math.sin(t * (heavy ? 6.2 : 8)), v = clamp01(T * 5);
+      p.lean = g * 0.07; p.y = -Math.abs(g) * 5; p.sy = 0.955; p.sx = 1.02; arms(0.2 + (1.45 + g * 0.14) * v, 0.2 + (1.45 - g * 0.14) * v); p.open = 0.3; p.m = v; eyes = 'wide'; break;
+    }
+    case 'snatch': arms(2.75); p.m = 1; p.sy = 1.07; p.sx = 0.96; p.y = -6; p.hat = 5; p.open = 0.34; eyes = 'wide'; break;
+    case 'got': arms(3.2); p.m = 1; p.sy = 0.93 + clamp01(T * 5) * 0.12; p.lean = -side * 0.15 * Math.exp(-T * 6); p.hat = 6; p.open = 0.3; eyes = T < 0.12 ? 'shut' : 'wide'; break;
+    case 'aim': { const v = smoothstep(0, 0.3, T); lead(lerp(3.1, -0.7, v), lerp(3.1, 1.9, v)); p.m = 1 - v; p.lean = -side * 0.17 * v; p.sy = 1.02 - 0.05 * v; p.y = -3 * v; eyes = 'narrow'; break; }
+    case 'bowl': { const v = Math.exp(-T * 2.2); lead(1.25 * v + 0.25, -0.75 * v + 0.2); p.lean = side * 0.24 * v; p.sy = 1 - 0.12 * v; p.sx = 1 + 0.06 * v; p.hat = -4; eyes = 'narrow'; break; }
+    case 'windup': arms(0.95 + wob(t, 21, 0.4), 0.95 + Math.cos(t * 21) * 0.4); p.kl = p.kr = 0.7; p.m = 0.6; p.lean = wob(t, 10.5, 0.03); p.fy += 2; eyes = 'narrow'; break;
+    case 'watch': {
+      // It goes from one of them to the other, and so do her eyes.
+      const b = s?.game?.ball, dx = b ? b.x - e.x : 0, dy = b ? b.y - e.y : 1, d = Math.hypot(dx, dy) || 1;
+      arms(0.55 + wob(t, 9, 0.12), 0.55 - wob(t, 9, 0.12)); p.y = -Math.abs(Math.sin(t * 9)) * 4; if (b) (p.fx = (dx / d) * 5), (p.fy = (dy / d) * 3), (p.lean = (dx / d) * 0.08); eyes = 'wide'; break;
+    }
+    // Down on her heels, and only looking at one thing.
+    case 'poise': { const v = clamp01(T * 5); p.sy = 1 - 0.2 * v; p.sx = 1 + 0.11 * v; p.lean = -side * 0.14 * v; arms(0.2 + 0.85 * v + wob(t, 26, 0.05)); p.m = v; p.hat = -4 * v; shake = 0.45; eyes = 'narrow'; break; }
+    // Full length, whichever way that is.
+    case 'dive':
+    case 'flop': {
+      const v = e.anim === 'dive' ? 1 - Math.exp(-T * 18) : 1, l = look + HALF, u = Math.exp(-T * 7);
+      p.lean = clamp(Math.atan2(Math.sin(l), Math.cos(l)), -2.4, 2.4) * v; p.x = -Math.cos(look) * 92 * v; p.y = -Math.sin(look) * 70 * v - (e.anim === 'dive' ? 16 * v : 0); arms(2.95 + wob(t, 7, 0.05)); p.m = 1; p.open = 0.4; p.hat = 9; p.sy = e.anim === 'dive' ? 1.07 : 1 - 0.1 * u; eyes = e.anim === 'flop' && T < 0.22 ? 'shut' : 'wide'; break;
+    }
+    // On her back, with her boots in the air.
+    case 'over': { const u = 1 - Math.exp(-T * 9); p.lean = -side * (small ? 1.4 : 1.22) * u + Math.sin(T * 11) * 0.09 * Math.exp(-T * 2.2); arms(1.7 + wob(t, 6, 0.2), 1.5 - wob(t, 5, 0.2)); p.y = -Math.sin(clamp01(T / 0.22) * Math.PI) * 16; p.open = 0.5; p.hat = 5; p.sy = 0.97; eyes = 'cross'; shake = 0; break; }
+    case 'beg': { const g = Math.sin(t * 15); arms(2.3 + g * 0.3, 2.3 - g * 0.3); p.y = -Math.abs(g) * 6; p.lean = g * 0.06; eyes = 'wide'; break; }
+    // ---- leaning on "death"
+    case 'ahh': {
+      // Up, and up, and for a moment nothing at all.
+      const v = smoothstep(0, 0.6, T), hush = T > 0.62 ? 0 : 1;
+      arms(-0.6 + v * 1.3, -0.6 + v * 1.3); p.kl = p.kr = 0.8; p.lean = -side * 0.15 * v; p.sy = 1 + 0.11 * v; p.sx = 1 - 0.04 * v; p.y = -6 * v; p.hat = 7 * v; p.fy = -4 * v; p.open = 0.14 + 0.3 * v; shake = (0.3 + v * 0.7) * hush; eyes = T < 0.12 ? 'narrow' : 'shut'; break;
+    }
+    case 'choo': { const v = Math.exp(-T * 4.5); p.lean = side * 0.34 * v; p.sy = 1 - 0.24 * v; p.sx = 1 + 0.13 * v; p.y = 5 * v; arms(0.3 + 1.1 * v, 0.3 + 1.1 * v); p.hat = 34 * v; p.open = 0.2 + 0.6 * v; eyes = T < 0.3 ? 'shut' : 'wide'; break; }
+    case 'stamp': { const v = clamp01(T * 3), g = Math.sin(T * 15); arms(-0.62); p.kl = p.kr = 0.9; p.lean = g * 0.09 * v; p.y = -Math.abs(g) * 9 * v; p.sy = 1 - 0.03 * v; shake = 0.35; eyes = 'narrow'; break; }
+    case 'stamped': { const v = Math.exp(-T * 9); arms(-0.4); p.sy = 1 - 0.15 * v; p.sx = 1 + 0.09 * v; p.y = 4 * v; p.hat = 12 * v; eyes = 'narrow'; break; }
+    // Not a muscle.
+    case 'stiff': arms(0.95, 0.7); p.sy = 1.04; p.sx = 0.96; p.lean = -side * 0.05; p.hat = 3; eyes = 'wide'; shake = 0; break;
     // Somebody has put a coat round it. It stops.
     case 'warm': arms(-0.6); shake = T < 0.35 ? 0.5 : 0; p.sy = 1 + wob(t, 1.9, 0.012); p.lean = wob(t, 1.3, 0.025); eyes = T < 0.3 ? 'wide' : 'shut'; break;
     default: break;
   }
+  // Arms round herself, and going at it like a sewing machine.
+  if (s?.cold && (e.anim === 'walk' || e.anim === 'rest' || e.anim === 'scurry')) arms(-0.62 + wob(t, 23, 0.05), -0.62 - wob(t, 23, 0.05)), (p.kl = p.kr = 0.9), (p.sy *= 0.97), (shake = 0.5);
   return { p, eyes, shake };
 };
 
 /** Draws the eyes in their dark. Blinks, widens, screws them up. */
-const face = (g: Rig, q: View, x: number, y: number, rot: number, eyes: Eyes, gap: number, size: number): void => {
+const face = (g: Rig, q: View, x: number, y: number, rot: number, eyes: Eyes, gap: number, size: number, laid = false): void => {
   if (eyes === 'none') return;
-  const blink = q.blink < 0 ? Math.max(0.08, Math.abs(q.blink + 0.065) / 0.065) : 1;
+  const blink = q.blink < 0 ? Math.max(0.08, Math.abs(q.blink + 0.065) / 0.065) : 1, c = laid ? Math.cos(rot) : 1, n = laid ? Math.sin(rot) : rot;
   for (const sd of [-1, 1]) {
-    const ex = x + sd * gap + q.p.fx, ey = y + q.p.fy + sd * gap * rot;
+    const ex = x + sd * gap * c + q.p.fx, ey = y + q.p.fy + sd * gap * n;
     if (eyes === 'shut') g.part('smother/lid', ex, ey, rot, size, size, { glow: 0.5 });
     else if (eyes === 'cross') g.part('smother/cross', ex, ey, rot, size * 0.9, size * 0.9, { glow: 0.4 });
     else g.part('smother/eye', ex, ey, rot, size * (eyes === 'wide' ? 1.16 : 1), size * (eyes === 'wide' ? 1.2 : eyes === 'narrow' ? 0.52 : 1) * blink, { glow: 0.45 });
   }
 };
-
-const HALF = Math.PI / 2;
 
 /** Has she somebody in her arms? Then the arms are drawn in front of whoever it is, by `drawEmbrace`. */
 const hugging = (e: Enemy, s: Smother | undefined): boolean => !!s && s.hug >= 0 && s.ph < 2 && e.anim === 'hug';
@@ -720,20 +873,51 @@ const drawEmbrace = (g: Rig, e: Enemy, s: Smother, dy: number): void => {
   }
 };
 
+/** The ball, with whatever it has gone over looking out of it. (Or `only` that, if the ball is somewhere else.) */
+const drawBall = (g: Rig, x: number, y: number, rot: number, k: number, n: number, needles = true, only = false): void => {
+  if (needles && !only) g.part('smother/needles', x, y, rot, 0.5 + k * 0.52);
+  const r = BALL * (only ? 0.55 : 0.86) * k;
+  for (let i = 0; i < Math.min(7, n); i++) {
+    const a = rot + i * 2.4;
+    g.part('lint/body', x + Math.cos(a) * r, y + Math.sin(a) * r, a + HALF, 0.6 * Math.max(0.8, k));
+  }
+  if (!only) g.part('smother/ball', x, y, rot, k);
+};
+const inHand = (s: Smother): number => ballR(s.game!) / BALL;
+const ALOFT = new Set(['pile', 'rise', 'got', 'aim', 'flop']);
+/** Where she has it, in body units: over her head, or against her chest; or in the one hand, on its way round behind. */
+const held = (e: Enemy, p: Pose, k: number): [number, number] => {
+  const T = e.animT, sd = Math.cos(e.face) < 0 ? -1 : 1;
+  if (e.anim === 'pile') return [0, -176];
+  if (e.anim === 'aim') {
+    const v = smoothstep(0, 0.3, T), a = HALF + sd * (sd > 0 ? p.l : p.r);
+    return [lerp(0, -sd * 60 * k + Math.cos(a) * 112 * k, v), lerp(-246 * k, -104 * k + Math.sin(a) * 112 * k, v)];
+  }
+  if (e.anim === 'flop') return [0, -232 * k];
+  if (e.anim === 'rise' || e.anim === 'got') return [0, (-246 + 16 * Math.exp(-T * 7)) * k];
+  return [0, -64 * k];
+};
+
+/** Off her feet, and they have come along. */
+const LAID = new Set(['over', 'dive', 'flop']);
+
 /** The heap. */
 const drawHeap = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void => {
   const m = mood(e, s, t), q = settle(e, m.p, t, 150, 15), p = q.p;
   const jx = m.shake * Math.sin(t * 61) * 1.6, jy = m.shake * Math.cos(t * 53) * 1.2;
   const K = 0.88, F = e.r * 0.56, lean = p.lean, sx = p.sx * K, sy = p.sy * K;
   // Everything hangs off a point on the leaning body: (u, v) in body units.
-  const at = (u: number, v: number, l = lean): [number, number] => [(u * Math.cos(l) - v * Math.sin(l)) * sx + jx, (u * Math.sin(l) + v * Math.cos(l)) * sy + p.y + jy + F];
+  const at = (u: number, v: number, l = lean): [number, number] => [(u * Math.cos(l) - v * Math.sin(l)) * sx + p.x + jx, (u * Math.sin(l) + v * Math.cos(l)) * sy + p.y + jy + F];
   const put = (n: string, u: number, v: number, rot = 0, kx = 1, ky = 1, extra?: DrawOpts): void => {
     const c = at(u, v);
     g.part(n, c[0], c[1], rot + lean, kx * sx, ky * sy, extra);
   };
-  const step = e.anim === 'walk' ? Math.sin(t * 4.4) : 0;
-  g.part('smother/boot', -16, F + 3 - Math.max(0, step) * 8, step * 0.12, -1, 1);
-  g.part('smother/boot', 16, F + 3 - Math.max(0, -step) * 8, step * 0.12, 1, 1);
+  const step = e.anim === 'walk' ? Math.sin(t * 4.4) : e.anim === 'keep' ? Math.sin(t * 6.2) : 0, over = LAID.has(e.anim), game = s?.game;
+  if (over) for (const sd of [-1, 1]) put('smother/boot', sd * 17, 6 + wob(t, 8, 4) * sd, wob(t, 8, 0.25), sd, 1);
+  else {
+    g.part('smother/boot', -16, F + 3 - Math.max(0, step) * 8, step * 0.12, -1, 1);
+    g.part('smother/boot', 16, F + 3 - Math.max(0, -step) * 8, step * 0.12, 1, 1);
+  }
   // Spare sleeves, waving about behind on their own account.
   const fl = q.lag * 2.4;
   put('smother/flapA', -64, -96, Math.PI + 0.62 + fl + wob(t, 2.3, 0.08), 1, -1);
@@ -746,8 +930,13 @@ const drawHeap = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void => 
   put('smother/belly', 0, -9);
   // Arms go behind the lapels when they are up, in front when they are down, and across when there is somebody in them.
   const arm = (left: boolean): void => {
-    const a = left ? p.l : p.r, up = smoothstep(0.6, 1.5, a), sd = left ? -1 : 1;
-    put('smother/sleeve', sd * (72 - up * 10), -101 - up * 3, HALF - sd * a, left ? p.kl : p.kr, sd);
+    const a = left ? p.l : p.r, up = smoothstep(0.6, 1.5, a), sd = left ? -1 : 1, u = sd * (72 - up * 10), v = -101 - up * 3, k = left ? p.kl : p.kr, rot = HALF - sd * a;
+    put('smother/sleeve', u, v, rot, k, sd);
+    if (game) put('smother/mitt', u + Math.cos(rot) * 82 * k, v + Math.sin(rot) * 82, sd * lerp(Math.PI - a, 0.3 + (a - 1.4) * -0.35, p.m), -sd * 1.04, 1.04);
+  };
+  const ball = (): void => {
+    const h = held(e, p, 1), c = at(h[0], h[1]);
+    drawBall(g, c[0], c[1], lean + wob(t, 3, 0.08), inHand(s!), game!.n, true, !!game!.ball);
   };
   if (p.l > 0.95) arm(true);
   if (p.r > 0.95) arm(false);
@@ -755,11 +944,14 @@ const drawHeap = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void => 
   put('smother/panel', 57, -108, -p.open + q.lag * 0.4, 1, 0.9);
   if (p.l > -0.25 && p.l <= 0.95) arm(true);
   if (p.r > -0.25 && p.r <= 0.95) arm(false);
+  if (s?.cold) for (const [u, v, k] of [[-62, -4, 0.95], [-24, 1, -0.7], [37, -1, 0.85], [71, -7, -0.6]] as const) put('smother/icicles', u, v, -lean * 0.8, k, Math.abs(k));
   put('smother/cardi', 0, -98, q.lag * 0.3);
+  if (s?.cold) for (const sd of [-1, 1]) put('smother/snow', sd * 53, -113, sd * 0.34 + q.lag * 0.3, sd * 0.92, 0.9);
   put('smother/gap', 0, -138);
   const f = at(0, -140);
-  face(g, q, f[0], f[1], lean, m.eyes, 13, 1.06);
+  face(g, q, f[0], f[1], lean, m.eyes, 13, 1.06, over);
   put('smother/muffler', 0, -116, 0, 1.04, 1.04);
+  if (game?.has && !ALOFT.has(e.anim)) ball();
   if (!hugging(e, s)) {
     if (p.l <= -0.25) arm(true);
     if (p.r <= -0.25) arm(false);
@@ -774,6 +966,12 @@ const drawHeap = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void => 
   g.part('smother/bobble', h1[0], h1[1], r1 * 1.1, sx * 0.96, sy * 0.86);
   g.part('smother/trilby', h2[0], h2[1], r2 * 1.3 - 0.09, sx * 0.84, sy * 0.84);
   g.part('smother/bonnet', h3[0], h3[1], r3 * 1.6 + 0.16, sx * 0.86, sy * 0.86);
+  if (s?.cold) for (const [h, r, u, v, k] of [[h2, r2, -13, -7, 0.52], [h3, r3, 1, -15, 0.3]] as const) g.part('smother/snow', h[0] + (u * Math.cos(r) - v * Math.sin(r)) * sx, h[1] + (u * Math.sin(r) + v * Math.cos(r)) * sy, r, k * sx, k * sy);
+  if (game?.has && ALOFT.has(e.anim)) ball();
+  if (game && e.anim === 'windup') {
+    const c = at(0, -62);
+    drawBall(g, c[0], c[1], t * 9, 0.25 + clamp01(e.animT / 0.8) * 0.55, 0);
+  }
 };
 
 // ---------------------------------------------------------------------------------------------- string, drawn
@@ -844,20 +1042,23 @@ const frame = (e: Enemy, m: { shake: number }, q: View, K: number, t: number, fo
   const p = q.p, jx = m.shake * Math.sin(t * 61) * 1.6, jy = m.shake * Math.cos(t * 53) * 1.1, sx = p.sx * K, sy = p.sy * K, F = e.r * foot;
   return {
     sx, sy, F,
-    at: (u: number, v: number, l = p.lean): [number, number] => [(u * Math.cos(l) - v * Math.sin(l)) * sx + jx, (u * Math.sin(l) + v * Math.cos(l)) * sy + p.y + jy + F],
+    at: (u: number, v: number, l = p.lean): [number, number] => [(u * Math.cos(l) - v * Math.sin(l)) * sx + p.x + jx, (u * Math.sin(l) + v * Math.cos(l)) * sy + p.y + jy + F],
   };
 };
 
 /** The jumper: thinner than you thought, and the arms are miles too long. */
 const drawJumper = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void => {
-  const m = mood(e, s, t), q = settle(e, m.p, t, 190, 15), p = q.p, c = frame(e, m, q, 0.9, t, 0.62), lean = p.lean, pull = e.anim === 'overhead' ? p.open : 0;
+  const m = mood(e, s, t), q = settle(e, m.p, t, 190, 15), p = q.p, c = frame(e, m, q, 0.9, t, 0.62), lean = p.lean, pull = e.anim === 'overhead' ? p.open : 0, game = s?.game;
   const put = (n: string, u: number, v: number, rot = 0, kx = 1, ky = 1, extra?: DrawOpts): void => {
     const o = c.at(u, v);
     g.part(n, o[0], o[1], rot + lean, kx * c.sx, ky * c.sy, extra);
   };
-  const step = e.anim === 'walk' ? Math.sin(t * 7) : 0;
-  g.part('smother/boot', -14, c.F + 3 - Math.max(0, step) * 9, step * 0.16, -1, 1);
-  g.part('smother/boot', 14, c.F + 3 - Math.max(0, -step) * 9, step * 0.16, 1, 1);
+  const step = e.anim === 'walk' ? Math.sin(t * 7) : e.anim === 'keep' ? Math.sin(t * 8) : 0;
+  if (LAID.has(e.anim)) for (const sd of [-1, 1]) put('smother/boot', sd * 14, 6 + wob(t, 8, 4) * sd, wob(t, 8, 0.25), sd, 1);
+  else {
+    g.part('smother/boot', -14, c.F + 3 - Math.max(0, step) * 9, step * 0.16, -1, 1);
+    g.part('smother/boot', 14, c.F + 3 - Math.max(0, -step) * 9, step * 0.16, 1, 1);
+  }
   // The jumper goes up over her head and stays there.
   const lift = -44 * pull;
   if (pull > 0.05) put('smother/little', 0, -10, 0, 1.12, 1.1);
@@ -878,22 +1079,39 @@ const drawJumper = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void =
   if (pull < 0.25) {
     put('smother/gap', 0, -121, 0, 0.92, 0.92);
     const f = c.at(0, -124);
-    face(g, q, f[0], f[1], lean, m.eyes, 11.5, 0.98);
+    face(g, q, f[0], f[1], lean, m.eyes, 11.5, 0.98, LAID.has(e.anim));
+  }
+  if (s?.cold) {
+    for (const [u, k] of [[-31, 0.72], [26, -0.86]] as const) put('smother/icicles', u, -13 + lift, -lean * 0.8, k, Math.abs(k) * 0.9);
+    for (const sd of [-1, 1]) put('smother/snow', sd * 27, -91 + lift, sd * 0.3, sd * 0.56, 0.62);
   }
   put('smother/rollneck', 0, -103 + lift);
   if (pull < 0.25) put('smother/muffler', 0, -99, 0.05, 0.86, 0.72);
+  const ball = (k = 1, h = held(e, p, 0.8), rot = lean + wob(t, 3, 0.08)): void => {
+    const o = c.at(h[0], h[1]);
+    drawBall(g, o[0], o[1], rot, k * (game!.has ? inHand(s!) : 1), game!.n, true, !!game!.ball);
+  };
+  if (game?.has && !carried(s!) && !ALOFT.has(e.anim)) ball();
   if (p.l <= -0.25) arm(true);
   if (p.r <= -0.25) arm(false);
   const r1 = lean + (q.lag - lean) * 1.3, h = c.at(0, -136 - p.hat * 0.5 + lift * 0.9, r1);
   g.part('smother/bobble', h[0], h[1], r1 * 1.2, c.sx * 0.94, c.sy * 0.9);
+  if (s?.cold) g.part('smother/snow', h[0] - 14 * c.sx + Math.sin(r1) * 26, h[1] - 25 * c.sy, r1 * 1.2 - 0.5, 0.42, 0.5);
   if (e.anim === 'offer') {
     const o = c.at(0, -168 - Math.min(1, e.animT * 7) * 12);
     drawCoat(g, e.n['coat'] ?? 0, o[0], o[1], lean + Math.sin(t * 17) * 0.06, 1.04, { l: 0.2, r: 0.2 });
   }
+  if (game?.has && !carried(s!) && ALOFT.has(e.anim)) ball();
+  if (game && e.anim === 'windup') ball(0.25 + clamp01(e.animT / 0.8) * 0.55, [0, -52], t * 9);
   // Mittens, on a string that goes up one sleeve and down the other.
   if (s) for (const i of [0, 1] as const) {
     const o = s.hands.m[i], w = cuffs[i];
     if (!o || o.dead || !w) continue;
+    if (o.hidden && game && p.m > 0.05) {
+      const sd = i ? 1 : -1, a = i ? p.r : p.l;
+      g.part(mittOf(o), w[0], w[1], lean + sd * lerp(Math.PI - a, 0.3 + (a - 1.4) * -0.35, p.m), -sd * 1.3, 1.3);
+      continue;
+    }
     if (o.hidden) {
       const sd = i ? 1 : -1, sway = q.lag * 1.4 + Math.sin(t * 2.6 + i * 2) * 0.12, x1 = w[0] + Math.sin(sway) * 13, y1 = w[1] + 13;
       cord(g, w[0], w[1], x1, y1, 0);
@@ -907,7 +1125,9 @@ const drawJumper = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void =
 
 /** The little coat. It is empty; it always was. */
 const drawLittle = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void => {
-  const m = mood(e, s, t), q = settle(e, m.p, t, 260, 15), p = q.p, c = frame(e, m, q, 1.02, t, 0.66), lean = p.lean, a = e.anim, flat = a === 'down' || a === 'trip';
+  const m = mood(e, s, t), hug = !!s?.game?.has && e.anim !== 'crouch';
+  if (hug) (m.p.l = -0.66 + wob(t, 19, 0.06)), (m.p.r = -0.66 - wob(t, 19, 0.06));
+  const q = settle(e, m.p, t, 260, 15), p = q.p, c = frame(e, m, q, 1.02, t, 0.66), lean = p.lean, a = e.anim, flat = a === 'down' || a === 'trip' || a === 'over';
   const put = (n: string, u: number, v: number, rot = 0, kx = 1, ky = 1, extra?: DrawOpts): void => {
     const o = c.at(u, v);
     g.part(n, o[0], o[1], rot + lean, kx * c.sx, ky * c.sy, extra);
@@ -933,6 +1153,15 @@ const drawLittle = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void =
   const f = c.at(0, -62.5);
   face(g, q, f[0], f[1], lean, m.eyes, 6.6, 0.74);
   put('smother/little', 0, -1);
+  if (s?.cold) {
+    for (const [u, k] of [[-14, 0.5], [13, -0.58]] as const) put('smother/icicles', u, -5, -lean * 0.8, k, Math.abs(k) * 0.8);
+    for (const sd of [-1, 1]) put('smother/snow', sd * 12, -50, sd * 0.3, sd * 0.32, 0.4);
+  }
+  if (s?.game && (s.game.has || a === 'windup')) {
+    // In front of it, mostly, and it can just about see over.
+    const sd = Math.cos(e.face) < 0 ? -1 : 1, low = a === 'crouch', o = c.at(low ? -sd * 24 : 0, low ? -14 : -19);
+    drawBall(g, o[0], o[1], a === 'windup' ? t * 9 : lean + (low ? -sd * 1.4 : 0), a === 'windup' ? 0.2 + clamp01(e.animT / 0.6) * 0.6 : inHand(s), s.game.n);
+  }
   if (a !== 'hug') {
     if (p.l <= 0.95) arm(true);
     if (p.r <= 0.95) arm(false);
@@ -1078,8 +1307,11 @@ const rigMitten = (g: Rig, e: Enemy, t: number, w: World): void => {
   else if (h && e.anim === 'help') { const o = h.m[side > 0 ? 0 : 1]; rot = o ? toward(o.x, o.y) + Math.sin(t * 22) * 0.16 : 0; z = 18; }
   else if (e.anim === 'limp') { rot = Math.PI * 0.5 * side; z = 0; sy = 0.92; }
   g.part(nm, 0, 9 - z, rot, k * side, k * sy);
+  if (s && carried(s) === e) drawBall(g, 0, -z - 14, Math.sin(t * 11) * 0.2, inHand(s), s.game!.n);
 };
 
+/** On a white night the little coat's wool had better be another colour: there is quite enough white about that is yours. */
+const PLUM = { r: 0.54, g: 0.42, b: 0.6 };
 /** Turns of wool on the doll, a coat over her head, a hat she did not ask for. */
 const drawWrap = (g: Rig, t: number, w: World): void => {
   const s = smotherIn(w), p = w.player;
@@ -1095,14 +1327,15 @@ const drawWrap = (g: Rig, t: number, w: World): void => {
       if (h.big) drawGreat(g, q[0], q[1] + 2, q[2] + j, 0.42, { l: -0.9 + j, r: -0.9 - j, open: 0.1 });
       else drawCoat(g, h.v, q[0], q[1], q[2] + j, 0.98, { l: -0.8 + j * 3, r: -0.8 - j * 3 });
     }
-    const n = Math.max(0, h.coils), gap = Math.min(6.4, 30 / Math.max(1, n)), wool = h.by === 'wool';
+    const n = Math.max(0, h.coils), ice = h.by === 'ice', gap = ice ? 7.5 : Math.min(6.4, 30 / Math.max(1, n)), coil = ice ? 'smother/rind' : h.by === 'wool' ? 'smother/coilwool' : 'smother/coil';
     for (let i = 0; i < n; i++) {
-      const q = spot(2 + i * gap), tw = Math.sin(t * 16 + i * 1.7) * 0.07 + (i & 1 ? 0.09 : -0.09);
-      g.part(wool ? 'smother/coilwool' : 'smother/coil', q[0] + Math.sin(t * 16 + i) * 0.5, q[1], q[2] + tw, 0.98 + (i === n - 1 ? h.pop * 0.12 : 0));
+      const q = spot(2 + i * gap), tw = Math.sin(t * 16 + i * 1.7) * (ice ? 0.02 : 0.07) + (i & 1 ? 0.09 : -0.09);
+      if (ice) g.part(coil, q[0], q[1] + 2, q[2] + tw, (i & 1 ? -1 : 1) * (1.16 - i * 0.16), 1.1 - i * 0.1, { a: 0.9 });
+      else g.part(coil, q[0] + Math.sin(t * 16 + i) * 0.5, q[1], q[2] + tw, 0.98 + (i === n - 1 ? h.pop * 0.12 : 0), undefined, s.cold && h.by === 'wool' ? PLUM : undefined);
     }
     if (h.pop > 0.02) {
       const q = spot(2 + n * gap), u = 1 - h.pop;
-      g.part(wool ? 'smother/coilwool' : 'smother/coil', q[0], q[1] - u * 16, q[2] + u * 0.9, 1 + u * 0.9, 1 + u * 0.9, { a: h.pop });
+      g.part(coil, q[0], q[1] - u * 16, q[2] + u * 0.9, 1 + u * 0.9, 1 + u * 0.9, { a: h.pop });
     }
   }
   if (s.ph === 2 && s.hug >= 0) {
@@ -1117,10 +1350,96 @@ const drawWrap = (g: Rig, t: number, w: World): void => {
   }
 };
 
+// ---------------------------------------------------------------------------------------------- the cold
+
+/** Is one of her marks over it? Then it has until the mark fills. */
+const doomed = (w: World, s: Smother, st: Stroke): boolean =>
+  w.chalks.some((c) => (c.kind === 'circle' ? segDist2(c.x, c.y, st.x0, st.y0, st.x1, st.y1) < c.r * c.r : c.kind === 'line' && c.owner === s.e.id && segIntersect(c.x, c.y, c.x2, c.y2, st.x0, st.y0, st.x1, st.y1) !== null));
+
+/** What has grown on your thread, drawn on top of it: first a bloom, then needles, then icicles, and then it only wants somebody to cough. */
+const drawIce = (g: Rig, p: Prop, t: number, w: World): void => {
+  const s = smotherIn(w), c = s?.cold;
+  if (!s || !c) return;
+  const th = w.thread, line = th.polyline(), last = th.drawing ? th.strokes.length - 1 : -1, thaw = s.over ? clamp01((CREEP.get(w)?.k ?? 0) / 90) : 1;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const a = line[i]!, b = line[i + 1]!, st = th.strokes[a.k]!, f = s.over ? Math.min(1, iced(s, st)) * thaw * 0.99 : iced(s, st);
+    if (b.under || a.k === last || f < 0.15 || Math.hypot(b.x - a.x, b.y - a.y) < 9) continue;
+    const hard = f >= 1, j = hard && doomed(w, s, st) ? 1 : 0, now = hard ? Math.exp((1 - f) * 6) : 0;
+    along(g, [a.x - p.x, a.y - p.y - 6, b.x - p.x, b.y - p.y - 6], 27, (x, y, r, k) => {
+      const X = x + j * Math.sin(t * 83 + k) * 1.7, Y = y + j * Math.cos(t * 71 + k * 2) * 1.5, tw = Math.max(0, Math.sin(t * 2.3 + k * 1.9 + a.k * 2.7)) ** 12;
+      if (hard && k % 3 === 1) g.part('smother/icicles', X, Y + 1, 0, k & 1 ? 0.5 : -0.5, 0.46 + ((k * 7) % 5) * 0.05);
+      g.part('smother/hoar', X, Y, r, 1.02, (0.25 + 0.75 * Math.min(1, f * f) + now * 0.7) * (k & 1 ? 1 : -1), { a: smoothstep(0.1, 0.8, f), glow: hard ? 0.12 + tw * 0.7 + j * 0.25 + now * 0.9 : 0 });
+    });
+  }
+  // Going everywhere.
+  for (const b of c.bits) {
+    const u = b.t / 0.7, n = Math.max(2, Math.round(Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 19));
+    for (let i = 0; i < n; i++) {
+      const h = hash1(i * 5.3 + b.x0), q = hash1(i * 9.1 + b.y0), v = (i + 0.5) / n;
+      g.part(i % 3 ? 'smother/hoar' : 'smother/flake', lerp(b.x0, b.x1, v) + Math.cos(h * TAU) * 74 * u * (0.4 + q) - p.x, lerp(b.y0, b.y1, v) + Math.sin(h * TAU) * 50 * u - Math.sin(u * Math.PI) * 34 * q - 6 - p.y, h * 9 + u * (q - 0.5) * 16, 0.75 - u * 0.3, 0.9 - u * 0.3, { a: 1 - u * u, glow: 0.35 * (1 - u) });
+    }
+  }
+};
+
+/** Snow, coming down on everybody; and what comes out of a sneeze. */
+const drawSnow = (g: Rig, p: Prop, t: number, w: World): void => {
+  const s = smotherIn(w), c = s?.cold;
+  if (!s || !c) return;
+  const { w: W, h: H } = w.arena, m = clamp01((CREEP.get(w)?.k ?? 46) / 40);
+  for (let i = 0; i < [30, 44, 56][s.ph]!; i++) {
+    const h = hash1(i * 13 + 1), q = hash1(i * 7 + 3), k = 0.26 + h * 0.38;
+    g.part('smother/flake', ((q * W + t * (8 + h * 16) + Math.sin(t * (0.6 + h) + i) * 18) % W) - W / 2 - p.x, ((h * H + t * (24 + q * 34)) % (H + 40)) - H / 2 - 20 - p.y, t * (h - 0.5) * 2 + i, k, k, { a: (0.5 + 0.35 * q) * m });
+  }
+  const q = c.gust;
+  if (q) for (let i = 0; i < 40; i++) {
+    const h = hash1(i * 7.1 + 2), v = hash1(i * 3.7 + 9), a = q.a + (v - 0.5) * 1.9 * q.half, d = q.R * clamp01(q.t / 0.24) * Math.sqrt(h) + q.t * 40, k = clamp01((1.05 - q.t) / 0.55);
+    g.part(i % 4 ? 'smother/flake' : 'smother/hoar', q.x + Math.cos(a) * d - p.x, q.y + Math.sin(a) * d - 16 + q.t * q.t * 26 - p.y, i % 4 ? h * 9 + q.t * 5 : a, 0.5 + v * 0.55, undefined, { a: k, glow: 0.2 * k });
+  }
+};
+
+/** How far in it has got, by now, and the places where she has been standing about. */
+interface Creep { t: number; k: number; at: { x: number; y: number; k: number }[]; edge: { x: number; y: number; a: number; h: number }[] }
+const CREEP = new WeakMap<World, Creep>();
+const FERNS = ['frost/a', 'frost/b', 'frost/c'] as const;
+/** Ferns on the floor: from the edges in, further for every layer that comes off, and round her feet wherever they stop. They give way to chalk. */
+const drawRime = (g: Rig, s: Smother, t: number, w: World): void => {
+  const e = s.e, A = w.arena;
+  let c = CREEP.get(w);
+  if (!c) {
+    CREEP.set(w, (c = { t, k: 34, at: [], edge: [] }));
+    for (const q of A.floorCells()) for (let i = 0; i < 4; i++) {
+      const a = i * HALF, dx = Math.round(Math.cos(a)), dy = Math.round(Math.sin(a));
+      if (!A.isFloor(q.cx + dx, q.cy + dy)) for (const u of [-48, 6, 54]) c.edge.push({ x: q.x + dx * 80 - dy * u, y: q.y + dy * 80 + dx * u, a: a + Math.PI + (hash1(q.cx * 7 + q.cy * 3 + i + u) - 0.5) * 0.5, h: hash1(q.cx * 13 + q.cy * 5 + i * 3 + u) });
+    }
+  }
+  const dt = clamp(t - c.t, 0, 0.1);
+  c.t = t;
+  // (And out again, once somebody has said why.)
+  c.k += ((s.over ? 0 : [46, 88, 128][s.ph]!) - c.k) * (1 - Math.exp(-(s.over ? 1.5 : 0.8) * dt));
+  const dim = (x: number, y: number): number => w.chalks.reduce((k, q) => Math.min(k, 0.4 + 0.6 * smoothstep(70, 230, Math.sqrt(q.kind === 'line' ? segDist2(x, y, q.x, q.y, q.x2, q.y2) : dist2(x, y, q.x, q.y)))), 1);
+  for (const f of c.edge) {
+    const L = c.k * (0.55 + f.h * 0.6), cx = Math.cos(f.a), cy = Math.sin(f.a), m = dim(f.x + cx * L * 0.5, f.y + cy * L * 0.5);
+    FERNS.forEach((n, i) => {
+      const k = clamp01((L - i * 58) / 62);
+      if (k > 0) g.part(n, f.x + cx * i * 58, f.y + cy * i * 58, f.a, k, (0.4 + 0.6 * k) * (f.h * 9 & 1 ? 1 : -1), { a: (0.45 + 0.35 * k) * m });
+    });
+  }
+  // She leaves some behind wherever she stops.
+  const last = c.at[c.at.length - 1];
+  if (!s.over && (!last || Math.hypot(last.x - e.x, last.y - e.y) > 44)) c.at.push({ x: e.x, y: e.y + e.r * 0.2, k: 0 });
+  c.at.forEach((q, i) => (q.k = clamp01(q.k + dt * (i === c!.at.length - 1 && !s.over ? 1.7 : -0.45))));
+  if (c.at.some((q, i) => q.k <= 0 && i < c!.at.length - 1)) c.at = c.at.filter((q, i) => q.k > 0 || i === c!.at.length - 1);
+  for (const q of c.at) for (let i = 0, m = dim(q.x, q.y); i < 9; i++) {
+    const h = hash1(i * 5 + q.x), a = (i / 9) * TAU + h * 0.5, k = q.k * (0.75 + h * 0.4), r = e.r * 0.35;
+    g.part(i & 1 ? 'frost/a' : 'frost/b', q.x + Math.cos(a) * r, q.y + Math.sin(a) * r * 0.82, a, ((e.r + 84 - r) / 66) * k, k * 1.05, { a: 0.75 * q.k * m });
+  }
+};
+
 /** Everything of hers that is lying down. */
 const drawFloor = (g: Rig, t: number, w: World): void => {
   const s = smotherIn(w);
   if (!s) return;
+  if (s.cold) drawRime(g, s, t, w);
   for (const e of w.enemies) if (!e.dead && !e.yank && !e.strung && (e.def.id === 'coat' || e.def.id === 'greatcoat') && LYING.has(e.anim)) drawLying(g, e, t, 0, 0);
   if (s.over) return;
   // The last act's wool. It shivers when it is about to be pulled.
@@ -1130,8 +1449,11 @@ const drawFloor = (g: Rig, t: number, w: World): void => {
       const u = i / 18, env = Math.sin(u * Math.PI), o = env * (Math.sin(u * 17 + q.x0) * 3.4 * (1 - haul * 0.8) + haul * Math.sin(t * 60 + u * 9) * 2.4);
       pts.push(lerp(q.x0, q.x1, u) + nx * o, lerp(q.y0, q.y1, u) + ny * o);
     }
-    along(g, pts, 16, (x, y, r) => g.part('smother/yarn', x, y, r, 1.04, 1, { glow: haul * (0.35 + 0.2 * Math.sin(t * 30)) }));
+    along(g, pts, 16, (x, y, r) => g.part('smother/yarn', x, y, r, 1.04, 1, { ...(s.cold ? PLUM : {}), glow: haul * (0.35 + 0.2 * Math.sin(t * 30)) }));
   }
+  // It comes undone as it goes.
+  const b = s.game?.ball;
+  if (b?.anim === 'roll') cord(g, b.n['x0']!, b.n['y0']!, b.x, b.y, 7);
   for (const q of s.sewn) {
     const k = 1 + Math.exp(-q.t * 9) * 0.9;
     g.part('smother/sewn', q.x, q.y, 0, k, k, { glow: 0.12 + Math.exp(-q.t * 5) });
@@ -1143,7 +1465,7 @@ export const SMOTHER_ART: ArtPack = {
   creatures: [
     {
       id: 'smother', colors: [0x7a7192, 0x4d4562, 0xd6cdbd, 0x6b4a72, 0x6e5b62], shadow: 1,
-      recipes: { ...heap, ...layers, ...clothes, ...mittens },
+      recipes: { ...heap, ...layers, ...clothes, ...mittens, ...games, ...colds },
       rig: (g, e, t, w) => {
         const s = smotherIn(w);
         g.flip = 1;
@@ -1154,12 +1476,24 @@ export const SMOTHER_ART: ArtPack = {
         [drawHeap, drawJumper, drawLittle][s?.ph ?? 0]!(g, e, s, t);
         if (s && !away && s.scarf !== 'off') drawScarf(g, s, e.x, e.y, true);
         if (s?.bundle && e.anim !== 'warm') drawBundle(g, e, s, t);
+        // Up round her out of the floor, and not letting go just yet.
+        if (e.anim === 'stiff') for (const [u, k] of [[-0.62, -0.8], [0.62, 0.86], [0, 1]] as const) g.part('smother/rind', u * e.r, e.r * 0.62 + (u ? -3 : 2), 0, k * [2, 1.5, 0.95][s!.ph]! * Math.min(1, e.animT * 9 + 0.3), Math.abs(k) * [1.7, 1.4, 0.95][s!.ph]! * Math.min(1, e.animT * 9 + 0.1), { a: 0.95, glow: 0.12 });
       },
     },
     { id: 'coat', colors: [0x4f6170, 0x8a8598, 0x6f687c, 0xcdc4b6], shadow: 0.7, recipes: {}, rig: rigCoat },
     { id: 'greatcoat', colors: [0x6f7089, 0x434259, 0x2f2c43, 0xcdc4b6], shadow: 1, recipes: {}, rig: rigCoat },
     { id: 'tot', colors: [0xb7b1c4, 0x8d879b, 0x5f4a70, 0x6f687c], recipes: {}, rig: rigTot },
     { id: 'hanger', colors: [0xaab4c4, 0x8f8798, 0x647b94], recipes: {}, rig: rigHanger },
+    {
+      id: 'woolball', colors: [WOOL.plum, WOOL.bone, WOOL.slate], recipes: {},
+      rig: (g, e, t) => {
+        g.flip = 1;
+        g.rot = 0;
+        const k = e.r / BALL, gone = Math.hypot(e.x - (e.n['x0'] ?? e.x), e.y - (e.n['y0'] ?? e.y)), sd = Math.cos(e.face) < 0 ? -1 : 1;
+        const hop = e.anim !== 'roll' ? 0 : e.n['back'] === 1 && gone < LOB ? 8 + Math.sin(clamp01(gone / LOB) * Math.PI) * 26 - (gone / LOB) * 8 : Math.abs(Math.sin(gone / 34)) * 5;
+        drawBall(g, 0, -e.r * 0.5 - hop, (gone / e.r) * sd + e.id + (e.yank ? t * 9 : 0), k * (e.strung ? 1 + Math.sin(t * 9) * 0.015 : 1), e.n['n'] ?? 0);
+      },
+    },
     { id: 'mitten', colors: [0xcdc4b6, 0x5f4a70, 0x647b94], shadow: 0.9, recipes: {}, rig: rigMitten },
     {
       id: 'scarfend', colors: [0xcdc4b6, 0x5f4a70], shadow: 0, recipes: {},
@@ -1181,17 +1515,25 @@ export const SMOTHER_ART: ArtPack = {
       id: 'smother-air', recipes: {}, shadow: 1.6,
       draw: (g, p, t) => {
         const k = p.n['k'] ?? 0, z = Math.sin(k * Math.PI) * 110 + (1 - k) * (p.n['h0'] ?? 60), big = p.n['big'] === 1, flap = Math.sin(t * 26) * 0.8;
-        if (big) drawGreat(g, 0, -z, (k - 0.5) * 1.6, 0.78 + Math.sin(k * Math.PI) * 0.12, { l: 0.5 + flap, r: 0.5 - flap, open: 0.6 + flap * 0.3 });
-        else drawCoat(g, p.n['v'] ?? 0, 0, -z, (1 - k) * 5, 1 + Math.sin(k * Math.PI) * 0.18, { l: 0.5 + flap, r: 0.5 - flap });
+        // (Over the edge it goes on getting smaller.)
+        const far = p.n['out'] ? 1 - 0.75 * smoothstep(0.6, 1, k) : 1;
+        if (big) drawGreat(g, 0, -z, (k - 0.5) * 1.6, (0.78 + Math.sin(k * Math.PI) * 0.12) * far, { l: 0.5 + flap, r: 0.5 - flap, open: 0.6 + flap * 0.3 });
+        else drawCoat(g, p.n['v'] ?? 0, 0, -z, (1 - k) * 5, (1 + Math.sin(k * Math.PI) * 0.18) * far, { l: 0.5 + flap, r: 0.5 - flap });
       },
     },
     { id: 'smother-wrap', recipes: {}, shadow: 0, draw: (g, _p, t, w) => drawWrap(g, t, w) },
+    { id: 'smother-ice', recipes: {}, shadow: 0, draw: drawIce },
+    { id: 'smother-snow', recipes: {}, shadow: 0, draw: drawSnow },
     {
       id: 'little-coat', recipes: {}, shadow: 1.1,
-      draw: (g, p, t) => {
+      draw: (g, p, _t, w) => {
         // It comes down slowly, and folds its arms.
         const T = p.age, u = smoothstep(0, 0.9, T), v = smoothstep(0.7, 1.5, T);
-        void t;
+        // And its ball comes back to it. They do, if you leave them alone. (Somebody has taken the needles out.)
+        if (smotherIn(w)?.game) {
+          const k = 1 - (1 - clamp01((T - 0.5) / 1.3)) ** 2;
+          drawBall(g, lerp(-190, -46, k), 21, lerp(-6, 0.4, k), 0.8, 0, false);
+        }
         g.part('smother/boot', 40 - (1 - u) * 14, 14, 0.04, 0.86, 0.86);
         g.part('smother/boot', 56 - (1 - u) * 26, 15, -0.03, 0.86, 0.86);
         const r = -0.16 * u, y = lerp(-18, 24, u);
@@ -1208,4 +1550,6 @@ export const SMOTHER_ART: ArtPack = {
     },
   }],
   hazards: [{ kind: 'smother-floor', recipes: {}, draw: (g, _h, t, w) => drawFloor(g, t, w) }],
+  // Lent by the Kitchen. (It is the same cold.)
+  extra: Object.fromEntries(FERNS.map((n) => [n, KITCHEN_ART.hazards!.find((h) => n in h.recipes)!.recipes[n]!])),
 };

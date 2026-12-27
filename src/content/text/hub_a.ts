@@ -34,7 +34,7 @@ const narr = (text: string): Line => ['narr', text];
 /** Best single pull of a night: one the neighbours heard, and one Inch could not improve on. Tune with the game. */
 const BIG = 1200, HUGE = 4000;
 /** For `by`: a boss is several creatures, and whichever was nearest gets the blame. hub_b and hub_c use these too. */
-export const SMOTHER = ['smother', 'mitten', 'scarfend', 'coat', 'greatcoat', 'hanger', 'tot'], PUPPETEER = ['puppeteer', 'pup-tenor', 'pup-horse', 'pup-finger'], SHEARS = ['shears', 'blade', 'offcut'];
+export const SMOTHER = ['smother', 'mitten', 'scarfend', 'woolball', 'coat', 'greatcoat', 'hanger', 'tot'], PUPPETEER = ['puppeteer', 'pup-tenor', 'pup-horse', 'pup-finger'], SHEARS = ['shears', 'blade', 'offcut'];
 
 const POMFRET: Convo[] = [
   // ------------------------------------------------------------------ the first evening
