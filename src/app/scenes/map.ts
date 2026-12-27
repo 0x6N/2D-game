@@ -192,14 +192,14 @@ export class MapScene implements Scene {
     const link = q.state === 'mended' ? linkOf(this.run, q, wild) : previewLink(this.run, q, wild);
     const [tn, tt] = TYPE_TEXT[q.type];
     const kids: (Node | null)[] = [];
-    if (tn) kids.push(h('div', { class: 'row kind' }, u.icon(`type.${q.type}`, (e) => typeEmblem(e, q.type, 0, 0, 1)), h('span', null, tn)));
+    if (tn && def) kids.push(h('div', { class: 'row kind' }, u.icon(`type.${q.type}`, (e) => typeEmblem(e, q.type, 0, 0, 1)), h('span', null, tn)));
     if (def) {
       kids.push(h('h2', null, def.name));
       kids.push(h('div', { class: 'chip', style: { background: look.css } }, def.rarity === 'heirloom' ? 'Heirloom - counts as every cloth' : `${look.name}${def.rarity === 'fine' ? ' - fine' : ''}`));
       kids.push(h('p', { class: 'fx' }, rich(def.text)));
       kids.push(h('p', { class: `fx match ${link.matched ? 'yes' : ''}` }, h('b', null, 'Matched: '), rich(def.matched)));
       if (link.nine) kids.push(h('p', { class: 'small block' }, h('b', null, 'Nine-Patch. '), 'Mended all the way round: it works twice over.'));
-    } else kids.push(h('h2', null, tn));
+    } else kids.push(h('div', { class: 'row place' }, u.icon(`type.${q.type}.l`, (e) => typeEmblem(e, q.type, 0, 0, 1.5)), h('h2', null, tn)));
     if (q.state !== 'mended' && link.four) kids.push(h('p', { class: 'small block' }, h('b', null, 'Makes a Four-Patch. '), 'You may reinforce one of the four.'));
     if (q.state === 'mended' && q.level > 1) kids.push(h('p', { class: 'small block' }, h('b', null, 'Reinforced. '), 'Its numbers are doubled.'));
     if (tt) kids.push(h('p', { class: 'small dim' }, tt));
