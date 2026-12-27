@@ -25,7 +25,7 @@ export type SimEvent =
   | { e: 'loop'; poly: number[]; x: number; y: number; n: number }
   /** The lunge that just ended completed a better figure. */
   | { e: 'shape'; id: ShapeId; x: number; y: number; r: number; strokes: number[] }
-  | { e: 'thread'; what: 'dropped' | 'regrabbed' | 'lost'; x: number; y: number; n: number }
+  | { e: 'thread'; what: 'dropped' | 'regrabbed' | 'lost'; x: number; y: number; n: number; /** Not tonight's: the one that was left hanging where she fell. */ old?: boolean }
   | { e: 'spear'; x: number; y: number; x2: number; y2: number }
   | { e: 'spill'; x: number; y: number; x2: number; y2: number }
   | { e: 'mat'; x: number; y: number; r: number }

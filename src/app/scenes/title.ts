@@ -195,7 +195,7 @@ export class TitleScene implements Scene {
     const k = this.keys(), b = w.thread.beads.length;
     if (!this.awake) this.say(this.t > 1.2 ? (app.input.device === 'touch' ? 'Tap to wake her' : 'Press anything') : '');
     else if (this.o.fresh && this.pulled < 0) {
-      if (b >= 3) this.say(`${k.pull} to pull it tight`);
+      if (b >= 3) this.say(app.input.device === 'touch' ? `${k.pull} it tight` : `${k.pull} to pull it tight`);
       else if (this.lunges < 1 || this.t > 2) this.say(b > 0 ? 'Go through some more' : `${k.lunge} to lunge. Go *through* the letters`);
     } else this.say('');
     if (this.pulled >= 0) {

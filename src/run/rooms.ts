@@ -58,6 +58,8 @@ export interface RoomSource {
   defs: Map<string, EnemyDef>;
   /** Figures a tear may ask for: the ones the player has already sewn. */
   figures?: readonly ShapeId[];
+  /** The glass is taller than it is wide: long squares are laid out standing up. A quilt has no top, and nothing in it minds. */
+  tall?: boolean;
 }
 
 /** Strain of an ordinary tear at depth d (see depthAt in run.ts: about 0 at the hem, 18 at the top). */
@@ -102,7 +104,10 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
   const lay = rng.pick(pool);
   // Mirror for variety.
   const mx = rng.chance(0.5);
-  const rows = lay.rows.map((r) => (mx ? [...r].reverse().join('') : r));
+  let rows = lay.rows.map((r) => (mx ? [...r].reverse().join('') : r));
+  // (Except the washing, which has to hang.)
+  const wide = Math.max(...rows.map((r) => r.length));
+  if (src.tall && wide > 5 && wide > rows.length && lay.id !== 'washday') rows = Array.from({ length: wide }, (_, i) => rows.map((r) => r[i] ?? '.').join(''));
   const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
   const mask = rows.map((r) => r.replace(/[^.]/g, '#').padEnd(w, '.'));
   const pos = (i: number, j: number): { x: number; y: number } => ({ x: (i - (w - 1) / 2) * CELL, y: (j - (h - 1) / 2) * CELL });

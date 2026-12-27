@@ -249,7 +249,9 @@ export default async (page, api) => {
       ok((await page.evaluate(() => document.querySelectorAll('.strip .under').length)) === a.folded, 'and what is folded underneath lies along the hem with the rest', await page.evaluate(() => document.querySelectorAll('.strip .worn').length));
       await fresh(); await jump('map', 1); await ff(3);
       const tip = () => page.evaluate(() => document.querySelector('.maptip')?.textContent ?? '');
-      const was = await tip(); await ff(14); await wait(1600);
+      const was = await tip(); await ff(15);
+      // (It fades by the clock on the wall, and this machine may be busy.)
+      for (let i = 0; i < 20 && (await tip()) !== ''; i++) await wait(300);
       ok(was !== '' && (await tip()) === '', 'what is said over the map goes away again', [was, await tip()]);
     },
     // The quiet squares: whatever has been chosen is had once, however suddenly somebody has to go.

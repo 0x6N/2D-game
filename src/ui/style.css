@@ -63,11 +63,11 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 
 /* ---- HUD */
 .hud{position:absolute;inset:0;padding:calc(max(16px,16*var(--u))) calc(max(18px,20*var(--u)));padding-left:calc(max(18px,20*var(--u)) + env(safe-area-inset-left));font-family:'Caprasimo',serif}
-.hud .tl{position:absolute;left:calc(20*var(--u) + env(safe-area-inset-left));top:calc(16*var(--u))}
-.hud .tr{position:absolute;right:calc(22*var(--u) + env(safe-area-inset-right));top:calc(16*var(--u));text-align:right}
-.hud .bl{position:absolute;left:calc(20*var(--u) + env(safe-area-inset-left));bottom:calc(18*var(--u))}
-.hud .br{position:absolute;right:calc(22*var(--u) + env(safe-area-inset-right));bottom:calc(18*var(--u))}
-.hud .tc{position:absolute;left:50%;top:calc(14*var(--u));transform:translateX(-50%);text-align:center}
+.hud .tl{position:absolute;left:calc(20*var(--u) + env(safe-area-inset-left));top:calc(16*var(--u) + env(safe-area-inset-top))}
+.hud .tr{position:absolute;right:calc(22*var(--u) + env(safe-area-inset-right));top:calc(16*var(--u) + env(safe-area-inset-top));text-align:right}
+.hud .bl{position:absolute;left:calc(20*var(--u) + env(safe-area-inset-left));bottom:calc(18*var(--u) + env(safe-area-inset-bottom))}
+.hud .br{position:absolute;right:calc(22*var(--u) + env(safe-area-inset-right));bottom:calc(18*var(--u) + env(safe-area-inset-bottom))}
+.hud .tc{position:absolute;left:50%;top:calc(14*var(--u) + env(safe-area-inset-top));transform:translateX(-50%);text-align:center}
 .hearts{display:flex;gap:calc(3*var(--u))} .hearts canvas{height:calc(34*var(--u));width:auto} .hearts .out{filter:grayscale(1) brightness(.42) opacity(.75)}
 .pins{display:flex;gap:calc(1*var(--u));margin-top:calc(5*var(--u))} .pins canvas{height:calc(27*var(--u));width:auto;transition:transform .15s,filter .15s} .pins .out{filter:grayscale(1) brightness(.4) opacity(.7);transform:translateY(calc(5*var(--u)))}
 .count{display:flex;align-items:center;gap:calc(6*var(--u));font-size:calc(25*var(--u));color:var(--cream);text-shadow:0 calc(2*var(--u)) 0 #1b1326,0 0 calc(8*var(--u)) rgba(10,5,20,.8)} .count canvas{height:calc(30*var(--u));width:auto}
@@ -86,7 +86,7 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .talk .more{position:absolute;right:calc(2*var(--u));bottom:calc(-8*var(--u));color:var(--red);animation:sway 1s infinite}
 
 /* ---- map */
-.mapui{animation:fade .4s .26s backwards;position:absolute;right:calc(34*var(--u) + env(safe-area-inset-right));top:calc(26*var(--u));bottom:calc(20*var(--u));width:min(calc(398*var(--u)),calc(344*var(--u)*(.5 + .5*var(--text))));display:flex;flex-direction:column;gap:calc(30*var(--u))}
+.mapui{animation:fade .4s .26s backwards;position:absolute;right:calc(34*var(--u) + env(safe-area-inset-right));top:calc(26*var(--u) + env(safe-area-inset-top));bottom:calc(20*var(--u) + env(safe-area-inset-bottom));width:min(calc(398*var(--u)),calc(344*var(--u)*(.5 + .5*var(--text))));display:flex;flex-direction:column;gap:calc(30*var(--u))}
 .night canvas{height:calc(34*var(--u));width:auto} .night .thread{position:relative;flex:1;height:0;border-top:calc(3*var(--u)) dashed rgba(246,234,210,.28)}
 .night .thread i{position:absolute;left:0;top:calc(-4*var(--u));height:calc(4.5*var(--u));background:var(--red);border-radius:9px} .night .thread b{position:absolute;top:calc(-9*var(--u));width:calc(14*var(--u));height:calc(14*var(--u));margin-left:calc(-7*var(--u));border-radius:50%;background:var(--gold);box-shadow:0 0 calc(10*var(--u)) rgba(233,180,76,.7)}
 .time{font-size:calc(34*var(--u));margin:calc(6*var(--u)) 0 calc(4*var(--u));text-shadow:0 calc(2*var(--u)) 0 #1b1326}
@@ -206,8 +206,8 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 
 /* ---- thumbs */
 .tbtn{position:absolute;display:grid;place-items:center;border-radius:50%;background:rgba(194,58,53,.82);border:calc(3*var(--u)) dashed rgba(251,233,207,.85);color:var(--cream);font-family:'Caprasimo';touch-action:none;user-select:none;-webkit-user-select:none}
-.tpull{right:calc(24px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));width:104px;height:104px;font-size:24px} .tpull:active{transform:scale(.93);filter:brightness(1.2)}
-.tnotion{right:calc(140px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));width:66px;height:66px;font-size:14px;background:rgba(50,40,63,.82)} .tpause{right:calc(12px + env(safe-area-inset-right));top:calc(52px + env(safe-area-inset-top));width:44px;height:44px;font-size:15px;background:rgba(50,40,63,.7)}
+.tpull{right:calc(24px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));width:calc(104px*var(--thumb,1));height:calc(104px*var(--thumb,1));font-size:calc(24px*var(--thumb,1))} .tpull:active{transform:scale(.93);filter:brightness(1.2)}
+.tnotion{right:calc(34px + 104px*var(--thumb,1) + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));width:calc(66px*var(--thumb,1));height:calc(66px*var(--thumb,1));font-size:calc(14px*var(--thumb,1));background:rgba(50,40,63,.82)} .tpause{right:calc(12px + env(safe-area-inset-right));top:calc(52px + env(safe-area-inset-top));width:44px;height:44px;font-size:15px;background:rgba(50,40,63,.7)}
 .tring{position:absolute;left:-46px;top:-46px;width:92px;height:92px;border-radius:50%;border:3px dashed rgba(246,234,210,.5);opacity:0;transition:opacity .15s;pointer-events:none} .tring i{position:absolute;left:28px;top:28px;width:36px;height:36px;border-radius:50%;background:rgba(246,234,210,.65)}
 
 .tapme{pointer-events:auto;padding:calc(14*var(--u)) calc(30*var(--u));border-radius:99px;background:rgba(194,58,53,.86);color:var(--cream)!important;border:calc(3*var(--u)) dashed rgba(251,233,207,.85);text-shadow:none}
@@ -227,3 +227,9 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .coach:empty{background:none;padding:0}
 /* (Down here because it has to come after what it changes.) The morning, held upright: the quilt on top and everything there is to say about it underneath. */
 @media (max-aspect-ratio:1/1){.panel.morning{flex-direction:column;align-items:center;gap:calc(14*var(--u));max-height:94vh} .morning .pic{margin:0} .morning .pic canvas{height:38vh} .morning .col{width:100%;flex:0 1 auto;display:flex;flex-direction:column} .panel.morning .body{flex:0 1 auto}}
+.tbtn{transition:opacity .16s} .sheer .tbtn{opacity:.4}
+/* The other hand. */
+.lefty .tpull{right:auto;left:calc(24px + env(safe-area-inset-left))} .lefty .tnotion{right:auto;left:calc(34px + 104px*var(--thumb,1) + env(safe-area-inset-left))} .lefty .thumbs .hud .bl{left:auto;right:calc(20*var(--u) + env(safe-area-inset-right))}
+/* Where the thumbs go. */
+.glass{position:relative;height:calc(150*var(--u));margin:calc(4*var(--u)) calc(8*var(--u)) calc(10*var(--u));border:2px dashed #cdb58c;border-radius:calc(14*var(--u));overflow:hidden;color:var(--ink);font-size:calc(18*var(--u)*var(--text))} .glass>*{position:absolute;display:grid;place-items:center;text-align:center;line-height:1.1} .glass .walk{left:0;top:0;bottom:0;width:42%;background:rgba(80,60,110,.12);border-right:2px dashed #cdb58c} .glass .cloth{left:42%;right:0;top:calc(16*var(--u));padding:0 5%} .glass>b{right:calc(12*var(--u));bottom:calc(12*var(--u));width:calc(62*var(--u)*var(--thumb,1));height:calc(62*var(--u)*var(--thumb,1));border-radius:50%;background:var(--red);color:var(--cream);font-family:'Caprasimo';font-weight:400;font-size:calc(17*var(--u)*var(--thumb,1))} .lefty .glass .walk{left:auto;right:0;border:0;border-left:2px dashed #cdb58c} .lefty .glass .cloth{left:0;right:42%} .lefty .glass>b{right:auto;left:calc(12*var(--u))}
+.tether{position:absolute;left:0;top:0;height:0;border-top:2px dashed rgba(246,234,210,.75);transform-origin:0 0;opacity:0;transition:opacity .2s;pointer-events:none}

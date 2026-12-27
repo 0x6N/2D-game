@@ -296,6 +296,8 @@ export const EYELET_GAP = 46;
 /** A rip in the cloth. Lunge across it near each eyelet to lace it, then pull it shut. */
 export class Tear implements Ent {
   readonly etype = 'tear' as const;
+  /** How fast it pulls itself open again between two pulls: 1 is ordinary cloth, 0 is none. */
+  knits = 1;
   x: number;
   y: number;
   px: number;

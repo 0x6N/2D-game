@@ -343,7 +343,7 @@ const cast = (spec: RoomSpec, rng: Rng): void => {
   if (seated.has(spec)) return;
   seated.add(spec);
   // A long room is a long walk between one thing and the next. It asks for less at the end of it.
-  if (Math.max(...spec.mask.map((r) => r.length)) > 9) for (const t of spec.tears) t.strain = Math.round((t.strain ?? 0) * 0.78);
+  if (Math.max(spec.mask.length, ...spec.mask.map((r) => r.length)) > 9) for (const t of spec.tears) t.strain = Math.round((t.strain ?? 0) * 0.78);
   const star = spec.tears.flatMap((t) => t.burst).find((id) => id.startsWith('*'))?.slice(1);
   // Nobody meets the quiet on their first evening in here. There is enough going on.
   const late = spec.hpScale > 3.95, ok = (s: readonly [string, string]): boolean => (!star || s[0] === star) && (late || s[1] !== 'silence');

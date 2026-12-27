@@ -326,6 +326,8 @@ export class Game {
       m.heard[c.id] = m.nights;
       if (!c.again) {
         spoke(m, c);
+        // (That was petting. It counts.)
+        if (c.id === 'cat.pet') m.petted++;
         // Somebody has been given something.
         const pin = PIN_DEFS.find((p) => p.gift === c.id && !m.pins.includes(p.id));
         if (pin) {

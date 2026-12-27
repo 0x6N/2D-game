@@ -478,6 +478,31 @@ test('what she packed is in the quilt', () => {
   const plain = newRun({ seed: 20260, night: 1 }, src).squares.map((q) => q.fabric[0]).join('');
   check(plain === makeSquares(20260, src, clothsOf(20260)).map((q) => q.fabric[0]).join(''), 'a quilt nobody packed for');
 });
+test('a telephone held upright', () => {
+  // Long squares stand up: the same square with the same people in it, and somebody can still get through it.
+  let stood = 0;
+  for (let k = 0; k < 24; k++) {
+    const b = BIOMES[BAND_ORDER[k % 4]!]!, d = (k % 4) * 4.6 + 1.5, seed = 5000 + k * 37, src = roomSource(b);
+    const one = makeRoom(seed, 'patch', d, src), two = makeRoom(seed, 'patch', d, { ...src, tall: true });
+    const wide = Math.max(...one.mask.map((r) => r.length)), turned = two.mask.length === wide && wide > one.mask.length;
+    if (turned) stood++;
+    const cells = (m: readonly string[]): number => m.join('').replace(/[^#]/g, '').length;
+    check(two.id === one.id && cells(two.mask) === cells(one.mask) && two.tears.length === one.tears.length, `${one.id}: the same cloth and as many tears`);
+    const w = buildWorld(two, ENEMIES, PROP_DEFS, b.furnish), a = w.arena;
+    check(two.tears.every((t) => a.inside(t.x, t.y, 20)) && a.inside(two.start.x, two.start.y, 10) && w.props.every((p) => p.r === 0 || a.inside(p.x, p.y)), `${one.id}, standing up: everything in it is on it`);
+    if (k < 8) {
+      const bot = new Bot(BOTS['expert']!, k + 1);
+      equip(w, []);
+      w.player.hp = 99;
+      for (let i = 0; i < 120 * 90 && !w.cleared; i++) {
+        w.step(bot.update(w));
+        w.events.length = 0;
+      }
+      check(w.cleared || w.tears.some((t) => t.dead), `${one.id}, standing up: can be mended`);
+    }
+  }
+  check(stood > 12, `and most of them did stand up (${stood} of 24)`);
+});
 test('it is only rot', () => {
   const src = { patch: () => 'x', memory: () => '', rule: () => '' };
   let low = 0, well = 0;

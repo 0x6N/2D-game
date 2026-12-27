@@ -1529,7 +1529,7 @@ export class World {
       if (!t.mending) {
         // Cloth pulls itself open again, slowly; and after long enough it is simply tired.
         const full = t.full;
-        t.strain = Math.min(full, Math.max(t.strain, 1) + t.maxStrain * 0.03 * dt * (t.strain < full ? 1 : 0));
+        t.strain = Math.min(full, Math.max(t.strain, 1) + t.maxStrain * 0.03 * t.knits * dt * (t.strain < full ? 1 : 0));
       }
       t.gape = damp(t.gape, t.mending ? 0.15 : 0.45 + 0.55 * (t.strain / t.maxStrain), t.mending ? 20 : 7, dt);
       if (t.mending || this.cleared) {

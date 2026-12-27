@@ -421,7 +421,7 @@ export class Night {
         this.meta.hanging = null;
         const z = gh.th.strokes[gh.th.strokes.length - 1]!;
         w.dropButtons(z.x1, z.y1, 6 + g.beads);
-        w.emit({ e: 'thread', what: 'regrabbed', x: z.x1, y: z.y1, n: g.beads });
+        w.emit({ e: 'thread', what: 'regrabbed', x: z.x1, y: z.y1, n: g.beads, old: true });
       },
     });
   }
@@ -439,16 +439,16 @@ export class Night {
       if (solved) (run.owe ??= {}).slip = this.slip(rng);
       this.save();
       this.map(idx(q.c, q.r));
-    }, { memory: q.memory, blooms: biome.blooms });
+    }, { memory: q.memory, blooms: biome.blooms, fresh: !m.memories.includes(q.memory) });
   }
 
   /** Shows a One Pull puzzle; also used by Dame Agnes. */
-  puzzle(p: PullPuzzle, palette: import('../art/floors.ts').FloorPalette, mood: import('../gfx/renderer.ts').Mood, caption: string, then: (solved: boolean, tries: number) => void, square?: { memory: string; blooms?: readonly string[] }): void {
+  puzzle(p: PullPuzzle, palette: import('../art/floors.ts').FloorPalette, mood: import('../gfx/renderer.ts').Mood, caption: string, then: (solved: boolean, tries: number) => void, square?: { memory: string; blooms?: readonly string[]; fresh?: boolean }): void {
     const w = puzzleWorld(p);
     this.app.audio.play('trial');
     this.app.go(() => new RoomScene(this.app, w, {
       palette, mood, seed: 11, caption, buttons: this.run.buttons, onPause: () => this.onPause(), thread: { color: 0xd2332e, glow: 0 },
-      memory: square?.memory, blooms: square?.blooms, puzzle: { name: p.name, strokes: p.strokes, hint: p.hint }, known: new Set(SHAPE_IDS),
+      memory: square?.memory, blooms: square?.blooms, fresh: square?.fresh, puzzle: { name: p.name, strokes: p.strokes, hint: p.hint }, known: new Set(SHAPE_IDS),
       onClear: () => then(true, (w.n['tries'] ?? 0) + 1), onDeath: () => undefined, onLeave: () => then(false, w.n['tries'] ?? 0),
     }));
   }
@@ -459,7 +459,7 @@ export class Night {
     if (q.type === 'keepsake') return void this.keepsake(q);
     if (q.type === 'onepull') return this.onePull(q);
     const run = this.run, biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
-    const spec = makeRoom(q.seed, q.type, depthAt(run, q.r), { ...roomSource(biome), figures: this.known() }, q.rule);
+    const spec = makeRoom(q.seed, q.type, depthAt(run, q.r), { ...roomSource(biome), figures: this.known(), tall: window.innerHeight > window.innerWidth * 1.15 }, q.rule);
     // The very first square is a lesson, though it does not say so.
     const lesson = this.meta.nights === 0 && run.stats.mended === 0 && !this.meta.learned.includes('mend');
     const w = lesson ? lessonWorld(ENEMIES) : buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);

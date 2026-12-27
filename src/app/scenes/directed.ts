@@ -115,10 +115,10 @@ export abstract class Directed implements Scene {
     this.capT = 0;
   }
 
-  /** A key prompt in the middle of the lower third. `{lunge}` and friends become the right keycap. */
-  /** `low`: right down by what is being said, where there is something in the usual place. */
-  hint(text: string, low = false): void {
-    const d = this.app.input.device, key = `${this.app.input.hands}|${text}`;
+  /** A key prompt in the middle of the lower third. `{lunge}` and friends become the right keycap. After `||`: how one would say it to a thumb.
+   *  `low`: right down by what is being said, where there is something in the usual place. */
+  hint(said: string, low = false): void {
+    const d = this.app.input.device, [plain, thumb] = said.split('||'), text = (d === 'touch' ? thumb : undefined) ?? plain!, key = `${this.app.input.hands}|${text}`;
     if (key === this.tipKey) return;
     this.tipKey = key;
     this.tip?.remove();

@@ -83,6 +83,7 @@ export class RoomScene implements Scene {
   readonly view: WorldView;
   readonly hud: Hud;
   private readonly foley: Foley;
+  private looks = 0;
   private readonly pad: TouchPad;
   private acc = 0;
   private readonly inp = noInput();
@@ -137,9 +138,11 @@ export class RoomScene implements Scene {
     this.hud.notions = o.notions ?? null;
     this.hud.timer = app.settings.showTimer;
     this.pad = new TouchPad(app.ui, app.input, { notion: !!o.notions });
+    app.input.lean = true;
   }
 
   dispose(): void {
+    this.app.input.lean = false;
     this.view.dispose();
     this.hud.dispose();
     this.pad.dispose();
@@ -192,6 +195,11 @@ export class RoomScene implements Scene {
       app.hands(this.inp, w);
       this.view.aimReach = this.inp.reach;
       this.pad.update(this.world.cleared);
+      this.view.below = this.pad.covers;
+      if (this.view.below && !((this.looks = (this.looks + 1) % 6))) {
+        const z = (app.r.cam.zoom * window.innerHeight) / app.r.viewH, w = this.world, at = (q: { x: number; y: number }, r: number): readonly [number, number, number] => [...app.toScreen(q.x, q.y), r * z];
+        this.pad.through([at(w.player, 20), ...w.enemies.filter((e) => !e.dead && !e.hidden).map((e) => at(e, e.r)), ...w.tears.filter((t) => t.open && !t.dead).map((t) => at(t, 34))]);
+      }
       this.asked = this.inp.notion;
       this.pressed = this.inp.lunge;
       this.acc += dt * app.settings.speed * (0.22 + 0.78 * this.back * this.back);
@@ -211,8 +219,10 @@ export class RoomScene implements Scene {
         this.view.consume(w.events);
         this.o.onEvents?.(w.events, w);
       }
-      this.coach?.update(w, w.events, dt, this.view.words);
-      this.labels?.update(w, dt);
+      // (On a telephone they take turns.)
+      const small = Math.min(window.innerWidth, window.innerHeight) < 480;
+      this.coach?.update(w, w.events, dt, this.view.words, small && !!this.labels?.up);
+      this.labels?.update(w, dt, small && !!this.coach?.talking);
       w.events.length = 0;
       this.hud.update(w, this.time, (this.o.since ?? 0) + this.time);
       // A swatch closed as it asked to be counts whatever the time.

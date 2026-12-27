@@ -20,7 +20,7 @@ import { letter } from '../../art/lettering.ts';
 import { FONT } from '../../view/numbers.ts';
 import * as S from '../../art/shape.ts';
 import { Weave, type Emb } from '../../art/emb.ts';
-import { clamp, dist, lerp } from '../../core/math.ts';
+import { clamp, damp, dist, lerp } from '../../core/math.ts';
 import type { SimEvent } from '../../sim/events.ts';
 
 export const LINEN_NIGHT: Mood = {
@@ -125,6 +125,10 @@ export abstract class LastStage extends Directed {
   private stride: [number, number] = [0, 0];
   protected rows: Row[] = [];
   protected readonly cam: { x: number; y: number; zoom: number };
+  /** Where one is really standing: see `draw`. */
+  private readonly eye = { x: 0, y: 0, zoom: 1 };
+  /** Going along with her, 0..1. */
+  private along = 0;
   /** Daylight, 0..1. */
   protected window = 0;
 
@@ -142,7 +146,8 @@ export abstract class LastStage extends Directed {
     this.view.threadColor = thread.color;
     this.view.threadGlow = thread.glow;
     this.cam = { x: 0, y: 10, zoom: (this.shape = this.all()) };
-    this.view.fixedCam = this.cam;
+    Object.assign(this.eye, this.cam);
+    this.view.fixedCam = this.eye;
     this.foley = new Foley(app.audio, w, () => 0, () => 640);
     this.view.ground = (b, _t, at) => {
       for (const r of this.rows) for (const g of r.l) if (g.look) {
@@ -282,6 +287,15 @@ export abstract class LastStage extends Directed {
   }
 
   protected draw(dt: number): void {
+    // Held upright there is not the width for the whole square and anybody in it. While she is running about, one goes along with her instead; when somebody else is doing something, back again.
+    const r = this.app.r, p = this.w.player, a = this.w.arena;
+    this.along = damp(this.along, r.viewH > r.viewW * 1.15 && this.free ? 1 : 0, 2.6, dt);
+    // (And with what she has been asked to go through, whichever side of her that is.)
+    const wanted = this.w.props.filter((q) => !q.dead && q.r > 0 && !q.strung), wx = wanted.length ? wanted.reduce((n, q) => n + q.x, 0) / wanted.length : p.x;
+    const z = this.cam.zoom * (1 + 0.55 * this.along), mx = Math.max(0, a.w / 2 + 46 - r.viewW / z / 2), my = Math.max(0, a.h / 2 + 90 - r.viewH / z / 2);
+    this.eye.x = lerp(this.cam.x, clamp((p.x + wx) / 2, -mx, mx), this.along);
+    this.eye.y = lerp(this.cam.y, clamp(p.y, -my, my) + 34, this.along);
+    this.eye.zoom = z;
     this.view.frame(clamp(this.acc / DT, 0, 1), dt, { hud: false });
   }
 }
@@ -410,9 +424,9 @@ export class LastSquare extends LastStage {
       }
       const n = w.thread.beads.length;
       if (n > 0 && told < 2) {
-        this.hint('{pull} to pull it tight');
+        this.hint('{pull} to pull it tight||{pull} it tight');
         told = 1;
-      } else if (n === 0 && told !== 1) this.hint('{lunge} Go through the letters');
+      } else if (n === 0 && told !== 1) this.hint('{lunge} Go through the letters||**Tap** a letter, and go through it');
       else if (told === 1 && n === 0) {
         this.hint('');
         told = 2;
@@ -448,7 +462,7 @@ export class LastSquare extends LastStage {
     });
     yield* this.tween(0.5, (k) => ps.forEach((p) => (p.n['k'] = easeOut(k))));
     this.chosen = -1;
-    this.hint('{lunge} Choose one', i > 3);
+    this.hint('{lunge} Choose one||**Tap** the one you mean', i > 3);
     yield* this.until(() => this.chosen >= 0);
     this.hint('');
     const got = this.chosen;

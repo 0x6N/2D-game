@@ -46,6 +46,8 @@ export interface TouchZone {
   /** Where the last swipe-lunge fired from. */
   sx: number; sy: number;
   fired: boolean;
+  /** Has stayed put long enough to have been a lunge. */
+  leaned?: boolean;
   role: 'move' | 'swipe' | 'button';
 }
 
@@ -65,6 +67,12 @@ export class Input {
   /** When the lunge was last pressed. A click is a click, however slow the finger: only leaning on it means more. */
   private lungeAt = -1e9;
   swapSticks = false;
+  /** Thumbs the other way about. */
+  lefty = false;
+  /** How large the buttons for them are. */
+  thumbs = 1;
+  /** A finger that stays where it was put is a lunge as well, and another when that one is done. (In a fight. Elsewhere, resting a finger on the glass means something else.) */
+  lean = false;
   touches: TouchZone[] = [];
   onDevice: ((d: Device) => void) | null = null;
   /** `card`: what it is to a card, if there is one up. Only for a button that has been told to do something else can that be another thing. */
@@ -317,6 +325,11 @@ export class Input {
         const dx = m.x - m.x0, dy = m.y - m.y0, l = len(dx, dy), k = Math.min(1, l / 46);
         if (l > 7) [mx, my] = [(dx / l) * k, (dy / l) * k];
       }
+      const still = this.lean ? this.touches.find((t) => t.role === 'swipe' && !t.fired && performance.now() - t.t > LEAN) : undefined;
+      if (still && (!still.leaned || this.holdToRepeat) && len(still.x - px, still.y - py) > 34) {
+        still.leaned = true;
+        this.tapAt = [still.x, still.y];
+      }
       if (this.swipe) [ax, ay] = this.swipe;
       else if (this.tapAt) {
         [ax, ay] = [this.tapAt[0] - px, this.tapAt[1] - py];
@@ -354,8 +367,8 @@ export class Input {
       this.setDevice('touch');
       this.presses++;
       for (const t of Array.from(e.changedTouches)) {
-        const left = t.clientX < window.innerWidth * 0.42 && !this.touches.some((q) => q.role === 'move');
-        this.touches.push({ id: t.identifier, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: performance.now(), fired: false, role: left ? 'move' : 'swipe' });
+        const left = (this.lefty ? window.innerWidth - t.clientX : t.clientX) < window.innerWidth * 0.42 && !this.touches.some((q) => q.role === 'move');
+        this.touches.push({ id: t.identifier, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: e.timeStamp || performance.now(), fired: false, role: left ? 'move' : 'swipe' });
       }
     }, { passive: false });
     el.addEventListener('touchmove', (e) => {
@@ -390,8 +403,9 @@ export class Input {
       for (const t of Array.from(e.changedTouches)) {
         const q = find(t.identifier);
         if (!q) continue;
+        // (By when the finger was lifted, and not by when somebody got round to hearing about it.)
         // A tap is a tap wherever it lands. (On the left it might have been a thumb coming down to walk, but then it would have gone somewhere.)
-        if (!q.fired && performance.now() - q.t < 320) this.tapAt = [q.x, q.y];
+        if (!q.fired && !q.leaned && (e.timeStamp || performance.now()) - q.t < (this.lean && q.role === 'move' ? 320 : 500)) this.tapAt = [q.x, q.y];
         this.touches = this.touches.filter((z) => z !== q);
       }
     };

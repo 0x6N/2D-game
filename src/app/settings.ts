@@ -33,12 +33,16 @@ export interface Settings {
   pad: PadBinds;
   /** Walk with the right stick, aim with the left. */
   swapSticks: boolean;
+  /** Thumbs: the buttons under the left one, and the walking under the right. */
+  lefty: boolean;
+  /** And how large those buttons are. */
+  thumbs: number;
 }
 
 export const defaultSettings = (): Settings => ({
   master: 0.8, music: 0.75, sfx: 0.9, shake: 1, flash: 1, textScale: 1, assist: 0.5, aimMode: 'cursor', holdRepeat: true, quality: 'auto',
   calm: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, rumble: true, gentle: 0, strongThread: false, aimLine: true, speed: 1, showTimer: false, outline: false, strip: true,
-  binds: structuredClone(DEFAULT_BINDS), pad: structuredClone(PAD_BINDS), swapSticks: false,
+  binds: structuredClone(DEFAULT_BINDS), pad: structuredClone(PAD_BINDS), swapSticks: false, lefty: false, thumbs: 1,
 });
 
 const mem = new Map<string, string>();

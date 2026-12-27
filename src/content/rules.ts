@@ -564,7 +564,7 @@ const twins = rule('twins', 'Twins', 'Two tears share one strain. Shut one, and 
 
 // ------------------------------------------------------------------ patience
 
-const patience = rule('patience', 'Patience', 'One tear, the size of a door. It keeps opening mouths; sew those up and it feels it.', [0, 1, 2, 3], 0.9, 1.5, (w, spec, st, rng) => {
+const patience = rule('patience', 'Patience', 'One tear, the size of a door. What comes off it stays off. It keeps opening mouths; sew those up and it feels it.', [0, 1, 2, 3], 0.9, 1.5, (w, spec, st, rng) => {
   const src = spec.tears, sum = src.reduce((a, t) => a + (t.strain ?? 100), 0), mean = sum / src.length, eyelets = 6, half = (eyelets * EYELET_GAP + 24) / 2;
   let at = { x: 0, y: 0, ang: 0 }, bs = -1e9;
   for (let i = 0; i < 240; i++) {
@@ -582,13 +582,14 @@ const patience = rule('patience', 'Patience', 'One tear, the size of a door. It 
     return Array.from({ length: n }, () => rng.pick(pool.length ? pool : src[0]!.burst));
   };
   const swatch = src.find((t) => t.swatch)?.swatch ?? null;
-  spec.tears.splice(0, src.length, { ...src[0]!, ...at, eyelets, strain: Math.round(mean * lerp(3.5, 2.1, clamp01((depthOf(spec) - 2) / 9))), burst: src[0]!.burst.slice(), brood: src.flatMap((t) => t.brood ?? []), cap: 10, gust: 5, swatch });
+  spec.tears.splice(0, src.length, { ...src[0]!, ...at, eyelets, strain: Math.round(mean * lerp(3.2, 2.8, clamp01((depthOf(spec) - 2) / 9))), burst: src[0]!.burst.slice(), brood: src.flatMap((t) => t.brood ?? []), cap: 10, gust: 5, swatch });
   spec.concurrency = 1;
   w.tearTotal = 1;
   st.big = null;
   // One tear, one long look at it.
   w.script = (function* () {
     const b = (st.big = w.addTear(spec.tears[0]!));
+    b.knits = 0;
     while (!b.dead) yield;
     for (const end = w.t + 0.35; w.t < end; ) yield;
     w.clear();

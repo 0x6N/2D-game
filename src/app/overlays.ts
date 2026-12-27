@@ -166,6 +166,8 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
   let rows: (() => void)[] = [];
   /** Stops waiting for a key. */
   let asking: (() => void) | null = null;
+  /** Thumbs, but they have asked to see the keys. */
+  let keyed = false;
   const tabs: [string, () => HTMLElement[]][] = [
     ['Sound', () => [
       slider(app, 'Everything', () => s.master, (v) => (s.master = v)),
@@ -194,7 +196,16 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
       choice(app, 'Aiming line', ONOFF, () => s.aimLine, (v) => (s.aimLine = v), 'Shows where a lunge will land, and any figure it would finish'),
       slider(app, 'Aim help', () => s.assist, (v) => (s.assist = v)),
     ]],
-    ['Controls', () => ((rows = []), [
+    // (Somebody with nothing but thumbs is told about thumbs. Whoever has put a keyboard beside it can still say so.)
+    ['Controls', () => app.input.device === 'touch' && !keyed ? [
+      h('div', { class: 'glass', 'aria-hidden': 'true' }, h('span', { class: 'walk' }, 'Slide here to walk'), h('span', { class: 'cloth' }, h('span', null, ...rich('**Tap** to lunge there,\nor swipe to go that way'))), h('b', null, 'Pull')),
+      choice(app, 'Pull with', [[false, 'the right thumb'], [true, 'the left thumb']] as const, () => s.lefty, (v) => (s.lefty = v)),
+      choice(app, 'Buttons', [[0.85, 'Small'], [1, 'Normal'], [1.25, 'Large']] as const, () => s.thumbs, (v) => (s.thumbs = v)),
+      h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Keys and pads', h('small', null, 'If you have put one beside it')), app.ui.button('Show', () => {
+        keyed = true;
+        show(3);
+      }, { class: 'quiet small' })),
+    ] : ((rows = []), [
       choice(app, 'Lunge toward', [['cursor', 'the pointer'], ['move', 'where you walk']] as const, () => s.aimMode, (v) => (s.aimMode = v)),
       choice(app, 'Hold to keep lunging', ONOFF, () => s.holdRepeat, (v) => (s.holdRepeat = v)),
       choice(app, 'Rumble', ONOFF, () => s.rumble, (v) => (s.rumble = v)),
@@ -391,13 +402,20 @@ let queue: Promise<void> = Promise.resolve();
 export const award = (app: App, list: readonly Badge[]): void => {
   // Not in the middle of a fight, nor on top of something that is being read. It will still have been earned afterwards.
   const lull = async (): Promise<void> => { while (app.scene?.tense || app.ui.modal || app.busy) await new Promise((r) => setTimeout(r, 300)); };
-  for (const b of list) queue = queue.then(lull).then(() => new Promise((done) => {
+  const show = (b: Badge): Promise<void> => lull().then(() => new Promise<boolean>((done) => {
     const t = h('div', { class: 'toast linen drop' }, app.ui.icon(`badge.${b.id}`, badge(b.id), 2), h('div', null, h('small', null, 'Badge'), h('b', null, b.name), h('span', null, b.text)));
     app.ui.root.append(t);
     app.audio.sfx('matched', { bus: 'ui', gain: 0.8 });
-    setTimeout(() => t.classList.add('leave'), 3600);
-    setTimeout(() => { t.remove(); done(); }, 4050);
-  }));
+    // (Somebody has gone on into the next fight: it gets out of the way at once, and comes back if there was no time to read it.)
+    const from = performance.now(), watch = setInterval(() => {
+      const t1 = performance.now() - from, early = !!app.scene?.tense || app.busy;
+      if (t1 < 3600 && !early) return;
+      clearInterval(watch);
+      t.classList.add('leave');
+      setTimeout(() => { t.remove(); done(t1 > 1700); }, early ? 200 : 450);
+    }, 100);
+  })).then((read) => (read ? undefined : show(b)));
+  for (const b of list) queue = queue.then(() => show(b));
 };
 
 const LEAVE = /^(Done|That will|Leave them|Back\b|Another time|Not yet|Never mind|Just an ordinary|Neither|They fit)/;

@@ -622,6 +622,9 @@ export class WorldView {
   /** What the last pull came to: so many, times so much. */
   /** What is written in the world is written larger on a small piece of glass, or held upright, where there is more of the world on it: about thirteen of its own dots to a capital, at the least. */
   private big = 1;
+  /** CSS pixels at the foot of the glass that somebody has their thumbs on. */
+  below = 0;
+  private wide = true;
   /** Everything written in the world just now, where it is: anybody else with something to say had better say it somewhere else. */
   readonly words: { x: number; y: number; w: number; h: number }[] = [];
   private adding: { x: number; y: number; t: number; dur: number; chips: number; mult: number; /** How much of it a tear took that wanted something else. */ cut: number } | null = null;
@@ -744,12 +747,15 @@ export class WorldView {
       ty = lerp(ty, by - 30, 0.36);
       if (head < 1e8) ty = foot < top ? clamp(ty, foot, top) : Math.max(foot, Math.min(ty, top));
     }
-    const mx = Math.max(0, a.w / 2 + 70 - vw / 2), my = Math.max(0, a.h / 2 + (bn ? 190 : 70) - vh / 2);
+    const mx = Math.max(0, a.w / 2 + 70 - vw / 2);
+    // How far up and down there is to go. The foot of the glass may be under somebody's thumbs: then the cloth keeps clear of it, as far as there is room to.
+    const edge = bn ? 190 : 70, up = vh / 2 - a.h / 2 - edge, down = a.h / 2 + Math.max(edge, 70 + (this.below * r.viewH) / window.innerHeight / this.cam.zoom) - vh / 2;
+    const lift = (y: number): number => (up > down ? (up + down) / 2 : clamp(y, up, down));
     tx = clamp(tx, -mx, mx);
-    ty = clamp(ty, -my, my);
+    ty = lift(ty);
     if (this.gaze) {
       tx = lerp(tx, clamp(this.gaze.x, -mx, mx), this.gaze.k);
-      ty = lerp(ty, clamp(this.gaze.y, -my, my), this.gaze.k);
+      ty = lerp(ty, lift(this.gaze.y), this.gaze.k);
     }
     if (this.fit) {
       tx = 0;
@@ -760,11 +766,14 @@ export class WorldView {
       ty = this.fixedCam.y;
       this.cam.zoom = this.fixedCam.zoom;
     }
-    if (this.t < 0.1) {
+    // (Turned on its side in the middle of things: she is there at once, wherever that is now.)
+    const turned = r.viewW > r.viewH;
+    if (this.t < 0.1 || turned !== this.wide) {
       this.cam.x = tx;
       this.cam.y = ty;
       // Rooms open from close in, as if you had just dropped through the map.
-      this.cam.zoom = this.fixedCam?.zoom ?? zoomT * (this.calm ? 1 : 1.32);
+      this.cam.zoom = this.fixedCam?.zoom ?? zoomT * (this.calm || this.t >= 0.1 ? 1 : 1.32);
+      this.wide = turned;
     }
     const calm = !this.fixedCam && (lunging || p.sinceLunge < 0.07) ? 1.1 : 4.4;
     this.cam.x = damp(this.cam.x, tx, calm, dt);

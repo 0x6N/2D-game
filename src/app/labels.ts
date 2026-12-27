@@ -10,6 +10,8 @@ const READ = 4.6;
 
 export class Labels {
   private readonly el = h('div', { class: 'pinned' });
+  /** From a card that hangs out of the way to whoever it is about. */
+  private readonly line = h('i', { class: 'tether' });
   private on: { ent: Enemy | Prop; t: number; side: number } | null = null;
   private size = { w: 200, h: 70 };
   private x = 0;
@@ -17,9 +19,10 @@ export class Labels {
   private rest = 1.2;
 
   constructor(private readonly app: App, private readonly met: string[]) {
-    app.ui.root.append(this.el);
+    app.ui.root.append(this.line, this.el);
   }
   dispose(): void {
+    this.line.remove();
     this.el.remove();
   }
 
@@ -79,9 +82,23 @@ export class Labels {
     return { x, y, cost };
   }
 
+  /** On upright glass there is often nothing at all underneath the room. Then that is where it goes, off the cloth altogether. */
+  private hem(w: World): { x: number; y: number } | null {
+    if (window.innerWidth > window.innerHeight) return null;
+    const a = this.app, W = this.size.w / 2, H = this.size.h / 2, foot = a.toScreen(0, w.arena.h / 2)[1] + 18, q = this.said;
+    // (Not where the thumbs are, nor on top of anybody who is speaking.)
+    if (foot + H * 2 > window.innerHeight - 24 - 112 * a.input.thumbs || (q && q.y + q.h > foot && q.y - q.h < foot + H * 2)) return null;
+    return { x: clamp(a.toScreen(this.on!.ent.x, 0)[0], W + 8, window.innerWidth - W - 8), y: foot + H };
+  }
+
   /** Where the coach's line is at the moment, if there is one: its middle, and how far it goes to either side. */
   private said: { x: number; y: number; w: number; h: number } | null = null;
-  update(w: World, dt: number): void {
+  /** Somebody is being introduced. */
+  get up(): boolean {
+    return this.on !== null;
+  }
+  /** `hush`: somebody else is speaking, and there is not the room for two. */
+  update(w: World, dt: number, hush = false): void {
     const c = this.on;
     if (c) {
       const e = document.querySelector('.coach'), b = e?.childNodes.length ? e.getBoundingClientRect() : null;
@@ -96,9 +113,11 @@ export class Labels {
         this.rest = 1.6;
         this.el.classList.remove('rise');
         this.el.replaceChildren();
+        this.line.style.opacity = '0';
         return;
       }
-      let at = this.beside(w, c.ent, c.side);
+      const hem = this.hem(w);
+      let at: { x: number; y: number; cost: number } = hem ? { ...hem, cost: 0 } : this.beside(w, c.ent, c.side);
       if (at.cost > 1.2)
         for (let s = 0; s < 4; s++) {
           const b = this.beside(w, c.ent, s);
@@ -111,10 +130,17 @@ export class Labels {
       this.x += (at.x - this.x) * k;
       this.y += (at.y - this.y) * k;
       this.el.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px)`;
+      const show = hem && !gone;
+      this.line.style.opacity = show ? '1' : '0';
+      if (show) {
+        const [ex, ey] = this.app.toScreen(c.ent.x, c.ent.y), y0 = this.y - this.size.h / 2, dx = ex - this.x, dy = ey - y0;
+        this.line.style.width = `${Math.max(0, Math.hypot(dx, dy) - 10).toFixed(1)}px`;
+        this.line.style.transform = `translate(${this.x.toFixed(1)}px,${y0.toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(3)}rad)`;
+      }
       return;
     }
     this.rest -= dt;
-    if (this.rest > 0 || w.cleared || w.boss || w.player.state === 'dead') return;
+    if (this.rest > 0 || hush || w.cleared || w.boss || w.player.state === 'dead') return;
     const e = this.next(w);
     if (!e) return;
     this.met.push(e.def.id);

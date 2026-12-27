@@ -87,7 +87,14 @@ export class App {
     };
     this.apply();
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    let upright = window.innerHeight > window.innerWidth;
+    window.addEventListener('resize', () => {
+      this.resize();
+      // Turning a telephone round takes both thumbs off it.
+      const now = window.innerHeight > window.innerWidth;
+      if (now !== upright && this.input.device === 'touch' && this.scene?.tense) away();
+      upright = now;
+    });
     const away = (): void => {
       // Looked away while the next place was still opening: stop there as soon as it has.
       if (this.busy) this.looked = false;
@@ -128,6 +135,10 @@ export class App {
     this.input.holdToRepeat = s.holdRepeat;
     this.input.padBinds = s.pad;
     this.input.swapSticks = s.swapSticks;
+    this.input.lefty = s.lefty;
+    this.input.thumbs = s.thumbs;
+    document.documentElement.classList.toggle('lefty', s.lefty);
+    document.documentElement.style.setProperty('--thumb', String(s.thumbs));
     this.r.batch.flashes = s.flash;
     this.letters();
     document.documentElement.classList.toggle('calm', s.calm);
