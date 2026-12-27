@@ -10,7 +10,9 @@ import { FABRIC } from '../../art/fabrics.ts';
 import type { Fabric } from '../../run/types.ts';
 import { COLS, ROWS, bandOf } from '../../run/quilt.ts';
 import { sentence } from '../../content/story.ts';
-import { ENEMIES } from '../../content/index.ts';
+import { BOSSES, ENEMIES } from '../../content/index.ts';
+import { CREATURE_ART } from '../../art/creatures/index.ts';
+import { Portraits } from '../../view/portraits.ts';
 
 /** A finished (or not) quilt as a small picture: its cloths, its holes, and the thread exactly where it was sewn. */
 export const quiltPicture = (q: QuiltRecord, px = 13): HTMLCanvasElement => {
@@ -63,13 +65,16 @@ export class CreditsScene extends Tableau {
   private readonly el: HTMLElement;
   private y = 0;
   private done = false;
+  private readonly sitters: [HTMLElement, string][] = [];
+  private studio: Portraits | null = null;
 
   constructor(app: App, private readonly meta: Meta, private readonly o: { onDone: () => void; first: boolean }) {
     // No cloth at all: only the dark, going by.
     super(app, { ...DEFAULT_MOOD, void0: 0x0d0b18, void1: 0x231d3a }, (e) => void e.fabric(S.rect(90000, 90000, 10, 10), { color: 0x231d3a }), [89990, 89990, 40, 40], 1, 1);
     const m = meta, t = m.totals, num = (n: number): string => Math.round(n).toLocaleString('en-GB');
     const head = (s: string): HTMLElement => h('h2', null, s), p = (s: string, c = ''): HTMLElement => h('p', { class: c }, rich(s));
-    const foes = Object.entries(m.foes).filter(([id]) => ENEMIES.has(id) && id !== 'nell').sort((a, b) => b[1] - a[1]);
+    const foes = Object.entries(m.foes).filter(([id]) => (ENEMIES.get(id)?.cost ?? 99) < 99 && ENEMIES.get(id)!.name && CREATURE_ART.has(id)).sort((a, b) => b[1] - a[1]);
+    const said = [...BOSSES.values()].filter((b) => m.foes[b.id] && b.id !== 'nell').sort((a, b) => a.band - b.band);
     const hours = t.time / 3600;
     const quilts = m.gallery.slice().reverse().map((q) => h('div', { class: 'cq' }, quiltPicture(q), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.end === 'finished' ? 'Finished.' : q.end === 'dawn' ? 'The light came.' : 'Came apart.'}`)));
     this.el = h('div', { class: 'credits' }, h('div', { class: 'roll' },
@@ -79,14 +84,19 @@ export class CreditsScene extends Tableau {
       head('With'),
       ...['Pocket', 'Mr. Pomfret', 'Dame Agnes', 'Reel', 'Inch', 'The Button Tin', 'Mr. Unwin', 'Wick', 'Herringbone'].map((n) => p(n)),
       p('and Eleanor Marsh'),
-      head('Your quilts'), h('div', { class: 'quilts' }, ...quilts),
-      head('Also appearing'),
-      h('div', { class: 'cast' }, ...foes.map(([id, n]) => h('div', null, h('span', null, ENEMIES.get(id)!.name), h('i', null, `×${num(n)}`)))),
-      head('In figures'),
-      p(`${num(m.nights)} nights. ${num(t.mended)} squares. ${num(t.pulls)} pulls.`),
-      p(`${num(t.beads)} things on ${num(t.pulls)} threads, and never more than **${num(m.bestPull)}** on one.`),
-      p(`${num(t.hurt)} stitches in one doll.`),
-      p(hours >= 1 ? `${hours.toFixed(1)} hours with a needle in your hand.` : `${num(t.time / 60)} minutes with a needle in your hand.`),
+      ...(quilts.length ? [head('Your quilts'), h('div', { class: 'quilts' }, ...quilts)] : []),
+      ...(foes.length ? [head('Also appearing'), h('div', { class: 'cast' }, ...foes.map(([id, n]) => {
+        const pic = h('div', { class: 'pic' });
+        this.sitters.push([pic, id]);
+        return h('div', null, pic, h('span', null, ENEMIES.get(id)!.name), h('i', null, `×${num(n)}`));
+      }))] : []),
+      ...(said.length ? [head('Things that were said'), ...said.map((b) => p(`“${b.saying}”`))] : []),
+      ...(m.nights ? [head('In figures'),
+        p(`${m.nights === 1 ? 'One night' : `${num(m.nights)} nights`}. ${num(t.mended)} squares. ${num(t.pulls)} pulls, the best of them worth **${num(m.bestPull)}**.`),
+        p(`${num(t.beads)} things strung up. ${num(t.sewn)} of them sewn in for good.`),
+        p(`${num(t.hurt)} stitches in one doll.`),
+        ...(m.petted ? [p(`${m.petted === 1 ? 'One visit' : `${num(m.petted)} visits`} to the cat.`)] : []),
+        p(hours >= 1 ? `${hours.toFixed(1)} hours with a needle in your hand.` : `${num(Math.max(1, t.time / 60))} minutes with a needle in your hand.`)] : []),
       head('Made of'),
       p('Designed, written, sewn, scored and tested by Claude.'),
       p('Every thread is drawn, one stitch at a time, as you play.'),
@@ -129,6 +139,16 @@ export class CreditsScene extends Tableau {
   }
 
   protected override step(): void {
+    // Everybody sits for their portrait, one a frame, before they are wanted.
+    const q = this.sitters.shift();
+    if (q) {
+      const c = (this.studio ??= new Portraits(this.app.r)).take(q[1]);
+      if (c) {
+        const mine = h('canvas', { width: c.width, height: c.height });
+        mine.getContext('2d')!.drawImage(c, 0, 0);
+        q[0].append(mine);
+      }
+    }
     this.cam.x = Math.sin(this.t * 0.05) * 300;
     this.cam.y = -this.t * 14;
   }

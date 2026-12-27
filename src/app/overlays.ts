@@ -8,6 +8,8 @@ import type { Line, Speaker } from '../content/text/types.ts';
 import { PATTERN_IDS, PATTERNS } from '../sim/patterns.ts';
 import type { RunState } from '../run/types.ts';
 import { portrait } from '../art/portraits.ts';
+import { badge } from '../art/badges.ts';
+import type { Badge } from '../run/badges.ts';
 
 const NAMES: Record<Speaker, string> = { pomfret: 'Mr. Pomfret', agnes: 'Dame Agnes', reel: 'Reel', inch: 'Inch', tin: 'The Button Tin', cat: 'Herringbone', unwin: 'Mr. Unwin', wick: 'Wick', pocket: 'Pocket', narr: '' };
 
@@ -285,6 +287,18 @@ export const morningCard = (app: App, o: { name: string; how: string; picture: H
 export const confirm = (app: App, title: string, text: string, yes: string, go: () => void): void => {
   const panel = h('div', { class: 'panel narrow felt drop' }, h('h2', null, title), h('p', null, text), h('div', { class: 'row end' }, app.ui.button('No', () => close(), { class: 'quiet' }), app.ui.button(yes, () => { close(); go(); })));
   const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), () => close());
+};
+
+/** A badge arrives: slides in, is looked at, goes. One at a time. */
+let queue: Promise<void> = Promise.resolve();
+export const award = (app: App, list: readonly Badge[]): void => {
+  for (const b of list) queue = queue.then(() => new Promise((done) => {
+    const t = h('div', { class: 'toast linen drop' }, app.ui.icon(`badge.${b.id}`, badge(b.id), 2), h('div', null, h('small', null, 'Badge'), h('b', null, b.name), h('span', null, b.text)));
+    app.ui.root.append(t);
+    app.audio.sfx('matched', { bus: 'ui', gain: 0.8 });
+    setTimeout(() => t.classList.add('leave'), 3600);
+    setTimeout(() => { t.remove(); done(); }, 4050);
+  }));
 };
 
 export interface ChoiceOpt {

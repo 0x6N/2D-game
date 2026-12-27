@@ -15,6 +15,8 @@ import { PUZZLES, type PullPuzzle } from '../content/trials.ts';
 import { BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
 import { Portraits } from '../view/portraits.ts';
 import { MOTIFS } from '../art/motifs/index.ts';
+import { BADGES } from '../run/badges.ts';
+import { badge } from '../art/badges.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS } from '../run/types.ts';
 import { patchIcon } from '../art/icons.ts';
@@ -151,6 +153,10 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
     requestAnimationFrame(next);
     return out;
   }],
+  [`Badges (${m.medals.length})`, () => [h('div', { class: 'grid two' }, ...BADGES.filter((b) => !b.hush || m.medals.includes(b.id)).map((b) => {
+    const on = m.medals.includes(b.id);
+    return h('div', { class: `cell beast merit ${on ? '' : 'unearned'}` }, h('div', { class: 'pic' }, app.ui.icon(`badge.${b.id}.${on}`, badge(b.id, on), 2)), h('b', null, b.name), h('small', null, b.text));
+  }))]],
   ['Quilts', () => m.gallery.length ? [h('div', { class: 'quilts' }, ...m.gallery.map((q) => h('div', { class: 'cq' }, quiltPicture(q, 13), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.squares.length} squares, ${q.end === 'finished' ? 'all the way up' : `${q.seams} seam${q.seams === 1 ? '' : 's'}`}. Best pull ${q.best.toLocaleString('en-GB')}.`))))] : [h('p', null, 'None yet.')]],
 ]);
 

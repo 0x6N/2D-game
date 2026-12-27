@@ -3,7 +3,7 @@ import type { App } from './app.ts';
 import { TitleScene } from './scenes/title.ts';
 import { BoxScene } from './scenes/box.ts';
 import { Night } from './night.ts';
-import { pause, settings, talk, choose, morningCard, type ChoiceOpt, type PauseTab } from './overlays.ts';
+import { award, pause, settings, talk, choose, morningCard, type ChoiceOpt, type PauseTab } from './overlays.ts';
 import { defaultSettings, loadJson, saveJson, store } from './settings.ts';
 import { bank, hasNews, newMeta, nextConvo, score, type Meta } from '../run/meta.ts';
 import type { RunState } from '../run/types.ts';
@@ -31,6 +31,9 @@ import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS, type Fabric } from '../run/types.ts';
 import { emblem } from '../art/emblems.ts';
 import { trials } from './neighbours.ts';
+import { COUNTS, earn } from '../run/badges.ts';
+import { MEMORY_LIST } from '../content/words.ts';
+import { PUZZLES } from '../content/trials.ts';
 
 const NAMES: Record<NpcId, string> = { pomfret: 'Mr. Pomfret', agnes: 'Dame Agnes', reel: 'Reel', inch: 'Inch', tin: 'The Button Tin', cat: 'Herringbone', unwin: 'Mr. Unwin', wick: 'Wick' };
 
@@ -40,6 +43,7 @@ export class Game {
 
   constructor(private readonly app: App) {
     this.meta = loadJson('meta', newMeta);
+    Object.assign(COUNTS, { buttons: BUTTON_LIST.length, memories: MEMORY_LIST.length, trials: PUZZLES.length });
   }
 
   save(): void {
@@ -128,6 +132,7 @@ export class Game {
     n.onPause = () => this.pause();
     n.puzzle(p, LINEN_FLOOR, { ...LINEN_NIGHT, keyK: 0.9, key: 0xffdcae, ambientK: 0.56 }, '', (ok, tries) => {
       then(ok, tries);
+      award(this.app, earn(this.meta, null));
       this.box(false);
     });
   }
@@ -152,6 +157,7 @@ export class Game {
     else if (id === 'tin') await tin(this.app, m);
     else if (id === 'unwin' && m.maxLoose > 0) await looseThreads(this.app, m);
     else if (id === 'wick') await this.nightShift();
+    award(this.app, earn(m, null));
     this.save();
   }
 
@@ -288,6 +294,7 @@ export class Game {
     const m = this.meta;
     store.del('run');
     bank(m, run, by);
+    award(this.app, earn(m, run));
     for (const q of run.squares) if (q.state === 'mended' && q.patch && !m.patches.includes(q.patch)) m.patches.push(q.patch);
     // An odd button or two comes home in her pocket.
     const r = this.rng('tin'), found: string[] = [];

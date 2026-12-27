@@ -16,7 +16,8 @@ import { NOTIONS, notionById } from '../content/notions.ts';
 import { BINDINGS, bindingById } from '../content/bindings.ts';
 import { PIN_DEFS } from '../content/pins.ts';
 import { PATTERNS, PATTERN_IDS, SHAPE_IDS, type PatternId, type ShapeId } from '../sim/patterns.ts';
-import { choose, notice, type ChoiceOpt } from './overlays.ts';
+import { award, choose, notice, type ChoiceOpt } from './overlays.ts';
+import { earn, feats } from '../run/badges.ts';
 import type { World } from '../sim/world.ts';
 import type { Meta } from '../run/meta.ts';
 import { Rng, hashString } from '../core/rng.ts';
@@ -135,6 +136,7 @@ export class Night {
 
   private prepare(w: World): void {
     const run = this.run;
+    this.roomHurt = this.fetched = this.fetchedPull = 0;
     w.levels = { ...run.slips };
     w.maxHpBase = run.hpMax;
     w.purse = run.buttons;
@@ -150,10 +152,29 @@ export class Night {
     if (run.looseThreads > 0) w.hpScale *= 1 + run.looseThreads * 0.045;
   }
 
+  /** Badges earned by what just happened. */
+  private merit(): void {
+    award(this.app, earn(this.meta, this.run));
+  }
+  /** Beads on a thread that was dropped and fetched back, until it is pulled; then until something shuts. */
+  private fetched = 0;
+  private fetchedPull = 0;
+  private roomHurt = 0;
+
   private watch = (events: readonly SimEvent[], w: World): void => {
-    const s = this.run.stats, m = this.meta;
+    const s = this.run.stats, m = this.meta, f = feats(this.run);
+    let look = false;
     for (const e of events) {
+      if (e.e === 'thread') this.fetched = e.what === 'regrabbed' ? e.n : 0;
+      else if (e.e === 'mend') {
+        look = true;
+        if (this.fetchedPull) f['back'] = Math.max(f['back'] ?? 0, this.fetchedPull);
+      }
       if (e.e === 'pull') {
+        look = true;
+        f['thread'] = Math.max(f['thread'] ?? 0, e.n);
+        this.fetchedPull = this.fetched;
+        this.fetched = 0;
         s.pulls++;
         s.beads += e.n;
         for (const p of e.patterns) {
@@ -179,6 +200,8 @@ export class Night {
         const id = (e.ent as Enemy).def.id;
         m.foes[id] = (m.foes[id] ?? 0) + 1;
       } else if (e.e === 'hurt') {
+        this.roomHurt += e.amount;
+        f['band'] = (f['band'] ?? 0) + e.amount;
         s.hurt += e.amount;
         let bd = 1e9;
         for (const f of w.enemies) {
@@ -190,6 +213,7 @@ export class Night {
         }
       }
     }
+    if (look) this.merit();
   };
 
   /** Figures this player has sewn at least once: the only ones a tear may ask for. */
@@ -205,6 +229,7 @@ export class Night {
     run.buttons += b;
     run.stats.buttons += b;
     run.stats.time += r.time;
+    this.merit();
   }
 
   private common(w: World) {
@@ -546,6 +571,9 @@ export class Night {
     this.app.go(() => (this.app.warm(w.props.map((q) => q.def.id), spritesOf(b.id, true)), new RoomScene(this.app, w, {
       ...this.common(w), palette: b.floor ?? biome.floor, mood: { ...(b.mood ?? biome.mood) }, seed: run.seams + 40, card: b.saying, lines: b.lines,
       onClear: (r) => {
+        if (this.roomHurt === 0) feats(run)['cleanBoss'] = (feats(run)['cleanBoss'] ?? 0) + 1;
+        if (!feats(run)['band']) feats(run)['cleanBand'] = (feats(run)['cleanBand'] ?? 0) + 1;
+        feats(run)['band'] = 0;
         this.bank(r);
         this.meta.foes[b.id] = (this.meta.foes[b.id] ?? 0) + 1;
         void this.app.audio.sting('sting_win', 0.2, 3);

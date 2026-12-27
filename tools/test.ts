@@ -19,6 +19,7 @@ import '../src/content/load.ts';
 import { BUTTON_LIST, CONVOS, KEEPSAKE_LIST, MEMORY_LIST } from '../src/content/words.ts';
 import { holds, newMeta, nextConvo } from '../src/run/meta.ts';
 import { Rng } from '../src/core/rng.ts';
+import { BADGES, earn } from '../src/run/badges.ts';
 
 const only = process.argv[2] ?? '';
 let bad = 0, good = 0;
@@ -285,6 +286,21 @@ test('puzzles are well made', () => {
     for (let i = 0; i < 30; i++) w.step(noInput());
     check(w.arena.inside(p.start.x, p.start.y, 8), `${p.id}: starts off the cloth`);
   }
+});
+test('badges', () => {
+  const m = newMeta(), run = newRun({ seed: 3, night: 1 }, src);
+  check(earn(m, null).length === 0 && earn(m, run).length === 0, 'a badge for nothing');
+  check(new Set(BADGES.map((b) => b.id)).size === BADGES.length, 'a badge twice');
+  for (const c of [0, 1, 2]) for (const r of [0, 1, 2]) run.squares[r * 5 + c]!.state = 'mended';
+  run.stats.mended = 9;
+  const got = earn(m, run).map((b) => b.id);
+  check(got.includes('first') && got.includes('nine') && got.length === 2, `nine squares earned ${got}`);
+  check(earn(m, run).length === 0, 'the same badge again');
+  run.over = 'finished';
+  run.pins = [];
+  run.clock = 340;
+  const more = earn(m, run).map((b) => b.id);
+  check(['top', 'light', 'early'].every((x) => more.includes(x)), `finishing earned ${more}`);
 });
 test('words', () => {
   const ids = new Set<string>();
