@@ -541,10 +541,12 @@ export class WorldView {
         }
         this.hurt = 1;
         this.aber = 0.09;
-        this.bump(0.6, e.dx * 16, e.dy * 16);
+        this.bump(e.took > 1 ? 0.8 : 0.6, e.dx * 16, e.dy * 16);
         // (The wadding flies clear of her: she has to be seen.)
         this.struck = 0;
-        fx.fluff(e.x + e.dx * 22, e.y + e.dy * 22, 8, 0xffffff, 330, 0.85);
+        fx.fluff(e.x + e.dx * 22, e.y + e.dy * 22, 8 * Math.min(3, e.took), 0xffffff, 330, 0.85);
+        // One is what anything costs. More than one is said.
+        if (e.took > 1) this.numbers.add(`-${e.took}`, e.x, e.y - 44, 38, 0xff7a66, { life: 1.15, vy: -46, punch: 1.3 });
         fx.burst(e.x, e.y, 10, [0xf3e6cf, 0x9fc4e8, 0xd2332e], 300);
         break;
       case 'die!':

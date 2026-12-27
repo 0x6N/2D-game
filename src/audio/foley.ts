@@ -194,8 +194,10 @@ export class Foley {
           a.sfx('guard', { gain: 0.6, rate: 0.85 });
           break;
         }
-        a.sfx('hurt', { gain: 1.7 });
-        a.sfx('slam', { gain: 0.6, rate: 0.7 });
+        a.sfx('hurt', { gain: 1.7, rate: e.took > 1 ? 0.86 : 1 });
+        a.sfx('slam', { gain: e.took > 1 ? 0.9 : 0.6, rate: e.took > 1 ? 0.55 : 0.7 });
+        // (There were teeth in that.)
+        if (e.took > 1) a.sfx('snip', { gain: 0.9, rate: 0.6 });
         a.dip(0.14, 0.9, 0.02);
         break;
       case 'guard': a.sfx('guard'); break;

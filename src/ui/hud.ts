@@ -129,6 +129,7 @@ export class Hud {
       this.hearts.replaceChildren(...Array.from({ length: max }, (_, i) => {
         const c = this.ui.icon('hud.heart', heartIcon);
         if (i >= p.hp) c.classList.add('out');
+        if (lost && i >= p.hp && i < l.hp) c.classList.add('lost');
         if (gained && i >= l.hp && i < p.hp) c.classList.add('pop');
         return c;
       }), ...Array.from({ length: p.shield }, () => this.ui.icon('hud.shield', shieldIcon)));
