@@ -39,6 +39,17 @@ export class Numbers {
 
   add(text: string, x: number, y: number, size: number, color: Rgb, o: Partial<Pop> = {}): void {
     if (this.pops.length > 80) this.pops.shift();
+    // Two big ones in the same place are none at all: the older moves up out of the way.
+    if (size > 22) {
+      const w = (textWidth(text, size / SIZE) + size) / 2;
+      let top = y;
+      for (const p of [...this.pops].reverse()) {
+        if (p.size <= 22 || p.t > p.life * 0.8 || Math.abs(p.x - x) > w + textWidth(p.text, p.size / SIZE) / 2) continue;
+        const need = (p.size + size) * 0.46;
+        if (Math.abs(p.y - top) < need) p.y = top - need;
+        top = Math.min(top, p.y);
+      }
+    }
     this.pops.push({ text, x, y, vx: 0, vy: -46, t: 0, life: 0.85, size, color, rot: 0, punch: 1, ...o });
   }
   clear(): void {

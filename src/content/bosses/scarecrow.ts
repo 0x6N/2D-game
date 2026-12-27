@@ -9,6 +9,7 @@
 // It is there to keep small birds out, for their own good. When it has gone, there is one on the pole.
 import type { BossDef } from '../biomes/types.ts';
 import type { Enemy, EnemyDef, PropDef } from '../../sim/ents.ts';
+import { Tear } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { Brain, Hazard } from '../../sim/types.ts';
 import { clock, facePlayer, go, ring, stop, wait } from '../../sim/brain.ts';
@@ -418,7 +419,7 @@ export const SCARECROW: BossDef = {
   mask: ['.#######.', '#########', '#########', '#########', '.#######.'],
   start: { x: 0, y: 250 },
   enemies: [scarecrow, crow, straw], props: [cane, barepole],
-  lines: ['Because I said so.', 'You\'ll understand when you\'re older.', 'I\'m not having this conversation.'],
+  lines: ['Because I said so.', 'You\'ll understand when you\'re older.', 'I\'m not having this conversation.', 'Ask me again tomorrow.'],
   setup: (w, d) => {
     for (const [x, y] of [[-430, -150], [430, -150], [-430, 150], [430, 150]] as const) w.addProp(cane, x, y);
     const e = w.spawn('scarecrow', 0, -120);
@@ -479,7 +480,11 @@ export const SCARECROW: BossDef = {
         }
       })();
     }
-    for (const end = w.t + 1.7; w.t < end; ) yield;
+    for (const end = w.t + 0.9; w.t < end; ) yield;
+    say(w, 3);
+    for (const end = w.t + 1.5; w.t < end; ) yield;
+    // And that was all that was holding it up.
+    w.emit({ e: 'mend', ent: new Tear(w.id(), { x: e.x, y: e.y, ang: 0, eyelets: 2 }), x: e.x, y: e.y, clean: true, sewn: 0, last: true });
     w.clear();
   },
 };

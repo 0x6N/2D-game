@@ -92,6 +92,8 @@ export class WorldView {
   motif: { id: string; k: number; stages: number; x: number; y: number } | null = null;
   /** Where the camera would rather look, and how much it wants to. */
   gaze: { x: number; y: number; k: number } | null = null;
+  /** Where the boss was last seen. */
+  private felled: { x: number; y: number; k: number } | null = null;
   /** Extra lights. */
   lamps: ((r: Renderer, t: number) => void) | null = null;
   threadColor: Rgb = RED;
@@ -208,8 +210,12 @@ export class WorldView {
         }
         this.bump(0.15);
         break;
+      case 'dry':
+        this.dryT = 1;
+        break;
       case 'slip':
         fx.burst(e.x, e.y, 5, [RED, 0x8f1d22], 110, { life: 0.8 });
+        if (e.lost) this.numbers.add(`-${e.lost}`, e.x, e.y - 20, 22, 0xe9b7a4, { life: 1 });
         break;
       case 'snag':
         fx.spark({ kind: Glow.Glint, x: e.x, y: e.y - 6, w0: 20, w1: 3, rot: 0.6, color: 0xffd9a0, life: 0.2, hdr: 2 });
@@ -574,27 +580,38 @@ export class WorldView {
     let ext = 0;
     for (const n of w.thread.strokes) ext = Math.max(ext, dist(n.x0, n.y0, px, py));
     // Bosses share the frame.
-    let bx = 0, by = 0, bn = 0;
+    let bx = 0, by = 0, bn = 0, head = 1e9;
     for (const e of w.enemies) if (e.boss && !e.dead) {
       bx += e.x;
       by += e.y;
       bn++;
+      // (They are all a good deal taller than they are wide.)
+      if (!e.hidden) head = Math.min(head, e.y - (e.def.tall ?? e.r * 2.6 + 40));
     }
     if (bn) {
       bx /= bn;
       by /= bn;
       ext = Math.max(ext, dist(bx, by, px, py) * 1.1);
+      this.felled = { x: bx, y: by - 125, k: 0 };
+    } else if (this.felled && w.boss && w.boss.hp <= 0) {
+      // It is over: have a proper look at what is left.
+      this.gaze = this.felled;
+      this.felled.k = Math.min(0.72, this.felled.k + dt * 0.8);
     }
-    const zoomT = this.fit ? Math.min(1.08, r.viewW / (a.w + 90), r.viewH / (a.h + 210)) : this.calm ? (bn ? 0.84 : 0.94) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08);
+    const both = head < 1e8 ? clamp((r.viewH - 70) / (py + 70 - head), 0.74, 1) : 1;
+    const zoomT = this.fit ? Math.min(1.08, r.viewW / (a.w + 90), r.viewH / (a.h + 210)) : Math.min(both, this.calm ? (bn ? 0.84 : 0.94) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08));
     this.cam.zoom = damp(this.cam.zoom, zoomT, 2.4, dt);
     const vw = r.viewW / this.cam.zoom, vh = r.viewH / this.cam.zoom;
     const lead = this.calm ? 0 : 46;
+    // Its face, clear of its own name, and her feet: as much of both as will go in.
+    const top = head - 70 / this.cam.zoom + vh / 2, foot = py + 70 - vh / 2;
     let tx = px + Math.cos(p.aim) * lead, ty = py + Math.sin(p.aim) * lead * 0.8;
     if (bn) {
       tx = lerp(tx, bx, 0.36);
       ty = lerp(ty, by - 30, 0.36);
+      if (head < 1e8) ty = foot < top ? clamp(ty, foot, top) : Math.max(foot, Math.min(ty, top));
     }
-    const mx = Math.max(0, a.w / 2 + 70 - vw / 2), my = Math.max(0, a.h / 2 + 70 - vh / 2);
+    const mx = Math.max(0, a.w / 2 + 70 - vw / 2), my = Math.max(0, a.h / 2 + (bn ? 190 : 70) - vh / 2);
     tx = clamp(tx, -mx, mx);
     ty = clamp(ty, -my, my);
     if (this.gaze) {
@@ -756,10 +773,12 @@ export class WorldView {
     this.strings?.(rb, this.t);
     rb.flush(cv);
     this.fx.drawBits(b, true);
+    this.drawStrains(b);
     this.numbers.draw(b, this.shown());
     if (opts.hud !== false) {
       this.drawAim(b, px, py);
       this.drawEdges(b);
+      this.drawPips(b, px, py, dt);
       this.drawTally(b, px, py, dt);
     }
     this.drawToasts(b, dt);
@@ -1205,10 +1224,36 @@ export class WorldView {
           this.ribbons.strand(this.buf, j ? 3 : 2, 1.9, mix(this.threadColor, 0xff8a5c, 0.3), 1, t.ready ? 0.3 : 0.06);
         }
       }
-      if (!t.mending) {
-        const s = 0.52 * (1 + 0.5 * t.flash) * (t.ready ? 1.12 + 0.06 * Math.sin(this.t * 16) : 1);
-        drawText(b, String(t.need(this.w.stats.bite)), t.x, t.y + 9, s, t.ready ? 0xffd27a : 0xe9f4ff, clamp01((t.gape - 0.2) * 3), 0, t.ready ? 0.8 : 0.35);
-      }
+    }
+  }
+
+  /** What each tear will take to shut. On top of everything: it is one half of the only sum in the game. */
+  private drawStrains(b: Renderer['batch']): void {
+    for (const t of this.w.tears) {
+      if (!t.open || t.gape < 0.05 || t.mending || t.dead) continue;
+      const s = 0.56 * (1 + 0.5 * t.flash) * (t.ready ? 1.12 + 0.06 * Math.sin(this.t * 16) : 1), txt = String(t.need(this.w.stats.bite)), a = clamp01((t.gape - 0.2) * 3);
+      this.backing(b, t.x, t.y - 2, textWidth(txt, s), s, a * 0.62);
+      drawText(b, txt, t.x, t.y + 9, s, t.ready ? 0xffd27a : 0xe9f4ff, a, 0, t.ready ? 0.8 : 0.35);
+    }
+  }
+  /** A bit of dark behind a number, so that it can be read off anything. */
+  private backing(b: Renderer['batch'], x: number, y: number, w: number, s: number, a: number): void {
+    b.shadow('blob', x, y, { sx: (w + 26) / 60, sy: s * 0.95 }, a, 3);
+  }
+
+  private dryT = 0;
+  private pipT = 0;
+  /** Lunges left, at her feet, where the eyes are: only while some are out, and shaking its head when there are none. */
+  private drawPips(b: Renderer['batch'], px: number, py: number, dt: number): void {
+    const p = this.w.player, n = this.w.stats.pins, left = p.charges;
+    this.dryT = Math.max(0, this.dryT - dt * 2.4);
+    this.pipT = left < n || this.dryT > 0 ? 1 : Math.max(0, this.pipT - dt * 2.5);
+    if (this.pipT <= 0 || p.state === 'dead' || n > 9) return;
+    const gap = 11.5, no = Math.sin(this.dryT * 34) * this.dryT * 5, y = py + 33;
+    for (let i = 0; i < n; i++) {
+      const x = px + no + (i - (n - 1) / 2) * gap, on = i < left, next = i === left ? clamp01(p.regen) : 0;
+      b.draw(on ? 'fx/pip' : 'fx/pipOut', x, y, { a: this.pipT * (on ? 1 : 0.85), sx: this.dryT > 0 && !on ? 1.25 : 1 });
+      if (next > 0.05) b.draw('fx/pip', x, y, { a: this.pipT * 0.9, sx: next * 0.8 });
     }
   }
 
@@ -1258,8 +1303,9 @@ export class WorldView {
     // Ending on a tear, the number is what the tear will feel, so it can be read straight against the tear's own.
     const hit = this.w.strikes(th, t, th.anchor()), v = hit ? hit.dmg : t.total, closes = hit?.closes ?? false;
     this.tallyShown = this.tallyShown < v ? Math.min(v, this.tallyShown + Math.max(1, (v - this.tallyShown) * 14 * dt)) : v;
-    const heat = clamp01((t.beads - 2) / 7), s = 0.5 + heat * 0.32 + this.tallyPunch * 0.24 + (closes ? 0.08 + 0.05 * Math.sin(this.t * 14) : 0);
+    const heat = clamp01((t.beads - 2) / 7), s = 0.58 + heat * 0.28 + this.tallyPunch * 0.24 + (closes ? 0.08 + 0.05 * Math.sin(this.t * 14) : 0);
     const col = closes ? 0xffd27a : mix(0xfff1d6, 0xffb14a, heat), y = py - 64 - heat * 8, txt = String(Math.round(this.tallyShown)), tw = textWidth(txt, s);
+    this.backing(b, px, y - 9, tw, s, 0.5);
     drawText(b, txt, px, y, s, col, 1, Math.sin(this.t * 9) * 0.02 * heat, closes ? 0.9 : 0.25 + heat * 0.4);
     const id = t.shape?.id ?? '';
     if (id !== this.figId) {

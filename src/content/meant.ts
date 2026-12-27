@@ -4,7 +4,7 @@ import type { BossDef } from './biomes/types.ts';
 import type { Convo } from './text/types.ts';
 
 export const MEANT: Record<string, { saying: string; lines: string[] }> = {
-  scarecrow: { saying: 'Because I was frightened', lines: ['Because I was frightened.', 'I didn\'t understand it either.', 'Go on, then. I\'m listening.'] },
+  scarecrow: { saying: 'Because I was frightened', lines: ['Because I was frightened.', 'I didn\'t understand it either.', 'Go on, then. I\'m listening.', 'Ask me anything.'] },
   smother: { saying: 'Have you got a coat?', lines: ['Have you got a coat?', 'You needn\'t wear it. Just have it.', 'You look lovely. I ought to have said.', 'It\'s cold out. That\'s all.'] },
   puppeteer: { saying: 'I\'d do it all again', lines: ['I\'d do it all again.', 'I gave it up, and I never once missed it.', 'Well. You can worry about me a *bit*.', 'Thank you for ringing.'] },
   // The last part of this one is said without saying anything, either way.

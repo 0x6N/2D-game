@@ -10,6 +10,11 @@ import type { UiAction } from '../app/input.ts';
 type Child = Node | string | number | null | undefined | false | Child[];
 type Props = Record<string, unknown> & { class?: string; onclick?: (e: MouseEvent) => void };
 
+/** Typewriter quotes in, printer's quotes out. Knows an opening one from an apostrophe by what stands before it. */
+export const curl = (s: string): string => (/['"]/.test(s) ? s
+  .replace(/(^|[\s([—–“"])(\**)'(?=[^\s'])/g, '$1$2‘').replace(/'/g, '’')
+  .replace(/(^|[\s([—–‘])(\**)"(?=[^\s"])/g, '$1$2“').replace(/"/g, '”') : s);
+
 export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | null, ...kids: Child[]): HTMLElementTagNameMap[K] => {
   const el = document.createElement(tag);
   if (props) for (const [k, v] of Object.entries(props)) {
@@ -20,17 +25,20 @@ export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | 
     else if (k === 'html') el.innerHTML = String(v);
     else el.setAttribute(k, v === true ? '' : String(v));
   }
+  // (Not in a stylesheet, where a quote is a quote.)
+  const own = tag === 'style' || tag === 'textarea' ? (s: string): string => s : curl;
   const put = (c: Child): void => {
     if (c === null || c === undefined || c === false) return;
     if (Array.isArray(c)) c.forEach(put);
-    else el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    else el.append(c instanceof Node ? c : document.createTextNode(own(String(c))));
   };
   kids.forEach(put);
   return el;
 };
 
 /** Safe inline markup for authored text: *italic*, **bold**, [[key]]. */
-export const rich = (s: string): Node[] => {
+export const rich = (text: string): Node[] => {
+  const s = curl(text);
   const out: Node[] = [];
   const re = /\*\*(.+?)\*\*|\*(.+?)\*|\[\[(.+?)\]\]|\n/g;
   let i = 0, m: RegExpExecArray | null;
@@ -110,6 +118,8 @@ export class UI {
 
   /** Shows a layer and gives it keyboard/pad focus until closed. */
   push(el: HTMLElement, back: (() => void) | null = null, focus?: HTMLElement, calm = 260): () => void {
+    // In front of the curtain, whatever is going on behind it.
+    el.style.zIndex = '4';
     this.root.append(el);
     // Whatever was being hammered when this came up was not meant for it.
     const now = performance.now(), entry = { el, back, since: now + calm, latest: calm >= 500 ? now + 2500 : 0 };

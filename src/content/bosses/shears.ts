@@ -558,7 +558,7 @@ function* longCut(e: Enemy, w: World, warn: number, her = false): Generator<void
 
 export const shears: EnemyDef = {
   id: 'shears', name: 'Then Go', about: 'It wants the thread, not you. It cannot get through a mend.',
-  hp: 100, r: 34, mass: 60, speed: 0, weight: 0, contact: 0, cost: 99, loot: 0, rank: 'boss', kind: 'steel', thread: 'over',
+  hp: 100, r: 34, tall: 235, mass: 60, speed: 0, weight: 0, contact: 0, cost: 99, loot: 0, rank: 'boss', kind: 'steel', thread: 'over',
   *brain(e, w) {
     if (e.n['last']) {
       yield* tailor(e, w);

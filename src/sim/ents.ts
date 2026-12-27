@@ -14,6 +14,8 @@ export interface EnemyDef {
    */
   about?: string;
   hp: number;
+  /** How far it reaches up from where it stands, for the camera. Bosses only; guessed from `r` otherwise. */
+  tall?: number;
   r: number;
   mass: number;
   speed: number;

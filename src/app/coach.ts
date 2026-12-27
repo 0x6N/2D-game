@@ -15,6 +15,8 @@ interface Lesson {
   done: (e: SimEvent, w: World, c: Coach) => boolean;
   /** Gives up after this many seconds on screen. */
   max?: number;
+  /** Something has just happened that makes no sense without it: said at once, over whatever else was being said. */
+  now?: true;
 }
 
 const LESSONS: Lesson[] = [
@@ -33,11 +35,14 @@ const LESSONS: Lesson[] = [
   { id: 'cross', from: 2, when: (w) => w.thread.strokes.length >= 2 && w.thread.beads.length >= 2 && w.thread.shape === null, text: () => 'The *shape* of your thread counts. Cross two lunges and see', done: (e) => e.e === 'shape' && e.id !== 'running', max: 10 },
   { id: 'swatch', from: 2, when: (w) => w.tears.some((t) => t.open && !t.dead && t.swatch !== null), text: () => 'A tear with a pattern pinned to it wants *that* figure: half as much again', done: (e) => e.e === 'mend' && e.swatch === true, max: 9 },
   { id: 'loop', from: 3, when: (w, c) => c.knows('cross') && w.enemies.length >= 5, text: () => 'Close a loop around things and they are caught, all of them', done: (e) => e.e === 'loop' && e.n >= 2, max: 10 },
-  { id: 'spool', from: 2, when: (w) => w.thread.strokes.length >= w.stats.spool, text: () => 'Your thread is only so long. Past seven lunges the far end slips loose', done: () => false, max: 6 },
+  { id: 'spool', from: 0, now: true, when: (w) => w.thread.strokes.length >= w.stats.spool && w.thread.beads.length > 0, text: (k) => `Your thread is only **seven lunges** long. After that the far end slips loose, and whatever is on it. ${k('pull')}`, done: (e) => e.e === 'pull' && e.n >= 1, max: 6 },
+  { id: 'pins', from: 0, now: true, when: (_w, c) => c.dry > 0, text: () => 'Out of pins. Every lunge takes one, and they come back by themselves: watch your feet', done: () => false, max: 4.5 },
 ];
 
 export class Coach {
   walked = 0;
+  /** She was asked to lunge just now, and had nothing to do it with. */
+  dry = 0;
   private cur: { l: Lesson; t: number; hands: string } | null = null;
   private readonly el = h('div', { class: 'prompt coach' });
   private rest = 0.6;
@@ -68,6 +73,8 @@ export class Coach {
 
   update(w: World, events: readonly SimEvent[], dt: number): void {
     const p = w.player;
+    this.dry = events.some((e) => e.e === 'dry') ? 0.6 : Math.max(0, this.dry - dt);
+    const now = this.cur?.l.now ? undefined : LESSONS.find((l) => l.now && !this.knows(l.id) && !this.fresh.has(l.id) && l.from <= this.rooms && l.when(w, this));
     this.walked += dist(p.x, p.y, p.px, p.py) * (p.state === 'free' ? 1 : 0);
     for (const l of LESSONS) {
       if (this.knows(l.id)) continue;
@@ -81,12 +88,12 @@ export class Coach {
         this.cur.hands = this.app.input.hands;
         this.el.replaceChildren(...rich(this.cur.l.text(this.key)));
       }
-      const over = this.knows(this.cur.l.id) || this.cur.t > (this.cur.l.max ?? 40) || w.cleared || p.state === 'dead';
+      const over = !!now || this.knows(this.cur.l.id) || this.cur.t > (this.cur.l.max ?? 40) || w.cleared || p.state === 'dead';
       if (over) {
         // Things you were merely told count as told.
         if (this.cur.l.max && this.cur.t > this.cur.l.max) this.learn(this.cur.l.id);
         this.cur = null;
-        this.rest = 0.7;
+        this.rest = now ? 0 : 0.7;
         this.el.classList.remove('rise');
         this.el.replaceChildren();
       }
@@ -94,7 +101,7 @@ export class Coach {
     }
     this.rest -= dt;
     if (this.rest > 0 || w.cleared) return;
-    for (const l of LESSONS) {
+    for (const l of now ? [now] : LESSONS) {
       if (this.knows(l.id) || this.fresh.has(l.id) || l.from > this.rooms || !l.when(w, this)) continue;
       this.cur = { l, t: 0, hands: this.app.input.hands };
       if (l.max) this.fresh.add(l.id);

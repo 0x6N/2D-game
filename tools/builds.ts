@@ -1,4 +1,4 @@
-// node tools/run.mjs tools/builds.ts [rooms per bot=10] [only=random,silk,BIG,dream] [played=0] [cards]
+// node tools/run.mjs tools/builds.ts [rooms per bot=10] [only=random,silk,BIG,dream] [played=0] [cards=0]
 // What a whole quilt does to a pull: builds of 4, 10 and 18 patches, a third of them matched, at the depth where people have that many.
 //   random    somebody who takes what comes: four cloths, plain and fine as the map mixes them
 //   a cloth   somebody who takes every bit of silk they see
@@ -15,7 +15,7 @@
 //
 // Everything is in tears: 1.00 is one ordinary tear at that depth. Aim: random at 18, middle pull 0.45 to 0.7; focused, 0.8 to 1.3; one
 // pull in a hundred no more than 8 times the middle one; and nothing anybody could lay hands on with a middle pull above 3.
-// `cards` as the last word prints what every card is worth at each depth instead.
+// cards=3, 9 or 16 prints what every single card is worth at that depth instead, in ordinary builds of that size (about a minute; `only` can name cards or a cloth).
 import { BAND_ORDER, BIOMES, ENEMIES, PATCHES, PROP_DEFS, roomSource } from '../src/content/index.ts';
 import { buildWorld, makeRoom, strainAt } from '../src/run/rooms.ts';
 import { patchSource } from '../src/run/run.ts';
@@ -28,7 +28,7 @@ import type { Prop } from '../src/sim/ents.ts';
 import { World } from '../src/sim/world.ts';
 import { Rng } from '../src/core/rng.ts';
 
-const rooms = Number(process.argv[2] ?? 10), only = (process.argv[3] ?? '').split(',').filter((s) => s && s !== 'all'), played = Number(process.argv[4] ?? 0), cards = process.argv[5] === 'cards';
+const rooms = Number(process.argv[2] ?? 10), only = (process.argv[3] ?? '').split(',').filter((s) => s && s !== 'all'), played = Number(process.argv[4] ?? 0), cards = Number(process.argv[5] ?? 0);
 const SIZES = [{ n: 4, d: 3 }, { n: 10, d: 9 }, { n: 18, d: 16 }], WHO = ['player', 'veteran'], HAND = 5, TRIES = 14;
 
 /** The curator's table: what was made to be worn together. */
@@ -57,6 +57,8 @@ const grown = (id: string, d: number): Record<string, number> => ({
 /** One card, face up or matched: number 2i is patch i, 2i + 1 the same one matched. */
 const K = every.length * 2, idOf = (k: number): PatchDef => every[k >> 1]!, no = new Map(every.map((p, i) => [p.id, i]));
 const make = (k: number, d: number): Hooks => idOf(k).make({ matched: k % 2 === 1, lv: 1, mem: { ...grown(idOf(k).id, d) }, night });
+/** Every third one put on is matched. */
+const slot = (i: number, q: number): number => i * 2 + (q % 3 === 0 ? 1 : 0);
 /** A hand as the map would deal it, from these four cloths. */
 const draw = patchSource(PATCHES);
 const deal = (rng: Rng, cloths: readonly Fabric[], d: number, n: number, not: ReadonlySet<number> = new Set()): number[] => {
@@ -127,7 +129,7 @@ const clerk = (w: World, d: number, room: number, out: Pull[]): Hooks => {
   };
 };
 
-const run = (d: number, bot: string, seed: number, worn: readonly number[], watch?: (w: World) => Hooks): World => {
+const run = (d: number, bot: string, seed: number, worn: readonly number[], watch?: (w: World) => Hooks): { w: World; hits: number } => {
   const bio = BIOMES[BAND_ORDER[Math.min(3, Math.floor((d + 0.3) / 4.6))]!], w = buildWorld(makeRoom(3100 + seed * 41, seed % 5 === 4 ? 'snarl' : 'patch', d, roomSource(bio)), ENEMIES, PROP_DEFS, bio.furnish);
   // First in the queue, so that it sees every pull before anything else has reacted to it.
   if (watch) w.hooks.unshift(watch(w));
@@ -138,11 +140,13 @@ const run = (d: number, bot: string, seed: number, worn: readonly number[], watc
   w.purse = 60;
   for (const q of w.hooks.slice()) q.roomStart?.(w);
   const b = new Bot(BOTS[bot]!, seed);
+  let hits = 0;
   for (let i = 0; !w.cleared && w.player.state !== 'dead' && i < 120 * 70; i++) {
     w.step(b.update(w));
+    for (const e of w.events) if (e.e === 'hurt') hits += e.amount;
     w.events.length = 0;
   }
-  return w;
+  return { w, hits };
 };
 
 /** Every pull made in this many rooms, by dolls wearing `n` patches each. */
@@ -150,16 +154,60 @@ const record = (d: number, n: number): Pull[] => {
   const out: Pull[] = [];
   WHO.forEach((bot, j) => {
     for (let s = 0; s < rooms; s++) {
-      const rng = new Rng(s * 7 + j * 1000 + n), worn = deal(rng, cloths4(rng), d, n).map((i, q) => i * 2 + (q % 3 === 0 ? 1 : 0));
+      const rng = new Rng(s * 7 + j * 1000 + n), worn = deal(rng, cloths4(rng), d, n).map(slot);
       run(d, bot, s + j * 100, worn, (w) => clerk(w, d, s + j * 100, out));
     }
   });
   return out;
 };
 
+/** Cards that put things on the thread, or in the way of it. No replay can see that, so they are worn, and what they brought is taken off again. */
+const BRINGS = new Set('extra-thread tacky carpet-beater pocket-fluff hand-me-down dust-bunnies knot-in-the-end playpen loose-button magnet button-press turn-ups eye-of-the-needle pucker by-a-thread static-cling string-vest hook-and-eye tea-strainer nine-feet'.split(' '));
+/** Everything pulled in a few rooms by somebody wearing this among others, against the same pulls without what the card itself had hung there. */
+const brought = (d: number, n: number, card: number): number => {
+  let on = 0, off = 0;
+  const id = idOf(card).id, few = Math.max(3, Math.round(rooms * 0.6));
+  WHO.forEach((bot, j) => {
+    for (let s = 0; s < few; s++) {
+      const rng = new Rng(s * 11 + j * 1000 + n), worn = deal(rng, cloths4(rng), d, n - 1, new Set([card >> 1])).map(slot), mine = new Set<object>();
+      run(d, bot, s + j * 100 + 40, worn, (w) => {
+        const h = make(card, d), put = w.catch, spawn = w.spawn, prop = w.addProp, emit = w.emit;
+        let busy = false;
+        w.catch = (b) => { if (busy) mine.add(b.ent); put.call(w, b); };
+        w.spawn = (...a) => { const e = spawn.apply(w, a); if (busy) mine.add(e); return e; };
+        w.addProp = (...a) => { const e = prop.apply(w, a); if (busy) mine.add(e); return e; };
+        // The clasp does not hang anything: it moves things into the way, and says which.
+        w.emit = (e) => { if (busy && id === 'magnet' && e.e === 'patch') for (const q of [...w.enemies, ...w.props]) if (q.x === e.x && q.y === e.y) mine.add(q); emit.call(w, e); };
+        const mind = <A extends unknown[]>(f: ((...a: A) => void) | undefined) => (...a: A): void => {
+          const was = busy, th = w.thread, end = th.strokes.length - w.stats.spool + 1;
+          if (f === h.lunge && id === 'knot-in-the-end') for (const b of th.beads) if (b.k < end) mine.add(b.ent);
+          busy = true;
+          f?.(...a);
+          busy = was;
+        };
+        // Its own hooks go on here, in front, so that the hand is counted before anybody has reacted to it.
+        return {
+          ...Object.fromEntries((Object.keys(h) as (keyof Hooks)[]).map((k) => [k, k === 'tally' || k === 'stats' ? h[k] : mind(h[k] as (...a: unknown[]) => void)])),
+          pull: (z, c, th) => {
+            const all = th.beads, short = id === 'extra-thread' ? th.strokes.length - w.stats.spool + 1 : 0;
+            if (th === w.thread) {
+              on += z.tally(th).total;
+              th.beads = all.filter((b) => !mine.has(b.ent) && b.k >= short);
+              off += z.tally(th).total;
+              th.beads = all;
+            }
+            mind(h.pull)(z, c, th);
+          },
+        };
+      });
+    }
+  });
+  return on / Math.max(1, off);
+};
+
 const POCKET = no.get('back-pocket') ?? -1;
 /** What each of those pulls comes to in this build. Back Pocket needs to know what everything else made of the one before. */
-const count = (ps: readonly Pull[], build: readonly number[]): number[] => {
+const count = (ps: readonly Pull[], build: readonly number[], sum?: number[][]): number[] => {
   const pocket = build.find((k) => k >> 1 === POCKET) !== undefined, out = new Array<number>(ps.length);
   let kept = 0, room = -1;
   ps.forEach((p, i) => {
@@ -170,6 +218,7 @@ const count = (ps: readonly Pull[], build: readonly number[]): number[] => {
       f *= p.f[k]!;
     }
     let v = Math.max(1, c * m * f);
+    sum?.push([c, m, f]);
     if (pocket) {
       if (p.room !== room) kept = 0;
       room = p.room;
@@ -189,7 +238,6 @@ const good = (xs: readonly number[]): number => at(xs, 0.5) + 0.25 * at(xs, 0.8)
 
 // ------------------------------------------------------------------ picking
 
-const slot = (i: number, q: number): number => i * 2 + (q % 3 === 0 ? 1 : 0);
 const best = (ps: readonly Pull[], from: readonly number[], have: readonly number[]): number => {
   let k = -1, v = -1;
   for (const i of from) {
@@ -216,31 +264,35 @@ const names = (b: readonly number[]): string => b.map((k) => idOf(k).id + (k % 2
 const f2 = (x: number): string => (x >= 9.95 ? x.toFixed(1) : x.toFixed(2)).padStart(5);
 const t0 = Date.now();
 for (const { n, d } of SIZES) {
+  if (cards && cards !== d) continue;
   const ps = record(d, n), S = strainAt(d), bare = count(ps, []).map((v) => v / S), was = ps.map((p) => p.was / S);
   console.log(`\n${n} patches at depth ${d}, one tear = ${Math.round(S)}: ${ps.length} pulls, ${(ps.reduce((a, p) => a + p.beads, 0) / ps.length).toFixed(1)} things on each. As made: middle ${f2(at(was, 0.5))}, 99th ${f2(at(was, 0.99))}. In nothing but a coat: ${f2(at(bare, 0.5))}, 99th ${f2(at(bare, 0.99))}`);
   if (cards) {
-    // Each card inside a dozen ordinary builds of the others.
+    // Each card inside a dozen ordinary builds of the others: everything pulled with it on, against everything pulled without.
     const inn = Array.from({ length: 12 }, (_, s) => { const r = new Rng(s + 500); return deal(r, cloths4(r), d, n - 1).map(slot); });
+    const sum = (xs: number[]): number => xs.reduce((a, x) => a + x, 0), pc = (g: number): string => `${g >= 1 ? '+' : ''}${Math.round((g - 1) * 100)}%`.padStart(6);
     for (const p of every) {
-      const i = no.get(p.id)!, gain = [0, 1].map((m) => inn.map((b) => { const o = b.filter((k) => k >> 1 !== i), a = count(ps, o), c = count(ps, [...o, i * 2 + m]); return c.reduce((x, v, j) => x + Math.min(12, v / a[j]!), 0) / a.length; }).reduce((x, v) => x + v, 0) / inn.length);
-      console.log(`  ${p.id.padEnd(20)} ${p.fabric.padEnd(7)} ${p.rarity.padEnd(8)} ${gain.map((g) => `${g >= 1 ? '+' : ''}${Math.round((g - 1) * 100)}%`.padStart(6)).join(' ')}`);
+      if (only.length && !only.includes(p.id) && !only.includes(p.fabric)) continue;
+      const i = no.get(p.id)!, gain = [0, 1].map((m) => sum(inn.map((b) => { const o = b.filter((k) => k >> 1 !== i); return sum(count(ps, [...o, i * 2 + m])) / sum(count(ps, o)); })) / inn.length);
+      const hung = BRINGS.has(p.id) ? [0, 1].map((m) => brought(d, n, i * 2 + m)) : null;
+      console.log(`  ${p.id.padEnd(20)} ${p.fabric.padEnd(7)} ${p.rarity.padEnd(8)} ${gain.map((g, m) => pc(hung ? hung[m]! : g)).join(' ')}${hung ? '  (by what it hung on the thread)' : ''}`);
     }
     continue;
   }
-  console.log(`  ${'build'.padEnd(10)}  middle   90th   99th  99th:middle   luckiest middle of ${TRIES}`);
+  console.log(`  ${'build'.padEnd(10)}  middle   90th   99th  99th:middle   luckiest of ${TRIES}   made of (mean)`);
   const row = (name: string, builds: number[][], show = false): void => {
     if (only.length && !only.includes(name)) return;
-    const each = builds.map((b) => count(ps, b).map((v) => v / S)), all = each.flat(), mid = at(all, 0.5), top = at(all, 0.99), mids = each.map((x) => at(x, 0.5)), i = mids.indexOf(Math.max(...mids));
-    let line = `  ${name.padEnd(10)}   ${f2(mid)}  ${f2(at(all, 0.9))}  ${f2(top)}   x${(top / mid).toFixed(1).padStart(4)}        ${f2(mids[i]!)}`;
+    const parts: number[][] = [], each = builds.map((b) => count(ps, b, parts).map((v) => v / S)), mean = (j: number): number => parts.reduce((a, q) => a + q[j]!, 0) / parts.length, all = each.flat(), mid = at(all, 0.5), top = at(all, 0.99), mids = each.map((x) => at(x, 0.5)), i = mids.indexOf(Math.max(...mids));
+    let line = `  ${name.padEnd(10)}   ${f2(mid)}  ${f2(at(all, 0.9))}  ${f2(top)}   x${(top / mid).toFixed(1).padStart(4)}          ${f2(mids[i]!)}     ${mean(0).toFixed(0).padStart(4)} x ${mean(1).toFixed(1).padStart(4)} x ${mean(2).toFixed(2)}`;
     if (played > 0) {
       const live: number[] = [];
       let t = 0, shut = 0, hits = 0, dead = 0;
       for (let s = 0; s < played; s++) for (const [j, bot] of WHO.entries()) {
-        let hp = 9;
-        const w = run(d, bot, s + j * 100, builds[(s * 2 + j) % builds.length]!, (q) => ({ tick: () => { hits += Math.max(0, hp - q.player.hp); hp = q.player.hp; }, pull: (_w, c) => void live.push(c.total / S) }));
-        t += w.t;
-        shut += w.tearsShut;
-        if (w.player.state === 'dead') dead++;
+        const r = run(d, bot, s + j * 100, builds[(s * 2 + j) % builds.length]!, () => ({ pull: (_w, c) => void live.push(c.total / S) }));
+        t += r.w.t;
+        shut += r.w.tearsShut;
+        hits += r.hits;
+        if (r.w.player.state === 'dead') dead++;
       }
       line += `   | played: middle ${f2(at(live, 0.5))}  99th ${f2(at(live, 0.99))}  ${(shut / (t / 60)).toFixed(1).padStart(4)} tears a minute, ${(hits / played / WHO.length).toFixed(2)} hits a room${dead ? `, died ${dead}` : ''}`;
     }

@@ -48,6 +48,7 @@ export class App {
     registerArt(this.r.atlas);
     this.snaps = new Snapshots(this.r.gl, this.r.stitch);
     this.ui = new UI(host, this.snaps, this.r.atlas);
+    this.ui.root.append(this.curtain);
     this.input = new Input(canvas);
     this.input.onScroll = (px) => void this.ui.scroll(px);
     this.ui.onClear = () => this.input.flush();
@@ -168,6 +169,7 @@ export class App {
       f();
     }
   }
+  private readonly curtain = h('div', { class: 'curtain' });
   private fadeSpeed = 9;
   get busy(): boolean {
     return this.onFaded !== null;
@@ -239,6 +241,9 @@ export class App {
     }
     if (this.fadeTo === 0 && this.fadeNow < 0.01) this.fadeNow = 0;
     this.r.post.fade = this.fadeNow;
+    // Hearts and clocks go dark with everything else.
+    this.curtain.style.opacity = this.fadeNow.toFixed(3);
+    this.curtain.style.display = this.fadeNow > 0 ? '' : 'none';
     this.scene?.update(dt);
   }
 }
