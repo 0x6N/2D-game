@@ -99,11 +99,11 @@ export const drawLetter = (b: Batch, look: Look, ch: string, x: number, y: numbe
 export const sewLast = (words: readonly string[], answers: readonly string[], y: number, bird = false) => (e: Emb): void => {
   const k = 0.162;
   words.forEach((w, i) => {
-    // Afterwards there is only her name, and what the two of them sewed beside it.
-    if (bird && i > 0) return;
+    // Afterwards there are no words on it at all: only what the two of them sewed there (MapView draws that).
+    if (bird) return;
     const ry = y + ROW_Y[i]! * k + BIG * k * 0.355;
     if (i > 0 || words.length > 1) letter(e, FONT, w, LEFT * k, ry, { size: BIG * k, color: RED, outline: RED_DARK, outlineW: 0.9, align: 'left', angle: -0.35, w: 1 });
-    const a = bird ? undefined : answers[i];
+    const a = answers[i];
     if (a) letter(e, FONT, a.replace('M F', 'M  F'), RIGHT * k, ry, { size: HERS * k * 1.15, color: SLATE, outline: SLATE_DARK, outlineW: 0.8, align: 'right', angle: -0.35, w: 0.9 });
   });
 };

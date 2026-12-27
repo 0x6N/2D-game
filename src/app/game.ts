@@ -249,6 +249,16 @@ export class Game {
       onQuilt: () => void this.bedtime(),
       onPause: () => this.pause(),
     }));
+    if (m.owed) void this.owed();
+  }
+  /** The quilt that was sent was one of hers, and had a name like all the others. */
+  private async owed(): Promise<void> {
+    await this.lull();
+    const m = this.meta, o = m.owed;
+    if (!o || !(this.app.scene instanceof BoxScene)) return;
+    delete m.owed;
+    this.save();
+    await notice(this.app, 'The one that was posted', `It was **${o.name}**. Nobody asked, with one thing and another.${o.found.length ? `\n\nIn your pocket, from the last time you were in it: a button off ${o.found.join('; one off ')}.` : ''}`);
   }
 
   private pause(tab?: PauseTab): void {
@@ -444,7 +454,10 @@ export class Game {
           this.app.go(() => new PhoneScene(this.app, { onPause, onDone: () => {
             m.done = true;
             m.doneOn = m.nights + 1;
-            this.settle(run, '');
+            const { found } = this.settle(run, '');
+            // There is no morning after that one. What there would have been to say about it is said later.
+            m.owed = { name: m.gallery[0]!.name, found };
+            this.save();
             this.credits(true);
           } }), 0.35);
         } }), 0.5);

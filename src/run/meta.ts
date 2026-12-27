@@ -51,6 +51,8 @@ export interface Meta {
   met: string[];
   /** How each boss said it the last time they met. */
   leant: Record<string, number>;
+  /** What came home from the last night of all, and what that quilt was called. Told the next time she is in the box. */
+  owed?: { name: string; found: string[] };
   /** Keepsakes that have been gone through, and the last night that was. */
   kept: Record<string, number>;
   petted: number;

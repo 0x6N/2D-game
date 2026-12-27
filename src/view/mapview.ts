@@ -279,7 +279,10 @@ export class MapView {
     r.drawFloor(this.floor, this.cloth, 1, EMPTY, 0, { tex: this.mask, x0: -COLS * SQ * 0.5, y0: LAST_Y - 100, w: COLS * SQ, h: SQ / 2 + 120 - (LAST_Y - 100), keep: this.stage.live ? 0.2 : 0.55 });
 
     if (this.stage.live) this.threads(rb);
-    if (this.stage.bird) b.draw('story/linnet', 14, LAST_Y + 14, { sx: 0.34 });
+    if (this.stage.bird) {
+      b.draw('story/linnet', -6, LAST_Y - 4, { sx: 0.4 });
+      b.draw('story/dollmotif', 58, LAST_Y + 22, { sx: 0.36 });
+    }
     // basting round every square you could reach
     const can = this.cine ? [] : reachable(run);
     const dash = (x0: number, y0: number, x1: number, y1: number, col: Rgb, w: number, g: number): void => {
