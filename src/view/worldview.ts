@@ -749,12 +749,12 @@ export class WorldView {
       gx = lerp(gx, hx / holes, 0.24);
       gy = lerp(gy, hy / holes, 0.24);
     }
-    /** How far there is to go, at such a distance. The foot of the glass may be under somebody's thumbs: then the cloth keeps clear of it, as far as there is room to. */
-    const edge = bn ? 190 : 70, side = (x: number, z: number): number => {
+    /** How far there is to go, at such a distance. The foot of the glass may be under somebody's thumbs, and upright the hearts and the knob are above the cloth and not beside it: it keeps clear of both, as far as there is room to. */
+    const edge = bn ? 190 : 70, dot = r.viewH / window.innerHeight, crown = r.viewH > r.viewW ? 58 : 0, side = (x: number, z: number): number => {
       const m = Math.max(0, a.w / 2 + 70 - r.viewW / z / 2);
       return clamp(x, -m, m);
     }, lift = (y: number, z: number): number => {
-      const vh = r.viewH / z, up = vh / 2 - a.h / 2 - edge, down = a.h / 2 + Math.max(edge, 70 + (this.below * r.viewH) / window.innerHeight / z) - vh / 2;
+      const vh = r.viewH / z, up = vh / 2 - a.h / 2 - Math.max(edge, 70 + (crown * dot) / z), down = a.h / 2 + Math.max(edge, 70 + (this.below * dot) / z) - vh / 2;
       return up > down ? (up + down) / 2 : clamp(y, up, down);
     };
     let zoomT = this.fit ? Math.min(1.08, r.viewW / (a.w + 90), r.viewH / (a.h + 210)) : lying * Math.min(both, this.calm ? (bn ? 0.84 : clamp(r.viewW / (a.w + 20), 0.78, 0.94)) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08));
@@ -762,9 +762,9 @@ export class WorldView {
     if (holes && !this.calm) {
       const least = Math.min(zoomT, r.viewW > r.viewH ? 0.78 : 0.9);
       for (let z = zoomT; ; z -= 0.03) {
-        const cx = side(gx, z), cy = lift(gy, z), hw = r.viewW / z / 2 - 30, hh = r.viewH / z / 2 - 34;
+        const cx = side(gx, z), cy = lift(gy, z), hw = r.viewW / z / 2 - 30, hh = r.viewH / z / 2 - 34, y0 = (crown * dot) / z - hh, y1 = hh - (this.below * dot * 0.6) / z;
         zoomT = Math.max(least, z);
-        if (z <= least || w.tears.every((t) => !t.open || t.dead || (Math.abs(t.x - cx) < hw && Math.abs(t.y - cy) < hh))) break;
+        if (z <= least || w.tears.every((t) => !t.open || t.dead || (Math.abs(t.x - cx) < hw && t.y - cy > y0 && t.y - cy < y1))) break;
       }
     }
     this.cam.zoom = damp(this.cam.zoom, zoomT, 2.4, dt);

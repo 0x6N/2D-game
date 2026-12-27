@@ -143,6 +143,7 @@ export class RoomScene implements Scene {
 
   dispose(): void {
     this.app.input.lean = false;
+    this.app.knob.classList.remove('thin', 'light');
     this.view.dispose();
     this.hud.dispose();
     this.pad.dispose();
@@ -221,7 +222,9 @@ export class RoomScene implements Scene {
       }
       // (On a telephone they take turns.)
       const small = Math.min(window.innerWidth, window.innerHeight) < 480;
-      this.coach?.update(w, w.events, dt, this.view.words, small && !!this.labels?.up);
+      // (Nor on top of a hole in the floor, if there is anywhere else to stand.)
+      const taken = [...this.view.words, ...w.tears.filter((t) => t.open && !t.dead).map((t) => ({ x: t.x, y: t.y, w: (Math.abs(t.dx) * t.len) / 2 + 12, h: (Math.abs(t.dy) * t.len) / 2 + 14 }))];
+      this.coach?.update(w, w.events, dt, taken, small && !!this.labels?.up);
       this.labels?.update(w, dt, small && !!this.coach?.talking);
       w.events.length = 0;
       this.hud.update(w, this.time, (this.o.since ?? 0) + this.time);
@@ -252,7 +255,9 @@ export class RoomScene implements Scene {
     }
     this.view.frame(live ? clamp(this.acc / DT, 0, 1) : 1, live ? dt : 0);
     const her = this.app.toScreen(w.player.x, w.player.y - 18);
-    this.hud.aside(her[0], her[1]);
+    // Three places on every hole that is open: its middle and both its ends.
+    const holes = this.world.tears.filter((t) => t.open && !t.dead).flatMap((t) => [-0.42, 0, 0.42].map((u) => app.toScreen(t.x + t.dx * t.len * u, t.y + t.dy * t.len * u)));
+    this.hud.aside(her[0], her[1], holes, app.knob);
   }
 
   private on(e: SimEvent): void {

@@ -93,10 +93,12 @@ export class Hud {
     this.basting.classList.toggle('won', n === 99);
   }
   /** She has walked in behind the hearts: they go thin until she comes out again. */
-  aside(x: number, y: number): void {
-    for (const e of this.corners) {
+  aside(x: number, y: number, holes: readonly (readonly [number, number])[] = [], also: HTMLElement | null = null): void {
+    for (const e of also ? [...this.corners, also] : this.corners) {
       const r = e.getBoundingClientRect(), m = 34;
       e.classList.toggle('thin', r.width > 0 && x > r.left - m && x < r.right + m && y > r.top - m && y < r.bottom + m);
+      // (A hole in the floor behind them, and they are only half there: one has to be able to see that, and them.)
+      e.classList.toggle('light', r.width > 0 && holes.some(([hx, hy]) => hx > r.left - 6 && hx < r.right + 6 && hy > r.top - 6 && hy < r.bottom + 6));
     }
   }
   private readonly corners: HTMLElement[];

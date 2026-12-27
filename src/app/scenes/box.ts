@@ -157,6 +157,8 @@ export class BoxScene implements Scene {
   private greet(dt: number): void {
     const l = this.o.hello;
     // (Whoever she is standing next to goes first: what there is to be done about them is said in the same place.)
+    // And while somebody is talking there is nothing to be done about anybody.
+    this.tag.style.visibility = this.app.ui.modal ? 'hidden' : '';
     if (this.hello) this.hello.style.visibility = this.near || this.app.ui.modal ? 'hidden' : '';
     if (!l || this.near || this.app.ui.modal || this.helloN > l.length || (this.helloT -= dt) > 0) return;
     this.hello?.remove();

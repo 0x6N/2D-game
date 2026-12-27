@@ -256,7 +256,7 @@ export class App {
   /** Frames in a row that have gone wrong. One is a hiccup. */
   private trips = 0;
   private readonly curtain = h('div', { class: 'curtain' });
-  private readonly knob = h('div', { class: 'tbtn on tpause', style: { display: 'none' } }, h('span', null, 'II'));
+  readonly knob = h('div', { class: 'tbtn on tpause', style: { display: 'none' } }, h('span', null, 'II'));
   private knobAt: string | null = null;
   private showKnob(): void {
     const s = this.scene, at = this.input.device !== 'touch' || !s?.pause || s.menuAt === null || this.ui.modal || this.busy ? null : s.menuAt ?? 'left';
