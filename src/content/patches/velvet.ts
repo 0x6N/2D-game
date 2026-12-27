@@ -156,35 +156,27 @@ export const VELVET: PatchDef[] = [
     },
   },
   {
-    // COMFORT, BIG: a full thread is somewhere to stand.
-    id: 'velvet-rope', name: 'Velvet Rope', fabric: 'velvet', rarity: 'plain',
-    text: 'With 4 or more on your thread, nothing loose can get near you.', matched: 'Nor can their shots.',
+    // COMFORT, BIG: a full thread hums, and they come faster. Not in here they do not. Let go, and they all breathe out.
+    id: 'pin-drop', name: 'Pin Drop', fabric: 'velvet', rarity: 'plain',
+    text: 'With 4 or more on your thread, everything but you slows to half speed.', matched: 'And stays slow for 1 second after you pull.',
     make: (c) => {
-      const arm = 64 + 44 * (c.lv - 1);
-      let up = false, rest = 0;
-      return { tick: (w, dt) => {
-        const p = w.player, was = up;
-        up = w.thread.beads.length >= 4;
-        rest -= dt;
-        if (!up) return;
-        if (!was) flash(w, 'velvet-rope', p.x, p.y);
-        // She may go to them. They may not come to her.
-        if (p.state !== 'free' && p.state !== 'held') return;
-        let held = !was;
-        for (const e of loose(w)) {
-          if (e.fixed || e.emerge > 0) continue;
-          const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1, r = arm + e.r;
-          if (d >= r) continue;
-          const k = Math.min(r - d, (Math.hypot(e.vx, e.vy) * 1.6 + Math.hypot(e.kx, e.ky) + 560) * dt) / d;
-          e.x += dx * k;
-          e.y += dy * k;
-          held = true;
-        }
-        if (c.matched) for (const s of flying(w)) if (dist(s.x, s.y, p.x, p.y) < arm + 12) w.endShot(s);
-        if (!held || rest > 0) return;
-        rest = 1;
-        w.emit({ e: 'darn', x: p.x, y: p.y, r: arm + 8 });
-      } };
+      const need = Math.ceil(4 / c.lv);
+      let hush = false, until = 0;
+      return {
+        tick: (w) => {
+          const now = w.thread.beads.length >= need, p = w.player;
+          if (now && !hush && w.t >= until) {
+            flash(w, 'pin-drop', p.x, p.y);
+            sound(w, 'hush', p.x, p.y, 0.7);
+            w.emit({ e: 'darn', x: p.x, y: p.y, r: 180 });
+          }
+          hush = now;
+          if (now || w.t < until) w.hushT = Math.max(w.hushT, 2 * w.dt);
+        },
+        pull: (w, q, th) => {
+          if (c.matched && th === w.thread && q.n >= need) until = w.t + c.lv;
+        },
+      };
     },
   },
   {

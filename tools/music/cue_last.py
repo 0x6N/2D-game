@@ -16,7 +16,7 @@ The low notes are left ringing, A G F E, and that is the lament, with nobody wee
 In the rests, twice, a cello touches a string without pressing it. The first time it gives back the A: from the top, then. The second time it gives
 the E, which is the note the small brown bird always stops on, the one to go on from. Nobody goes on from it.
 
-What goes on from it is the morning (cue_dawn): the same phrase, four octaves higher, on a music box, and its first long note is the F.
+What goes on from it is the morning (cue_dawn): the same phrase, three octaves higher, on a music box, and its first long note is the F.
 
 Heard on seven different nights, so there is nothing in it to get tired of. Seconds are beats here."""
 from lib import *

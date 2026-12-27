@@ -123,7 +123,7 @@ export const GARDEN_FLOOR: FloorPalette = {
     { color: 0x88a662, print: Print.Stripes, color2: 0x799855, color3: 0x88a662, scale: 46 },
   ],
   accent: [
-    { color: 0xcb9c66, print: Print.Dots, color2: 0xe6cb9c, scale: 18 },
+    { color: 0xc49460, print: Print.Dots, color2: 0xd9b784, scale: 18 },
     { color: 0xc58a92, print: Print.Gingham, color2: 0xdcaeb2, scale: 18 },
     { color: 0xc2b27e, print: Print.None },
     { color: 0x5f8d8b, print: Print.Stripes, color2: 0x7ba5a0, color3: 0xcfc292, scale: 16 },
@@ -131,7 +131,8 @@ export const GARDEN_FLOOR: FloorPalette = {
     { color: 0x957856, weave: Weave.Corduroy },
   ],
   binding: { color: 0x5f7f56, weave: Weave.Silk },
-  quilting: 0xf6eed6,
+  // Not white: on this cloth white is the chalk's.
+  quilting: 0xcdd19c,
   scatterCount: 58,
   scatter: (e, x, y, r) => {
     const LEAF = 0x86a866, STEM = 0x6f8f55, calm = { gloss: 0.4 }, k = r.next();

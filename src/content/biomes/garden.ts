@@ -352,6 +352,8 @@ const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {
 
   let shut = 0, next = rng.range(3, 6), gust = -1;
   w.hooks.push({
+    // Down by the hem you are let off lightly: longer to get your breath back after a knock.
+    stats: (s) => void (s.hurtIframes += Math.max(0, 1 - d * 0.42)),
     // Every so often the wind gets up. The washing knows first.
     tick: (_w, dt) => {
       if (gust < 0) {

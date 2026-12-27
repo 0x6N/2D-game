@@ -56,6 +56,7 @@ function* spooked(e: Enemy, w: World, inner: Brain): Brain {
 export const HEIRLOOM: PatchDef[] = [
   // Everything runs at a tenth of the pace while she stands there, and is let go again the instant she moves. It only holds its breath
   // when there is something in the room to be still for, so waiting for the next tear to open takes no longer than it ever did.
+  // (FIGURES, because there is time to draw one; COMFORT.)
   {
     id: 'prince-tights', name: 'The Prince\'s Tights', fabric: 'silk', rarity: 'heirloom',
     text: 'While you stand still, so does everything else.', matched: 'And your pins come back while you do.',
@@ -88,10 +89,10 @@ export const HEIRLOOM: PatchDef[] = [
       };
     },
   },
-  // A rosette is for wearing. Draw one good figure early and every pull after it is that much better, however plain.
+  // A rosette is for wearing. Draw one good figure early and every pull after it is that much better, however plain. (FIGURES, QUICK)
   {
     id: 'second-prize', name: 'Second Prize', fabric: 'cotton', rarity: 'heirloom',
-    text: 'The best figure you sew in a square goes on counting, on every pull you make there after it.', matched: 'And you wear it into the next one.',
+    text: 'The best figure you sew in a square counts again on every pull you make there afterwards.', matched: 'And you wear it into the next one.',
     make: (c) => {
       let worn: { id: ShapeId; mult: number } | null = null, shown = 0;
       return {
@@ -119,7 +120,7 @@ export const HEIRLOOM: PatchDef[] = [
       };
     },
   },
-  // The end comes first: light up the tear, then go and fetch whatever you want to throw at it.
+  // The end comes first: light up the tear, then go and fetch whatever you want to throw at it. (ANCHORS, LACING, BIG)
   {
     id: 'torch-pocket', name: 'Torch Pocket', fabric: 'velvet', rarity: 'heirloom',
     text: 'Once your thread has been through a tear it ends there, whatever you go through afterwards.', matched: 'Things strung after that are worth 3 more each.',
@@ -147,7 +148,7 @@ export const HEIRLOOM: PatchDef[] = [
       };
     },
   },
-  // He had it fitted five times. What is left after the fourth is one stitch, and the number on the tear says so.
+  // He had it fitted five times. What is left after the fourth is one stitch, and the number on the tear says so. (QUICK, ANCHORS)
   {
     id: 'fifth-fitting', name: 'The Fifth Fitting', fabric: 'velvet', rarity: 'heirloom',
     text: 'The 5th pull to end on a tear shuts it, however feeble.', matched: 'The 4th.',
@@ -167,6 +168,7 @@ export const HEIRLOOM: PatchDef[] = [
       } };
     },
   },
+  // Instead of going across a tear at every eyelet, go once round the lot. (LOOPS, LACING)
   {
     id: 'fifty-four-loops', name: 'Fifty-Four Loops', fabric: 'lace', rarity: 'heirloom',
     text: 'Close a loop round a tear and it is laced all the way along, and your thread ends on it.', matched: 'And a quarter of its strain comes off.',
@@ -196,6 +198,7 @@ export const HEIRLOOM: PatchDef[] = [
       } };
     },
   },
+  // What it costs you now is thread: lunge about too freely and the far end slips off with your catch. (QUICK, FIGURES)
   {
     id: 'nells-pinny', name: 'Nell\'s Pinny', fabric: 'cotton', rarity: 'heirloom',
     text: 'Lunge as often as you like: you never run out of pins.', matched: 'And each pin you have adds +0.4 multiplier.',
@@ -211,6 +214,7 @@ export const HEIRLOOM: PatchDef[] = [
       },
     }),
   },
+  // For one night only, she is the bear. The thing to do is lay a line and drive them on to it. (LOOPS, COMFORT)
   {
     id: 'exit-pursued', name: 'Exit, Pursued', fabric: 'velvet', rarity: 'heirloom',
     text: 'Small creatures run away from you instead of at you.', matched: 'Chased into your thread, they count double.',
@@ -226,6 +230,7 @@ export const HEIRLOOM: PatchDef[] = [
     }),
   },
   // Nothing is over the first time. The whole crowd is left lying round the knot with its arms out, waiting to be gone through again.
+  // (BIG, SETS)
   {
     id: 'left-on-the-line', name: 'Left Out on the Line', fabric: 'denim', rarity: 'heirloom',
     text: 'The first time a pull would finish something off, it freezes stiff instead, and can be strung again.', matched: 'Frozen things are worth half as much again.',
@@ -251,7 +256,8 @@ export const HEIRLOOM: PatchDef[] = [
       },
     }),
   },
-  // She was four inches of it once, and there is plenty more where she came from.
+  // She was four inches of it once, and there is plenty more where she came from. So come out of the last one in any state you like.
+  // (COMFORT, and anything that likes you to be short of stuffing.)
   {
     id: 'landing-curtain', name: 'The Landing Curtain', fabric: 'silk', rarity: 'heirloom',
     text: 'However you left the last square, you start the next one with at least 4 stuffing.', matched: 'At least 5.',
@@ -268,6 +274,7 @@ export const HEIRLOOM: PatchDef[] = [
       } };
     },
   },
+  // (SETS, BIG)
   {
     id: 'home-sweet-ho', name: 'Home Sweet Ho', fabric: 'lace', rarity: 'heirloom',
     text: 'Any 3 of fluff, steel, wing and button make a Sampler.', matched: 'And sets of either kind count double.',
@@ -288,9 +295,10 @@ export const HEIRLOOM: PatchDef[] = [
   },
   // A thread of its own that follows her about. What touches it is towed along behind like tins after a wedding, and belongs to whatever
   // she is sewing at the time. They end up in a row, so the thing to do is turn round. Scissors and the like cut themselves free of it.
+  // (BIG, COMFORT)
   {
     id: 'nine-feet', name: 'Nine Feet of Scarf', fabric: 'wool', rarity: 'heirloom',
-    text: 'It trails behind you wherever you go, and whatever touches it is strung.', matched: 'And counts in full.',
+    text: 'It trails behind you wherever you go, and whatever touches it is strung.', matched: 'And counts double.',
     make: (c) => {
       const scarf = new Thread(), ghost = { th: scarf, t: Infinity, kind: 'scarf' }, on = new WeakMap<Bead, number>(), long = 9 * 66 * c.lv;
       /** The way she came, newest first: x, y, x, y... */
@@ -309,7 +317,12 @@ export const HEIRLOOM: PatchDef[] = [
         }
         return [way[i]!, way[i + 1]!];
       };
-      /** Where along it this point touches, or -1. The last few paces are still round her neck. */
+      const wind = (w: World, e: Enemy, s: number): void => {
+        tow.push({ e, s: Math.max(24, s) });
+        e.strung = 1;
+        fires(w, 'nine-feet', e.x, e.y);
+      };
+      /** Where along it this point touches, or -1. The last few paces are still round her neck, and protect nobody. */
       const touch = (x: number, y: number, r: number): number => {
         for (let i = 0, s = 0; i + 3 < way.length; s += leg(i), i += 2) {
           const u = segT(x, y, way[i]!, way[i + 1]!, way[i + 2]!, way[i + 3]!), d = s + leg(i) * u;
@@ -343,18 +356,26 @@ export const HEIRLOOM: PatchDef[] = [
           way[1] = p.y;
           for (let i = 0, d = 0; i + 3 < way.length; i += 2) if ((d += leg(i)) > long) way.length = i + 4;
           lay();
-          // Whatever the engine has caught on it for itself is let go, and wound in properly here.
-          for (const b of scarf.beads) if (!b.ent.dead && !b.ent.yank) b.ent.strung = 0;
+          // A scarf is a good deal wider than a thread, so it reaches further than the engine thinks. What the engine did catch on it is
+          // wound in with the rest, except for whatever is nailed down, or has blades: those are let go, and left alone for a bit.
+          for (const b of scarf.beads) {
+            const e = b.ent as Enemy;
+            if (e.dead || e.yank) continue;
+            if (!e.fixed && !e.def.onHeld) {
+              wind(w, e, b.u);
+              continue;
+            }
+            e.strung = 0;
+            e.n['free'] = w.t + 1.5;
+          }
           scarf.beads = [];
           for (const e of w.enemies) {
             if (!free(e) || e.boss || e.fixed || e.emerge > 0 || e.def.onHeld || (e.n['free'] ?? 0) > w.t) continue;
             const s = touch(e.x, e.y, e.r * 0.7 + 11);
             if (s < 0) continue;
-            tow.push({ e, s });
-            e.strung = 1;
             e.stun = Math.max(e.stun, 0.4);
-            w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length + tow.length });
-            fires(w, 'nine-feet', e.x, e.y);
+            w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length + tow.length + 1 });
+            wind(w, e, s);
           }
           tow = tow.filter((q) => !q.e.dead && !q.e.yank);
           for (const { e, s } of tow) {
@@ -378,12 +399,12 @@ export const HEIRLOOM: PatchDef[] = [
           }
         },
         tally: (w, t) => {
-          if (c.matched) for (const b of t.thread.beads) if (on.has(b)) t.chips += b.ent.weight * Math.max(0, 1 - w.stats.snagWeight) * c.lv;
+          if (c.matched) for (const b of t.thread.beads) if (on.has(b)) t.chips += b.ent.weight * Math.max(0, 2 - w.stats.snagWeight) * c.lv;
         },
       };
     },
   },
-  // Addressed to her, and nothing in the house can stop it arriving.
+  // Addressed to her, and nothing in the house can stop it arriving. (DROPPED THREAD, COMFORT)
   {
     id: 'coat-came-back', name: 'The Coat Came Back', fabric: 'denim', rarity: 'heirloom',
     text: 'A thread knocked out of your hand comes after you, stringing whatever it meets on the way.', matched: 'Once a square, it brings the stuffing back too.',

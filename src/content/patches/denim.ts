@@ -229,7 +229,7 @@ export const DENIM: PatchDef[] = [
         const s = k.n * 0.5 * c.lv;
         flash(w, 'gong', k.ax, k.ay);
         sound(w, 'bell', k.ax, k.ay);
-        w.emit({ e: 'darn', x: k.ax, y: k.ay, r: 300 });
+        for (const r of [130, 240, 360]) w.emit({ e: 'darn', x: k.ax, y: k.ay, r });
         for (const e of w.enemies) {
           if (e.dead || e.hidden) continue;
           const t = e.boss ? Math.min(1.2, s * 0.4) : s;

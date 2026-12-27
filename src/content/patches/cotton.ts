@@ -318,7 +318,7 @@ export const COTTON: PatchDef[] = [
             left.set(e, t);
             if (t <= due - SWELL) continue;
             const k = (t - due) / SWELL + 1;
-            e.scale = 1 + 0.34 * k + Math.sin(k * 26) * 0.05 * k;
+            e.scale = 1 + 0.5 * k + Math.sin(k * 26) * 0.08 * k;
             if (t < due) continue;
             settle(e);
             const p = w.player, away = Math.atan2(e.y - p.y, e.x - p.x);

@@ -101,14 +101,18 @@ export const VELVET_ICONS: Record<string, Icon> = {
     h.button(6.4, -1.4, 3.7, GOLD, 2, 1);
     h.glint(17.6, -10.6, 7).glint(-6.6, -15, 5, GOLD);
   }),
-  // This far and no further, sir.
-  'velvet-rope': icon((h) => {
-    for (const d of [-1, 1]) {
-      h.piece(S.ellipse(d * 16, 19, 7, 3), GOLD, 2.4, Weave.Silk);
-      h.piece(S.rect(d * 16 - 2, -12, 4, 30, 1), GOLD, 2, Weave.Silk);
+  // You could hear one.
+  'pin-drop': icon((h) => {
+    const at = (p: S.Shape): S.Shape => S.xf(p, { x: 1.4, y: -1.4, rot: 0.2 }), shaft = at(S.pts(-1.9, -10, 1.9, -10, 1.5, 12, 0, 18.6, -1.5, 12));
+    // Where it landed, as heard from the back row.
+    for (const [r, a] of [[7.6, 0.62], [13.4, 0.5]] as const) for (const d of [-1, 1]) {
+      const p = S.arc(-2.4, 17.4, r * 1.35, r * 0.9, d > 0 ? -a : Math.PI - a * 0.5, d > 0 ? a * 0.5 : Math.PI + a, 8);
+      h.line(p, INK, 4.4).line(p, GOLD, 2.3);
     }
-    h.cord(S.curve(S.pts(-15, -10.4, -11, 1, 0, 8.4, 11, 1, 15, -10.4)), 7, (x, y) => (Math.floor((x * 0.9 + y * (x < 0 ? -0.5 : 0.5) + 60) / 3.6) % 2 ? ROSE : 0xc7688d), 3.4, 0.9);
-    for (const d of [-1, 1]) h.piece(S.ellipse(d * 16, -10.6, 4, 3.4), GOLD, 2, Weave.Silk, 1.4).bead(d * 16, -17.4, 4.6, GOLD);
+    h.piece(shaft, IVORY, 1.6, Weave.Silk, 1.6);
+    const [x, y] = at(S.pts(0, -13.6)) as [number, number];
+    h.bead(x, y, 8, ROSE, 1.8).satin(S.ellipse(x - 2.8, y - 3, 2, 1.5, -0.7), 0xffffff, 0.4, 1.3);
+    for (const [u, l] of [[-6.4, 5], [0, 7], [6.4, 5]] as const) h.line(at(S.pts(u, -24.6, u, -24.6 - l * 0.2 + 2.2)), GOLD, 2.2);
   }),
   // The same person. It is all in the eyebrows.
   'quick-change': icon((h) => {

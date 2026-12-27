@@ -112,7 +112,7 @@ const reread = (w: World): void => {
 // ------------------------------------------------------------------ Bobble
 
 /** Eaten thread, in units, that makes a Bobble as fat as it can get. */
-const FULL = 400;
+const FULL = 330;
 
 const fatten = (e: Enemy, d: number): void => {
   const f = (e.n['fat'] = Math.min(1, (e.n['fat'] ?? 0) + d / FULL));
@@ -672,6 +672,8 @@ export const dandelion: EnemyDef = {
         }
         yield;
       }
+      // Holds it in while there is plenty in the air already.
+      while (!n['bald'] && w.enemies.filter((q) => q.def.id === 'seed').length > 8) yield;
       if (n['bald']) continue;
       e.setAnim('sneeze');
       yield* wait(e, 0.55);

@@ -428,13 +428,14 @@ export const SILK: PatchDef[] = [
     },
   },
   {
-    // FIGURES, BIG. Pins become ink.
+    // WITH NOTHING ON IT. FIGURES, BIG. Fill the thread first and draw on it afterwards: pins become ink.
     id: 'blind-stitch', name: 'Blind Stitch', fabric: 'silk', rarity: 'fine',
-    text: 'Lunges that catch nothing still count towards figures, and use up no thread.', matched: 'And the first 2 on each thread cost no pin.',
+    text: 'Lunges that catch nothing still count towards figures.', matched: 'And use up no thread.',
     make: (c) => {
-      const blind = new Set<Stroke>();
-      // Pins are given back afresh only by a pull with something on it, or an empty tug would buy a free lunge.
-      let sheet: Stats | null = null, lent = 0, spare = 2 * c.lv;
+      const kind = (c.matched ? 1 : 0) + (c.lv - 1), blind = new Set<Stroke>();
+      // Reinforced and matched, two on each thread cost no pin either; afresh only after a pull with something on it, or an
+      // empty tug would buy a free lunge.
+      let sheet: Stats | null = null, lent = 0, spare = 2;
       return {
         // The aiming line is drawn from what the world foresees: let it see these too.
         roomStart: (w) => {
@@ -444,18 +445,23 @@ export const SILK: PatchDef[] = [
             return r.better || hits ? r : see.call(w, ang, far, 1);
           };
         },
-        shape: (w, s) => void (!w.player.refunded && w.emit({ e: 'patch', id: 'blind-stitch', x: s.x, y: s.y })),
+        shape: (w, s) => {
+          if (w.player.refunded) return;
+          w.emit({ e: 'patch', id: 'blind-stitch', x: s.x, y: s.y });
+          w.emit({ e: 'darn', x: s.x, y: s.y, r: s.r + 24 });
+        },
         lungeEnd: (w) => {
           const p = w.player;
-          if (!c.matched || spare <= 0 || p.refunded || p.charges >= w.stats.pins) return;
+          if (kind < 2 || spare <= 0 || p.refunded || p.charges >= w.stats.pins) return;
           spare--;
           p.charges++;
           w.emit({ e: 'charge', n: p.charges });
         },
-        pull: () => void (spare = 2 * c.lv),
+        pull: () => void (spare = 2),
         tick: (w) => {
           const th = w.thread, s = th.strokes[th.strokes.length - 1];
           if (s && th.drawing && w.player.state === 'lunge') s.loaded = true;
+          if (kind < 1) return;
           // The thread is let out by as many strokes as there are blind ones on it.
           if (s && !th.drawing && s.hits === 0 && s.loaded) blind.add(s);
           for (const q of blind) if (!th.strokes.includes(q)) blind.delete(q);
@@ -495,29 +501,39 @@ export const SILK: PatchDef[] = [
     },
   },
   {
-    // Living dangerously, COMFORT, ANCHORS. Stand in it. Stand in it. Now.
+    // OUT OF. Living dangerously, BIG, COMFORT. Stand in it. Stand in it. A tear is drawing breath and they are all coming in. Now.
     id: 'by-a-thread', name: 'By a Thread', fabric: 'silk', rarity: 'fine',
-    text: 'Lunge out of chalk at the last moment and whoever drew it is caught on your thread.', matched: 'And counts double.',
+    text: 'Lunge out of chalk at the last moment and whoever drew it, or is left in it, is caught and counts double.', matched: 'Three times over.',
     make: (c) => {
       const book = ledger();
-      let from: Chalk[] = [];
+      let from: Chalk[] = [], run = 0;
       return {
         tally: book.count,
-        lunge: (w) => void (from = w.chalks.filter((k) => k.dur - k.t <= LAST && inChalk(k, w.player.x, w.player.y))),
+        lunge: (w) => {
+          run = w.player.flow;
+          from = w.chalks.filter((k) => k.dur - k.t <= LAST && inChalk(k, w.player.x, w.player.y));
+        },
         lungeEnd: (w) => {
-          const p = w.player, th = w.thread, s = th.strokes[th.strokes.length - 1];
-          const near = from.filter((k) => !inChalk(k, p.x, p.y));
+          const p = w.player, th = w.thread, s = th.strokes[th.strokes.length - 1], near = from.filter((k) => !inChalk(k, p.x, p.y));
+          from = [];
           if (!near.length || !s) return;
-          for (const k of near) {
-            // Whoever drew it; or, if that is something no thread will hold, whoever is nearest.
-            const e = w.enemies.find((q) => q.id === k.owner && loose(q, w)) ?? w.nearestEnemy(p.x, p.y, 420, (q) => !loose(q, w));
-            if (!e) continue;
-            const u = clamp(((e.x - s.x0) * (s.x1 - s.x0) + (e.y - s.y0) * (s.y1 - s.y0)) / Math.max(1, (s.x1 - s.x0) ** 2 + (s.y1 - s.y0) ** 2), 0.15, 0.85);
-            w.emit({ e: 'arc', x: p.x, y: p.y, x2: e.x, y2: e.y });
+          const L = Math.max(1, dist(s.x0, s.y0, s.x1, s.y1)), along = (e: Enemy): number => ((e.x - s.x0) * (s.x1 - s.x0) + (e.y - s.y0) * (s.y1 - s.y0)) / L;
+          const got = w.enemies.filter((e) => loose(e, w) && near.some((k) => k.owner === e.id || inChalk(k, e.x, e.y))).sort((a, b) => along(a) - along(b));
+          // Whatever drew it may be more than any thread will hold. Then it is whoever is nearest.
+          const alone = got.length ? null : w.nearestEnemy(p.x, p.y, 420, (e) => !loose(e, w));
+          if (alone) got.push(alone);
+          got.forEach((e, i) => {
+            const u = got.length > 1 ? 0.12 + (0.76 * i) / (got.length - 1) : clamp(along(e) / L, 0.15, 0.85);
+            if (i < 6) w.emit({ e: 'arc', x: p.x, y: p.y, x2: e.x, y2: e.y });
             fetch(w, e, 'pierced', s.x0 + (s.x1 - s.x0) * u, s.y0 + (s.y1 - s.y0) * u, 0.6);
-            const b = c.matched ? th.beads.find((q) => q.ent === e) : undefined;
-            if (b) book.set(b, c.lv);
-          }
+            const b = th.beads.find((q) => q.ent === e);
+            if (b) book.set(b, (c.matched ? 2 : 1) * c.lv);
+          });
+          if (!got.length) return;
+          // That was no miss.
+          if (!p.refunded) p.flow = run;
+          counts(w);
+          p.landT = w.stats.landing;
           w.emit({ e: 'patch', id: 'by-a-thread', x: p.x, y: p.y });
         },
       };

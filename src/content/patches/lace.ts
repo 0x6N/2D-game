@@ -33,6 +33,7 @@ const nearestTear = (w: World, from: Tear): Tear | null => {
 const loose = (e: Enemy): boolean => !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss;
 const flying = (w: World): Shot[] => w.shots.filter((s) => !s.dead && !s.strung && !s.yank && !s.solid);
 const shotsOn = (th: Thread): number => th.beads.reduce((n, b) => n + (b.ent.etype === 'shot' ? 1 : 0), 0);
+
 export const LACE: PatchDef[] = [
   // ------------------------------------------------------------------ out of the air
   {
@@ -135,13 +136,10 @@ export const LACE: PatchDef[] = [
   {
     // Nobody has undone these since September. Keep coming back to the same tear, and little pulls add up. (QUICK, LACING)
     id: 'school-shoes', name: 'School Shoes', fabric: 'lace', rarity: 'fine',
-    text: 'Eyelets stay laced after you pull, until the tear is shut.', matched: 'And a WHIPSTITCH needs only 3 things strung.',
+    text: 'Eyelets stay laced after you pull, until the tear is shut.', matched: 'And every tear opens with 2 laced already.',
     make: (c) => {
-      const left = new Map<Tear, Set<number>>();
+      const left = new Map<Tear, Set<number>>(), met = new Set<Tear>();
       return {
-        tally: (_w, t) => {
-          if (c.matched && t.beads >= 4 - c.lv && t.thread.sealing() && !t.patterns.some((q) => q.id === 'whipstitch')) t.patterns.push({ id: 'whipstitch', rank: 1, mult: 0 });
-        },
         pull: (w, _p, th) => {
           for (const t of new Set(th.laces.map((l) => l.tear))) {
             const on = left.get(t) ?? new Set<number>(), had = on.size;
@@ -157,6 +155,19 @@ export const LACE: PatchDef[] = [
         },
         tick: (w) => {
           const th = w.thread;
+          if (c.matched) for (const t of w.tears) {
+            if (met.has(t) || !wide(t)) continue;
+            met.add(t);
+            const on = left.get(t) ?? new Set<number>();
+            left.set(t, on);
+            // Never quite all of them: somebody has to finish the job.
+            for (let i = 0; i < Math.min(2 * c.lv, t.eyelets.length - 1); i++) {
+              on.add(i);
+              const q = t.eyeletPos(i);
+              w.emit({ e: 'stitch', x: q.x, y: q.y, tear: t, have: i + 1, need: t.eyelets.length });
+            }
+            lit(w, 'school-shoes', t.x, t.y);
+          }
           for (const [t, on] of left) {
             if (t.dead) left.delete(t);
             if (!wide(t)) continue;
@@ -175,13 +186,14 @@ export const LACE: PatchDef[] = [
     id: 'drawstring', name: 'Drawstring', fabric: 'lace', rarity: 'plain',
     text: 'Things you catch by closing a loop round them count double.', matched: 'And each one sewn into a tear pays 2 buttons.',
     make: (c) => ({
+      loop: (w, l) => void (l.n > 0 && lit(w, 'drawstring', l.x, l.y)),
       tally: (w, t) => {
         if (t.ringed) for (const b of t.thread.beads) if (b.how === 'ringed') t.chips += b.ent.weight * Math.max(0, 1 + c.lv - w.stats.snagWeight);
       },
       knot: (w, k) => {
-        if (!k.tally.ringed) return;
+        if (!c.matched || !k.tally.ringed || !k.tear?.closes) return;
+        w.dropButtons(k.ax, k.ay, k.tally.ringed * 2 * c.lv);
         lit(w, 'drawstring', k.ax, k.ay);
-        if (c.matched && k.tear?.closes) w.dropButtons(k.ax, k.ay, k.tally.ringed * 2 * c.lv);
       },
     }),
   },
@@ -294,6 +306,7 @@ export const LACE: PatchDef[] = [
         tally: (_w, t) => {
           if (t.shape && endTear(t.thread)?.swatch === t.shape.id) t.final *= (1 + (c.matched ? 1 : 0.5) * c.lv) / 1.5;
         },
+        pull: (w, p) => void (p.tear?.swatch && lit(w, 'swatch-book', p.ax, p.ay)),
       };
     },
   },
@@ -424,20 +437,22 @@ export const LACE: PatchDef[] = [
   },
   // ------------------------------------------------------------------ put by for later
   {
-    // The hardest finish there is, once a tear, all night. (GROWTH, LACING)
+    // The hardest finish there is, and then the only one worth having. (GROWTH, LACING, BIG)
     id: 'bottom-drawer', name: 'Bottom Drawer', fabric: 'lace', rarity: 'fine',
-    text: 'Every WHIPSTITCH adds +0.06 multiplier to your pulls until morning.', matched: '+0.1 each.',
+    text: 'Shut a tear with a WHIPSTITCH and every WHIPSTITCH after it is worth a tenth more, until morning.', matched: 'A sixth more.',
     make: (c) => {
       let last = 0;
+      const more = (c.matched ? 1 / 6 : 0.1) * c.lv;
       return {
         knot: (w, k) => {
-          if (k.forms.whipstitch === undefined || k.id === last) return;
+          // Only the ones that shut something: or she could leave one open, and practise on it.
+          if (k.forms.whipstitch === undefined || !k.tear?.closes || k.id === last) return;
           last = k.id;
           c.mem['put by'] = (c.mem['put by'] ?? 0) + 1;
           w.emit({ e: 'notion', x: k.ax, y: k.ay });
           lit(w, 'bottom-drawer', k.ax, k.ay);
         },
-        tally: (_w, t) => void (t.mult += (c.mem['put by'] ?? 0) * (c.matched ? 0.1 : 0.06) * c.lv),
+        tally: (_w, t) => void (t.patterns.some((q) => q.id === 'whipstitch') && (t.final *= 1 + (c.mem['put by'] ?? 0) * more)),
       };
     },
   },

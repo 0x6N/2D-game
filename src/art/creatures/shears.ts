@@ -678,6 +678,12 @@ export const SHEARS_ART: ArtPack = {
           if (whole) g.part('shears/whip', x, y - 1 - near * Math.abs(Math.sin(t * 23 + k * 30)) * 2.4, a + 0.25, s * 1.02, s, { glow: 0.06 + near * 0.42 + 0.05 * Math.sin(t * 2.4 - k * 9), a: fade });
           else g.part('shears/whipOff', x, y - 1, a + 0.25 + hit * Math.sin(k * 40) * 0.6, 1, 1, { a: 0.75 * fade });
         });
+        // Something always comes up where a place has been mended.
+        const a = Math.atan2(h.y2 - h.y, h.x2 - h.x), age = h.t + (whole ? 0 : 9);
+        along(h, 38, (x, y, _a, i) => {
+          const n = h.id * 13 + i, k = back((age - 0.3 - hash1(n) * 0.4) / 0.4), o = (i % 2 ? 1 : -1) * (19 + hash1(n + 5) * 15);
+          if (age > 0.3 + hash1(n) * 0.4) g.part(FLOWERS[Math.floor(hash1(n + 9) * FLOWERS.length)]!, x - Math.sin(a) * o, y + Math.cos(a) * o, (hash1(n + 2) - 0.5) * 1.2 + Math.sin(t * 1.6 + n) * 0.05, k * (0.6 + hash1(n + 3) * 0.35), undefined, { a: fade * (whole ? 1 : 0.8) });
+        });
       },
     },
     {

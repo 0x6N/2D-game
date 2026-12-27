@@ -183,9 +183,9 @@ def build():
     fd = c.track('tune', 'fiddle', gain=0.8, pan=-0.26, send=0.28, human=0.010)
     cl = c.track('tune', 'clarinet', gain=-3.5, pan=-0.05, send=0.3, human=0.010)
     hn = c.track('tune', 'horns', gain=-6, pan=0.4, send=0.4)
-    fl = c.track('tune', 'flute', gain=-8.5, pan=0.12, send=0.35, human=0.010)
+    tin = c.track('tune', 'whistle', gain=-9.5, pan=0.12, send=0.35, human=0.010)  # a tin whistle. The flute is spoken for: all through the score it is only ever the bird
     tm = c.track('tune', 'mandolin', gain=-8, pan=-0.45, send=0.2, human=0.004)
-    wh = c.track('tune', 'whistle', gain=-10, pan=0.55, send=0.9)
+    bird = c.track('tune', 'flute', gain=-7, pan=0.55, send=0.9)
     bow(fd, 0, 2500)
 
     # 1-16: bandoneon, then the fiddle takes the wave
@@ -215,7 +215,7 @@ def build():
     sing(fd, b(33, 2), "D5:22 D5:24", [(0, 46), (12, 58), (24, 50), (36, 60), (46, 40)], legato=1.02, vib=16)
     sing(cl, b(37, 3), "F4:0.3 D5:0.8!", 88, legato=0.8)
     sing(cl, b(39, 4), "C4:0.3 A4:0.8!", 70, legato=0.8)
-    wh.line(b(41, 4), LINNET, 80)
+    bird.line(b(41, 4), LINNET, 80)
 
     # 43-58: a round, then everybody
     bow(fd, b(42), 2500)
@@ -224,7 +224,7 @@ def build():
          [(0, 72), (24, 75), (40, 82)], lean=0.05)
     sing(bn, b(51), "G4:3 F4 Eb4 D4 F4:3 Eb4 D4 C4 Eb4:3 D4 C4 Bb3 D4:3 F4 G4 A4 "
                     "C5:2 Ab4 C5:2 Ab4 Bb4:2 F#4 Bb4:2 F#4 A4:2! F#4:2! D4:2! G4:4", [(0, 100), (24, 90), (36, 98), (48, 86)], lean=0.05)
-    sing(fl, b(51), transpose_q(BREAK2, 12), [(0, 84), (24, 74), (36, 80), (48, 66)], lean=0.05)
+    sing(tin, b(51), transpose_q(BREAK2, 12), [(0, 84), (24, 74), (36, 80), (48, 66)], lean=0.05)
     for s, L, p in notes_of(BREAK2, b(51)):
         k = int(round(L * 6))
         for j in range(k):

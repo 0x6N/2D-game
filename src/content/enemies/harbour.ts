@@ -596,7 +596,7 @@ export const oyster: EnemyDef = {
       });
       if (e.strung) continue;
       if (on) {
-        const cx = Math.cos(a), cy = Math.sin(a), n = e.elite ? PEARLS + 2 : PEARLS;
+        const cx = Math.cos(a), cy = Math.sin(a), n = e.elite ? PEARLS + 1 : PEARLS;
         for (let i = 0; i < n && !e.strung; i++) {
           e.setAnim('spit');
           e.animT = 0;
@@ -604,10 +604,10 @@ export const oyster: EnemyDef = {
           yield* rest(e, 0.115);
         }
       }
-      // Quite winded, and wide open.
+      // Quite winded, and wide open. The bigger they are, the longer it takes them.
       if (e.strung) continue;
       e.setAnim('gape');
-      yield* rest(e, on ? 1.15 : 0.8);
+      yield* rest(e, (on ? 1.15 : 0.8) * (e.elite ? 1.6 : 1));
     }
   },
 };

@@ -92,8 +92,16 @@ export const hushed = (w: World, x: number, y: number): boolean => {
   for (const e of w.enemies) if (e.def.id === 'silence' && !e.dead && num(e, 'open') > 0.5 && dist(e.x, e.y, x, y) < maw(e)) return true;
   return false;
 };
-/** Everything in this room that means harm goes through here: down in the Silence, nothing reaches you. */
-const harm = (w: World, x: number, y: number): boolean => !hushed(w, w.player.x, w.player.y) && w.hurt(1, x, y);
+/** Everything in this room that means harm goes through here: down in the Silence, nothing reaches you, though you can feel it try. */
+const harm = (w: World, x: number, y: number): boolean => {
+  const p = w.player;
+  if (!hushed(w, p.x, p.y)) return w.hurt(1, x, y);
+  if (p.iframes <= 0) {
+    p.iframes = 0.5;
+    w.emit({ e: 'guard', x: p.x, y: p.y });
+  }
+  return false;
+};
 
 // ------------------------------------------------------------------ Cross Words
 
@@ -674,8 +682,8 @@ export const kettle: EnemyDef = {
         yield;
         continue;
       }
-      if (!e.strung && !w.mayStrike(e, WHISTLE + 0.2)) {
-        // One at a time.
+      if (!e.strung && (w.enemies.filter((q) => q !== e && q.anim === 'sing' && q.def.id === 'kettle' && !q.strung && !q.dead).length > 1 || !w.mayStrike(e, WHISTLE + 0.2))) {
+        // Two at a time is a kitchen. More is a railway station.
         e.setAnim('walk');
         stop(e);
         yield;
@@ -812,10 +820,10 @@ export const shoulder: EnemyDef = {
         alone += w.dt;
         if (alone > 0.32) {
           // Has a look to see whether you are still there.
-          const left = turn(e, w, to, 5), close = p.d < HUG + 4;
-          // Close enough. If it is not its turn, it stands there on tiptoe until it is.
+          const left = turn(e, w, to, 5), close = p.d < HUG - 14;
+          // Right behind you. If it is not its turn, it stands there on tiptoe until it is.
           if (left < 0.7) e.setAnim('creep');
-          if (left < 0.7 && p.d > HUG - 22) go(e, w, p.x, p.y, e.def.speed * (p.d > 200 ? 2.1 : 1.6));
+          if (left < 0.7 && !close) go(e, w, p.x, p.y, e.def.speed * (p.d > 200 ? 2.1 : 1.6));
           else stop(e);
           if (close && left < 0.7 && !hushed(w, e.x, e.y) && w.mayStrike(e, 1)) yield* embrace(e, w);
         } else stop(e);

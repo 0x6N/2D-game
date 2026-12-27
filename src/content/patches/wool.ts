@@ -99,10 +99,14 @@ const witness = (): { look: (w: World) => void; whose: (w: World, x: number, y: 
     },
   };
 };
-/** Has been got over. It may bump into her as much as it likes, and stops when it does. */
+/** Has been got over. It may run into her as much as it likes: it bounces. */
 const shrugOff = (w: World, e: Enemy): void => {
-  const p = w.player, r = e.r * 0.82 + p.r + 5;
-  if (e.def.contact > 0 && e.stun <= 0 && loose(e) && dist(e.x, e.y, p.x, p.y) < r) e.stun = 0.04;
+  const p = w.player, dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
+  if (e.def.contact <= 0 || e.stun > 0 || e.emerge > 0 || !loose(e) || p.state === 'lunge' || d > e.r * 0.82 + p.r + 5) return;
+  e.kx = (dx / d) * 330;
+  e.ky = (dy / d) * 330;
+  e.stun = 0.3;
+  w.emit({ e: 'sfx', id: 'guard', x: e.x, y: e.y, power: 0.45 });
 };
 
 /** Small enough to pick up on a sleeve. */
@@ -244,7 +248,7 @@ export const WOOL: PatchDef[] = [
   {
     // Straight out of the dryer, and through a crowd of lint, on foot. (SETS, BIG, COMFORT)
     id: 'static-cling', name: 'Static Cling', fabric: 'wool', rarity: 'plain',
-    text: 'Small things you walk into cling to you, and your next lunge strings them.', matched: 'And a hit knocks one of them off instead of 1 stuffing.',
+    text: 'Small creatures you walk into cling to you, and your next lunge strings them.', matched: 'And a hit knocks one of them off instead of 1 stuffing.',
     make: (c) => {
       const on = new Map<Enemy, number>(), more = layers(c), mine = new WeakSet<Bead>();
       let at = -1;
@@ -282,7 +286,7 @@ export const WOOL: PatchDef[] = [
             // Round the skirt, where they can hold on and she can still see out.
             const r = 18 + e.r * 0.4 + row * 18;
             e.x = p.x + Math.cos(a) * r;
-            e.y = p.y + 5 + Math.sin(a) * r * 0.62;
+            e.y = p.y + (e.def.flying ? 20 : 5) + Math.sin(a) * r * 0.62;
             e.kx = e.ky = e.vx = e.vy = 0;
             e.stun = Math.max(e.stun, 0.12);
           });
@@ -463,7 +467,9 @@ export const WOOL: PatchDef[] = [
         roomStart: on.on,
         tick: (w) => {
           eyes.look(w);
-          const p = w.player, now = p.state === 'free' && round(w) !== undefined;
+          const p = w.player, l = p.state === 'free' ? round(w) : undefined, now = l !== undefined;
+          // Rings that are holding something are picked out in gold. This one is holding her. (Half, so that nobody else counts it as a catch.)
+          if (l && l.n === 0) l.n = 0.5;
           if (now && !home && w.t > bell) {
             bell = w.t + 1;
             w.emit({ e: 'darn', x: p.x, y: p.y, r: 38 });
@@ -513,7 +519,7 @@ export const WOOL: PatchDef[] = [
   {
     // One stuffing left and never empty-handed. It is the moment after a pull that wants watching. (living dangerously, DROPPED THREAD)
     id: 'thermal-vest', name: 'Thermal Vest', fabric: 'wool', rarity: 'fine',
-    text: 'While 3 or more things are on your thread, no hit can finish you.', matched: '1 is enough.',
+    text: 'While 3 or more things are on your thread, no hit can finish you.', matched: 'Even 1 will do.',
     make: (c) => {
       const on = layers(c);
       return {

@@ -130,7 +130,7 @@ const choice = <T extends string | number | boolean>(app: App, label: string, op
 const ONOFF = [[true, 'On'], [false, 'Off']] as const;
 
 /** `onRestore` is only given where swapping saves is safe: at the title. */
-export const settings = (app: App, onRestore?: () => void, startTab = 0): void => {
+export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose?: () => void): void => {
   const s = app.settings;
   const tabs: [string, () => HTMLElement[]][] = [
     ['Sound', () => [
@@ -240,6 +240,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0): void =
   const back = (): void => {
     close();
     app.apply();
+    onClose?.();
   };
   const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), back);
 };

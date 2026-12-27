@@ -112,7 +112,8 @@ class Track:
 OUT_OF_TUNE = dict(
     cello='C2:-5 Eb2:6 F2:10 G2:-6 C3:-5 C#3:3 F3:11 A3:2 C#4:7 D4:12 F4:-10 G4:1 Ab4:-4 Bb4:13 B4:16',  # (her C sharp is allowed to lean a little: it wants to go up)
     violin='G3:1 D4:-2 F4:-4 G4:-7 Ab4:-1 C5:-7 D5:-9 Eb5:-3 F5:0 F#5:4 A5:-4 Eb6:-3', fiddle='G3:1 D4:-2 F4:-4 G4:-7 Ab4:-1 C5:-7 D5:-9 Eb5:-3 F5:0 F#5:4 A5:-4 Eb6:-3',
-    viola='C3:1 Eb3:-5 F#3:9 A3:1 C4:-3 Eb4:1 F#4:2 A4:0 C5:-9 Eb5:-3', flute='C5:-1 E5:7 G5:4 Bb5:16 C#6:3', bassoon='C2:19 D2:-1 Ab2:-11 A2:-8 B2:-2 F3:2 Ab3:1', oboe='D4:-2 E4:-4 F#4:-1 A4:3 C5:-6 E5:-1 Ab5:-8')
+    viola='C3:1 Eb3:-5 F#3:9 A3:1 C4:-3 Eb4:1 F#4:2 A4:0 C5:-9 Eb5:-3', flute='C5:-1 E5:7 G5:4 Bb5:16 C#6:3', bassoon='C2:19 D2:-1 Ab2:-11 A2:-8 B2:-2 F3:2 Ab3:1', oboe='D4:-2 E4:-4 F#4:-1 A4:3 C5:-6 E5:-1 Ab5:-8',
+    whistle='D5:7 E5:2 F5:7 F#5:-5 G5:-1 A5:6 Bb5:0 B5:14 C#6:2 D6:13 E6:3 F6:12 G6:16 B6:5')  # (a tin whistle may stay a hair sharp)
 _tune = {}
 
 

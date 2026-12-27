@@ -189,7 +189,7 @@ const foe = (e: { etype: string }): Enemy | null => (e.etype === 'enemy' ? (e as
 /** How far the stove keeps the frost off. It wants feeding. */
 export const stoveReach = (p: Prop): number => 165 + 95 * (p.n['fire'] ?? 0.5);
 /** What each open tear feels of a pull that ends in the stove. Never as good as sewing; but it is all of them at once, and you need not lace a thing. */
-const WARMTH = 0.3;
+const WARMTH = 0.36;
 /** Cloth is easier to work when it is warm. */
 const thaw = (p: Prop, w: World, total: number): void => {
   for (const t of w.tears) {
@@ -239,7 +239,11 @@ export const chair: PropDef = {
   onLand: (p, w, _into, power) => {
     w.areaDamage(p.x, p.y, 84, power * 0.5, 'impact', 0, 340);
     w.emit({ e: 'slam', x: p.x, y: p.y, power: 420 });
-    if (--p.hp <= 0) p.dead = true;
+    if (--p.hp > 0) return;
+    // Firewood.
+    p.dead = true;
+    w.emit({ e: 'sfx', id: 'bone', x: p.x, y: p.y, power: 1.2 });
+    w.hazard({ kind: 'shards', x: p.x, y: p.y, r: 30, dur: 9, dmg: 0, data: 1 });
   },
 };
 

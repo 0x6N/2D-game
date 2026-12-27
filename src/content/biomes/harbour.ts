@@ -431,7 +431,7 @@ export const harbour: BiomeDef = {
   floor: HARBOUR_FLOOR, mood: HARBOUR_MOOD,
   enemies: HARBOUR, props: HARBOUR_PROPS,
   roster: ROSTER,
-  elites: ['angler', 'hermit', 'mooring', 'gull'],
+  elites: ['angler', 'hermit', 'mooring', 'gull', 'oyster'],
   furnish,
   layouts: HARBOUR_LAYOUTS,
   music: 'harbour',

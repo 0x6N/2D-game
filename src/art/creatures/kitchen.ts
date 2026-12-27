@@ -1154,7 +1154,8 @@ const shards: HazardArt = {
       }
     },
   },
-  draw: (g, h) => g.part('prop/shards', 0, 0, h.id, 1, 1, { a: clamp01((h.dur - h.t) * 1.5) }),
+  // China; or, for a chair, kindling.
+  draw: (g, h) => g.part('prop/shards', 0, 0, h.id, h.data ? 1.15 : 1, h.data ? 0.8 : 1, h.data ? { a: clamp01((h.dur - h.t) * 1.5), r: 0.82, g: 0.6, b: 0.4 } : { a: clamp01((h.dur - h.t) * 1.5) }),
 };
 
 

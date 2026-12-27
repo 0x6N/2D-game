@@ -85,8 +85,6 @@ interface Act {
   /** The thread as it was a moment ago, and whether it went through both of them. */
   held: Thread | null;
   both: boolean;
-  /** How many places the cloth has been mended. */
-  mends: number;
   coat: Fold[];
   /** Which line of it is being cut, or -1. */
   line: number;
@@ -106,7 +104,7 @@ const act = (w: World): Act => {
   if (!s) {
     s = {
       d: 0, ph: 0, hp: 1, max: 1, beat: BEAT, teles: [], notes: [], seams: [], darns: [], whole: null, lead: null, second: null, screw: null, phrase: 0, held: null, both: false,
-      mends: 0, coat: SEAMS.map((i) => ({ i, t: [null, null], sewn: false })), line: -1, slack: 0, hushed: false, spare: 3, pattern: null, over: false,
+      coat: SEAMS.map((i) => ({ i, t: [null, null], sewn: false })), line: -1, slack: 0, hushed: false, spare: 3, pattern: null, over: false,
     };
     ACTS.set(w, s);
   }
@@ -864,13 +862,17 @@ const tell = (w: World, t: { x: number; y: number }, e: Enemy, n: number): void 
   w.emit({ e: 'hit', ent: e, x: e.x, y: e.y - 60, amount: n, src: 'knot', kill: false, big: false });
   sfx(w, 'pierce_steel', e, 0.8);
 };
+/** Drawn shut, with a tug of the cloth. The colour does not come back yet: not while this is going on. */
+const drawnShut = (w: World, t: Tear): void => {
+  w.emit({ e: 'mat', x: t.x, y: t.y, r: 40 + t.len * 0.16 });
+  for (const k of [-1, 1]) w.emit({ e: 'cross', x: t.x + t.dx * k * t.len * 0.36, y: t.y + t.dy * k * t.len * 0.36, r: 34 });
+  sfx(w, 'mend', t);
+};
 /** Its work, undone. */
 const undone = (w: World, s: Act, t: Tear): void => {
-  // The picture of the room has space for sixteen patches of colour, and morning is going to want one of them.
-  if (++s.mends > 14) {
-    const i = w.events.findIndex((e) => e.e === 'mend' && e.ent === t);
-    if (i >= 0) w.events[i] = { e: 'sfx', id: 'mend', x: t.x, y: t.y };
-  }
+  const i = w.events.findIndex((e) => e.e === 'mend' && e.ent === t);
+  if (i >= 0) w.events.splice(i, 1);
+  drawnShut(w, t);
   if (!s.seams.includes(t) || s.over) return;
   if (s.ph === 2) {
     folded(w, s, t);
@@ -921,8 +923,7 @@ const folded = (w: World, s: Act, t: Tear): void => {
   if (o && !o.dead) {
     o.dead = true;
     w.emit({ e: 'spill', x: t.x, y: t.y, x2: o.x, y2: o.y });
-    w.emit({ e: 'mat', x: o.x, y: o.y, r: 60 });
-    sfx(w, 'mend', o, 0.7);
+    drawnShut(w, o);
   }
   s.hp = Math.round((s.max * HUSH * left) / s.coat.length);
   if (e) {
@@ -1163,7 +1164,7 @@ export const offcut: EnemyDef = {
 /** How long the rest of the coat takes to sew itself: shoulders and cuffs, and then up the front. */
 export const SEWING = 1.2, FRONTING = 0.6;
 
-/** The shears are put down, side by side. What she did not get round to is sewn for her, and it gets its buttons. */
+/** The shears are put down, side by side, next to what they have been cutting. What she did not get round to is sewn for her, and it gets its buttons. */
 function* finish(w: World, s: Act, last: Tear): Generator<void, void, void> {
   const e = s.whole, t0 = w.t, at = (): number => w.t - t0;
   if (e) {
@@ -1176,7 +1177,8 @@ function* finish(w: World, s: Act, last: Tear): Generator<void, void, void> {
   s.hushed = true;
   for (const h of w.hazards) if (h.kind === 'shears.ghost' || h.kind === 'shears.score') h.dead = true;
   w.slowmo(0.25, 0.9);
-  const ex = e?.x ?? 0, ey = e?.y ?? 0, x1 = ex < 0 ? -500 : 480;
+  // Beside the coat, on the side away from her, so that whoever is looking can see all of it.
+  const ex = e?.x ?? 0, ey = e?.y ?? 0, x1 = w.player.x > 0 ? -520 : 520;
   let coat: Hazard | null = null, sew = 0;
   const cues: [number, () => void][] = [
     [0.7, () => {
@@ -1192,8 +1194,8 @@ function* finish(w: World, s: Act, last: Tear): Generator<void, void, void> {
       e.setAnim('fall');
       sfx(w, 'boss_die', e, 0.7);
       s.screw = w.addProp(pivot, e.x + 10, e.y + 8);
-      s.screw.vx = 150;
-      s.screw.vy = 60;
+      s.screw.vx = 130;
+      s.screw.vy = 90;
     }],
     [1.9, () => sfx(w, 'stitch', { x: 0, y: 100 }, 0.8)],
     [2.0, () => { if (e) w.emit({ e: 'slam', x: e.x - 50, y: e.y, power: 200 }); }],
@@ -1207,10 +1209,10 @@ function* finish(w: World, s: Act, last: Tear): Generator<void, void, void> {
   ];
   while (at() < 5.5) {
     while (cues.length && at() >= cues[0]![0]) cues.shift()![1]();
-    // Out of the way of the coat first, sideways, so as not to tread on it.
+    // Off the work first, so as not to tread on it.
     if (e && at() < 1.5) {
-      const k = smoothstep(0.35, 1.4, at());
-      pin(e, lerp(ex, x1, k), lerp(ey, 190, k));
+      const k = smoothstep(0.3, 1.4, at());
+      pin(e, lerp(ex, x1, k), lerp(ey, 40, k));
     }
     // Everything that was told to go comes in under the thread, a few at a time.
     if (coat && at() > 0.8 + sew * 0.09) {

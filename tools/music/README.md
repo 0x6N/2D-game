@@ -24,3 +24,29 @@ Fight and boss cues have exactly three stems: `base` (always heard, works alone 
 at least twice.
 
 Do not edit `lib.py`, `perc.py`, `themes.py`, `check.py`, `render_all.py` or other people's cues. Do not run `render_all.py` for cues that are not yours.
+
+---
+
+# The score, as one piece (music director's notes)
+
+Seven composers wrote this without hearing each other; it is meant to sound like one person with a long memory. If you change a cue, keep these promises.
+
+**Who is who.** The *cello* (and nobody better) is Nell. The *flute* is a small brown bird with four notes, `LINNET`, once per cue, until the ending gives it the other half of the song; do not use it for anything else (the
+harbour's sailors have a tin whistle). The *music box* is whatever is left of the song when nobody is singing it. The *Machine* (running Stitches, `mach`) is the sewing itself.
+
+**The long lines.**
+* `cue_title` closes with the very page `cue_ending` opens with: the box runs down on the C sharp, a bar of nothing, the bird. The title then starts again from the top. The ending goes on. Same notes, same tempi: change one, change both.
+* Verse and bridge of the lullaby have the same harmony. In `cue_garden` they have been sounding together since the first fight (the child skips the verse, the window hums the bridge). `cue_ending` is where somebody notices.
+* `cue_harbour`: the low note stays and the leaps open. `cue_smother`: the low note stays and the leaps close. `cue_kitchen` cannot get its two words out; `cue_shears` says them. `cue_strings` helps itself to the star's number from `cue_theatre`.
+* `cue_last` stops on the note before the C sharp; `sting_word` has the C sharp; `cue_dawn` comes in on the upbeat of the same phrase, three octaves up.
+* `LULLABY_END` is in `cue_ending` and nowhere else.
+
+**Loudness.** Fights are rendered to -17.5 (all stems, `lib.lufs`), the last boss to -17. Quiet rooms (box, map, tea, trial, keepsake, dawn) about -22, the last square -24, the title -19, the ending and the credits about -18. `LUFS` in the cue file sets it.
+The three stems of a fight lie within about a decibel and a half of each other, base lowest.
+
+**Tuning.** The sampled soloists are up to a fifth of a semitone out, differently on every few keys. `lib.intonate` turns the string back before every note of a single line (cello, violin, fiddle, viola, flute, oboe, bassoon, whistle). It is automatic. Pianos, harps and sections
+are close enough. Two notes a semitone or a tone apart below E3 must never ring together: let the first one go.
+
+**Where a file starts.** The game drops the needle a quarter of a second in. Cues that are met in silence or in the dark (title, box, map, dawn) therefore start a little before bar 1, on the upbeat; their chord maps are turned with them (`TURN`).
+
+**Afterwards.** `python3 render_all.py cue_x`, then `python3 verify.py` (every file there, long enough, loops joined, chord maps in order, R128 loudness).

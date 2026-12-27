@@ -339,6 +339,19 @@ export class Game {
     void morningCard(this.app, {
       name: rec.name, how, picture: quiltPicture(rec, 22), found, scraps: scraps.map((p) => ({ name: p.name, text: p.text, cloth: p.rarity === 'heirloom' ? 'Heirloom' : FABRIC[p.fabric].name, icon: patchThumb(this.app, p.id, p.fabric) })), best: s.best > 0 && s.best >= this.meta.bestPull,
       rows,
-    }).then(() => this.box(true));
+    }).then(() => this.letOut()).then(() => this.box(true));
+  }
+
+  /** After a run of hard nights, a note under the lid. Once or twice in a lifetime, and never a word about it again. */
+  private async letOut(): Promise<void> {
+    const m = this.meta, s = this.app.settings, id = m.nights >= 4 && m.best === 0 ? 'note.first' : m.nights >= 11 && m.full === 0 ? 'note.second' : '';
+    if (!id || s.gentle > 0 || m.learned.includes(id)) return;
+    m.learned.push(id);
+    this.save();
+    const i = await choose(this.app, { title: 'A note, pushed under the lid', text: id === 'note.first'
+      ? '"If the nights are on the tight side, miss, they can be let out a little. I have done it for the best people. Nobody can see it from the front. *U.*"'
+      : '"I hope you will forgive me mentioning it again, miss. An inch at the seams. It is still the same coat. *U.*"',
+    options: [{ label: 'Let them out a little', note: 'Opens *Help*, where nights can be made gentler. Change it back whenever you like.' }, { label: 'They fit, thank you' }] });
+    if (i === 0) await new Promise<void>((done) => settings(this.app, undefined, 2, done));
   }
 }

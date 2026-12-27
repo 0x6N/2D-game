@@ -110,7 +110,7 @@ def base(c):
                             (41, 1, 'Bb1', 82), (42, 2, 'Bb4', 74), (43, 1, 'A1', 80), (44, 2, 'F4', 70), (45, 1, 'G1', 82), (46, 2, 'E4', 72), (47, 1, 'A1', 84), (48, 2, 'A4', 80),
                             (56, 2, 'A4', 74), (57, 1, 'F2', 72), (59, 1, 'G2', 66), (60, 1, 'Ab2', 66), (61, 1, 'A2', 64)]:
         t = at(bar, beat)
-        pn.note(t, 5.4 if beat == 1 else 4.0 if n(p) % 12 in tones((t + 2) % (BARS * 3)) else 2.0, p, v)  # the pedal changes with the harmony
+        pn.note(t, 2.9 if bar in (59, 60) else 5.4 if beat == 1 else 4.0 if n(p) % 12 in tones((t + 2) % (BARS * 3)) else 2.0, p, v)  # the pedal changes with the harmony
     for t, d, p in ground():
         if 144 <= t < 168:  # the floor
             pn.note(t, d - 0.1, p, 93 - (t - 144) / 4)
