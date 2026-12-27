@@ -47,6 +47,7 @@ import { dress } from '../art/coats.ts';
 import { said } from '../content/meant.ts';
 import { leanOf, seamOrder } from '../content/leans.ts';
 import type { BossDef } from '../content/biomes/types.ts';
+import { num } from '../ui/kit.ts';
 import { LOOSE, looseHooks, loosen, raised, unmannerly } from '../run/loose.ts';
 import { bindingIcon } from '../art/bindings.ts';
 import { FIRST_ROW, inBag } from '../run/ragbag.ts';
@@ -653,11 +654,11 @@ export class Night {
     }
     const sold = new Set<number>(), place = await this.visit(() => new StallScene(this.app, goods.map((g) => ({ ...g.on, price: g.price })), BAND_ORDER[bandOf(q.r)]!, q.seed));
     while (true) {
-      const opts: ChoiceOpt[] = goods.map((g, i) => ({ costs: true, label: g.label, note: `${sold.has(i) ? 'Sold.' : `**${g.price}** buttons. ${g.not?.() || g.note}`}`, disabled: sold.has(i) || run.buttons < g.price || !!g.not?.(), icon: g.icon ? (g.icon.cloneNode(true) as HTMLElement) : null }));
+      const opts: ChoiceOpt[] = goods.map((g, i) => ({ costs: true, label: g.label, note: `${sold.has(i) ? 'Sold.' : `**${num(g.price)}** buttons. ${g.not?.() || g.note}`}`, disabled: sold.has(i) || run.buttons < g.price || !!g.not?.(), icon: g.icon ? (g.icon.cloneNode(true) as HTMLElement) : null }));
       goods.forEach((g, i) => {
         if (g.icon) opts[i]!.icon = u.icon(`notion.${NOTIONS.find((n) => n.name === g.label)?.id}`, NOTIONS.find((n) => n.name === g.label)!.icon);
       });
-      const i = await choose(this.app, { title: 'Mr. Pomfret\'s Stall', aside: true, spots: place.spots, on: (o) => (place.at = o), text: `"Everything must go. Not tonight. In general." You have **${run.buttons}** button${run.buttons === 1 ? '' : 's'}. What you do not spend goes in the tin.`, options: [...opts, { label: 'That will be all' }] });
+      const i = await choose(this.app, { title: 'Mr. Pomfret\'s Stall', aside: true, spots: place.spots, on: (o) => (place.at = o), text: `"Everything must go. Not tonight. In general." You have **${num(run.buttons)}** button${run.buttons === 1 ? '' : 's'}. What you do not spend goes in the tin.`, options: [...opts, { label: 'That will be all' }] });
       const g = goods[i];
       if (!g) break;
       if (await g.buy()) {
@@ -681,7 +682,7 @@ export class Night {
     const k = rng.pick(pool.filter((q) => last(q.id) <= (old ? old + 2 : 0)));
     this.app.audio.play('keepsake');
     const place = await this.visit(() => new KeepsakeScene(this.app, k.id, BAND_ORDER[band]!, k.choices.map((o) => o.effects), q.seed));
-    const i = await choose(this.app, { title: k.title, text: k.text, aside: true, on: (o) => (place.at = o), options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${c.cost}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
+    const i = await choose(this.app, { title: k.title, text: k.text, aside: true, on: (o) => (place.at = o), options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${num(c.cost)}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
     const c = k.choices[i]!, seen = place.show(i);
     // Anything that has to be asked about waits until everybody has seen what happened. The rest is had at once.
     if (c.effects.some((e) => /^patch:(reinforce|lose)|matched/.test(e))) await seen;

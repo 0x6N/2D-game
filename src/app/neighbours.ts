@@ -1,7 +1,7 @@
 // What each neighbour does for you once they have finished talking.
 import type { App } from './app.ts';
 import { upWith, type Meta, type QuiltRecord } from '../run/meta.ts';
-import { h, rich } from '../ui/kit.ts';
+import { h, num, rich } from '../ui/kit.ts';
 import { choose, keepFocus } from './overlays.ts';
 import { BoxScene } from './scenes/box.ts';
 import { NEEDLES } from '../content/needles.ts';
@@ -34,8 +34,7 @@ import { COATS, coatById, type Coat } from '../content/coats.ts';
 import { dress } from '../art/coats.ts';
 import { pocketIn } from '../art/portraits.ts';
 
-const num = (n: number): string => n.toLocaleString('en-GB');
-const purse = (m: Meta): string => `You have **${m.buttons.toLocaleString('en-GB')}** button${m.buttons === 1 ? '' : 's'}.`;
+const purse = (m: Meta): string => `You have **${num(m.buttons)}** button${m.buttons === 1 ? '' : 's'}.`;
 
 export const pinShop = async (app: App, m: Meta): Promise<void> => {
   let i: number | null = null;
@@ -48,7 +47,7 @@ export const pinShop = async (app: App, m: Meta): Promise<void> => {
       options: [...list.map((p) => {
         const own = m.pins.includes(p.id), on = m.worn.includes(p.id);
         return {
-          costs: !own, label: `${p.name}${on ? ' - *wearing*' : ''}`, note: `${own ? '' : `**${p.cost}** buttons. `}${p.text}`, disabled: !own && m.buttons < p.cost,
+          costs: !own, label: `${p.name}${on ? ' - *wearing*' : ''}`, note: `${own ? '' : `**${num(p.cost)}** buttons. `}${p.text}`, disabled: !own && m.buttons < p.cost,
           icon: app.ui.icon(`pin.${p.id}`, (e) => { e.fabric(S.pts(-1.1, -4, 1.1, -4, 0.3, 17), { color: 0xe3e9f0, weave: Weave.Silk, puff: 1, lift: 1.2, gloss: 1, pitch: 0.6 }); e.bead(0, -9, 6.5, p.head); }),
         };
       }), ...(more ? [{ costs: true, label: 'Have one more of them held on, for tonight', note: `**${more.price.toLocaleString('en-GB')}** buttons. ${more.by}`, disabled: m.buttons < more.price, icon: app.ui.icon('pin.held', (e) => { for (const [k, c] of [0xc9a04a, 0x7fb0b8, 0x8a6bb0].entries()) e.bead((k - 1) * 10, k === 1 ? -4 : 1, 5, c); }) }] : []), { label: 'Done' }],
@@ -81,7 +80,7 @@ const wardrobe = async (app: App, m: Meta): Promise<void> => {
     const list = COATS.filter((c) => (!c.gift || m.heard['reel.everybody'] !== undefined) && (!c.after || m.heard[c.after] !== undefined) && m.full >= (c.full ?? 0)), own = (c: Coat): boolean => !c.cost || m.coats.includes(c.id);
     i = await choose(app, {
       at: i, title: 'Over the coat', cls: 'wide linen', text: `It changes nothing but how you feel about it. ${purse(m)}`,
-      options: [...list.map((c) => ({ costs: !own(c), label: `${c.name}${m.coat === c.id ? ' - *wearing*' : ''}`, note: `${own(c) ? '' : `**${c.cost}** buttons. `}${c.text}`, disabled: !own(c) && m.buttons < c.cost, icon: app.ui.icon(`coat.${c.id}`, pocketIn(c.id), 3, 'ic tall') })), { label: 'Done' }],
+      options: [...list.map((c) => ({ costs: !own(c), label: `${c.name}${m.coat === c.id ? ' - *wearing*' : ''}`, note: `${own(c) ? '' : `**${num(c.cost)}** buttons. `}${c.text}`, disabled: !own(c) && m.buttons < c.cost, icon: app.ui.icon(`coat.${c.id}`, pocketIn(c.id), 3, 'ic tall') })), { label: 'Done' }],
     });
     const c = list[i];
     if (!c) return;
@@ -121,7 +120,7 @@ export const needles = async (app: App, m: Meta): Promise<void> => {
     const own = t === 0 ? m.needles : m.threads;
     const i = await choose(app, {
       at: list.findIndex((n) => n.id === (t === 0 ? m.needle : m.thread)), title: t === 0 ? 'Needles' : 'Threads', cls: 'wide linen', text: purse(m),
-      options: [...list.map((n) => ({ costs: !own.includes(n.id), label: `${n.name}${(t === 0 ? m.needle : m.thread) === n.id ? ' - *in hand*' : ''}`, note: `${own.includes(n.id) ? '' : `**${n.cost}** buttons. `}${n.how} *${n.text}*${tag(m, t === 0 ? 'needle' : 'thread', n.id)}`, disabled: !own.includes(n.id) && m.buttons < n.cost })), { label: 'Back' }],
+      options: [...list.map((n) => ({ costs: !own.includes(n.id), label: `${n.name}${(t === 0 ? m.needle : m.thread) === n.id ? ' - *in hand*' : ''}`, note: `${own.includes(n.id) ? '' : `**${num(n.cost)}** buttons. `}${n.how} *${n.text}*${tag(m, t === 0 ? 'needle' : 'thread', n.id)}`, disabled: !own.includes(n.id) && m.buttons < n.cost })), { label: 'Back' }],
     });
     const n = list[i];
     if (!n) continue;

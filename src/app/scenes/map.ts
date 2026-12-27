@@ -6,7 +6,7 @@ import { patchThumb } from '../tonight.ts';
 import type { App, Scene } from '../app.ts';
 import { MapView, squarePos, seamPos, type MapStage, type Pick, type Icon } from '../../view/mapview.ts';
 import { DEFAULT_MOOD } from '../../gfx/renderer.ts';
-import { h, rich } from '../../ui/kit.ts';
+import { h, num, rich } from '../../ui/kit.ts';
 import { buttonIcon, heartIcon, moonIcon, sunIcon } from '../../ui/icons.ts';
 import { FABRIC, typeEmblem } from '../../art/fabrics.ts';
 import type { PatchDef, RunState, Square, SquareType } from '../../run/types.ts';
@@ -184,7 +184,7 @@ export class MapScene implements Scene {
           if (i >= this.run.hp) c.classList.add('out');
           return c;
         }),
-        h('span', { class: 'grow' }), h('span', { class: 'disp' }, String(this.run.buttons)), u.icon('hud.button', buttonIcon)),
+        h('span', { class: 'grow' }), h('span', { class: 'disp' }, num(this.run.buttons)), u.icon('hud.button', buttonIcon)),
       this.legend());
   }
 

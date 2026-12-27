@@ -1,5 +1,5 @@
 // The heads-up display during a fight. DOM elements, touched only when something changes.
-import { h, type UI, rich } from './kit.ts';
+import { h, num, type UI, rich } from './kit.ts';
 import { buttonIcon, heartIcon, mendedIcon, pinIcon, shieldIcon, tearIcon } from './icons.ts';
 import type { World } from '../sim/world.ts';
 import { type Sum, share } from '../sim/sum.ts';
@@ -146,7 +146,7 @@ export class Hud {
     }
     const b = this.baseButtons + (w.n['buttons'] ?? 0);
     if (b !== l.b) {
-      this.count.textContent = String(b);
+      this.count.textContent = num(b);
       if (l.b >= 0) this.pop(this.count);
       l.b = b;
     }

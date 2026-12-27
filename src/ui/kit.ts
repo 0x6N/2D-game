@@ -17,6 +17,9 @@ export const curl = (s: string): string => (/['"]/.test(s) ? s
   .replace(/(^|[\s([—–“"])(\**)'(?=[^\s'])/g, '$1$2‘').replace(/'/g, '’')
   .replace(/(^|[\s([—–‘])(\**)"(?=[^\s"])/g, '$1$2“').replace(/"/g, '”') : s);
 
+/** How a number is written, wherever one is: 1,130. */
+export const num = (n: number): string => n.toLocaleString('en-GB');
+
 export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | null, ...kids: Child[]): HTMLElementTagNameMap[K] => {
   const el = document.createElement(tag);
   if (props) for (const [k, v] of Object.entries(props)) {
