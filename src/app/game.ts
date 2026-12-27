@@ -33,6 +33,7 @@ import { emblem } from '../art/emblems.ts';
 import { trials } from './neighbours.ts';
 import { COUNTS, earn } from '../run/badges.ts';
 import { newScraps } from '../run/ragbag.ts';
+import { said } from '../content/meant.ts';
 import { patchThumb } from './tonight.ts';
 import type { PatchDef } from '../run/types.ts';
 import { MEMORY_LIST } from '../content/words.ts';
@@ -329,7 +330,7 @@ export class Game {
 
   private morning(run: RunState, by: string): void {
     const { found, scraps } = this.settle(run, by);
-    const who = by && by !== 'gave-up' ? (BOSSES.get(by)?.saying ?? ENEMIES.get(by)?.name ?? '') : '';
+    const who = by && by !== 'gave-up' ? (BOSSES.has(by) ? said(BOSSES.get(by)!, this.meta.done).saying : ENEMIES.get(by)?.name ?? '') : '';
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : who ? `You came apart. (${who}.)` : 'You came apart.';
     const s = run.stats, rec = this.meta.gallery[0]!, rows: [string, string][] = [['Squares mended', `${s.mended}`], ['Seams crossed', `${run.seams}`], ['Best pull', s.best.toLocaleString('en-GB')], ['Buttons for the tin', `${run.buttons}`]];
     if (run.mode === 'daily') rows.unshift([`Tonight's Post, ${new Date().toISOString().slice(0, 10)}`, score(run).toLocaleString('en-GB')]);

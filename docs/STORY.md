@@ -59,6 +59,11 @@ doll crackles when she is hugged; when she is hurt, a corner of lined blue paper
 | word 4 | **I CAN'T** |
 | word 5 | **I'M FINE** |
 
+## After the call
+
+The four things on the seams change, for good, to what was meant (`src/content/meant.ts`): *Because I was frightened. - Have you got a coat? - I'd do it all again. - Ring when you get there.*
+The fights are the same. The coat's last line ("It's cold out. That's all.") and the shears' last silence stay exactly as they were, because they were always true.
+
 ## Tone
 
 *Funny first, then true.* The box is a boarding house for small stubborn objects who have lived together too long. They are petty about space and generous about everything else. Think of the

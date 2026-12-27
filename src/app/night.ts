@@ -36,6 +36,7 @@ import { Thread } from '../sim/thread.ts';
 import { lessonWorld } from '../content/lesson.ts';
 import { spritesOf } from '../art/creatures/index.ts';
 import { MOTIFS } from '../art/motifs/index.ts';
+import { said } from '../content/meant.ts';
 import { inBag } from '../run/ragbag.ts';
 import { segIntersect } from '../core/math.ts';
 import { NELL } from '../content/bosses/nell.ts';
@@ -98,7 +99,7 @@ export class Night {
     this.app.audio.mix({ main: 1, lift: 0.4 });
     this.app.audio.prepare(BIOMES[BAND_ORDER[Math.min(3, run.seams)]!].music);
     this.app.go(() => new MapScene(this.app, run, {
-      patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.bossFor(b)?.saying ?? '...'),
+      patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.saying(b)),
       memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, learned: this.meta.learned,
       onPause: () => this.onPause(), onPatches: () => this.onPatches(),
       onGo: (p) => {
@@ -109,6 +110,10 @@ export class Night {
     }));
   }
 
+  private saying(band: number): string {
+    const b = this.bossFor(band);
+    return b ? said(b, this.meta.done).saying : '...';
+  }
   private bossFor(band: number) {
     return [...BOSSES.values()].find((b) => b.band === band);
   }
@@ -572,13 +577,14 @@ export class Night {
       void cross();
       return;
     }
-    const biome = BIOMES[BAND_ORDER[Math.min(3, b.band)]!];
+    const biome = BIOMES[BAND_ORDER[Math.min(3, b.band)]!], words = said(b, this.meta.done);
     const w = buildBoss(b, seamDepth(run, run.seams), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES);
+    if (w.boss) w.boss.name = words.saying;
     this.prepare(w);
     this.app.audio.play(b.music);
     void this.app.audio.sting('sting_boss', 0.3, 1.8);
     this.app.go(() => (this.app.warm(w.props.map((q) => q.def.id), spritesOf(b.id, true)), new RoomScene(this.app, w, {
-      ...this.common(w), palette: b.floor ?? biome.floor, mood: { ...(b.mood ?? biome.mood) }, seed: run.seams + 40, card: b.saying, lines: b.lines,
+      ...this.common(w), palette: b.floor ?? biome.floor, mood: { ...(b.mood ?? biome.mood) }, seed: run.seams + 40, card: words.saying, lines: words.lines,
       onClear: (r) => {
         if (this.roomHurt === 0) feats(run)['cleanBoss'] = (feats(run)['cleanBoss'] ?? 0) + 1;
         if (!feats(run)['band']) feats(run)['cleanBand'] = (feats(run)['cleanBand'] ?? 0) + 1;
