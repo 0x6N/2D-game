@@ -1,6 +1,6 @@
 // Shapes of a night. Everything in RunState is plain JSON so a night can be put down and picked up again.
 import type { Hooks } from '../sim/hooks.ts';
-import type { PatternLevels } from '../sim/patterns.ts';
+import type { PatternId, PatternLevels } from '../sim/patterns.ts';
 
 export type Fabric = 'cotton' | 'denim' | 'silk' | 'velvet' | 'wool' | 'lace';
 export const FABRICS: readonly Fabric[] = ['cotton', 'denim', 'silk', 'velvet', 'wool', 'lace'];
@@ -79,8 +79,8 @@ export interface RunState {
   pins: string[];
   /** Difficulty: number of loose threads pulled before setting out. */
   looseThreads: number;
-  /** A strip of binding still to be chosen. */
-  owed?: boolean;
+  /** Won and written down, but not handed over yet: something found, four corners to reinforce, a strip of binding to choose. */
+  owe?: { found?: string; slip?: PatternId; four?: number[]; binding?: true };
   /** Whose post this is: the day it was begun. */
   day?: string;
   gentle: number;

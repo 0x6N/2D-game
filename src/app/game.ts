@@ -372,7 +372,11 @@ export class Game {
     return { found, scraps };
   }
 
+  /** Nights that have been put away. Each of them once. */
+  private readonly folded = new WeakSet<RunState>();
   private morning(run: RunState, by: string): void {
+    if (this.folded.has(run)) return;
+    this.folded.add(run);
     const { found, scraps } = this.settle(run, by);
     const who = by && by !== 'gave-up' ? (BOSSES.has(by) ? said(BOSSES.get(by)!, this.meta.done).saying : ENEMIES.get(by)?.name ?? '') : '';
     const how = run.over === 'finished' ? 'All the way up, before the light.' : run.over === 'dawn' ? 'The window went grey before you were done.' : who ? `You came apart. (${who}.)` : 'You came apart.';

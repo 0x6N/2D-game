@@ -69,6 +69,8 @@ export class WorldView {
   shakeScale = 1;
   /** 0..1: how strongly the screen reddens, gleams and splits when something lands. */
   flashes = 1;
+  /** The whole of it in one look, however the screen is held: for puzzles. */
+  fit = false;
   /** Keeps the picture still: no leaning in and out, no kick, nothing that swells. */
   calm = false;
   /** Locks the camera (title, story scenes). */
@@ -583,7 +585,7 @@ export class WorldView {
       by /= bn;
       ext = Math.max(ext, dist(bx, by, px, py) * 1.1);
     }
-    const zoomT = this.calm ? (bn ? 0.84 : 0.94) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08);
+    const zoomT = this.fit ? Math.min(1.08, r.viewW / (a.w + 90), r.viewH / (a.h + 210)) : this.calm ? (bn ? 0.84 : 0.94) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08);
     this.cam.zoom = damp(this.cam.zoom, zoomT, 2.4, dt);
     const vw = r.viewW / this.cam.zoom, vh = r.viewH / this.cam.zoom;
     const lead = this.calm ? 0 : 46;
@@ -598,6 +600,10 @@ export class WorldView {
     if (this.gaze) {
       tx = lerp(tx, clamp(this.gaze.x, -mx, mx), this.gaze.k);
       ty = lerp(ty, clamp(this.gaze.y, -my, my), this.gaze.k);
+    }
+    if (this.fit) {
+      tx = 0;
+      ty = -34 / this.cam.zoom;
     }
     if (this.fixedCam) {
       tx = this.fixedCam.x;

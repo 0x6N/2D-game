@@ -16,6 +16,7 @@ import type { Cinch } from '../../sim/cinch.ts';
 import { chase, clock, facePlayer, go, rush, stop, wait, wander } from '../../sim/brain.ts';
 import { pieces } from '../../sim/patterns.ts';
 import { TAU, clamp, clamp01, damp, dist, dist2, lerp, segDist2, segIntersect, smoothstep } from '../../core/math.ts';
+import { deal } from '../../sim/deal.ts';
 import { strainAt } from '../../run/rooms.ts';
 import { windUp } from '../enemies/garden_more.ts';
 
@@ -107,6 +108,8 @@ export interface Smother {
   /** How long the last layer has had nobody coming for it. */
   lonely: number;
   wrap: Prop | null;
+  /** Never on the floor: it is only where the lint comes out of, for whoever lays it out. */
+  seam: Tear;
   over: boolean;
 }
 
@@ -120,25 +123,29 @@ const fresh = (e: Enemy): Smother => ({
   scarf: 'home', rx: trail(e.x, 5.6), ry: trail(e.y, 1.5), rpx: trail(e.x, 5.6), rpy: trail(e.y, 1.5),
   len: 90, lift: 0, swing: null, phrase: 0, tail: null, caughtT: 0,
   hands: { mode: 'none', t: 0, x: 0, y: 0, ax: 1, ay: 0, m: [null, null], pairs: 0, back: 0, help: 0, next: 1.2, pinned: 0, ring: null },
-  air: [], wool: [], flags: [], taut: 0, sewn: [], watch: [], yanked: false, seen: 0, lintT: 2.5, hat: 0, hugs: 0, lonely: 0, wrap: null, over: false,
+  air: [], wool: [], flags: [], taut: 0, sewn: [], watch: [], yanked: false, seen: 0, lintT: 2.5, hat: 0, hugs: 0, lonely: 0, wrap: null, seam: new Tear(0, { x: e.x, y: e.y, ang: 0, eyelets: 1 }), over: false,
 });
 
 /** How much of her there is, in tears of her own depth. One place, so that it can be measured and moved. */
-export const STUFFED = 28;
+export const STUFFED = 88;
+/** Nobody can keep this up for ever. After so many seconds everything tells on her a little more, and then a little more than that. */
+const TIRED = { after: 95, more: 0.012 };
 /** What her own things do to her, as shares of all there is of her: however poor the sewing, the right answer is worth having. */
 const BITE = { coat: 0.022, greatcoat: 0.045, scarf: 0.012, cuffs: 0.045, trip: 0.045 } as const;
+/** Loose things there should always be on the floor, whatever is already on the thread. */
+const PLENTY = 7;
 /** Her size under each layer. */
 export const GIRTH = [58, 42, 25] as const;
 const PACE = [50, 84, 150] as const;
 /** Fraction of her stuffing at which the next layer comes off. */
-const TURNS = [0.64, 0.3, 0] as const;
+const TURNS = [0.71, 0.36, 0] as const;
 /** How many turns, and how long until the hug, under each layer. */
 const GRIPS: Record<Grip, { coils: number; T: readonly [number, number, number] }> = {
-  scarf: { coils: 5, T: [2.2, 1.7, 1.6] },
-  arms: { coils: 4, T: [1.9, 1.6, 1.6] },
-  hands: { coils: 4, T: [1.6, 1.6, 1.6] },
-  coat: { coils: 4, T: [2.3, 1.9, 1.9] },
-  wool: { coils: 4, T: [1.7, 1.7, 1.7] },
+  scarf: { coils: 5, T: [2.1, 1.65, 1.5] },
+  arms: { coils: 4, T: [1.7, 1.45, 1.4] },
+  hands: { coils: 4, T: [1.5, 1.5, 1.5] },
+  coat: { coils: 4, T: [2.1, 1.8, 1.8] },
+  wool: { coils: 4, T: [1.4, 1.4, 1.4] },
 };
 /** Chalk that belongs to nobody in particular, so that interrupting her does not rub it out. */
 const RING = -77, HANDS = -78;
@@ -456,12 +463,18 @@ const mothballs = (w: World, e: Enemy, n: number, speed: number, a0: number, spr
   sfx(w, 'button5', e.x, e.y, 0.8);
 };
 
-/** Lint, out of the seams. There is always more. */
-const shed = (w: World, e: Enemy, n: number, far = 1): void => {
-  for (let i = 0; i < n; i++) {
-    const a = w.rng.angle(), q = w.arena.resolve(e.x + Math.cos(a) * w.rng.range(130, 230) * far, e.y + Math.sin(a) * w.rng.range(120, 200) * far, 18), l = w.spawn('lint', e.x, e.y, { emerge: 0.5 });
-    l.toss = { x0: e.x, y0: e.y, x1: q.x, y1: q.y, dur: 0.5 };
-  }
+/** Lint, out of the seams, laid out the way a tear would: a row, a ring, a clump. There is always more. */
+const shed = (w: World, s: Smother, n: number): void => {
+  const e = s.e, t = s.seam;
+  if (n <= 0) return;
+  t.x = e.x;
+  t.y = e.y;
+  t.ang = w.rng.angle();
+  deal(w, t, new Array<string>(n).fill('lint')).forEach((q, i) => {
+    const dur = 0.5 + i * 0.02, l = w.spawn('lint', e.x, e.y, { emerge: dur });
+    l.toss = { x0: e.x, y0: e.y, x1: q.x, y1: q.y, dur };
+  });
+  sfx(w, 'spawn', e.x, e.y, 0.9);
 };
 /** Clatter. */
 const clatter = (w: World, x: number, y: number, n: number): void => {
@@ -473,8 +486,9 @@ const clatter = (w: World, x: number, y: number, n: number): void => {
 };
 /** Mothballs still going about the place. The ones on your thread are yours. */
 const rolling = (w: World): number => w.shots.filter((q) => !q.dead && !q.strung && !q.yank).length;
-/** How much there is in the room to string. */
-const supply = (w: World): number => w.enemies.filter((q) => !q.dead && !q.boss && q.def.id !== 'scarfend').length;
+/** How much there is in the room, and how much of it is lying about waiting to be strung. */
+const stock = (w: World): Enemy[] => w.enemies.filter((q) => !q.dead && !q.boss && !q.hidden && q.def.id !== 'scarfend');
+const spare = (w: World): number => stock(w).filter((q) => !q.strung && !q.yank).length;
 
 /** Anything of hers that comes down across your thread is on the line. */
 const hang = (w: World, c: Enemy, r: number): boolean => {
@@ -867,7 +881,7 @@ const stepHands = (w: World, s: Smother, dt: number): void => {
       const d = w.toPlayer(e), q = w.arena.resolve(p.x + p.vx * 0.2, p.y + p.vy * 0.2, 30);
       h.mode = 'reach';
       h.t = 0;
-      h.next = w.rng.range(1.2, 1.9);
+      h.next = w.rng.range(1, 1.6);
       h.x = q.x;
       h.y = q.y;
       // Left hand to the left, right hand to the right.
@@ -1063,7 +1077,7 @@ function* bundled(e: Enemy, w: World, s: Smother): Brain {
   yield* wait(e, 0.6);
   s.bundle = null;
   e.setAnim('burst');
-  mothballs(w, e, 10, 190, w.rng.angle());
+  mothballs(w, e, 13, 205, w.rng.angle());
   sfx(w, 'cross_burst', e.x, e.y);
   const a = w.rng.angle(), R = w.rng.range(170, 260);
   fling(w, s, e.x + Math.cos(a) * R, e.y + Math.sin(a) * R * 0.8, b.v, 0.8, b.kind === 'greatcoat');
@@ -1149,11 +1163,15 @@ function* pockets(e: Enemy, w: World, s: Smother, n: number): Brain {
   e.animT = 0;
   sfx(w, 'flutter', e.x, e.y);
   yield* wait(e, 0.62);
-  if (s.hold) return;
-  const t = w.toPlayer(e);
-  mothballs(w, e, n, 195, Math.atan2(t.y, t.x), 2.6);
-  e.setAnim('emptied');
-  yield* wait(e, 0.3);
+  // One pocket, and then the other.
+  for (const k of [-1, 1]) {
+    if (s.hold) return;
+    const t = w.toPlayer(e);
+    mothballs(w, e, n, 210 + k * 14, Math.atan2(t.y, t.x) + k * 0.16, 2.5);
+    e.setAnim('emptied');
+    e.animT = 0;
+    yield* wait(e, 0.32);
+  }
 }
 
 /** Come here. */
@@ -1215,8 +1233,8 @@ function* rest(e: Enemy, w: World, s: Smother, sec: number): Brain {
 
 function* heap(e: Enemy, w: World, s: Smother): Brain {
   const near = (): boolean => w.toPlayer(e).d < e.r + 80, dir = w.rng.chance(0.5) ? 1 : -1, k = w.rng.next();
-  yield* shuffle(e, w, s, w.rng.range(0.4, 0.8));
-  if (rolling(w) < 7) yield* pockets(e, w, s, 7);
+  yield* shuffle(e, w, s, w.rng.range(0.3, 0.6));
+  if (rolling(w) < 11) yield* pockets(e, w, s, 7);
   if (loose(w) + s.air.length < 3 && k < 0.45) {
     // Coats first, and while you are looking up, the scarf.
     yield* toss(e, w, s, 2);
@@ -1235,13 +1253,13 @@ function* heap(e: Enemy, w: World, s: Smother): Brain {
     yield* shuffle(e, w, s, 0.3);
     yield* whirl(e, w, s, -dir);
   }
-  yield* rest(e, w, s, 0.6);
+  yield* rest(e, w, s, 0.45);
 }
 
 function* jumper(e: Enemy, w: World, s: Smother): Brain {
   const near = (): boolean => w.toPlayer(e).d < e.r + 70, dir = w.rng.chance(0.5) ? 1 : -1;
-  yield* shuffle(e, w, s, w.rng.range(0.4, 0.7));
-  if (rolling(w) < 6 && w.rng.chance(0.75)) yield* pockets(e, w, s, 6);
+  yield* shuffle(e, w, s, w.rng.range(0.25, 0.5));
+  if (rolling(w) < 11) yield* pockets(e, w, s, 6);
   yield* near() ? cuddle(e, w, s) : sweep(e, w, s, dir, 0.95, 275, 0.54);
   if (++s.phrase % 2 === 0) yield* whirl(e, w, s, -dir);
   else if (loose(w) + s.air.length < 2 && w.rng.chance(0.5)) yield* toss(e, w, s, 2);
@@ -1249,7 +1267,7 @@ function* jumper(e: Enemy, w: World, s: Smother): Brain {
     yield* shuffle(e, w, s, 0.3);
     yield* near() ? cuddle(e, w, s) : sweep(e, w, s, -dir, 0.95, 275, 0.5);
   }
-  yield* rest(e, w, s, 0.5);
+  yield* rest(e, w, s, 0.35);
 }
 
 /** It has seen how you do it. It runs, and lays a line, and pulls. */
@@ -1292,7 +1310,7 @@ function* little(e: Enemy, w: World, s: Smother): Brain {
     e.setAnim('land');
     e.animT = 0;
     // There is a hole in its pocket.
-    if (rolling(w) < 8) mothballs(w, e, 1, 170, Math.atan2(w.player.y - e.y, w.player.x - e.x) + w.rng.spread(0.7), 0);
+    if (rolling(w) < 12) mothballs(w, e, 2, 195, Math.atan2(w.player.y - e.y, w.player.x - e.x) + w.rng.spread(0.3), 0.7);
     yield* wait(e, 0.16);
   }
   // And pulls.
@@ -1331,7 +1349,7 @@ function* little(e: Enemy, w: World, s: Smother): Brain {
   }
   s.wool = [];
   e.setAnim('shiver');
-  yield* wait(e, 1.05);
+  yield* wait(e, 0.85);
 }
 
 /** A layer comes off. Somebody ought to say something. */
@@ -1369,7 +1387,7 @@ function* undress(e: Enemy, w: World, s: Smother): Brain {
     s.hands.mode = 'none';
     s.hands.m = [null, null];
   }
-  shed(w, e, 4 + s.ph);
+  shed(w, s, 5 + s.ph);
   // Some of the lining comes away with it. It is only wadding, but so are you.
   if (!first && p.hp < w.stats.maxHp) w.dropStuffing(e.x, e.y + e.r);
   e.setAnim(first ? 'bared' : 'cold');
@@ -1501,8 +1519,12 @@ const oversee = (w: World, s: Smother, real: number): void => {
   // Never leave her with nothing to throw.
   s.lintT -= dt;
   if (s.lintT <= 0 && s.begun && s.shed < 0) {
-    s.lintT = 2.6;
-    shed(w, e, clamp(8 - supply(w), 0, 4));
+    // Every few seconds as a matter of course, and sooner than that if the floor is bare.
+    const k = spare(w), n = Math.min(PLENTY - k, 20 - stock(w).length);
+    if (n >= 3 && (k < 3 || s.lintT <= -1.2)) {
+      shed(w, s, Math.min(6, n));
+      s.lintT = 1.4;
+    }
   }
 };
 
@@ -1514,6 +1536,8 @@ export const SMOTHER: BossDef = {
   props: [smotherAir, smotherWrap, littleCoat],
   lines: ['You\'ll catch your death.', 'Put something round your neck.', 'You\'re not going out like that.', 'It\'s cold out. That\'s all.'],
   setup: (w, d) => {
+    // There is a great deal of lint in a coat, and no reason for it all to wait its turn.
+    w.nerve += 1;
     const e = w.spawn('smother', 0, -110);
     e.maxHp = e.hp = Math.round(strainAt(d) * STUFFED);
     w.boss = { name: 'You\'ll catch your death', hp: e.hp, max: e.maxHp, phase: 0 };
@@ -1530,6 +1554,7 @@ export const SMOTHER: BossDef = {
     w.hooks.push({ damage: (_w, c) => {
       if (c.ent !== e) return;
       if (s.bundle) c.amount *= 1.5;
+      if (w.t > TIRED.after) c.amount *= 1 + (w.t - TIRED.after) * TIRED.more;
       if (s.hold && c.src === 'cinch') s.yanked = true;
     } });
     // Say what you like about her, it is a good hat.
@@ -1561,6 +1586,10 @@ export const SMOTHER: BossDef = {
     s.air = [];
     s.wool = [];
     s.sewn = [];
+    flag(w, s, []);
+    // Nobody is left to hold the hat on.
+    s.hat = 0;
+    if (s.wrap) s.wrap.dead = true;
     if (s.tail) s.tail.dead = true;
     w.emit({ e: 'die', ent: e, x: e.x, y: e.y, vx: 0, vy: 0, src: 'cinch', sewn: false });
     for (const h of w.hooks) h.kill?.(w, { enemy: e, src: 'cinch', sewn: false });
@@ -1577,6 +1606,9 @@ export const SMOTHER: BossDef = {
       q.brain = null;
       stop(q);
       q.setAnim(q.def.id === 'coat' || q.def.id === 'greatcoat' ? 'flat' : 'idle');
+      // They give it a little room.
+      const dx = q.x - e.x, dy = q.y - e.y, d = Math.hypot(dx, dy) || 1;
+      if (d < 96 && !q.strung) (q.kx = (dx / d) * (96 - d) * 7), (q.ky = (dy / d) * (96 - d) * 7);
     }
     // Nobody in it. There never was.
     const c = w.addProp(littleCoat, e.x, e.y);

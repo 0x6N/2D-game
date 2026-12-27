@@ -89,7 +89,11 @@ export class Night {
 
   map(fresh?: number): void {
     const run = this.run;
-    if (run.owed) return void this.binding().then(() => this.map(fresh));
+    if (run.owe) return void this.handOver().then(() => this.map(fresh));
+    if (run.mode === 'sleepless' && run.over === 'finished') {
+      nextQuilt(run, this.src);
+      return void notice(this.app, 'And another one', `That quilt is folded. Everything on it still works from the bottom of the pile. It is not going to get light. (**${run.stats.mended}** squares so far.)`).then(() => this.map());
+    }
     this.save();
     if (run.over === 'finished') {
       this.onLast(run);
@@ -241,13 +245,17 @@ export class Night {
     return k.length ? k : ['running'];
   }
 
+  /** Into the pocket. Safe to do twice: what is picked up after the last knot is counted then. */
   private bank(r: RoomResult): void {
-    const run = this.run;
-    run.hp = Math.max(0, r.world.player.hp);
-    const b = r.world.n['buttons'] ?? 0;
+    const run = this.run, n = r.world.n, hp = r.world.player.hp, b = (n['buttons'] ?? 0) - (n['banked'] ?? 0);
+    n['banked'] = n['buttons'] ?? 0;
     run.buttons += b;
     run.stats.buttons += b;
-    run.stats.time += r.time;
+    if (n['seen'] === undefined) {
+      run.hp = Math.max(0, hp);
+      run.stats.time += r.time;
+    } else run.hp = Math.min(run.hpMax, run.hp + Math.max(0, hp - n['seen']));
+    n['seen'] = hp;
     this.merit();
   }
 
@@ -317,15 +325,12 @@ export class Night {
     const run = this.run, m = this.meta, rng = new Rng(q.seed), tier = Math.min(4, bandOf(q.r) + (rng.chance(0.3) ? 1 : 0));
     const p = pickPuzzle(rng, tier, [...run.seen, ...Object.keys(m.trials)]), biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
     run.seen.push(p.id);
-    this.puzzle(p, biome.floor, { ...biome.mood }, memoryLine(q.memory), async (solved, tries) => {
+    this.puzzle(p, biome.floor, { ...biome.mood }, memoryLine(q.memory), (solved, tries) => {
       if (!m.memories.includes(q.memory)) m.memories.push(q.memory);
       if (solved && !(m.trials[p.id]! <= tries)) m.trials[p.id] = tries;
-      const { four } = mendSquare(run, q, solved && tries <= 1);
-      if (solved) {
-        const id = this.slip(rng);
-        await notice(this.app, 'Pattern Slip', `**${PATTERNS[id].name}** is worth half as much again, tonight.`);
-      }
-      await this.block(four);
+      this.mended(q, solved && tries <= 1);
+      if (solved) (run.owe ??= {}).slip = this.slip(rng);
+      this.save();
       this.map(idx(q.c, q.r));
     });
   }
@@ -368,34 +373,50 @@ export class Night {
       this.app.warm(cast, [...spritesOf(biome.id), ...(rule ? spritesOf('rule') : [])]);
       return new RoomScene(this.app, w, {
         ...this.common(w), palette: biome.floor, blooms: biome.blooms, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory), memory: q.memory,
-        onClear: (r) => {
+        onWon: (r) => {
           this.bank(r);
           q.stitch = r.stitch;
           if (!this.meta.memories.includes(q.memory)) this.meta.memories.push(q.memory);
-          const rng = this.rng('drop'), { four } = mendSquare(run, q, r.quick || r.time < spec.par);
-          void this.spoils(q, rng).then(() => this.block(four)).then(() => this.map(idx(q.c, q.r)));
+          const rng = this.rng('drop');
+          this.mended(q, r.quick || r.time < spec.par);
+          // Small extras after a square.
+          if ((q.type === 'snarl' || rng.chance(0.13)) && run.notions.length < POCKETS) {
+            const n = rng.pick(NOTIONS);
+            run.notions.push(n.id);
+            (run.owe ??= {}).found = n.id;
+          }
+          this.save();
+        },
+        onClear: (r) => {
+          this.bank(r);
+          this.map(idx(q.c, q.r));
         },
       });
     });
   }
 
   /** Two by two: one of the four may be reinforced. */
-  private async block(four: Square[] | null): Promise<void> {
-    if (!four) return;
+  private async block(four: Square[]): Promise<void> {
     for (const s of four) s.block = true;
     void this.app.audio.sting('sting_clear', 0.2, 2.8);
     const s = await this.pickPatch('Four-Patch', 'Four squares, mended together. The corners hold. One of them can be reinforced: its numbers double.', (q) => four.includes(q) && q.level < 2);
     if (s) s.level = 2;
   }
 
-  /** Small extras after a square. */
-  private async spoils(q: Square, rng: Rng): Promise<void> {
-    const run = this.run;
-    if ((q.type === 'snarl' || rng.chance(0.13)) && run.notions.length < POCKETS) {
-      const n = rng.pick(NOTIONS);
-      run.notions.push(n.id);
-      await notice(this.app, `In your pocket: ${n.name}`, n.text);
-    }
+  /** One more square on the quilt, and whatever that makes. */
+  private mended(q: Square, quick: boolean): void {
+    const { four } = mendSquare(this.run, q, quick);
+    if (four) (this.run.owe ??= {}).four = four.map((s) => idx(s.c, s.r));
+  }
+
+  /** What has been won is written down first and handed over after: shut the lid in between, and it is all still there tomorrow. */
+  private async handOver(): Promise<void> {
+    const run = this.run, o = run.owe!, n = o.found ? notionById(o.found) : undefined;
+    if (n) await notice(this.app, `In your pocket: ${n.name}`, n.text);
+    if (o.slip) await notice(this.app, 'Pattern Slip', `**${PATTERNS[o.slip].name}** is worth half as much again, tonight.`);
+    if (o.four) await this.block(o.four.map((k) => run.squares[k]!));
+    if (o.binding) await this.binding();
+    delete run.owe;
   }
 
   private slip(rng: Rng, which?: PatternId): PatternId {
@@ -408,8 +429,9 @@ export class Night {
 
   private done(q: Square): void {
     if (!this.meta.memories.includes(q.memory)) this.meta.memories.push(q.memory);
-    const { four } = mendSquare(this.run, q, false);
-    void this.block(four).then(() => this.map(idx(q.c, q.r)));
+    this.mended(q, false);
+    this.save();
+    this.map(idx(q.c, q.r));
   }
 
   private async pickPatch(title: string, text: string, ok: (q: Square) => boolean = () => true): Promise<Square | null> {
@@ -573,23 +595,16 @@ export class Night {
 
   private seam(): void {
     const run = this.run, b = this.bossFor(run.seams);
-    const cross = async (): Promise<void> => {
+    const cross = (): void => {
       run.hp = Math.min(run.hpMax, run.hp + mercy(run).seam);
       crossSeam(run);
-      // Written down before anything is chosen: close the lid now and the choice is still there tomorrow.
-      // (Nobody needs a strip of binding for a quilt that is finished, unless there is somebody waiting at the top.)
-      run.owed = !run.over || (run.over === 'finished' && (run.mode === 'sleepless' || (!this.meta.done && this.meta.words.length >= SLOTS.length)));
+      // Nobody needs a strip of binding for a quilt that is finished, unless there is somebody waiting at the top.
+      if (!run.over || (run.over === 'finished' && (run.mode === 'sleepless' || (!this.meta.done && this.meta.words.length >= SLOTS.length)))) (run.owe ??= {}).binding = true;
       this.save();
-      if (run.owed) await this.binding();
-      if (run.mode === 'sleepless' && run.over === 'finished') {
-        nextQuilt(run, this.src);
-        await notice(this.app, 'And another one', `That quilt is folded. Everything on it still works from the bottom of the pile. It is not going to get light. (**${run.stats.mended}** squares so far.)`);
-      }
-      this.map();
     };
     if (!b) {
-      void cross();
-      return;
+      cross();
+      return this.map();
     }
     const biome = BIOMES[BAND_ORDER[Math.min(3, b.band)]!], words = said(b, this.meta.done);
     const w = buildBoss(b, seamDepth(run, run.seams) + raised(run.looseThreads), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES);
@@ -600,14 +615,18 @@ export class Night {
     void this.app.audio.sting('sting_boss', 0.3, 1.8);
     this.app.go(() => (this.app.warm(w.props.map((q) => q.def.id), spritesOf(b.id, true)), new RoomScene(this.app, w, {
       ...this.common(w), palette: b.floor ?? biome.floor, blooms: biome.blooms, mood: { ...(b.mood ?? biome.mood) }, seed: run.seams + 40, card: words.saying, lines: words.lines,
-      onClear: (r) => {
+      onWon: (r) => {
         if (this.roomHurt === 0) feats(run)['cleanBoss'] = (feats(run)['cleanBoss'] ?? 0) + 1;
         if (!feats(run)['band']) feats(run)['cleanBand'] = (feats(run)['cleanBand'] ?? 0) + 1;
         feats(run)['band'] = 0;
         this.bank(r);
         this.meta.foes[b.id] = (this.meta.foes[b.id] ?? 0) + 1;
+        cross();
+      },
+      onClear: (r) => {
+        this.bank(r);
         void this.app.audio.sting('sting_win', 0.04, 5.2);
-        void cross();
+        this.map();
       },
     })));
   }
@@ -632,12 +651,11 @@ export class Night {
   private async binding(): Promise<void> {
     const run = this.run, rng = this.rng('binding');
     const three = rng.shuffle(BINDINGS.filter((b) => !run.bindings.includes(b.id))).slice(0, 3);
-    if (!three.length) return void (run.owed = false);
+    if (!three.length) return;
     const i = await choose(this.app, { title: 'The seam holds', text: `${words(mercy(run).seam)} stuffing back, and enough binding left over for one good strip of it.`, options: three.map((b) => ({ label: b.name, note: b.text, icon: this.app.ui.icon(`binding.${b.id}`, bindingIcon(b.id)) })) });
     const b = three[i]!;
     run.bindings.push(b.id);
     b.take?.(run);
-    run.owed = false;
   }
 }
 

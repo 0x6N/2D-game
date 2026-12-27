@@ -13,6 +13,7 @@ import { BUTTON_LIST, MEMORY_LIST } from '../content/words.ts';
 import { PIN_DEFS } from '../content/pins.ts';
 import { NOTIONS } from '../content/notions.ts';
 import { BINDINGS } from '../content/bindings.ts';
+import { PUZZLES } from '../content/trials.ts';
 import { quiltName } from '../run/meta.ts';
 import type { QuiltSource } from '../run/quilt.ts';
 
@@ -53,10 +54,11 @@ export const install = (app: App, game: Game): void => {
     m.rag = [...PATCHES.keys()];
     m.gallery = [3, 7, 11].map((s) => { const run = goodNight(s); return { night: s, name: quiltName(run.seed), seams: run.seams, end: run.over, best: 900 * s, squares: run.squares.filter((q) => q.state === 'mended').map((q) => ({ c: q.c, r: q.r, f: q.fabric, p: q.patch, m: q.memory, s: q.stitch })) }; });
   };
-  type Dev = { jump: (what: string, n?: number) => void; visit: (id: string) => void; square: (type: string) => boolean };
+  type Dev = { trial: (i: number) => void; jump: (what: string, n?: number) => void; visit: (id: string) => void; square: (type: string) => boolean };
   const g = globalThis as unknown as Dev;
   /** Everything inside the game is fair play from the console. */
-  const guts = game as unknown as { night: { run: RunState; enter: (q: Square) => void; seam: () => void } | null; visit: (id: string) => void; begin: (r: RunState) => void };
+  const guts = game as unknown as { night: { run: RunState; enter: (q: Square) => void; seam: () => void } | null; visit: (id: string) => void; begin: (r: RunState) => void; trial: (p: (typeof PUZZLES)[number], then: () => void) => void };
+  g.trial = (i) => guts.trial(PUZZLES[i]!, () => undefined);
   g.visit = (id) => void guts.visit(id);
   g.square = (type) => {
     const n = guts.night;

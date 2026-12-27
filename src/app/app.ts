@@ -68,6 +68,10 @@ export class App {
     };
     window.addEventListener('blur', away);
     window.addEventListener('focus', () => (this.looked = true));
+    // Nobody can play with a pad that has gone.
+    window.addEventListener('gamepaddisconnected', () => {
+      if (this.input.device === 'pad') away();
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) away();
       this.audio.sleep(document.hidden);

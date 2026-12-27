@@ -164,6 +164,24 @@ export default async (page, api) => {
       await click('Done'); await page.keyboard.press('KeyG'); await wait(200);
       ok(await page.evaluate(() => !window.app.settings.binds.lunge.includes('KeyG')), 'and leaving the page stops it listening');
     },
+    async won() {
+      await fresh(); await jump('map', 1); await page.evaluate(() => window.square('patch')); await ff(2.2);
+      const n = await page.evaluate(() => window.app.run.stats.mended);
+      // The lid is shut while the caption is still up.
+      const stored = await page.evaluate(() => { const w = window.app.scene.world; w.n.buttons = (w.n.buttons ?? 0) + 7; w.clear(); window.app.frame(0.05); window.app.frame(0.05); const r = JSON.parse(localStorage.getItem('whipstitch.run')); return { mended: r.stats.mended, scene: window.app.scene.constructor.name }; });
+      ok(stored.mended === n + 1 && stored.scene === 'RoomScene', 'a square is written down the moment it is mended', stored);
+      await ff(9); for (let i = 0; i < 6 && (await scene()) !== 'MapScene'; i++) { if ((await layers()).length) await key('Enter'); await ff(2); }
+      const b = await page.evaluate(() => ({ mended: window.app.run.stats.mended, owe: window.app.run.owe ?? null }));
+      ok(b.mended === n + 1 && b.owe === null, 'and only once', b);
+      await jump('map', 1); await page.evaluate(() => window.square('seam')); await ff(3);
+      const s = await page.evaluate(() => { const w = window.app.scene.world; w.clear(); window.app.frame(0.05); window.app.frame(0.05); return JSON.parse(localStorage.getItem('whipstitch.run')); });
+      ok(s.seams === 2 && s.owe?.binding, 'a seam is crossed the moment it is won, with the binding still owed', { seams: s.seams, owe: s.owe });
+      const keep = await page.evaluate(() => { window.game.save(); return { run: localStorage.getItem('whipstitch.run'), meta: localStorage.getItem('whipstitch.meta') }; });
+      await fresh(keep); await click('Pick up'); await ff(1); await wait(700); await ff(1);
+      ok((await layers()).includes('The seam holds'), 'and it is still owed tomorrow', await layers());
+      await key('Enter'); await ff(3);
+      ok(await page.evaluate(() => window.app.run?.bindings.length === 2 && !window.app.run.owe), 'and then handed over', await page.evaluate(() => [window.app.run?.bindings, window.app.run?.owe]));
+    },
     async letters() {
       await fresh(); await jump('word', 0); await ff(8);
       const err = [];

@@ -26,6 +26,9 @@ export interface RoomOpts {
   caption?: string;
   /** Memory whose picture is sewn into the floor at the same time. */
   memory?: string;
+  /** The moment the last tear shuts: write it down. */
+  onWon?: (r: RoomResult) => void;
+  /** When there is nothing more to see. */
   onClear: (r: RoomResult) => void;
   onDeath: (r: RoomResult) => void;
   onPause: () => void;
@@ -97,6 +100,7 @@ export class RoomScene implements Scene {
     const posies = o.blooms?.filter((n) => app.r.atlas.has(n));
     if (posies?.length) this.view.posies = posies;
     this.tune();
+    this.view.fit = !!o.puzzle;
     this.view.known = o.known ?? null;
     o.dress?.(this.view, world);
     this.hud = new Hud(app.ui, o.buttons);
@@ -222,7 +226,10 @@ export class RoomScene implements Scene {
     if (e.e === 'mend' && e.last && this.pts) {
       const a = this.world.arena, k = 1 / Math.max(a.w, a.h);
       this.won = this.pts.map((v) => Math.round((v * k + 0.5) * 1000) / 1000);
-    } else if (e.e === 'clear') this.endT = 0;
+    } else if (e.e === 'clear') {
+      this.endT = 0;
+      this.o.onWon?.(this.result());
+    }
     else if (e.e === 'die!') this.deadT = 0;
     else if (e.e === 'say' && e.id.startsWith('boss.')) {
       const i = Number(e.id.slice(5)), t = this.o.lines?.[i];
