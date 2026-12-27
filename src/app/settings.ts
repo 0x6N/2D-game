@@ -26,12 +26,14 @@ export interface Settings {
   showTimer: boolean;
   /** A pale edge round the thread, for eyes that do not separate red from green. */
   outline: boolean;
+  /** Tonight's patches along the bottom during a fight. */
+  strip: boolean;
   binds: Bindings;
 }
 
 export const defaultSettings = (): Settings => ({
   master: 0.8, music: 0.75, sfx: 0.9, shake: 1, flash: 1, textScale: 1, assist: 0.5, aimMode: 'cursor', holdRepeat: true, quality: 'auto',
-  calm: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, rumble: true, gentle: 0, strongThread: false, aimLine: true, speed: 1, showTimer: false, outline: false,
+  calm: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, rumble: true, gentle: 0, strongThread: false, aimLine: true, speed: 1, showTimer: false, outline: false, strip: true,
   binds: structuredClone(DEFAULT_BINDS),
 });
 

@@ -24,6 +24,7 @@ from perc import grid
 BPM = 150
 BARS = 34
 METER = 5
+DOORS = [1, 9, 17, 27]  # bars where a new room may come in, one after another (see render_all.doors)
 KEY = 'Dm'
 STOP = 26       # the silent bar (bars are numbered from 1, as on a stand)
 HOLE = 4.5      # the last quaver of the bar, where the missing word goes

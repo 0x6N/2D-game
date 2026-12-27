@@ -146,7 +146,12 @@ const topple = (p: Prop, w: World, dy: number, power: number): void => {
     const near = (d: number): number => w.enemies.filter((e) => !e.dead && Math.abs(e.x - x) < 70 && (e.y - y) * d > 0 && (e.y - y) * d < TALL).length;
     dir = near(1) >= near(-1) ? 1 : -1;
   }
-  w.chalkLine(0, x, y, x, y + dir * TALL, WIDE, FALL);
+  // Chalked as it will land, window and all: the only part of the floor nobody has chalked is where to stand.
+  const lo = PANE.at - PANE.h, hi = PANE.at + PANE.h, side = (WIDE / 2 + PANE.w) / 2, strip = WIDE / 2 - PANE.w;
+  w.chalkLine(0, x, y, x, y + dir * lo, WIDE, FALL);
+  w.chalkLine(0, x, y + dir * hi, x, y + dir * TALL, WIDE, FALL);
+  for (const k of [-1, 1]) w.chalkLine(0, x + k * side, y + dir * lo, x + k * side, y + dir * hi, strip, FALL);
+  w.hazard({ kind: 'th-pane', x, y: y + dir * PANE.at, r: 0, dur: FALL + 0.1, dmg: 0 });
   w.emit({ e: 'sfx', id: 'tear_hit', x, y, power: 0.9 });
   let down = false, up = false;
   // Falling, it is above everybody; fallen, it is underneath them, and they have come through the canvas.

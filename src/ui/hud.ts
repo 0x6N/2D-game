@@ -15,6 +15,9 @@ export class Hud {
   private baseButtons: number;
   private pocket = h('div', { class: 'pocket' });
   private bossbar = h('div', { class: 'bossbar' });
+  /** Tonight's patches, along the hem. They light up as they work. */
+  private strip = h('div', { class: 'strip' });
+  private worn = new Map<string, HTMLElement[]>();
   private clock = h('div', { class: 'runclock' });
   private lastPocket = '';
   private lastClock = '';
@@ -32,9 +35,27 @@ export class Hud {
       h('div', { class: 'tl' }, this.hearts, this.pins),
       h('div', { class: 'tc' }, this.tears, this.bossbar),
       h('div', { class: 'bl' }, this.pocket),
+      this.strip,
       h('div', { class: 'br' }, this.clock),
       h('div', { class: 'tr' }, h('div', { class: 'count' }, this.count, ui.icon('hud.button', buttonIcon))));
     ui.root.append(this.el);
+  }
+
+  wear(list: readonly { id: string; on: boolean; el: HTMLElement }[]): void {
+    this.worn.clear();
+    for (const p of list) this.worn.set(p.id, [...(this.worn.get(p.id) ?? []), p.el]);
+    for (const p of list) p.el.classList.toggle('matched', p.on);
+    this.strip.replaceChildren(...list.map((p) => p.el));
+  }
+  set showStrip(on: boolean) {
+    this.strip.style.display = on ? '' : 'none';
+  }
+  fired(id: string): void {
+    for (const e of this.worn.get(id) ?? []) {
+      e.classList.remove('fire');
+      void e.offsetWidth;
+      e.classList.add('fire');
+    }
   }
 
   /** `time` in this square, and `night` in all of them so far, in seconds of fighting. */

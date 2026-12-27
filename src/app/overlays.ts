@@ -145,6 +145,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
       choice(app, 'Text size', [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']] as const, () => s.textScale, (v) => (s.textScale = v)),
       choice(app, 'Outline the thread', ONOFF, () => s.outline, (v) => (s.outline = v), 'A pale edge, for when red on green is no use'),
       choice(app, 'Calm motion', ONOFF, () => s.calm, (v) => (s.calm = v), 'Fewer bounces, no typing effect'),
+      choice(app, 'Patches during a fight', ONOFF, () => s.strip, (v) => (s.strip = v), 'Along the bottom. They light up as they work'),
       choice(app, 'Show a timer', ONOFF, () => s.showTimer, (v) => (s.showTimer = v)),
       h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Full screen'), app.ui.button('Toggle', () => {
         if (document.fullscreenElement) void document.exitFullscreen();

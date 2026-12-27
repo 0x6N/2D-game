@@ -1,6 +1,7 @@
 // Everything she is carrying tonight, readable in the middle of a fight: the quilt so far as a list, and her pockets.
+import type { Emb } from '../art/emb.ts';
 import type { App } from './app.ts';
-import type { RunState } from '../run/types.ts';
+import type { Fabric, RunState } from '../run/types.ts';
 import { FABRICS } from '../run/types.ts';
 import { h, rich } from '../ui/kit.ts';
 import { PATCHES } from '../content/index.ts';
@@ -17,10 +18,12 @@ import { LOOSE } from '../run/loose.ts';
 import { notionById } from '../content/notions.ts';
 import { PATTERNS, type PatternId } from '../sim/patterns.ts';
 
-export const patchThumb = (app: App, id: string, f: (typeof FABRICS)[number]): HTMLElement => app.ui.icon(`patch.${id}.${f}`, (e) => {
-  emblem(e, f, 1);
-  patchIcon(id)?.(e, 0, 0, 0.62);
-}, 1.5);
+/** A patch as it looks sewn on: its picture on a square of its cloth. */
+export const patchFace = (e: Emb, id: string, f: Fabric, s = 1): void => {
+  emblem(e, f, s);
+  patchIcon(id)?.(e, 0, 0, 0.62 * s);
+};
+export const patchThumb = (app: App, id: string, f: Fabric): HTMLElement => app.ui.icon(`patch.${id}.${f}`, (e) => patchFace(e, id, f), 1.5);
 
 /** The patches at work, gathered by cloth. */
 export const patchList = (app: App, run: RunState): Node[] => {

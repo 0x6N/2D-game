@@ -112,7 +112,8 @@ export default async (page, api) => {
     const now = JSON.stringify([s.kind, s.modal, s.heading, s.prompt, s.nights, s.run, s.kind === 'RoomScene' ? Math.floor(s.t) : 0]);
     if (now === sig) still++;
     else { still = 0; sig = now; }
-    if (still > 90) {
+    // (The story scenes are allowed to take their time.)
+    if (still > (['MapScene', 'BoxScene', 'TitleScene'].includes(s.kind) || s.modal ? 90 : 420)) {
       fault(`stuck in ${s.kind}: ${now}`);
       if (SHOTS) await api.shot(`${SHOTS}/stuck.png`);
       break;

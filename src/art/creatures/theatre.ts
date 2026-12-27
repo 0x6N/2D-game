@@ -1238,19 +1238,21 @@ const hazards: HazardArt[] = [
       'stare/lens': (e) => {
         e.fabric(S.ellipse(0, 0, 29, 29, 0, 40), { color: 0xcfe6ff, weave: Weave.Felt, pitch: 4, puff: 0, shadow: 0 });
       },
-      'stare/dash': (e) => void e.line(-5, 0, 5, 0, P.chalk, { w: 2.2, gloss: 0, shadow: 0.2 }),
+      'stare/dash': (e) => void e.line(-5, 0, 5, 0, P.ice, { w: 2.2, gloss: 0, shadow: 0.2 }),
+      // Brass, so that nobody takes it for chalk. It cannot hurt you. It can only think less of you.
+      'stare/rim': (e) => void e.satinPath(S.pts(-7, 0, 7, 0), 4, 0x8d7d58, { w: 1.4, gloss: 0.8, shadow: 0.5 }),
     },
     draw: (g, h, t, w) => {
       const k = pop(h.t, 0.3), a = w.thread.anchor(), n = w.thread.tally, on = !!a && !!n && n.beads > 0 && watched(h, a.x, a.y), like = on && n.patterns.length > 0;
       // Two rounds of cold light with no line between them.
       for (const s of [-1, 1]) for (let q = 0; q < 3; q++) g.part('stare/lens', s * SPREAD, 0, 0, (LENS / 29) * k * (1 - q * 0.07), undefined, { a: 0.045, glow: on && !like ? 1.8 : 1.1 });
-      const gap = Math.acos(SPREAD / LENS), m = 15;
+      const gap = Math.acos(SPREAD / LENS), m = 17;
       for (const s of [-1, 1]) for (let i = 0; i < m; i++) {
         // The rim, less the part inside the other round.
         const b = (s > 0 ? Math.PI : 0) + gap + ((i + 0.5 + ((t * 0.7) % 1)) / m) * (TAU - gap * 2) - (((i + 0.5 + ((t * 0.7) % 1)) / m) > 1 ? TAU - gap * 2 : 0);
         const x = s * SPREAD + Math.cos(b) * LENS * k, y = Math.sin(b) * LENS * k;
         if (like && i % 2) g.part('spot/lamp', x, y, 0, 0.8, undefined, { glow: 0.9 });
-        else g.part('stare/dash', x, y, b + Math.PI / 2, 1, on && !like ? 1.5 : 1, { a: 0.75, glow: on && !like ? 1.1 : 0.5 });
+        else g.part('stare/rim', x, y, b + Math.PI / 2, 1, on && !like ? 1.4 : 1, { a: 0.92, glow: on && !like ? 0.6 : 0.08 });
       }
       // Along the eye line, for as far as politeness allows.
       const ex = h.x2 - h.x, ey = h.y2 - h.y - 26, L = Math.hypot(ex, ey) || 1, far = Math.max(0, L - 64);
@@ -1269,6 +1271,22 @@ const hazards: HazardArt[] = [
       if (h.t < late) return;
       const b = k >= 1 ? Math.exp(-(h.t - late - 0.6) * 8) * Math.abs(Math.sin((h.t - late) * 16)) * 8 : 0;
       g.part(`posy/${i % 3}`, lerp(x0, 0, k), lerp(y0, 0, k) - z - b, (h.data % 1) * 6 + (1 - k) * 9, 1.12, 1.12, { a: a * clamp01((h.t - late) * 12) });
+    },
+  },
+  {
+    // What comes through a window: the only warm thing under a falling house.
+    kind: 'th-pane',
+    recipes: {
+      'pane/light': (e) => void e.fabric(S.rect(-PANE.w, -PANE.h, PANE.w * 2, PANE.h * 2, 1), { color: 0xffe0a6, weave: Weave.Felt, pitch: 4, puff: 0, shadow: 0 }),
+      'pane/bar': (e) => void e.satinPath(S.pts(-PANE.w, 0, PANE.w, 0), 3.4, 0xf0c566, { w: 1.4, gloss: 0.6, shadow: 0.3 }),
+    },
+    draw: (g, h, t) => {
+      const k = pop(h.t, 0.16), a = clamp01((h.dur - h.t) / 0.1), f = 0.5 + 0.5 * Math.sin(t * 22);
+      g.part('pane/light', 0, 0, 0, k, k, { a: 0.34 * a, glow: 1.1 + f * 0.4 });
+      for (const s of [-1, 1]) {
+        g.part('pane/bar', 0, s * PANE.h * k, 0, k, 1, { a, glow: 0.5 + f * 0.4 });
+        g.part('pane/bar', s * PANE.w * k, 0, Math.PI / 2, (PANE.h / PANE.w) * k, 1, { a, glow: 0.5 + f * 0.4 });
+      }
     },
   },
   {

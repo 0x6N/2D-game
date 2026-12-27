@@ -29,7 +29,7 @@ const HIGH = FLY + 32;
 const WINGS = 128;
 /** A hand lower than this can be reached with a needle. */
 const LOW = 66;
-const SLAM_R = 100;
+const SLAM_R = 106;
 /** The horse runs from here to the same place on the other side. */
 const LANE = 590;
 /** How long one hand on your thread stays there. */
@@ -808,7 +808,7 @@ export class Stage {
     w.emit({ e: 'sfx', id: 'swell', x: 0, y: 0, power: 0.8 });
     // Colour comes back where he clapped, and the house throws flowers.
     bouquet(w, q.x, q.y + 30, false);
-    if (this.claps <= 2) w.dropStuffing(q.x, q.y + 40);
+    if (this.claps === 1) w.dropStuffing(q.x, q.y + 40);
     this.helpT = [9, 8.5, 8][this.act]!;
     w.freeze(0.13);
     w.slowmo(0.3, 0.5);
@@ -1601,7 +1601,7 @@ function* bravo(e: Enemy, w: World, st: Stage, j: Applause): Brain {
     yield* glide(e, w, j.x + s * 38, j.y, 0, 0.17, (u) => u * u);
     if (s < 0) {
       w.emit({ e: 'strike', x: j.x, y: j.y, kind: 'slam', r: 130 });
-      if (Math.abs(p.y - j.y) < H && Math.abs(p.x - j.x) < REACH - 60) w.hurt(1, j.x, j.y + (p.y > j.y ? -10 : 10));
+      if (Math.abs(p.y - j.y) < H && Math.abs(p.x - j.x) < REACH - 60) w.hurt(2, j.x, j.y + (p.y > j.y ? -10 : 10));
     }
     pinned(e, w, st);
     e.setAnim('pressed');
@@ -1664,7 +1664,7 @@ const pick = (e: Enemy, w: World, st: Stage): Brain => {
   const tenor = idle('tenor'), horse = act >= 1 ? idle('horse') : undefined, girl = st.bowT <= 0 ? free('girl') : undefined;
   const opts: { v: number; f: () => Brain }[] = [];
   // One hand on the boards, one hand for the company. He has only the two; but after a while he stops being fair about it.
-  if ((act > 0 || o.n['floor'] !== 1) && !st.needs(o)) {
+  if ((act > 0 || !tenor || o.n['floor'] !== 1) && !st.needs(o)) {
     if (st.strollT <= 0) opts.push({ v: 3, f: () => job('stroll', stroll(e, w, st)) });
     opts.push({ v: 3 + act * 2, f: () => job('slam', slam(e, w, st, 2 + act + (w.rng.chance(0.35) ? 1 : 0))) });
   }

@@ -28,6 +28,7 @@ BPM = 156  # quarter notes; a 6/8 bar is 3 quarters
 BARS = 64
 KEY = 'D'
 METER = 3
+DOORS = [1, 17, 33, 45]  # bars where a new room may come in, one after another (see render_all.doors)
 
 # name: (chord tones, bass first; the harp's ladder; the plucked chord; two Stitches for the Machine: low, up a sixth, a step down)
 V = {

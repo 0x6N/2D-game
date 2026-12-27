@@ -25,7 +25,8 @@ V = {
     'A7/C#': ('C#2', 'A C# E G'), 'F/C': ('C2', 'F A C'), 'G7/B': ('B1', 'G B D F'), 'Dm/A': ('A1', 'D F A'), 'Gm6': ('G2', 'G Bb D E'), 'D': ('D3', 'D F# A'), 'A/C#': ('C#3', 'A C# E'), 'Bm7': ('B2', 'B D F# A'), 'D/A': ('A2', 'D F# A'), 'G': ('G2', 'G B D'),
 }
 FORM = 'Dm Dm9 C6 C9 Bbmaj7 Bb9 Asus A7 | Dm Dm9 C C6 Bb Bbmaj7 Asus A7 | Dm A7/C# F/C G7/B Bb Dm/A Gm6 Asus A7 | D A/C# Bm7 D/A G Gm6 Asus'.replace('|', '').split()
-TURN = 1  # the file starts on the breath before bar 1 (see cue_box.wind): the map is opened a dozen times a night, always from here
+TURN = 1  # the file starts on the breath before bar 1 (see cue_box.wind)
+DOORS = [1, 9, 17, 26]  # it is opened a dozen times a night, for ten seconds each: one square of the chaconne at a time (see render_all.doors)
 CHORD_MAP = chord_map(FORM, V, TURN)
 
 

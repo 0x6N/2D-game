@@ -1,4 +1,6 @@
 // A fight (or any other place you can run about in).
+import type { Fabric } from '../../run/types.ts';
+import { patchFace, patchThumb } from '../tonight.ts';
 import type { App, Scene } from '../app.ts';
 import type { World } from '../../sim/world.ts';
 import { DT, noInput } from '../../sim/types.ts';
@@ -30,6 +32,8 @@ export interface RoomOpts {
   onPause: () => void;
   onPatches?: () => void;
   onEvents?: (e: readonly SimEvent[], w: World) => void;
+  /** What is working tonight, in the order it was mended. */
+  patches?: readonly { id: string; fabric: Fabric; on: boolean }[];
   /** Lessons learned so far (mutated), and how many squares have ever been entered. */
   coach?: { learned: string[]; rooms: number };
   /** Who has been introduced already (mutated). Leave out for no labels. */
@@ -110,6 +114,10 @@ export class RoomScene implements Scene {
       this.card = h('div', { class: 'bosscard' }, h('div', { class: 'quote' }, `“${o.card}”`));
       app.ui.root.append(this.card);
     }
+    if (o.patches) {
+      this.hud.wear(o.patches.map((p) => ({ id: p.id, on: p.on, el: patchThumb(app, p.id, p.fabric) })));
+      for (const p of o.patches) app.r.atlas.define(`pat/${p.id}`, (e) => patchFace(e, p.id, p.fabric, 0.5), 1.5);
+    }
     if (o.puzzle) this.hud.el.style.display = 'none';
     this.hud.notions = o.notions ?? null;
     this.hud.timer = app.settings.showTimer;
@@ -143,6 +151,7 @@ export class RoomScene implements Scene {
     this.view.aimLine = app.settings.aimLine;
     this.view.outline = app.settings.outline;
     this.hud.timer = app.settings.showTimer;
+    this.hud.showStrip = app.settings.strip;
     if (live && app.input.take('quilt') && !this.done && w.player.state !== 'dead') this.o.onPatches?.();
     if (live) {
       app.hands(this.inp, w);
@@ -209,6 +218,7 @@ export class RoomScene implements Scene {
         this.app.audio.sfx('phase');
       }
     }
+    if (e.e === 'patch') this.hud.fired(e.id);
     if (e.e === 'hurt') app_rumble(this.app, 0.9, 0.5, 170);
     else if (e.e === 'knot') app_rumble(this.app, Math.min(1, 0.2 + e.n * 0.1), 0.3, 110);
     else if (e.e === 'pierce') app_rumble(this.app, 0, 0.25, 30);

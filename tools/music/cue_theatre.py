@@ -21,6 +21,7 @@ BPM = 168  # quarter notes; a 6/8 bar is 3 quarters
 BARS = 64
 KEY = 'Am'
 METER = 3
+DOORS = [1, 17, 41]  # bars where a new room may come in (see render_all.doors). Nobody walks in through the trapdoor
 
 # name: (tuba, [the middle of the piano])
 V = {

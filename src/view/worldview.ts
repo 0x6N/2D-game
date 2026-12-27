@@ -143,6 +143,13 @@ export class WorldView {
   private on(e: SimEvent): void {
     const fx = this.fx, c = this.cloth;
     switch (e.e) {
+      case 'patch': {
+        const n = `pat/${e.id}`;
+        if (!this.r.atlas.has(n) || this.t - (this.patAt.get(n) ?? -9) < 1.1 || this.pats.length >= 4) break;
+        this.patAt.set(n, this.t);
+        this.pats.push({ n, x: e.x - 16, y: e.y - 34, t: 0 });
+        break;
+      }
       case 'lunge':
         c.drag(e.x, e.y, 80, e.dx * 320, e.dy * 320);
         c.poke(e.x, e.y, 60, -90);
@@ -514,6 +521,9 @@ export class WorldView {
     }
   }
 
+  /** Patches that have just done something, popping up where they did it. */
+  private pats: { n: string; x: number; y: number; t: number }[] = [];
+  private readonly patAt = new Map<string, number>();
   private toasts: { id: PatternId; and?: PatternId; mult: number; x: number; y: number; t: number; life: number; small: boolean }[] = [];
   /** What to call out: "Matched Star ×7", and WHIPSTITCH on a line of its own. */
   private callLines(hits: readonly PatternHit[]): { id: PatternId; and?: PatternId; mult: number }[] {
@@ -1248,6 +1258,14 @@ export class WorldView {
   }
 
   private drawToasts(b: Renderer['batch'], dt: number): void {
+    for (const q of this.pats) {
+      q.t += dt;
+      const k = clamp01(q.t / 0.13), s = (0.35 + 0.65 * k) * (1 + 0.35 * Math.sin(Math.min(1, q.t / 0.22) * Math.PI)), a = q.t > 0.62 ? 1 - (q.t - 0.62) / 0.26 : 1, y = q.y - 20 * (1 - (1 - Math.min(1, q.t / 0.7)) ** 2);
+      if (a <= 0) continue;
+      b.shadow(q.n, q.x + 2, y + 4, { sx: s }, 0.35 * a, 1.5);
+      b.draw(q.n, q.x, y, { sx: s, a, rot: -0.09 + 0.05 * k, glow: 0.22 * (1 - k) + 0.08 });
+    }
+    this.pats = this.pats.filter((q) => q.t < 0.88);
     for (const q of this.toasts) {
       q.t += dt;
       if (q.t < 0) continue;

@@ -4,9 +4,9 @@ import { MapScene } from './scenes/map.ts';
 import { RoomScene, type RoomResult } from './scenes/room.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../content/index.ts';
 import { mercy, crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource, progress, seamDepth, type NewRun } from '../run/run.ts';
-import { activePatches, equip } from '../run/build.ts';
+import { isHeirloom, activePatches, equip } from '../run/build.ts';
 import { buildBoss, buildWorld, makeRoom } from '../run/rooms.ts';
-import { bandOf, idx, type QuiltSource } from '../run/quilt.ts';
+import { linkOf, bandOf, idx, type QuiltSource } from '../run/quilt.ts';
 import type { RunState, Square } from '../run/types.ts';
 import { saveJson, store } from './settings.ts';
 import type { Hooks } from '../sim/hooks.ts';
@@ -254,6 +254,7 @@ export class Night {
       notions: () => this.run.notions.map((n) => notionById(n)!).filter(Boolean),
       coach: { learned: this.meta.learned, rooms: this.meta.totals.mended + this.run.stats.mended },
       since: this.run.stats.time,
+      patches: this.run.squares.filter((q) => q.state === 'mended' && q.patch && PATCHES.has(q.patch)).map((q) => ({ id: q.patch!, fabric: q.fabric, on: linkOf(this.run, q, isHeirloom(PATCHES)).matched })),
       met: this.meta.learned.includes('mend') ? this.meta.met : undefined,
       known: new Set<string>([...Object.keys(this.meta.patterns), ...Object.keys(this.run.stats.patterns)]),
       onDeath: (r: RoomResult) => {

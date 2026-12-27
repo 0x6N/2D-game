@@ -980,6 +980,22 @@ const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'So
   const top = w.arena.floorCells().filter((c) => !w.arena.isFloor(c.cx, c.cy - 1)), far = top.sort((a, b) => a.cy - b.cy || Math.min(...spec.tears.map((t) => dist(t.x, t.y, b.x, b.y))) - Math.min(...spec.tears.map((t) => dist(t.x, t.y, a.x, a.y))))[0]!;
   const s: Sleeper = (st.sleeper = { x: far.x, y: far.y - 80, flip: far.x > 0 ? -1 : 1, limit: Math.max(15, Math.round((mean * 0.6) / step) * step), awake: 0, ear: 0, paws: [] });
   scenery(w, sleeper, s.x, s.y);
+  // Put down where the first thing there is to see is who else is here.
+  let px = spec.start.x, py = spec.start.y, best = -Infinity;
+  for (const c of w.arena.floorCells()) for (let i = 0; i < 5; i++) {
+    const x = c.x + rng.spread(60), y = c.y + rng.spread(60);
+    if (!w.arena.inside(x, y, 30) || y < s.y + 190) continue;
+    let v = rng.next() * 25 - Math.abs(dist(x, y, s.x, s.y + 60) - 270);
+    spec.tears.slice(0, 2).forEach((t) => (v += Math.min(0, dist(x, y, t.x, t.y) - 180) * 2));
+    for (const q of w.props) if (q.def.solid) v += Math.min(0, dist(x, y, q.x, q.y) - q.r - 30) * 6;
+    if (v > best) {
+      best = v;
+      px = x;
+      py = y;
+    }
+  }
+  w.player.x = w.player.px = px;
+  w.player.y = w.player.py = py;
   let next: { x: number; y: number; at: number; chase: boolean }[] = [], sore = 0;
   /** How far inside her something is: her head, or the long side of her. */
   const under = (x: number, y: number, r: number): { x: number; y: number } | null => {

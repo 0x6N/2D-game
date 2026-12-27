@@ -11,12 +11,13 @@
 import type { BossDef } from '../biomes/types.ts';
 import { type Enemy, type EnemyDef, type Prop, type PropDef, Tear } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
-import type { Brain, Chalk, Ent } from '../../sim/types.ts';
+import type { Brain, Chalk, Ent, Hazard } from '../../sim/types.ts';
 import type { Cinch } from '../../sim/cinch.ts';
 import { chase, clock, facePlayer, go, rush, stop, wait, wander } from '../../sim/brain.ts';
 import { pieces } from '../../sim/patterns.ts';
 import { TAU, clamp, clamp01, damp, dist, dist2, lerp, segDist2, segIntersect, smoothstep } from '../../core/math.ts';
 import { strainAt } from '../../run/rooms.ts';
+import { windUp } from '../enemies/garden_more.ts';
 
 // ---------------------------------------------------------------------------------------------- state
 
@@ -82,11 +83,13 @@ export interface Smother {
   tail: Enemy | null;
   caughtT: number;
   // ---- mittens
-  hands: { mode: HandMode; t: number; x: number; y: number; ax: number; ay: number; m: [Enemy | null, Enemy | null]; pairs: number; back: number; help: number; next: number; pinned: number };
+  hands: { mode: HandMode; t: number; x: number; y: number; ax: number; ay: number; m: [Enemy | null, Enemy | null]; pairs: number; back: number; help: number; next: number; pinned: number; ring: Chalk | null };
   // ---- clothes in the air
   air: { p: Prop; x0: number; y0: number; x1: number; y1: number; r: number; t: number; T: number; v: number; big: boolean; ring: Chalk }[];
   // ---- the last act: wool laid on the floor behind it
   wool: { x0: number; y0: number; x1: number; y1: number; t: number }[];
+  /** The same lines, for whoever is looking out for trouble. Being held is not being hurt, so these never hurt anybody. */
+  flags: Hazard[];
   /** 0 slack .. 1 pulled tight. */
   taut: number;
   sewn: { x: number; y: number; t: number }[];
@@ -114,8 +117,8 @@ const fresh = (e: Enemy): Smother => ({
   e, ph: 0, begun: false, shed: -1, turning: false, hold: null, hug: -1, grace: 0, bundle: null, mood: '', moodT: 0,
   scarf: 'home', rx: trail(e.x, 5.6), ry: trail(e.y, 1.5), rpx: trail(e.x, 5.6), rpy: trail(e.y, 1.5),
   len: 90, lift: 0, swing: null, tail: null, caughtT: 0,
-  hands: { mode: 'none', t: 0, x: 0, y: 0, ax: 1, ay: 0, m: [null, null], pairs: 0, back: 0, help: 0, next: 1.2, pinned: 0 },
-  air: [], wool: [], taut: 0, sewn: [], watch: [], yanked: false, seen: 0, lintT: 2.5, hat: 0, hugs: 0, lonely: 0, wrap: null, over: false,
+  hands: { mode: 'none', t: 0, x: 0, y: 0, ax: 1, ay: 0, m: [null, null], pairs: 0, back: 0, help: 0, next: 1.2, pinned: 0, ring: null },
+  air: [], wool: [], flags: [], taut: 0, sewn: [], watch: [], yanked: false, seen: 0, lintT: 2.5, hat: 0, hugs: 0, lonely: 0, wrap: null, over: false,
 });
 
 /** Her size under each layer. */
@@ -135,6 +138,8 @@ const GRIPS: Record<Grip, { coils: number; T: readonly [number, number, number] 
 const RING = -77, HANDS = -78;
 /** Arms, hands and coats take this long to close: a lunge that ends inside them has not got out. */
 const CLOSING = 0.26;
+/** What one more layer adds to the time you have, in seconds. */
+const LAYER = 0.35;
 /** Mittens: how wide they close, and how long they take to arrive. */
 const REACH = 50, COMING = 0.6;
 
@@ -165,9 +170,11 @@ const grab = (w: World, s: Smother, by: Grip, v = 0, big = false): boolean => {
   const p = w.player, e = s.e, on = s.hold;
   if (s.hug >= 0 || e.dead || s.shed >= 0 || w.cleared || p.state !== 'free') return false;
   if (on) {
-    // Another layer, on top of the last.
-    on.coils = Math.min(6, on.coils + 2);
+    // Another layer, on top of the last: one more turn, and as long again as it takes to get out of it.
+    on.coils = Math.min(6, on.coils + 1);
     on.max = Math.max(on.max, on.coils);
+    on.T += LAYER;
+    on.ring.dur += LAYER;
     if (by === 'coat') on.v = v, (on.big = big), (on.coat = true);
     sfx(w, 'loop', p.x, p.y);
     tick(w, 'layered');
@@ -186,7 +193,7 @@ const grab = (w: World, s: Smother, by: Grip, v = 0, big = false): boolean => {
 
 type Out = 'wriggle' | 'through' | 'struck' | 'lapse' | 'hug';
 
-const letGo = (w: World, s: Smother, how: Out): void => {
+const letGo = (w: World, s: Smother, how: Out, quiet = false): void => {
   const h = s.hold, p = w.player;
   if (!h) return;
   s.hold = null;
@@ -204,6 +211,7 @@ const letGo = (w: World, s: Smother, how: Out): void => {
   if (how === 'hug') return;
   p.iframes = Math.max(p.iframes, 0.4);
   sfx(w, 'slip', p.x, p.y);
+  if (quiet) return;
   // All that affection with nobody in it: she topples.
   if (how === 'through') interrupt(w, s, 'dizzy', 1.15);
   else if (how === 'wriggle' && h.by !== 'coat') interrupt(w, s, 'stagger', 0.55);
@@ -270,6 +278,15 @@ const stepHold = (w: World, s: Smother, dt: number): void => {
   h.ring.kind === 'circle' && ((h.ring.x = p.x), (h.ring.y = p.y + 6));
   if (h.t < h.T) return;
   if (h.by === 'coat' && d > e.r + 90) return letGo(w, s, 'lapse');
+  if (p.state === 'lunge') {
+    // Caught in mid-wriggle: the needle stops where it is.
+    w.thread.drawing = false;
+    w.thread.sort();
+    w.thread.read(w.levels);
+    p.hooked = null;
+    p.flying = false;
+    if (h.stroke) unpick(w, h.stroke);
+  }
   letGo(w, s, 'hug');
   s.hug = 0;
   p.state = 'held';
@@ -1206,14 +1223,14 @@ function* little(e: Enemy, w: World, s: Smother): Brain {
     sfx(w, 'lunge', e.x, e.y, 0.9);
     const st = { x0: e.x, y0: e.y, x1: e.x, y1: e.y, t: 0 }, L = dist(e.x, e.y, x, y) || 1, sx = e.x, sy = e.y;
     s.wool.push(st);
-    let g = 0;
+    let g = 0, met = false;
     while (g < L) {
       g = Math.min(L, g + 1050 * w.dt);
       e.x = lerp(sx, x, g / L);
       e.y = lerp(sy, y, g / L);
       st.x1 = e.x;
       st.y1 = e.y;
-      if (dist(e.x, e.y, w.player.x, w.player.y) < 30) grab(w, s, 'wool');
+      if (!met && dist(e.x, e.y, w.player.x, w.player.y) < 30) met = grab(w, s, 'wool');
       yield;
     }
     e.setAnim('land');
@@ -1230,7 +1247,7 @@ function* little(e: Enemy, w: World, s: Smother): Brain {
   sfx(w, 'taut', e.x, e.y);
   if (n > 0) {
     // You have sewn it to the floor.
-    if (s.hold) letGo(w, s, 'struck');
+    if (s.hold) letGo(w, s, 'struck', true);
     const q = s.sewn[0]!, total = w.thread.tally?.total ?? 0;
     e.setAnim('trip');
     e.animT = 0;

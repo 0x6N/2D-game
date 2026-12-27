@@ -47,6 +47,8 @@ export class Foley {
       case 'tick': a.sfx('lunge', { pan: this.pan(e.x), gain: 0.55, rate: 1.3 }); break;
       case 'lungeEnd': a.sfx('lunge_end', { pan: this.pan(e.x), gain: 0.8 }); break;
       case 'dry': a.sfx('dry'); break;
+      // A press-stud, very small, somewhere about her person.
+      case 'patch': a.sfx('ui.ok', { pan: this.pan(e.x), gain: 0.42, rate: 1.35, min: 0.16 }); break;
       case 'charge': a.sfx('pin_back', { gain: 0.7, rate: 0.9 + e.n * 0.08 }); break;
       case 'pierce': {
         const p = this.pan(e.x), en = e.ent.etype === 'enemy' ? (e.ent as Enemy) : null;
