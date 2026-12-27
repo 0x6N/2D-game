@@ -7,6 +7,7 @@ import { COATS, COAT_TALK, coatById } from '../src/content/coats.ts';
 import { DRESS, inDress } from '../src/art/coats.ts';
 import { dollArm, dollBody, dollKnot, dollLeg } from '../src/art/doll.ts';
 import { Emb } from '../src/art/emb.ts';
+import { Thread } from '../src/sim/thread.ts';
 import { World, materialOf } from '../src/sim/world.ts';
 import { Arena } from '../src/sim/arena.ts';
 import { Bot, BOTS } from '../src/sim/bot.ts';
@@ -569,6 +570,8 @@ test('what she answered: the rooms', () => {
   v.player.y = v.player.py = v.fallen!.y;
   for (let i = 0; i < 40 && v.fallen; i++) v.step(noInput());
   check(v.thread.ply > 0 && v.thread.beads.length === held, `fetched back, hers and all (${v.thread.beads.length} of ${held})`);
+  // Cut to nothing it is gone, hers with it.
+  { const z = new Thread(); z.begin(0, 0, 0); z.ply = 3; z.drop(1); check(z.ply === 0, 'a thread that is cut away takes hers with it'); }
   v.pull();
   check(!v.thread.ply, 'and it is used up');
   for (let i = 0; i < 260; i++) v.step(noInput());

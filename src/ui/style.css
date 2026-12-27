@@ -220,3 +220,5 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 /* Upright, the clock is where the knob would be: under it, then. */
 @media (max-aspect-ratio:1/1){#ui:has(.mapui) .tpause.left{top:calc((110 + 158*var(--text))*var(--u) + env(safe-area-inset-top))}}
 .nightbar .heap{display:flex;flex-direction:column-reverse;align-items:center;margin:0 calc(6*var(--u))} .nightbar .heap canvas{height:calc(17*var(--u))!important;margin-top:calc(-6*var(--u))} .nightbar .row.under{gap:calc(5*var(--u));flex-wrap:wrap;align-items:center} .nightbar .row.under small{opacity:.8;font-style:italic;width:100%} .nightbar .row.under canvas{height:calc(26*var(--u));width:auto} .nightbar .row.under b{font-size:.7em} .strip .worn.under{opacity:.72;margin-right:calc(1*var(--u))} .strip .worn.under canvas{transform:scale(.82)}
+/* Held upright there is no room beside the hearts: what goes in the middle goes under them. */
+@media (max-aspect-ratio:1/1){.hud .tc{top:calc(66*var(--u) + env(safe-area-inset-top))} .hud .bossbar{width:66vw;margin-top:0} .twocol .side{padding:calc(6*var(--u))}}

@@ -212,6 +212,7 @@ export class Thread {
     if (!this.strokes.length) {
       this.drawing = false;
       this.touched.clear();
+      this.ply = 0;
     }
     this.read(levels);
     return lost;

@@ -224,6 +224,22 @@ export default async (page, api) => {
       h = await hit(1, 2); ok(!h.seen.includes('safety') && h.hp === 1, 'padding that takes a hit saves the safety pin', h);
       h = await hit(1); ok(h.seen.includes('safety') && h.hp === 2, 'and then it is what keeps her together', h);
     },
+    // A night that does not get light: one quilt is folded, held up, and there is another underneath. And what is said over the map does not lie there for ever.
+    async endless() {
+      await fresh(); await jump('map', 3);
+      await page.evaluate(() => { const g = window.game, r = g.night.run; r.mode = 'sleepless'; r.folded = []; r.quilts = 0; for (const q of r.squares) if (q.state === 'mended' && q.patch && (q.c + q.r) % 3 === 0) q.level = 2; r.seams = 4; r.over = 'finished'; window.app.ui.clear(); g.night.map(); });
+      for (let i = 0; i < 20 && !(await layers()).length; i++) { await ff(0.3); await wait(80); }
+      ok((await layers()).length > 0 && (await button('And another one')) !== null, 'it is held up, and has a name', await layers());
+      await click('And another one'); await ff(1.2); await wait(200); await ff(1.2);
+      const at = () => page.evaluate(() => ({ scene: window.app.scene.constructor.name, quilts: window.app.run.quilts, folded: window.app.run.folded.length, heap: document.querySelectorAll('.nightbar .heap canvas').length, clock: document.querySelectorAll('.nightbar .thread, .nightbar .time').length, under: document.querySelectorAll('.nightbar .under canvas').length }));
+      const a = await at(); ok(a.scene === 'MapScene' && a.quilts === 1 && a.folded > 0 && a.heap === 1 && a.clock === 0 && a.under > 0, 'then there is another one, a pile, and no clock', a);
+      await page.evaluate(() => window.square('patch')); await ff(2.4);
+      ok((await page.evaluate(() => document.querySelectorAll('.strip .under').length)) === a.folded, 'and what is folded underneath lies along the hem with the rest', await page.evaluate(() => document.querySelectorAll('.strip .worn').length));
+      await fresh(); await jump('map', 1); await ff(3);
+      const tip = () => page.evaluate(() => document.querySelector('.maptip')?.textContent ?? '');
+      const was = await tip(); await ff(14); await wait(1600);
+      ok(was !== '' && (await tip()) === '', 'what is said over the map goes away again', [was, await tip()]);
+    },
     // The quiet squares: whatever has been chosen is had once, however suddenly somebody has to go.
     async quiet() {
       const night = () => page.evaluate(() => { const r = window.game.night.run; return { hp: r.hp, buttons: r.buttons, mended: r.squares.filter((q) => q.state === 'mended').length }; });

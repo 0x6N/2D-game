@@ -1230,13 +1230,6 @@ export class KeepsakeScene extends PlaceScene {
     this.app.r.mood = this.mood;
   }
 
-  /** Whoever has read what it says and put the card away has seen enough, and the rest of it can hurry up. */
-  private read = 0;
-  override update(dt: number): void {
-    if (this.chosen >= 0) this.read = this.app.ui.modal ? 1 : this.read ? 2 : 0;
-    super.update(this.read === 2 ? dt * 3 : dt);
-  }
-
   // ---------------------------------------------------------------------------------------------- coming in, and what comes of it
 
   protected override *enter(): Beat {
