@@ -1,5 +1,5 @@
-// Silk: the lunge itself, fourteen ways. Through things, between them, across your own line, off the edge of the cloth, out of
-// trouble, in a row, in mid-air, from a long way off, with nothing on the needle at all.
+// Silk: the lunge itself, thirteen ways. Through things, between them, across your own line, off the edge of the cloth, out of
+// trouble, in a row, in mid-air, from a long way off, with nothing on the needle at all. And one for picking up after yourself.
 //
 // Nothing here makes her safe while she stands still, and nothing gives a lunge back for ever: whatever returns a pin does it
 // once a thread, or once for each thing on it.
@@ -142,13 +142,14 @@ const inChalk = (c: Chalk, x: number, y: number): boolean => {
 };
 
 /** Seconds a thread stays hot; seconds of chalk that count as the last moment; the widest gap a needle can be threaded through. */
-const HOT = 4, LAST = 0.35, GAP = 165;
+const HOT = 4, LAST = 0.35, GAP = 145;
 
 export const SILK: PatchDef[] = [
   // ------------------------------------------------------------------ plain
   {
     // THROUGH. BIG, FIGURES: looks along rows. A line of five takes her clean across the room.
-    id: 'slip', name: 'Slip Stitch', fabric: 'silk', rarity: 'plain',
+    // Weight: Reach, not worth: it weighs 0, and bots do not look for rows.
+    id: 'slip', name: 'Satin Slip', fabric: 'silk', rarity: 'plain',
     text: 'Everything a lunge goes through carries it 40 paces further.', matched: '60 paces.',
     make: (c) => {
       const each = (c.matched ? 60 : 40) * c.lv;
@@ -173,8 +174,9 @@ export const SILK: PatchDef[] = [
   },
   {
     // BUTTONS, QUICK. Shut something, run over whatever falls out of it, and throw the next one while your pockets are still ringing.
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +16/+23%, +8/+12%, +8/+11%. tools/patches.ts never picks up a button.
     id: 'nimble', name: 'Pearly Queen', fabric: 'silk', rarity: 'plain',
-    text: 'Buttons you pick up add +0.1 multiplier each to your next pull.', matched: '+0.2 each.',
+    text: 'Buttons you pick up add +0.2 multiplier each to your next pull.', matched: '+0.3 each.',
     make: (c) => {
       let had = 0, got = 0, rang = -9;
       return {
@@ -190,7 +192,7 @@ export const SILK: PatchDef[] = [
           w.emit({ e: 'darn', x: p.x, y: p.y, r: 22 + Math.min(20, got) * 2 });
           w.emit({ e: 'patch', id: 'nimble', x: p.x, y: p.y });
         },
-        tally: (w, t) => void (t.thread === w.thread && t.beads > 0 && (t.mult += got * (c.matched ? 0.2 : 0.1) * c.lv)),
+        tally: (w, t) => void (t.thread === w.thread && t.beads > 0 && (t.mult += got * (c.matched ? 0.3 : 0.2) * c.lv)),
         pull: (w, k, th) => {
           if (th !== w.thread || !got) return;
           got = 0;
@@ -202,6 +204,7 @@ export const SILK: PatchDef[] = [
   },
   {
     // QUICK, FIGURES. Looks for the longest line in the room before it pulls anything at all.
+    // Weight: Reach, not worth: it weighs 0. Look at tears a minute.
     id: 'casting-on', name: 'Casting On', fabric: 'silk', rarity: 'plain',
     text: 'The first lunge of every thread goes twice as far.', matched: 'So does the second.',
     make: (c) => {
@@ -233,6 +236,7 @@ export const SILK: PatchDef[] = [
   },
   {
     // LOOPS, FIGURES. Aim off the cloth and it comes back at you.
+    // Weight: Reach, not worth: bots do not aim off the edge.
     id: 'rolled-hem', name: 'Rolled Hem', fabric: 'silk', rarity: 'plain',
     text: 'Lunges bounce off the edge of the cloth and carry on.', matched: 'And whatever they string after it counts double.',
     make: (c) => {
@@ -327,6 +331,7 @@ export const SILK: PatchDef[] = [
   },
   {
     // BETWEEN. FIGURES, QUICK, SETS. Down the aisle, and both sides come too.
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +8/+7%, +23/+29%, +17/+15%. tools/patches.ts cannot see what it puts on the thread.
     id: 'eye-of-the-needle', name: 'Eye of the Needle', fabric: 'silk', rarity: 'plain',
     text: 'Lunge through the gap between two creatures and both are caught.', matched: 'And count in full.',
     make: (c) => {
@@ -369,7 +374,7 @@ export const SILK: PatchDef[] = [
   {
     // QUICK, LACING. Greed against the clock, and the clock is written on the needle.
     id: 'hot-iron', name: 'Hot Iron', fabric: 'silk', rarity: 'plain',
-    text: 'Every thread starts hot, at +1 multiplier, and cools to nothing in 4 seconds.', matched: 'It starts at +1.7.',
+    text: 'A new thread is hot: +1.2 multiplier, cooling to nothing in 4 seconds.', matched: '+2 to begin with.',
     make: (c) => {
       let lit: { th: Thread; t: number } | null = null;
       const glow = new Map<Stroke, Hazard>();
@@ -380,7 +385,7 @@ export const SILK: PatchDef[] = [
       };
       return {
         strung: (w) => void (w.thread.beads.length === 1 && (lit = { th: w.thread, t: w.t })),
-        tally: (w, t) => void (t.mult += heat(w, t.thread) * (c.matched ? 1.7 : 1) * c.lv),
+        tally: (w, t) => void (t.mult += heat(w, t.thread) * (c.matched ? 2 : 1.2) * c.lv),
         lungeEnd: (w) => {
           const th = w.thread, s = th.strokes[th.strokes.length - 1], h = heat(w, th);
           if (s && h > 0.05 && !glow.has(s)) glow.set(s, w.hazard({ kind: 'embers', x: s.x0, y: s.y0, x2: s.x1, y2: s.y1, r: 14, dur: h * HOT, dmg: 0 }));
@@ -400,19 +405,20 @@ export const SILK: PatchDef[] = [
     },
   },
   {
-    // ACROSS, and across, and across. FIGURES, LOOPS. Eight crossings is two lunges over four: a proper tartan, and as far as it goes,
+    // ACROSS, and across, and across. FIGURES, LOOPS. Five crossings is a whole Star, and about as far as it goes,
     // or somebody with enough pins could scribble on one spot for ever.
-    id: 'tartan-trousers', name: 'Tartan Trousers', fabric: 'silk', rarity: 'plain',
-    text: 'Every place your thread crosses itself adds +0.5 multiplier, up to +4.', matched: '+1 instead, up to +8.',
+    id: 'tartan-trews', name: 'Tartan Trews', fabric: 'silk', rarity: 'plain',
+    text: 'Every place your thread crosses itself adds +0.8 multiplier, up to +4.', matched: '+1.5 instead, up to +8.',
     make: (c) => ({
-      tally: (_w, t) => void (t.mult += Math.min(8, t.crossings.length) * (c.matched ? 1 : 0.5) * c.lv),
-      pull: (w, k) => void (k.tally.crossings.length > 1 && w.emit({ e: 'patch', id: 'tartan-trousers', x: k.ax, y: k.ay })),
+      tally: (_w, t) => void (t.mult += (c.matched ? Math.min(8, t.crossings.length * 1.5) : Math.min(4, t.crossings.length * 0.8)) * c.lv),
+      pull: (w, k) => void (k.tally.crossings.length > 1 && w.emit({ e: 'patch', id: 'tartan-trews', x: k.ax, y: k.ay })),
     }),
   },
   {
     // FIGURES, LOOPS, BIG. Cross beside a crowd and it becomes a heap; go through the heap and it is a Running Stitch.
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +3/+4%, +5/+8%, +4/+8%. Bots only cross by accident.
     id: 'pucker', name: 'Pucker', fabric: 'silk', rarity: 'plain',
-    text: 'Where your thread crosses itself, everything loose nearby is dragged onto it.', matched: 'From half as far away again.',
+    text: 'Cross your own thread and everything loose nearby is dragged to the spot.', matched: 'From half as far away again.',
     make: (c) => {
       const m = might(c);
       return {
@@ -452,6 +458,7 @@ export const SILK: PatchDef[] = [
   },
   {
     // WITH NOTHING ON IT. FIGURES, BIG. Fill the thread first and draw on it afterwards: pins become ink.
+    // Weight: Bots do not draw with nothing on the needle, so it weighs 0. A Star on a full thread is +7.
     id: 'blind-stitch', name: 'Blind Stitch', fabric: 'silk', rarity: 'fine',
     text: 'Lunges that catch nothing still count towards figures.', matched: 'And the first 5 use up no thread.',
     make: (c) => {
@@ -503,6 +510,7 @@ export const SILK: PatchDef[] = [
   },
   {
     // QUICK, LACING, and a use for every other patch that makes a lunge longer: the last one, from as far off as possible.
+    // Weight: Bots never pull in mid-lunge, so it weighs 0. A full lunge is +0.9, matched +1.6: a sixth more in the Garden, a tenth in the Kitchen.
     id: 'flying-geese', name: 'Flying Geese', fabric: 'silk', rarity: 'fine',
     text: 'Pull in mid-lunge and every 100 paces of that lunge adds +0.4 multiplier.', matched: '+0.7 instead.',
     make: (c) => {
@@ -528,6 +536,7 @@ export const SILK: PatchDef[] = [
   },
   {
     // OUT OF. Living dangerously, BIG, COMFORT. Stand in it. Stand in it. A tear is drawing breath and they are all coming in. Now.
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +2/+2%, +6/+3%, +1/+2%. Bots do not wait for the last moment.
     id: 'by-a-thread', name: 'By a Thread', fabric: 'silk', rarity: 'fine',
     text: 'Lunge out of chalk at the last moment and whoever drew it, or is left in it, is caught and counts double.', matched: 'Three times over.',
     make: (c) => {
@@ -568,9 +577,9 @@ export const SILK: PatchDef[] = [
   {
     // BIG, living dangerously, SETS (a Sampler gives every pin back again).
     id: 'pin-money', name: 'Pin Money', fabric: 'silk', rarity: 'fine',
-    text: 'A pull spends all your pins but 1, for +0.4 multiplier each.', matched: '+0.7 instead.',
+    text: 'A pull spends all your pins but 1, for +0.5 multiplier each.', matched: '+0.8 instead.',
     make: (c) => ({
-      tally: (w, t) => void (t.thread === w.thread && (t.mult += Math.max(0, w.player.charges - 1) * (c.matched ? 0.7 : 0.4) * c.lv)),
+      tally: (w, t) => void (t.thread === w.thread && (t.mult += Math.max(0, w.player.charges - 1) * (c.matched ? 0.8 : 0.5) * c.lv)),
       pull: (w, k, th) => {
         const p = w.player;
         if (th !== w.thread || p.charges < 2) return;
@@ -584,6 +593,7 @@ export const SILK: PatchDef[] = [
   {
     // GROWTH, QUICK, FIGURES. There are three or four tears in a square: finish in the air every time, and by the Kitchen she goes
     // half as far again.
+    // Weight: Reach, not worth, and bots never pull in mid-lunge.
     id: 'seven-league', name: 'Seven-League Slippers', fabric: 'silk', rarity: 'fine',
     text: 'Shut a tear with a pull in mid-lunge and your lunges go 6 paces further until morning.', matched: '9 paces.',
     make: (c) => {

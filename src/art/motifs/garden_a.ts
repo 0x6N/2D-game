@@ -503,8 +503,14 @@ const mittens: Recipe = (e) => {
   twine(e, S.curve(S.pts(-24, -14, -28, -4, -40, 6, -45, 16)), 2.8, string);
   put(e, { x: -46, y: 15, rot: Math.PI + 0.12, s: 0.88 }, () => mitten(e));
   // a peg to hang the coat on
-  wood(e, S.rect(X - 28, -90.6, 56, 17, 5), 0x9a6440, { gap: 3.4, puff: 5 });
-  for (const x of [X - 20, X + 20]) e.knot(x, -82, 2.1, 0x54382a);
+  wood(e, S.rect(X - 74, -91, 142, 18, 5), 0x9a6440, { gap: 3.6, puff: 5, edge: null });
+  ink(e, S.rect(X - 74, -91, 142, 18, 5), 0x63402a, { closed: true, w: 1.7, len: 8.6 });
+  for (const x of [X - 67, X + 61]) e.knot(x, -82, 2.1, 0x54382a);
+  // whose it is
+  put(e, { x: X - 40, y: -82, rot: -0.03 }, () => {
+    e.fabric(S.rect(-22, -7, 44, 14), { color: 0xfbf3e0, weave: Weave.Linen, pitch: 1.1, puff: 2, shadow: 1 });
+    hand(e, 'LINNET', 0, 3.8, 7.8, C.navy, { align: 'center', w: 1.6, shake: 0.4 });
+  });
   ink(e, S.curve(S.pts(X, -85, X + 1, -77, X, -69, X + 7, -64, X + 12, -70)), (x) => brass(clamp01(0.3 + (x - X) / 20)), { w: 4.4, even: 1, gloss: 1, shadow: 0.9 });
   // the string comes out at this side too
   twine(e, S.curve(S.pts(52, -14, 57, 4, 53, 24, 58, 44)), 2.8, string);
@@ -764,8 +770,8 @@ const beans: Recipe = (e) => put(e, { x: 9, y: -1 }, () => {
   // off along nothing in particular, and what it turns into
   const k = 0.78, X = 48, Y = -36, clef = S.curve(S.pts(-138, 44, -112, 50, -84, 70, -52, 78, -22, 72, -2, 60, 8, 48, 9, 34, 4, 4, -2, -30, -4, -48, 2, -60, 8, -58, 12, -46, 6, -32, -8, -18, -20, -2, -21, 16, -8, 27, 8, 26, 18, 14, 15, 1, 3, -4, -6, 4, -3, 14).map((v, i) => (i & 1 ? Y : X) + v * k), 8);
   const vine = (p: S.Shape): void => {
-    ink(e, p.map((v, i) => v + (i & 1 ? 2 : 1.7)), 0x35502f, { w: 4, even: 0.9, shadow: 0 });
-    ink(e, p, 0xd9e497, { w: 4.4, even: 0.85, len: 10 });
+    ink(e, p.map((v, i) => v + (i & 1 ? 0.9 : 0.8)), 0x2f4a2b, { w: 7.6, even: 0.95, len: 12, shadow: 0.5 });
+    ink(e, p, (_x, _y, r) => shade(0xd3df86, (r - 0.5) * 0.08), { w: 4.2, even: 0.9, len: 10 });
   };
   vine(clef.slice(0, 88));
   // beans

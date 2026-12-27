@@ -2,12 +2,12 @@
 //
 // The question the whole cloth asks is what takes the hit for you, and what you do in the moment that buys:
 //   padding          Warm Lining, Knit One Purl One, Darned Elbow
-//   something else   Blanket Fort (a loop), Thermal Vest (the thread), Duffel Coat (buttons)
+//   something else   Blanket Fort (a loop), Long Johns (the thread), Duffel Coat (buttons)
 //   nobody           Static Cling, Cold Hands, Counting Sheep, Hard-Wearing: they were going to, and now they are not
 // and what to do about a thread on the floor: run back for it (Darned Elbow, Visible Mending), or pull it from here (Mittens on a String).
 // For anyone who is never hit: hang on longer (Airing Cupboard), hoover (Static Cling), sew a crowd in (Bolster), and wear it all (Knit One).
 import type { PatchCtx, PatchDef } from '../../run/types.ts';
-import type { Chalk, Ent, Pickup } from '../../sim/types.ts';
+import { DT, type Chalk, type Ent, type Pickup } from '../../sim/types.ts';
 import type { Enemy } from '../../sim/ents.ts';
 import type { Bead, Loop, Thread } from '../../sim/thread.ts';
 import type { World } from '../../sim/world.ts';
@@ -246,6 +246,7 @@ export const WOOL: PatchDef[] = [
   },
   {
     // Straight out of the dryer, and through a crowd of lint, on foot. (SETS, BIG, COMFORT)
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +1/+2%, +3/+8%, +1/+3%. Bots do not walk into things on purpose.
     id: 'static-cling', name: 'Static Cling', fabric: 'wool', rarity: 'plain',
     text: 'Small creatures you walk into cling to you, and your next lunge strings them.', matched: 'And anything small next to them comes too.',
     make: (c) => {
@@ -331,14 +332,14 @@ export const WOOL: PatchDef[] = [
     make: (c) => {
       let t = 0, row = 0;
       return {
-        tick: (w, dt) => {
+        tick: (w) => {
           const p = w.player, most = 3 * c.lv;
           if (p.state !== 'free' || p.moving || w.cleared || w.thread.beads.length < 4 || p.shield >= most) {
             t = row = 0;
             return;
           }
-          t += dt;
-          // You can hear the needles.
+          // Her own seconds, not the room's: beside The Prince's Tights it would take all night. You can hear the needles.
+          t += DT;
           if (t > row * 0.33 + 0.3) w.emit({ e: 'sfx', id: 'pin_back', x: p.x, y: p.y, power: 0.5 + row++ * 0.09 });
           if (t < 2) return;
           t = row = 0;
@@ -389,19 +390,25 @@ export const WOOL: PatchDef[] = [
   {
     // A good deal of what goes into a tear is perfectly good stuffing. (BIG, COMFORT)
     id: 'bolster', name: 'Bolster', fabric: 'wool', rarity: 'plain',
-    text: 'Sew 12 or more creatures into a tear in one pull and 1 stuffing comes back.', matched: 'If you are full, it becomes padding.',
-    make: (c) => ({
-      hurt: soak,
-      mend: (w, m) => {
-        const p = w.player;
-        if (m.sewn < 12) return;
-        if (p.hp < w.stats.maxHp) w.dropStuffing(m.tear.x, m.tear.y, c.lv);
-        else if (c.matched) warm(w, c.lv);
-        else return;
-        w.emit({ e: 'darn', x: m.tear.x, y: m.tear.y, r: 70 });
-        fire(w, 'bolster', m.tear.x, m.tear.y);
-      },
-    }),
+    text: 'Once a square, sew 12 or more creatures into a tear in one pull and 1 stuffing comes back.', matched: 'If you are full, it becomes padding.',
+    make: (c) => {
+      // Once: or by the Kitchen, where crowds are easily come by, she would never be short of any.
+      let left = 0;
+      return {
+        roomStart: () => void left++,
+        hurt: soak,
+        mend: (w, m) => {
+          const p = w.player;
+          if (m.sewn < 12 || left < 1) return;
+          if (p.hp < w.stats.maxHp) w.dropStuffing(m.tear.x, m.tear.y, c.lv);
+          else if (c.matched) warm(w, c.lv);
+          else return;
+          left--;
+          w.emit({ e: 'darn', x: m.tear.x, y: m.tear.y, r: 70 });
+          fire(w, 'bolster', m.tear.x, m.tear.y);
+        },
+      };
+    },
   },
   // ------------------------------------------------------------------ fine
   {
@@ -428,6 +435,7 @@ export const WOOL: PatchDef[] = [
   },
   {
     // Knocked out of her hand, and still up her sleeve. (DROPPED THREAD, BIG, living dangerously)
+    // Weight: Only for a thread that has been dropped, so it weighs 0 for whoever is never hit.
     id: 'mitten-string', name: 'Mittens on a String', fabric: 'wool', rarity: 'fine',
     text: 'A thread knocked out of your hand can still be pulled from wherever you are, for twice as much.', matched: 'Left alone, it pulls itself.',
     make: (c) => {
@@ -454,7 +462,7 @@ export const WOOL: PatchDef[] = [
   {
     // Draw the ring first and the crowd second, and do your sewing from indoors. (LOOPS, COMFORT)
     id: 'blanket-fort', name: 'Blanket Fort', fabric: 'wool', rarity: 'fine',
-    text: 'Stand inside a loop of your own thread and a hit undoes the loop instead of you.', matched: 'And whatever did it is caught.',
+    text: 'Inside a loop of your own thread, a hit undoes the loop instead of you.', matched: 'And whatever did it is caught.',
     make: (c) => {
       const worn = new WeakMap<Loop, number>(), on = layers(c), eyes = witness(), round = (w: World): Loop | undefined => w.thread.loops.find((l) => pointInPolygon(w.player.x, w.player.y, l.poly));
       let home = false, bell = 0;
@@ -493,8 +501,9 @@ export const WOOL: PatchDef[] = [
   },
   {
     // Nobody ever threw out a jumper for having been mended. (GROWTH, DROPPED THREAD)
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +3/+5%, +9/+13%, +10/+15%. tools/patches.ts starts from nothing, bots are hit once in four squares.
     id: 'visible-mending', name: 'Visible Mending', fabric: 'wool', rarity: 'fine',
-    text: 'Pick a dropped thread back up and your pulls gain +0.1 multiplier until morning, up to twice a square.', matched: '+0.15 each time.',
+    text: 'Each dropped thread you pick back up is worth +0.2 multiplier until morning, up to twice a square.', matched: '+0.3 each time.',
     make: (c) => {
       let at = -1, done = 0;
       return {
@@ -509,13 +518,13 @@ export const WOOL: PatchDef[] = [
           w.emit({ e: 'sfx', id: 'matched', x: p.x, y: p.y, power: 0.8 });
           fire(w, 'visible-mending');
         },
-        tally: (_w, t) => void (t.mult += (c.mem['n'] ?? 0) * (c.matched ? 0.15 : 0.1) * c.lv),
+        tally: (_w, t) => void (t.mult += (c.mem['n'] ?? 0) * (c.matched ? 0.3 : 0.2) * c.lv),
       };
     },
   },
   {
     // One stuffing left and never empty-handed. It is the moment after a pull that wants watching. (living dangerously, DROPPED THREAD)
-    id: 'thermal-vest', name: 'Thermal Vest', fabric: 'wool', rarity: 'fine',
+    id: 'long-johns', name: 'Long Johns', fabric: 'wool', rarity: 'fine',
     text: 'While 3 or more things are on your thread, no hit can finish you.', matched: 'Even 1 will do.',
     make: (c) => {
       const on = layers(c);
@@ -528,7 +537,7 @@ export const WOOL: PatchDef[] = [
           h.amount = Math.max(0, all - on.n());
           w.emit({ e: 'twang', x: p.x, y: p.y, r: 110 });
           w.emit({ e: 'sfx', id: 'low', x: p.x, y: p.y, power: 1.2 });
-          fire(w, 'thermal-vest');
+          fire(w, 'long-johns');
         },
       };
     },

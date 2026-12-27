@@ -8,7 +8,7 @@
 // "Furniture" is every prop that can be strung: reels, pots, crates, bollards, stoves.
 import type { PatchDef } from '../../run/types.ts';
 import type { World } from '../../sim/world.ts';
-import type { Ent } from '../../sim/types.ts';
+import { DT, type Ent } from '../../sim/types.ts';
 import type { Enemy, Prop, Shot, Tear } from '../../sim/ents.ts';
 import type { Cinch } from '../../sim/cinch.ts';
 import { Thread } from '../../sim/thread.ts';
@@ -76,17 +76,19 @@ export const DENIM: PatchDef[] = [
   // ------------------------------------------------------------------ plain
   {
     // Kneel and heave. Watch the tear: when it turns gold, that is long enough. (BIG, living dangerously)
+    // Weight: Bots never stand still, so every bench says 0. For anybody who dares, it is half as much again for a second in the open.
     id: 'double-knee', name: 'Double Knee', fabric: 'denim', rarity: 'plain',
     text: 'Stand still before you pull and it grows, to half as much again after 1 second.', matched: 'And goes on growing, to double after 2.',
     make: (c) => {
       let still = 0, at = -1;
       const most = c.matched ? 1 : 0.5, grown = (): number => Math.min(most, still / 2);
       return {
-        tick: (w, dt) => {
+        tick: (w) => {
           if (at === w.ticks) return;
           at = w.ticks;
           const p = w.player, was = grown();
-          still = p.state === 'free' && !p.moving && p.landT <= 0 && w.thread.beads.length > 0 ? still + dt : 0;
+          // Her own seconds, not the room's: in The Prince's Tights everything else stands still as well, and one would take ten.
+          still = p.state === 'free' && !p.moving && p.landT <= 0 && w.thread.beads.length > 0 ? still + DT : 0;
           if (was >= most || grown() < most) return;
           flash(w, 'double-knee', p.x, p.y);
           w.emit({ e: 'darn', x: p.x, y: p.y + 10, r: 34 });
@@ -97,6 +99,7 @@ export const DENIM: PatchDef[] = [
   },
   {
     // Go by way of the furniture. (SETS, BIG)
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +17/+24%, +14/+21%, +6/+9%. tools/patches.ts plays in rooms without furniture.
     id: 'rivets', name: 'Copper Rivets', fabric: 'denim', rarity: 'plain',
     text: 'Reels, pots, crates and other furniture on your thread are worth 4 more each.', matched: 'And +0.2 multiplier each.',
     make: (c) => ({
@@ -115,8 +118,9 @@ export const DENIM: PatchDef[] = [
   },
   {
     // Ending somewhere else stops being a waste of a pull. (ANCHORS, QUICK)
+    // Weight: Works on the tear and not on the sum, so it weighs 0. Look at tears a minute.
     id: 'knuckles', name: 'Knuckle Down', fabric: 'denim', rarity: 'plain',
-    text: 'End a pull on anything but a tear, and the nearest tear feels half of it anyway.', matched: 'All of it.',
+    text: 'When a pull ends on anything but a tear, the nearest tear feels half of it anyway.', matched: 'All of it.',
     make: (c) => ({
       knot: (w, k) => {
         if (k.anchor.kind === 'tear') return;
@@ -129,18 +133,19 @@ export const DENIM: PatchDef[] = [
     }),
   },
   {
-    // Something heavy to start with, to finish on, and to hit people with. (ANCHORS, SETS)
+    // Something heavy to start with, to finish on, and to hit people with: by the Kitchen, very heavy. (ANCHORS, SETS, GROWTH)
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +12/+27%, +12/+18%, +4/+17%. tools/patches.ts cannot see what it puts on the thread.
     id: 'loose-button', name: 'Loose Button', fabric: 'denim', rarity: 'plain',
-    text: 'A big loose button comes with you into every square.', matched: 'Two of them.',
+    text: 'A big loose button comes with you into every square, worth 1 more each time, up to 14.', matched: '2 of them.',
     make: (c) => {
       let n = 0;
       return {
         roomStart: (w) => {
-          const p = w.player, up = p.y > 0 ? -1 : 1;
+          const p = w.player, up = p.y > 0 ? -1 : 1, big = 4 + (c.mem['been'] = Math.min(10, (c.mem['been'] ?? 0) + 1));
           for (let i = 0; i < (c.matched ? 2 : 1) * c.lv; i++) {
             const q = w.freeSpot(p.x + (n % 2 ? 56 : -56), p.y + up * (62 + Math.floor(n++ / 2) * 52), 20), b = w.addProp(PROPS['bigbutton']!, q.x, q.y);
-            // Off a coat, not off a sofa.
-            b.weight = 5;
+            // Off a coat to begin with, and by the end off a sofa.
+            b.weight = big;
             b.wobble = 1;
             flash(w, 'loose-button', b.x, b.y);
           }
@@ -150,6 +155,7 @@ export const DENIM: PatchDef[] = [
   },
   {
     // Hammer one thing until it gives. Four goes and it is as flat as it will get. (QUICK, ANCHORS)
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +4/+8%, +2/+5%, +5/+11%. Bots only end on the same thing twice by accident.
     id: 'bar-tack', name: 'Bar Tack', fabric: 'denim', rarity: 'plain',
     text: 'Keep ending on the same thing, and each pull in a row is worth another 25%, up to double.', matched: 'Another 50%, up to 3 times as much.',
     make: (c) => {
@@ -229,7 +235,7 @@ export const DENIM: PatchDef[] = [
   {
     // Spend a pull to have the room to yourself. (COMFORT, FIGURES, ANCHORS)
     id: 'gong', name: 'Dinner Gong', fabric: 'denim', rarity: 'plain',
-    text: 'End a pull on a reel or other furniture and the room stands still, 0.6 seconds for each thing you bring it.', matched: 'And comes in close first.',
+    text: 'End on a reel or other furniture and the room stands still, 0.6 seconds for each thing you bring it.', matched: 'And comes in close first.',
     make: (c) => {
       let worn = 0, seen = 0;
       return {
@@ -258,11 +264,14 @@ export const DENIM: PatchDef[] = [
     },
   },
   {
-    // Steer past the tin things, not through them. (SETS, FIGURES)
+    // Start a thread where the tin things are, and steer past them, not through them. (SETS, FIGURES)
+    // (On every lunge, and matched from anywhere, it was worth +33/+72% to somebody not even looking.)
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +8/+18%, +7/+13%, +3/+4%. tools/patches.ts cannot see what it puts on the thread.
     id: 'magnet', name: 'Magnetic Clasp', fabric: 'denim', rarity: 'plain',
-    text: 'The nearest bit of steel or loose furniture jumps into the path of every lunge.', matched: 'From anywhere in the room.',
+    text: 'Start a thread and the nearest bit of steel or loose furniture jumps into its path.', matched: 'From twice as far away.',
     make: (c) => {
-      const far = c.matched ? Infinity : 120;
+      const far = c.matched ? 240 : 120;
+      const begun = new WeakSet<Thread>();
       let on = false, worn = 0, at = -1, got: { e: Enemy | Prop; u: number }[] = [];
       return {
         roomStart: () => void worn++,
@@ -278,6 +287,8 @@ export const DENIM: PatchDef[] = [
           const L = p.lungeDist, x0 = p.x - p.ldx * p.lungeGone, y0 = p.y - p.ldy * p.lungeGone;
           if (!on) {
             on = true;
+            if (begun.has(w.thread) && w.thread.strokes.length > 1) return;
+            begun.add(w.thread);
             const all: { e: Enemy | Prop; u: number; d: number }[] = [];
             for (const list of [w.enemies, w.props] as (Enemy | Prop)[][]) for (const e of list) {
               if (!free(e) || e.fixed || e.mass > 4.5 || (e.etype === 'enemy' && (materialOf(e) !== 'steel' || (e.def.guard?.(e, w, p.ldx, p.ldy) ?? 'ok') !== 'ok'))) continue;
@@ -302,8 +313,66 @@ export const DENIM: PatchDef[] = [
     },
   },
   // ------------------------------------------------------------------ fine
+  // (The first two are in the ragbag from the first evening, so they are the two that explain themselves.)
+  {
+    // Squash the leavings into something worth throwing, and throw it. (BIG, SETS, ANCHORS)
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +13/+22%, +14/+20%, +16/+30%. tools/patches.ts cannot see what it puts on the thread.
+    id: 'button-press', name: 'Button Press', fabric: 'denim', rarity: 'fine',
+    text: 'What a pull finishes off is pressed into a loose button, good for one throw and worth half of the lot.', matched: 'Worth the whole lot.',
+    make: (c) => {
+      const made = new Set<Ent>();
+      let lump = 0;
+      return {
+        kill: (w, k) => void (!k.sewn && w.cinches.length > 0 && (k.src === 'cinch' || k.src === 'impact' || k.src === 'knot') && (lump += k.enemy.weight)),
+        knot: (w, k) => {
+          for (const e of [...k.flights.map((f) => f.ent), k.anchor.ent]) if (e && made.delete(e) && !e.dead) {
+            // Comes apart over whatever it lands on.
+            e.dead = true;
+            w.emit({ e: 'slam', x: e.x, y: e.y, power: 360 });
+            sound(w, 'puff', e.x, e.y);
+          }
+          const n = Math.round(lump * (c.matched ? 1 : 0.5) * c.lv), p = w.player, t = k.tear?.tear;
+          // Too little to press stays in the press.
+          if (n < 2 || w.cleared) return;
+          lump = 0;
+          // On her side of the tear, so that the next lunge goes through both.
+          const l = dist(p.x, p.y, k.ax, k.ay) || 1, sd = t ? Math.sign((p.x - t.x) * -t.dy + (p.y - t.y) * t.dx) || 1 : 0;
+          const q = w.freeSpot(k.ax + (t ? -t.dy * sd : (p.x - k.ax) / l) * 48, k.ay + (t ? t.dx * sd : (p.y - k.ay) / l) * 48, 20), b = w.addProp(PROPS['bigbutton']!, q.x, q.y);
+          b.weight = n;
+          b.wobble = 1;
+          made.add(b);
+          flash(w, 'button-press', b.x, b.y);
+          w.emit({ e: 'darn', x: b.x, y: b.y, r: 40 });
+          sound(w, 'pierce_button', b.x, b.y, 1.2);
+        },
+      };
+    },
+  },
+  {
+    // One heavy thing, one clean line, and mind nothing blunders into it. (QUICK, ANCHORS)
+    // Weight: Bots never pull one thing on purpose. Played that way (one thing, the tear, pull) it is a little slower than a good full thread.
+    id: 'hammer-loop', name: 'Hammer Loop', fabric: 'denim', rarity: 'fine',
+    text: 'With only 1 thing on your thread, a pull is worth 15 times as much.', matched: '25 times as much.',
+    make: (c) => {
+      const more = (c.matched ? 24 : 14) * c.lv;
+      return {
+        // All the Hammer Loops in the room are added up, not multiplied: working twice is x29, not x225.
+        roomStart: (w) => {
+          w.n['hammer'] = (w.n['hammer'] ?? 0) + more;
+          w.n['hammers'] = (w.n['hammers'] ?? 0) + 1;
+        },
+        tally: (w, t) => void (t.beads === 1 && (t.final *= (1 + (w.n['hammer'] ?? more)) ** (1 / (w.n['hammers'] ?? 1)))),
+        knot: (w, k) => {
+          if (k.n !== 1) return;
+          flash(w, 'hammer-loop', k.ax, k.ay);
+          w.emit({ e: 'slam', x: k.ax, y: k.ay, power: 620 });
+        },
+      };
+    },
+  },
   {
     // Bank two, spend three. The number leaps when the thread stops ending on the reel. (BIG, ANCHORS, dropped thread)
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +8/+8%, +13/+13%, +9/+9%. tools/patches.ts does not know what was kept.
     id: 'back-pocket', name: 'Back Pocket', fabric: 'denim', rarity: 'fine',
     text: 'Pulls that end on a reel or other furniture are kept, with 50% interest, for the next one that does not.', matched: 'So is a thread knocked out of your hand.',
     make: (c) => {
@@ -337,6 +406,7 @@ export const DENIM: PatchDef[] = [
   },
   {
     // Moor yourself to a reel, go round the back of everybody, and come home through the middle. (ANCHORS, FIGURES)
+    // Weight: Bots never pull on a lone reel, so every bench says 0. Between two reels with a crowd in the middle it fills a thread in one go.
     id: 'bootstraps', name: 'Bootstraps', fabric: 'denim', rarity: 'fine',
     text: 'Pull with only a reel or other fixture on your thread and you fly to it, stringing everything you pass.', matched: 'And everything near where you land.',
     make: (c) => {
@@ -407,12 +477,13 @@ export const DENIM: PatchDef[] = [
   },
   {
     // End in the thick of them, not at the edge. (QUICK, SETS, COMFORT)
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +25/+41%, +22/+28%, +12/+21%. tools/patches.ts cannot see what it puts on the thread.
     id: 'turn-ups', name: 'Turn-Ups', fabric: 'denim', rarity: 'fine',
     text: 'The burst at the end of a pull strings what it reaches on your next thread, and does not hurt it.', matched: 'It reaches half as far again.',
     make: (c) => ({
       stats: (s) => {
         s.knotDamage = 0;
-        s.knotRadius += (c.matched ? 200 : 90) * c.lv;
+        s.knotRadius += (c.matched ? 165 : 70) * c.lv;
       },
       knot: (w, k) => {
         if (w.cleared || k.n < 2) return;
@@ -435,42 +506,10 @@ export const DENIM: PatchDef[] = [
     }),
   },
   {
-    // Squash the leavings into something worth throwing, and throw it. (BIG, SETS, ANCHORS)
-    id: 'button-press', name: 'Button Press', fabric: 'denim', rarity: 'fine',
-    text: 'What a pull finishes off is pressed into a loose button, good for one throw and worth a third of the lot.', matched: 'Worth two thirds.',
-    make: (c) => {
-      const made = new Set<Ent>();
-      let lump = 0;
-      return {
-        kill: (w, k) => void (!k.sewn && w.cinches.length > 0 && (k.src === 'cinch' || k.src === 'impact' || k.src === 'knot') && (lump += k.enemy.weight)),
-        knot: (w, k) => {
-          for (const e of [...k.flights.map((f) => f.ent), k.anchor.ent]) if (e && made.delete(e) && !e.dead) {
-            // Comes apart over whatever it lands on.
-            e.dead = true;
-            w.emit({ e: 'slam', x: e.x, y: e.y, power: 360 });
-            sound(w, 'puff', e.x, e.y);
-          }
-          const n = Math.round(((lump * (c.matched ? 2 : 1)) / 3) * c.lv), p = w.player, t = k.tear?.tear;
-          // Too little to press stays in the press.
-          if (n < 2 || w.cleared) return;
-          lump = 0;
-          // On her side of the tear, so that the next lunge goes through both.
-          const l = dist(p.x, p.y, k.ax, k.ay) || 1, sd = t ? Math.sign((p.x - t.x) * -t.dy + (p.y - t.y) * t.dx) || 1 : 0;
-          const q = w.freeSpot(k.ax + (t ? -t.dy * sd : (p.x - k.ax) / l) * 48, k.ay + (t ? t.dx * sd : (p.y - k.ay) / l) * 48, 20), b = w.addProp(PROPS['bigbutton']!, q.x, q.y);
-          b.weight = n;
-          b.wobble = 1;
-          made.add(b);
-          flash(w, 'button-press', b.x, b.y);
-          w.emit({ e: 'darn', x: b.x, y: b.y, r: 40 });
-          sound(w, 'pierce_button', b.x, b.y, 1.2);
-        },
-      };
-    },
-  },
-  {
     // I-spy. Finish on one of everything before it gets light. (GROWTH, ANCHORS, BUTTONS)
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +5/+5%, +14/+14%, +18/+18%. tools/patches.ts starts with no notches, bots do not look for them.
     id: 'notches', name: 'Belt Notches', fabric: 'denim', rarity: 'fine',
-    text: 'The first pull tonight to end on each kind of thing is a notch in your belt: +0.1 multiplier till morning.', matched: 'And 5 buttons.',
+    text: 'The first pull tonight to end on each kind of thing is a notch in your belt: +0.1 multiplier until morning.', matched: 'And 5 buttons.',
     make: (c) => ({
       tally: (_w, t) => void (t.mult += (c.mem['n'] ?? 0) * 0.1 * c.lv),
       pull: (w, k) => {
@@ -483,26 +522,5 @@ export const DENIM: PatchDef[] = [
         if (c.matched) w.dropButtons(k.ax, k.ay, 5);
       },
     }),
-  },
-  {
-    // One heavy thing, one clean line, and mind nothing blunders into it. (QUICK, ANCHORS)
-    id: 'hammer-loop', name: 'Hammer Loop', fabric: 'denim', rarity: 'fine',
-    text: 'With only 1 thing on your thread, a pull is worth 12 times as much.', matched: '18 times as much.',
-    make: (c) => {
-      const more = (c.matched ? 17 : 11) * c.lv;
-      return {
-        // All the Hammer Loops in the room are added up, not multiplied: working twice is x23, not x144.
-        roomStart: (w) => {
-          w.n['hammer'] = (w.n['hammer'] ?? 0) + more;
-          w.n['hammers'] = (w.n['hammers'] ?? 0) + 1;
-        },
-        tally: (w, t) => void (t.beads === 1 && (t.final *= (1 + (w.n['hammer'] ?? more)) ** (1 / (w.n['hammers'] ?? 1)))),
-        knot: (w, k) => {
-          if (k.n !== 1) return;
-          flash(w, 'hammer-loop', k.ax, k.ay);
-          w.emit({ e: 'slam', x: k.ax, y: k.ay, power: 620 });
-        },
-      };
-    },
   },
 ];

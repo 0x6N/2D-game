@@ -670,7 +670,13 @@ const vest: Recipe = (e) => {
   for (const s of [-1, 1]) { const x0 = s < 0 ? 26.6 : 67.4; ink(e, S.curve(S.pts(x0, 16, x0 + s, 30, x0 + s * 3.6, 41, x0 + s * 7.4, 47)), C.milk, { w: 2.6, even: 0.8, len: 8.6 }); }
   for (const s of [-1, 1]) { e.satin(S.leaf(47, 36, 10, 6.4, s < 0 ? 3.4 : -0.26, 0.66), 0xd4867f, s * 0.2 + 1.2, { w: 1.7, shadow: 0.6 }); ink(e, S.curve(S.pts(47, 36, 47 + s * 3, 41, 47 + s * 5, 47)), 0xd4867f, { w: 2, even: 0.8, len: 4 }); }
   e.knot(47, 36, 2.4, 0xd4867f);
-  steam(e, 53, 5, 58, { n: 3, spread: 20, w: 3.1 });
+  // heat, which can be seen, if somebody has gone to the trouble
+  for (const [x, h, g] of [[33, 50, 1], [53, 62, -1], [73, 47, 1]] as const) {
+    const p: S.Shape = [];
+    for (let i = 0; i <= 26; i++) { const u = i / 26; p.push(x + Math.sin(u * 6.9) * (4 + 2.6 * u) * g, 7 - u * h); }
+    ink(e, p.map((z, i) => z + (i & 1 ? 1.2 : 1.8)), 0x7a4650, { w: 3.6, even: 0.2, shadow: 0, len: 10 });
+    ink(e, p, (_x, y) => mix(0xcf7148, 0xf0d48a, clamp01((7 - y) / h)), { w: 4.6, even: 0.2, shadow: 0.2, gloss: 0.7, len: 10 });
+  }
 };
 
 /** A hand with a needle in it, coming from the right: the point is at (0,0). Thimble on the middle finger, cardigan, no ring. */

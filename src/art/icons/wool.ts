@@ -270,16 +270,21 @@ export const WOOL_ICONS: Record<string, Icon> = {
     for (const [k, l] of [[-8.2, 4.2], [-3, 4.6]] as const) e.line(...(B(S.pts(-l, k + 0.8, l + 0.6, k - 0.8)) as [number, number, number, number]), shade(OAT, -0.02), { w: w(2), shadow: 0.1 });
   },
 
-  // Nell would ask whether you had got it on.
-  'thermal-vest': (e, x, y, s) => {
-    const { X, w } = pen(x, y, s);
-    const v = S.pts(-13, -21, -7.5, -21, -7, -14, -4.5, -9.5, 0, -8, 4.5, -9.5, 7, -14, 7.5, -21, 13, -21, 12.6, -12, 14, -6, 17.5, -2, 17, 20, 0, 21.5, -17, 20, -17.5, -2, -14, -6, -12.6, -12), sh = X(v);
-    e.fabric(sh, { color: IVORY, weave: Weave.Knit, puff: 8 * s, lift: 1, shadow: 0.9, pitch: 3 * s });
-    const trim = { w: w(2), shadow: 0.4 };
-    e.stem(X(S.curve(S.pts(-7.5, -21, -7, -14, -4.5, -9.5, 0, -8, 4.5, -9.5, 7, -14, 7.5, -21))), SKY, trim);
-    for (const d of [-1, 1]) e.stem(X(S.curve(S.pts(d * 13, -21, d * 12.6, -12, d * 14, -6, d * 17.5, -2))), SKY, trim);
-    ribs(e, X(S.pts(-17, 15.5, 17, 15.5, 17, 20, 0, 21.5, -17, 20)), 13, shade(OAT, -0.1), w(1.4));
-    e.fabric(X(S.heart(-7.5, 1.5, 4.4)), { color: ROSE, weave: Weave.Felt, puff: 3 * s, lift: 1, shadow: 0.5 });
+  // Nell would ask whether you had got them on.
+  'long-johns': (e, x, y, s) => {
+    const { X, w, px, py } = pen(x, y, s), knit = { color: IVORY, weave: Weave.Knit, lift: 1, shadow: 0.9, pitch: 2.4 * s }, rib = { color: SKY, weave: Weave.Knit, lift: 1, shadow: 0.6, pitch: 2 * s };
+    for (const d of [-1, 1]) {
+      e.fabric(X(tube(S.curve(S.pts(d * 5.6, -17, d * 12, -12.4, d * 16.4, -3)), (t) => 7.4 - t * 1.4)), { ...knit, puff: 3.6 * s });
+      e.fabric(X(S.xf(S.rect(-3.8, -2.4, 7.6, 5, 1.6), { x: d * 17.2, y: -1.2, rot: d * -0.42 })), { ...rib, puff: 2.2 * s });
+      e.fabric(X(tube(S.curve(S.pts(d * 3.8, -5, d * 4.8, 7, d * 7.2, 18)), (t) => 8 - t * 1.6)), { ...knit, puff: 4 * s });
+      e.fabric(X(S.xf(S.rect(-4, -2.6, 8, 5.2, 1.6), { x: d * 7.7, y: 20.2, rot: d * -0.2 })), { ...rib, puff: 2.2 * s });
+    }
+    e.fabric(X(S.blob(S.pts(-7, -21, 0, -19, 7, -21, 7.8, -13, 7, -6, 7.6, 0, 0, 2.4, -7.6, 0, -7, -6, -7.8, -13))), { ...knit, puff: 6.4 * s });
+    e.fabric(X(S.ellipse(0, -20.2, 5.8, 2.8)), { ...rib, puff: 2.2 * s });
+    e.satin(X(S.ellipse(0, -20.6, 3.4, 1.3)), INK, 0, { w: w(1.3), shadow: 0 });
+    // Done up all the way down, because it is only May.
+    e.stem(X(S.pts(0, -16.4, 0, 1)), shade(OAT, -0.12), { w: w(1.6), shadow: 0.3 });
+    for (const k of [-13.4, -8, -2.6]) e.button(px(0), py(k), 2.1 * s, OCHRE, 2, 0.3, INK);
   },
 
   // Toggles. Room underneath for a jumper, and another jumper.

@@ -2,7 +2,8 @@
 // centred on (0,0). In a room it sews itself into the mended floor; in the tin it is looked at.
 import type { Recipe } from '../../gfx/atlas.ts';
 import type { Atlas } from '../../gfx/atlas.ts';
-import { unfinished } from '../emb.ts';
+import { Emb, unfinished } from '../emb.ts';
+import { hashString } from '../../core/rng.ts';
 import { GARDEN_A } from './garden_a.ts';
 import { GARDEN_B } from './garden_b.ts';
 import { HARBOUR_A } from './harbour_a.ts';
@@ -22,6 +23,14 @@ export const STAGES = 5;
 export const defineMotif = (a: Atlas, id: string): boolean => {
   const r = MOTIFS[id];
   if (!r) return false;
-  for (let i = 1; i <= STAGES; i++) a.define(`motif/${id}/${i}`, unfinished(r, i / STAGES));
+  // The atlas shakes its hand differently for every sprite name. One picture is one piece of sewing, so all of its stages share a hand.
+  const sewn: Recipe = (e) => {
+    const own = new Emb(hashString(`motif/${id}`) & 0xffff);
+    r(own);
+    e.data = own.data;
+    e.n = own.n;
+    e.ops = own.ops;
+  };
+  for (let i = 1; i <= STAGES; i++) a.define(`motif/${id}/${i}`, unfinished(sewn, i / STAGES));
   return true;
 };

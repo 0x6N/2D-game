@@ -91,18 +91,16 @@ export const COTTON_ICONS: Record<string, Icon> = {
     p.satin(S.blob(S.pts(-5.4, -14, -1, -14, -1.4, -2, -0.8, 6, -3.2, 9.4, -5.8, 6, -5, -2)), goo, 1.2, 1.8).satin(S.blob(S.pts(3.6, -14, 7.6, -14, 7, -4, 7.8, 0, 5.4, 3.6, 3, 0, 3.8, -6)), goo, 1.2, 1.8);
     p.bead(-3.3, 6.2, 1.3, 0xfff3cf).bead(5.3, 0.4, 1.1, 0xfff3cf);
   }),
-  // Two pockets: one for the first thing, one for the last.
+  // Something at each end, and it hardly matters what goes in the middle.
   apron: icon((p) => {
-    const skirt = S.blob(S.pts(-9, -4, 9, -4, 17, 0, 19, 12, 16, 20, 0, 22, -16, 20, -19, 12, -17, 0), 4), bib = S.rect(-9.5, -17, 19, 18, 2);
-    p.line(S.arc(0, -16, 8, 7, Math.PI, Math.PI * 2), INK, 5).line(S.arc(0, -16, 8, 7, Math.PI, Math.PI * 2), IVORY, 2.6);
-    p.cord(S.curve(S.pts(-16, 1, -20, -3, -23, -1)), 2.2, IVORY, 2.4).cord(S.curve(S.pts(16, 1, 20, -3, 23, -1)), 2.2, IVORY, 2.4);
-    p.under(skirt).under(bib);
-    p.body(bib, IVORY, 4, Weave.Linen).body(skirt, IVORY, 6, Weave.Linen);
-    p.line(S.pts(-14, -1, 14, -1), ROSE, 2.2);
-    for (const k of [-1, 1]) {
-      const q = S.pts(k * 8.4 - 6, 5, k * 8.4 + 6, 5, k * 8.4 + 6, 13, k * 8.4 + 3, 17, k * 8.4 - 3, 17, k * 8.4 - 6, 13);
-      p.under(q, 1).body(q, DEEP, 2.5).line(S.pts(k * 8.4 - 5, 6.6, k * 8.4 + 5, 6.6), IVORY, 1.6);
+    const end = [...S.curve(S.pts(-12, -7, -13.6, 4, -17.6, 11, -23.4, 14.4)), -23.4, 19, -12, 19];
+    // Three of them, and none the same height.
+    for (const [x, w, h, c, trim] of [[-11.6, 7.8, 34, DUCK, IVORY], [-3.4, 6.6, 28, HONEY, INK], [3.6, 7.8, 38, IVORY, DEEP]] as const) {
+      const q = S.rect(x, 18.6 - h, w, h, 1.2);
+      p.under(q, 1.4).body(q, c, 3.4, Weave.Linen);
+      for (const y of [18.6 - h + 4.4, 18.6 - h + 8.8, 12]) p.satin(S.rect(x + 0.4, y, w - 0.8, 2.4), trim, 1.57, 1.5);
     }
+    for (const q of [end, S.mirrorX(end)]) p.under(q, 1.7).body(q, WOOD, 4.4, Weave.Corduroy);
   }),
   // It is that sort of bee as well.
   'quilting-bee': icon((p) => {

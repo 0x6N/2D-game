@@ -4,7 +4,7 @@
 // Where each one comes from, in the words the player may have read. Change both or neither.
 //   prince-tights     theatre.tights    'Stand still,' said Nell, to Prince Charming, who was being darned.
 //   second-prize      harbour.regatta   Regatta, under-twelves: second, to a boy with a moustache.
-//   torch-pocket      theatre.ices      Linnet did the ices, forty pence a tub, and told you how it ended. The torch went with the job.
+//   usherettes-torch  theatre.ices      Linnet did the ices, forty pence a tub, and told you how it ended. The torch went with the job.
 //   fifth-fitting     reel.plum         Mr. Ormerod's dressing-gown. It fitted the first time. (btn.ormerod counts to five.)
 //   fifty-four-loops  btn.bride         A wedding dress. Fifty-four of them down the back, with loops.
 //   nells-pinny       garden.pins       Pins off the workroom floor, a penny a dozen. (She has a mouthful of them in btn.porter.)
@@ -100,6 +100,7 @@ export const HEIRLOOM: PatchDef[] = [
   },
   // A rosette is for wearing. Draw one good figure early and every pull after it is that much better, however plain. (FIGURES, QUICK)
   {
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +26/+29%, +17/+21%, +15/+17%. tools/patches.ts never has a rosette on.
     id: 'second-prize', name: 'Second Prize', fabric: 'cotton', rarity: 'heirloom',
     text: 'The best figure you sew in a square counts again on every pull you make there afterwards.', matched: 'And you wear it into the next one.',
     make: (c) => {
@@ -131,7 +132,7 @@ export const HEIRLOOM: PatchDef[] = [
   },
   // The end comes first: light up the tear, then go and fetch whatever you want to throw at it. (ANCHORS, LACING, BIG)
   {
-    id: 'torch-pocket', name: 'Torch Pocket', fabric: 'velvet', rarity: 'heirloom',
+    id: 'usherettes-torch', name: 'The Usherette\'s Torch', fabric: 'velvet', rarity: 'heirloom',
     text: 'Once your thread has been through a tear it ends there, whatever you go through afterwards.', matched: 'Things strung after that are worth 3 more each.',
     make: (c) => {
       /** For each thread: the tear it last went through, the newest eyelet on it, and since when. */
@@ -152,7 +153,7 @@ export const HEIRLOOM: PatchDef[] = [
           // Tied back on to a thread she had dropped, it has been lit since the lunge that did it.
           lit.set(th, { tear, at, t: l?.t ?? Math.min(w.t, th.born[at.k]! + 0.16) });
           if (l?.tear === tear) return;
-          fires(w, 'torch-pocket', tear.x, tear.y);
+          fires(w, 'usherettes-torch', tear.x, tear.y);
           w.emit({ e: 'darn', x: tear.x, y: tear.y, r: tear.len * 0.6 });
         },
         pierce: (w, k) => {
@@ -222,10 +223,10 @@ export const HEIRLOOM: PatchDef[] = [
   // What it costs you now is thread: lunge about too freely and the far end slips off with your catch. (QUICK, FIGURES)
   {
     id: 'nells-pinny', name: 'Nell\'s Pinny', fabric: 'cotton', rarity: 'heirloom',
-    text: 'Lunge as often as you like: you never run out of pins.', matched: 'And each pin you have adds +0.4 multiplier.',
+    text: 'Lunge as often as you like: you never run out of pins.', matched: 'And each lunge on your thread adds +0.2 multiplier.',
     make: (c) => ({
       stats: (s) => void (s.whiff = Math.min(s.whiff, s.landing)),
-      tally: (w, t) => void (t.beads > 0 && (t.mult += w.stats.pins * 0.4 * bold(c))),
+      tally: (_w, t) => void (t.beads > 0 && (t.mult += t.thread.strokes.length * 0.2 * bold(c))),
       tick: (w) => {
         const p = w.player;
         if (p.charges >= w.stats.pins) return;
@@ -328,6 +329,7 @@ export const HEIRLOOM: PatchDef[] = [
   // she is sewing at the time. They end up in a row, so the thing to do is turn round. Scissors and the like cut themselves free of it.
   // (BIG, COMFORT)
   {
+    // Weight at depth 3, 9 and 16 (tools/builds.ts): +20/+30%, +39/+61%, +8/+13%. tools/patches.ts cannot see what it puts on the thread.
     id: 'nine-feet', name: 'Nine Feet of Scarf', fabric: 'wool', rarity: 'heirloom',
     text: 'It trails behind you wherever you go, and whatever touches it is strung.', matched: 'And counts double.',
     make: (c) => {

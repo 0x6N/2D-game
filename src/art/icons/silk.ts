@@ -121,20 +121,22 @@ export const SILK_ICONS: Record<string, Icon> = {
     for (const k of [-1, 1]) p.satin(S.leaf(0.2, 1.8, 6.4, 4.8, k > 0 ? -0.35 : Math.PI + 0.35, 0.65), ROSE, 1.2, 1.4);
     p.bead(0.2, 1.8, 1.7, IVORY);
   }),
-  // On tiptoe, and one of them has got out.
+  // Four hundred and six buttons, and she can tell you where she got every one of them.
   nimble: icon((p) => {
-    const leg = S.blob(S.pts(-10.6, -16, 4, -18, 4.6, -9, 5.4, -1, 10.4, 7.6, 16.4, 13, 20.6, 16.4, 20.4, 21, 13.6, 22, 6.4, 19.6, -1, 14.2, -8, 11, -12.4, 5.6, -10.4, -2, -10.8, -9), 5);
-    const cuff = S.xf(S.rect(-9, -3.2, 18, 6.4, 2.4), { rot: -0.13, x: -3.4, y: -18.6 });
-    p.under(leg).under(cuff);
-    p.cloth(leg, HONEY, 7, { weave: Weave.Knit, gloss: 0, pitch: 2.2 });
-    for (const y of [-12, -5, 2]) {
-      const l = within(S.offset(leg, -0.8), -20, y + 1.4, 20, y - 1.4);
-      if (l.length) p.cord(l, 3.2, PLUM, 0);
+    const half = S.pts(-0.6, -4.6, -7.4, -20.6, -15.4, -17.4, -11.6, -7, -15.4, 1.4, -15, 14.6, -7.4, 20.4, -0.6, 12.4), other = S.mirrorX(half);
+    p.under(half, 2).under(other, 2);
+    for (const q of [half, other]) p.cloth(q, PLUM, 5, { weave: Weave.Velvet, gloss: 0.3 });
+    p.line(S.pts(0, -4, 0, 12.6), INK, 1.8, 0);
+    // All round the edge first.
+    for (const k of [-1, 1]) {
+      for (const c of S.resample(S.pts(k * 1.9, -5.4, k * 7.8, -18.4), 4.3)) p.bead(c.x, c.y, 1.75, IVORY);
+      for (const c of S.resample(S.pts(k * 13.3, 2.8, k * 13.1, 13.4, k * 7.2, 17.8, k * 2.3, 12.4), 4.4)) p.bead(c.x, c.y, 1.75, IVORY);
+      p.bead(k * 11.6, -16.6, 1.75, IVORY).bead(k * 10.4, -12.4, 1.75, IVORY);
+      // Then a daisy, for show.
+      for (let i = 0; i < 6; i++) p.bead(k * 7.4 + Math.cos(i * 1.047) * 3.7, 4.4 + Math.sin(i * 1.047) * 3.7, 1.55, IVORY);
+      p.bead(k * 7.4, 4.4, 1.5, HONEY);
     }
-    p.satin(S.blob(S.pts(-11.6, 5, -8, 2.6, -2.6, 8, -2.8, 12.6, -8, 10.4), 4), IVORY, 0.8, 1.7);
-    p.satin(S.blob(S.pts(15, 12.6, 19, 15.4, 18, 21.2, 13, 21.4, 12.6, 16.6), 4), IVORY, 1.9, 1.7);
-    p.under(S.ellipse(20.2, 18.4, 3.3, 3), 1.6).cloth(S.ellipse(20.2, 18.4, 3.3, 3), BLUSH, 3, { weave: Weave.Felt, gloss: 0 });
-    p.cloth(cuff, IVORY, 3, { weave: Weave.Corduroy, gloss: 0 });
+    for (const y of [-1.6, 3.8, 9.2]) p.button(0, y, 2.2, HONEY, 2, 0.4, null);
   }),
   // It is knitting. It is also this.
   'casting-on': icon((p) => {
@@ -202,7 +204,7 @@ export const SILK_ICONS: Record<string, Icon> = {
     for (const [x, y] of [[13.6, -2.4], [20, 1.4]] as const) p.pipe(S.curve(S.pts(x, y, x + 2.4, y - 5, x - 1.4, y - 10, x + 1.4, y - 16)), (t) => 3 - t * 1.4, IVORY, {}, 1.4);
   }),
   // Somebody wore these. On purpose, and to a wedding.
-  'tartan-trousers': icon((p) => {
+  'tartan-trews': icon((p) => {
     const all = S.pts(-12.6, -19, 12.6, -19, 13.4, -10, 19, 20.6, 5.4, 20.6, 0, 0.6, -5.4, 20.6, -19, 20.6, -13.4, -10), leg = S.pts(-12.4, -18, 0, -18, 0, 0, -5.8, 20, -18.4, 20, -13, -10);
     p.under(all).cloth(all, PLUM, 4, { weave: Weave.Felt, gloss: 0 });
     for (const k of [-1, 1]) {

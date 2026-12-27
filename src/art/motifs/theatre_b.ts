@@ -183,7 +183,7 @@ const earring: Recipe = (e) => {
 /** Four goodnights to the lamp-post, in what was left on. */
 const lipstick: Recipe = (e) => {
   const X = -24, green = rounded(0x2f6650, 1.15), gilt: Rgb = 0xd2a04a, brass = metal('brass');
-  seat(e, 2, 84, 168, DUSK, { h: 7, n: 3 });
+  seat(e, 2, 83, 168, DUSK, { h: 5, n: 2 });
   for (const [f, t] of [[0.86, 1.2], [1.8, 2.14]] as const) rays(e, X, -55, 38, 62, { n: 6, from: Math.PI * f, to: Math.PI * t, c: C.butter, w: 2.3 });
   // the post, from the pavement up
   const part = (p: S.Shape, c = green): void => { felt(e, p, 0x2f6650, { puff: 6, shadow: 0.9 }); tube(e, p, c, { w: 2.5, len: 40 }); };
@@ -209,7 +209,7 @@ const lipstick: Recipe = (e) => {
   e.bead(X, -87, 4.8, gilt, { shadow: 0.9 });
 
   // somebody else has noticed
-  put(e, { x: 52, y: 86 }, () => {
+  put(e, { x: 52, y: 85 }, () => {
     const cream: Rgb = 0xefdfc0, patch: Rgb = 0x9c623b;
     e.satinPath(S.curve(S.pts(17, -10, 27, -17, 29, -29)), (t) => 7 * (1 - t * 0.6), dyed(cream, 0.08), { w: 2, slant: 0.9, shadow: 0.7 });
     const body = S.blob(S.pts(-14, -46, -2, -44, 11, -31, 20, -14, 20, -2, 6, 1, -14, 1, -19, -14, -20, -32), 5);
@@ -580,7 +580,7 @@ const company = (e: Emb, x: number, y: number, s = 1): void => {
 
 /** Every one of them. Goole twice. */
 const playbill: Recipe = (e) => {
-  const print: Rgb = 0x4a2f4a, brick: Rgb = 0x9c4038, brow: Rgb = 0x33262f, stock: Rgb = 0xeedcae;
+  const print: Rgb = 0x4a2f4a, brick: Rgb = 0x9c4038, brow: Rgb = 0x33262f, stock: Rgb = 0xebc877;
   put(e, { x: -8, y: 0, rot: -0.035 }, () => {
     paper(e, 142, 174, { c: stock, puff: 3, shadow: 1 });
     company(e, 0, -77.4, 1.06);
@@ -671,7 +671,7 @@ const trains: Recipe = (e) => {
     for (const [y, t] of [[0, 'HI'], [22, 'LO'], [44, 'HI']] as const) hand(e, t, -58, y, 12, 0x38628c, { w: 2 });
   });
   put(e, { x: 5, y: 3, rot: 0.045 }, () => {
-    paper(e, 128, 160, { c: 0xf7edd6, puff: 3, shadow: 1 });
+    paper(e, 128, 160, { c: 0xdbe3c6, puff: 3, shadow: 1 });
     // the 6.14, going the other way
     e.satin(S.rect(-60, -76, 120, 48), (_x, y, r) => mix(0xf0c98f, 0xf6e6c0, clamp01((-34 - y) / 34 + (r - 0.5) * 0.2)), 0, { w: 2.8, len: 48, shadow: 0, gloss: 0.4 });
     hand(e, 'TRAINS', 0, -57, 13.4, print, { align: 'center', w: 2.6, track: 3 });

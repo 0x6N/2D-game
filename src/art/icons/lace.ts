@@ -115,12 +115,12 @@ export const LACE_ICONS: Record<string, Icon> = {
   }),
   // Does up at the back, where you cannot reach.
   'hook-and-eye': icon((p) => {
-    // The eye first, then the hook lying over it.
-    const eye = tube(S.curve(S.pts(19, -11, 9, -13, 1.4, -8, -1, 0, 1.4, 8, 9, 13, 19, 11), 8), 5);
-    p.behind(eye, 1.8).piece(eye, STEEL, 2.6, Weave.Silk, 1).ring(18, -14, 5.8, STEEL, 1).ring(18, 14, 5.8, STEEL, 1);
-    p.ring(-17, -6.8, 5.8, GOLD, 1).ring(-17, 6.8, 5.8, GOLD, 1);
-    const shank = S.blob(S.pts(-15, -4.4, 4, -4.8, 12, -4, 15, 0, 12, 4, 4, 4.8, -15, 4.4), 5), bill = S.blob(S.pts(14, 0, 11, 2.6, 2, 2, -0.6, 0, 2, -2, 11, -2.6), 4);
-    p.behind(shank, 1.8).piece(shank, GOLD, 4, Weave.Silk, 1).behind(bill, 1).piece(bill, 0xffe6ad, 2, Weave.Silk, 1);
+    // One of each, a good deal larger than they come, and just this moment done up.
+    const eye = tube(S.arc(9.4, -5.6, 10.4, 10.4, -PI / 2, PI * 1.5 - 0.02, 30), 5.4), hook = tube(S.curve(S.pts(-12.6, -14, -13, 0, -10.6, 11, -2.6, 17, 6, 14.6, 9.4, 6.6, 9.4, -3), 8), 6.6);
+    p.behind(eye, 1.9).piece(eye, STEEL, 3, Weave.Silk, 1).behind(S.ellipse(9.4, -5.6, 7.4, 7.4), 0);
+    p.ring(-17, -17, 5.6, GOLD, 1).ring(-8.2, -17, 5.6, GOLD, 1);
+    p.behind(hook, 1.9).piece(hook, GOLD, 3.8, Weave.Silk, 1).piece(S.ellipse(9.4, -3.4, 3.3, 3.3), GOLD, 3, Weave.Silk, 1);
+    p.line(S.curve(S.pts(-14, -10, -14.2, 1, -11.6, 10)), 0xffe6ad, 1.8, false, 0);
   }),
   // Done up in a double bow, by somebody else.
   'school-shoes': icon((p) => {

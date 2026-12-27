@@ -3,7 +3,7 @@ import { mix, ramp, shade, type Rgb } from '../../core/color.ts';
 import { clamp01, lerp, smoothstep } from '../../core/math.ts';
 import { type Emb, Weave } from '../emb.ts';
 import * as S from '../shape.ts';
-import { C, LIT, along, brooch, felt, hand, ink, metal, paper, pelt, plate, put, quaver, seat, turn, twine, water } from './kit.ts';
+import { C, LIT, along, band, brooch, felt, hand, ink, metal, paper, pelt, plate, put, quaver, seat, turn, twine, water } from './kit.ts';
 
 /** A colour with a tremble in it. Flat thread looks printed. */
 const tr = (c: Rgb, k = 0.05) => (_x: number, _y: number, r: number): Rgb => shade(c, (r - 0.5) * k);
@@ -130,6 +130,12 @@ const fish = (e: Emb, seed: number): void => {
 };
 const mackerel: Recipe = (e) => {
   put(e, { x: 4, y: -28, rot: 0.1 }, () => fish(e, 1));
+  // the light along his back
+  ink(e, S.curve(S.pts(-46, -46, -24, -47, 0, -43, 24, -36, 44, -28)), 0xd5e4e2, { w: 1.9, even: 0.3, gloss: 1, shadow: 0 });
+  // for the song
+  quaver(e, -72, -52, 1.15, C.ink);
+  quaver(e, -33, -64, 0.92, C.ink, true);
+  quaver(e, 22, -58, 0.86, C.ink);
   // the harbour-master's, and very large
   const cloth: Rgb = 0xa9503f;
   put(e, { x: -4, y: 38, rot: -0.09, flip: true }, () => fish(e, 3));
@@ -146,13 +152,11 @@ const mackerel: Recipe = (e) => {
     felt(e, fl, shade(cloth, 0.13), { puff: 3, shadow: 1 });
     e.satin(fl, (_x, _y, r) => shade(cloth, 0.12 + (r - 0.5) * 0.06), 0.82, { w: 2, len: 20, shadow: 0.1 });
   });
-  // for the song
-  quaver(e, -72, -52, 1.15, C.ink);
 };
 
 /** Yes, and back. */
 const tern: Recipe = (e) => {
-  const white: Rgb = 0xf5efe2, grey: Rgb = 0xaab2c0, tip: Rgb = 0x4c4b60, bill: Rgb = 0xbe4f3b, A = -0.62;
+  const white: Rgb = 0xf5efe2, grey: Rgb = 0x96a0b3, tip: Rgb = 0x4c4b60, bill: Rgb = 0xbe4f3b, A = -0.62;
   // the way it came
   e.run(S.curve(S.pts(-62, 62, -46, 80, -16, 88, 12, 80, 14, 64, -2, 58, -12, 70, 2, 86, 34, 90, 70, 80)), 0x3a4a70, { w: 2.4, len: 6.4, gap: 4.2, shadow: 0.2 });
   put(e, { x: -4, y: -1, rot: A }, () => {
@@ -641,6 +645,16 @@ const tides: Recipe = (e) => {
     hand(e, '5.00', 6, 55, 16, nell, { w: 2.8, slope: 0.1, align: 'center' });
     ink(e, S.curve(S.pts(-16, 62, 6, 61, 24, 62)), nell, { w: 2.4, even: 0.6, shadow: 0 });
   });
+  // bladderwrack, on the same nail: damp for rain, crisp for fine, and no help at all about tea
+  const olive: Rgb = 0x625a33;
+  const frond = (w: number, p: readonly number[]): void => {
+    const q = S.curve([...p]), f = band(q, (t) => w * (0.72 + 0.28 * Math.sin(t * 9 + p[0]!)) * (1 - 0.35 * t));
+    felt(e, f, shade(olive, -0.1), { puff: 3, shadow: 1 });
+    e.satinPath(q, (t) => w * (0.72 + 0.28 * Math.sin(t * 9 + p[0]!)) * (1 - 0.35 * t), (x, y, r) => shade(olive, 0.05 - ((x * 0.6 + y + 200) % 19) * 0.004 + (r - 0.5) * 0.08), { w: 2.5, slant: 0.5, gloss: 1, shadow: 0.2 });
+  };
+  frond(10, [-8, -89, 18, -86, 44, -80, 64, -64, 74, -40, 75, -14, 77, 10, 82, 32]);
+  for (const p of [[48, -78, 66, -85, 84, -80], [68, -56, 84, -54, 89, -38], [88, -40, 88, -28, 82, -18], [74, -22, 60, -12, 61, 4], [76, -6, 88, 2, 87, 20], [76, 8, 68, 20, 70, 36]] as const) frond(7, p);
+  for (const [x, y, a, k] of [[22, -85, 0.2, 1], [50, -76, 0.6, 1.1], [68, -55, 1.1, 1.15], [75, -30, 1.5, 1.2], [76, -4, 1.5, 1.1], [80, 20, 1.4, 0.95]] as const) for (const g of [-1, 1]) e.bead(x - Math.sin(a) * g * 3.4 * k, y + Math.cos(a) * g * 3.4 * k, 3 * k, shade(0x8f8745, g * -0.04), { gloss: 0.9, shadow: 0.7 });
   // and here it is, gone cold
   put(e, { x: 43, y: 73.4 }, () => {
     seat(e, 0, 11, 84, 0x5b5468, { n: 2, h: 5 });
@@ -729,24 +743,23 @@ const semaphore: Recipe = (e) => put(e, { x: 2, y: 3, s: 0.885 }, () => {
     ink(e, o, 0x6b3a2c, { closed: true, w: 1.6, even: 0.2, shadow: 0 });
   };
   const RX = 38, RY = -23, LX = -30, LY = 13, ra = -0.06, la = 2.36;
-  flag(RX, RY, ra, 1);
-  flag(LX, LY, la, 1);
   // frock and back
   const fr = [...S.curve(S.pts(-13, -30, -10, -8, -20, 27)), ...S.curve(S.pts(-20, 27, 0, 31, 21, 27)), ...S.curve(S.pts(21, 27, 11, -8, 13, -30)), ...S.curve(S.pts(13, -30, 0, -34, -13, -30))];
   felt(e, fr, frock, { puff: 9, shadow: 1 });
   e.satin(fr, (x, y, r) => shade(frock, 0.06 - Math.max(0, x) * 0.006 - Math.max(0, -x - 8) * 0.002 - 0.08 * Math.max(0, Math.sin(x * 0.62)) * clamp01((y + 4) / 26) + (r - 0.5) * 0.05), 1.571, { w: 2.3, len: 26, shadow: 0.1, gloss: 0.5 });
   e.satinPath(S.curve(S.pts(-11, -4, 0, -2.4, 11, -4)), 5, tr(C.cream), { w: 1.8, slant: 0, shadow: 0.5 });
   for (const s of [-1, 1]) e.satin(S.leaf(0, -2, 13, 9, s < 0 ? 2.7 : 0.44, 0.6), tr(C.cream, 0.08), s < 0 ? 2.7 : 0.44, { w: 1.8, shadow: 0.6 });
-  // arms out, both of them, as per the book
-  for (const [x0, y0, x1, y1] of [[11, -25, RX, RY], [-11, -25, LX, LY]] as const) {
+  // the back of a head
+  e.satinPath(S.pts(0, -31, 0, -38), 8, shade(SKIN, -0.08), { w: 1.9, slant: 0 });
+  parted(e, 0, -57, 18, 20, hair);
+  // arms out, both of them, as per the book: one flag, and then the other
+  for (const [x0, y0, x1, y1, fa] of [[11, -25, RX, RY, ra], [-11, -25, LX, LY, la]] as const) {
+    flag(x1, y1, fa, 1);
     e.satinPath(S.pts(x0, y0, lerp(x0, x1, 0.36), lerp(y0, y1, 0.36)), 12, tr(shade(frock, 0.05)), { w: 2, slant: 0, shadow: 0.7 });
     e.satinPath(S.pts(lerp(x0, x1, 0.34), lerp(y0, y1, 0.34), x1, y1), (t) => 7.4 - t, tr(SKIN), { w: 1.8, slant: 0, shadow: 0.6 });
     felt(e, S.ellipse(x1, y1, 5.6, 5.6, 0, 14), shade(SKIN, -0.02), { puff: 5, shadow: 1 });
     for (let i = -1; i <= 1; i++) { const a = Math.atan2(y1 - y0, x1 - x0); e.line(x1 + Math.cos(a) * i * 3 - Math.sin(a) * 4.4, y1 + Math.sin(a) * i * 3 + Math.cos(a) * 4.4, x1 + Math.cos(a) * i * 3 + Math.sin(a) * 4.4, y1 + Math.sin(a) * i * 3 - Math.cos(a) * 4.4, shade(SKIN, 0.04), { w: 2.6, shadow: 0.4 }); }
   }
-  // the back of a head
-  e.satinPath(S.pts(0, -31, 0, -38), 8, shade(SKIN, -0.08), { w: 1.9, slant: 0 });
-  parted(e, 0, -57, 18, 20, hair);
   for (const s of [-1, 1]) bunch(e, s * 16.6, -56, s, hair, yel, 1.04);
   // shoes, side by side, with a sock in each
   for (const [x, a] of [[34, 0.1], [48, -0.06]] as const) put(e, { x, y: 50, rot: a }, () => {
@@ -806,7 +819,7 @@ const wages: Recipe = (e) => {
 
 export const HARBOUR_B: Record<string, Recipe> = {
   'harbour.rope': coil,
-  'harbour.mackerel': mackerel,
+  'harbour.mackerel': (e) => put(e, { x: -1, s: 0.96 }, mackerel),
   'harbour.tern': tern,
   'harbour.bottle': bottle,
   'harbour.penknife': penknife,

@@ -733,8 +733,12 @@ export const shoe = (e: Emb, o: ShoeOpts = {}): void => {
     leather(e, [...S.curve(S.pts(4, -30, 13, -40, 29, -45, 46, -41, 59, -27, 61, -10)), ...S.curve(S.pts(42, -7, 15, -6, 11, -19, 4, -30))], c, 1.2, 24, -38, 44);
     ink(e, S.curve(S.pts(4, -30, 11, -19, 15, -7)), dark, { w: 2, shadow: 0 });
     ink(e, S.curve(S.pts(-52, -49, -42, -44, -27, -31, -8, -25, 6, -29)), dark, { w: 2.2, even: 0.7 });
-    // petals punched in the toe, and where the toe has met the kerb
-    for (const k of [-2, -1, 0, 1, 2]) e.satin(S.leaf(33 + k * 2, -17 + k * k * 0.5, 15 - k * k, 5.8, -1.5 + k * 0.52, 0.65), 0x43261b, -1.5 + k * 0.52, { w: 1.8, shadow: 0 });
+    // petals punched in the toe, with a clean sock behind them; and where the toe has met the kerb
+    for (const k of [-1.5, -0.5, 0.5, 1.5]) {
+      const a = -1.48 + k * 0.7, x = 33 + Math.cos(a) * 5, y = -14.5 + Math.sin(a) * 4.4, l = 13.4 - Math.abs(k) * 1.6;
+      e.satin(S.leaf(x - 0.6, y - 0.8, l + 1.6, 7.6, a, 0.62), 0x4a2a1c, a, { w: 1.8, shadow: 0 });
+      e.satin(S.leaf(x + Math.cos(a) * 2 + 0.7, y + Math.sin(a) * 2 + 0.8, l - 3, 4.4, a, 0.6), 0xf3e6cf, a, { w: 1.7, shadow: 0 });
+    }
     for (const [x, y, l] of [[54, -27, 6], [57, -22, 7], [55, -17, 8], [59, -14, 5]] as const) e.line(x, y, x - l, y + 2, 0xd9a883, { w: 1.5, shadow: 0, gloss: 0.1 });
     e.run(S.curve(S.pts(-54, -10.4, 0, -8.6, 40, -9.6, 60, -14)), C.cream, { w: 1.6, len: 3.6, gap: 2.6, shadow: 0.1 });
     // the bar up from the toe, and the strap that goes through it, over the top and down to its button

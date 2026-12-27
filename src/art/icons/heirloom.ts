@@ -113,23 +113,20 @@ export const HEIRLOOM_ICONS: Record<string, Icon> = {
   }),
 
   // Ices, programmes, and mind the step.
-  'torch-pocket': icon((p) => {
-    const CLOTH = 0xb0607c, a = 0.78, turn = (q: S.Shape): S.Shape => S.xf(q, { rot: a, x: -7, y: 1.6 }), pocket = S.pts(-23.4, 4, 4.6, 4, 4.6, 14, -0.4, 20.4, -9.4, 23.8, -18.4, 20.4, -23.4, 14);
-    const barrel = turn(S.rect(-4.6, -17, 9.2, 28, 2)), head = turn(S.pts(-4.8, -13.6, 4.8, -13.6, 9.4, -20, 9.4, -23.6, -9.4, -23.6, -9.4, -20)), lens = turn(S.ellipse(0, -23.8, 9, 2.9));
+  'usherettes-torch': icon((p) => {
+    const turn = (q: S.Shape): S.Shape => S.xf(q, { rot: 0.78, x: -0.6, y: 0.6 }), at = (q: S.Shape): [number, number, number, number] => turn(q) as [number, number, number, number];
+    const barrel = turn(S.rect(-5.2, -2, 10.4, 26, 3)), head = turn(S.pts(-5.4, 2, 5.4, 2, 10.6, -5.6, 10.6, -9.8, -10.6, -9.8, -10.6, -5.6)), lens = turn(S.ellipse(0, -10, 10.2, 3.3));
     p.edge(barrel).edge(head).edge(lens, 1.3);
-    p.cloth(barrel, 0x4d6488, 4.4, { weave: Weave.Leather, gloss: 0.8 }).cloth(head, 0xd6dee8, 6, { weave: Weave.Silk, gloss: 1 });
-    for (const y of [-12.8, -8.6]) p.band(turn(S.pts(-4.6, y, 4.6, y)), 2, 0xe9eef4, 1.6, { shadow: 0 });
-    p.line(...(turn(S.pts(-2.4, -20.6, -4.6, -16)) as [number, number, number, number]), 0xffffff, 1.5, 0);
-    p.cloth(lens, 0xffe56e, 2.6, { weave: Weave.Silk, gloss: 1 });
+    p.cloth(barrel, 0x5a78a8, 5, { weave: Weave.Leather, gloss: 0.8 }).cloth(head, 0xd6dee8, 6.6, { weave: Weave.Silk, gloss: 1 });
+    for (const y of [4.6, 19.4]) p.band(turn(S.pts(-5.2, y, 5.2, y)), 2.6, 0xe9eef4, 1.6, { shadow: 0 });
+    p.edge(turn(S.rect(-2, 8.6, 4, 7, 2)), 0.9).cloth(turn(S.rect(-2, 8.6, 4, 7, 2)), GOLD, 2);
+    p.line(...at(S.pts(-3, -6.8, -5, -1.6)), 0xffffff, 1.6, 0);
+    p.cloth(lens, 0xffe56e, 3, { weave: Weave.Silk, gloss: 1 });
     // light, in long stitches, standing clear of the glass
-    for (const [k, x, l] of [[-0.8, -8.6, 5], [-0.4, -4.6, 6.6], [0, 0, 6.8], [0.4, 4.6, 6.6], [0.8, 8.6, 5]] as const) {
-      const y = -28.6 + Math.abs(k) * 2.4;
-      p.line(...(turn(S.pts(x, y, x + Math.sin(k) * l, y - Math.cos(k) * l)) as [number, number, number, number]), 0xffe27a, 2.7, 0.7);
+    for (const [k, x, l] of [[-0.74, -9.8, 7.4], [-0.38, -5.2, 9.6], [0, 0, 10.4], [0.38, 5.2, 9.6], [0.74, 9.8, 7.4]] as const) {
+      const y = -15.6 + Math.abs(k) * 2.6;
+      p.line(...at(S.pts(x, y, x + Math.sin(k) * l, y - Math.cos(k) * l)), 0xffe27a, 3.2, 0.7);
     }
-    p.edge(pocket).cloth(pocket, CLOTH, 6, { weave: Weave.Velvet });
-    p.run(S.pts(-20.8, 9, -20.8, 13, -16.8, 18.2, -9.4, 21, -2, 18.2, 2, 13, 2, 9), shade(CLOTH, 0.18), 1.5, 3, 2);
-    p.edge(S.rect(-24.4, 1, 30, 6.6, 1.6), 1.2).band(S.pts(-24, 4.3, 5.2, 4.3), 6.2, (_x, _y, r) => mix(GOLD, 0xfbd98a, r * 0.6), 2, { slant: 0.45 });
-    p.button(-9.4, 13.4, 4, GOLD, INK, 4);
   }),
 
   // Fits like a glove. He will be back on Thursday.

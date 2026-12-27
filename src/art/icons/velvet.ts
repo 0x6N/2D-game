@@ -134,7 +134,7 @@ export const VELVET_ICONS: Record<string, Icon> = {
     mask(-7.6, 5, -0.2, IVORY, true);
   }),
   // Worn on one side, for sword arms and doorways.
-  'cut-a-dash': icon((h) => {
+  'third-musketeer': icon((h) => {
     const brim = S.blob(S.pts(-22.6, 10, -14, 4.6, 0, 7, 14, 5.6, 22.6, 1.6, 20, 11, 8, 17, -8, 18.4, -19, 16)), crown = S.blob(S.pts(-12.6, 9, -12, -3, -8, -9.6, 0, -8, 8, -10, 12, -3, 12.4, 8, 0, 11));
     h.edge(brim).edge(crown).cloth(brim, MAUVE, 5, Weave.Velvet).cloth(crown, MAUVE, 7, Weave.Velvet);
     h.satin(S.blob(S.pts(-12.8, 9.4, -12.6, 3.6, 0, 6, 12.4, 3.4, 12.8, 8.6, 0, 11.6)), GOLD, 1.57, 1.8);
@@ -188,20 +188,19 @@ export const VELVET_ICONS: Record<string, Icon> = {
     h.bead(0, 1.4, 3, GOLD, 1.2);
     h.glint(-12.6, 15.4, 5.4).glint(15, 3, 4.4, GOLD);
   }),
-  // One does not hurry a glove.
-  'evening-gloves': icon((h) => {
-    // A small hand on a great deal of arm.
-    const at = (p: S.Shape): S.Shape => S.xf(p, { x: 1.8, y: 0.6, rot: 0.34 });
-    const finger = (x0: number, y0: number, x1: number, y1: number, w: number): S.Shape => at(S.xf(S.rect(-w / 2, -Math.hypot(x1 - x0, y1 - y0), w, Math.hypot(x1 - x0, y1 - y0) + w / 2, w / 2), { x: x0, y: y0, rot: Math.atan2(x1 - x0, y0 - y1) }));
-    const palm = at(S.blob(S.pts(-7.2, -7, 0, -8.4, 7.4, -6.6, 6.6, 0, 4, 5, -4, 5, -6.8, 0), 5)), sleeve = at(S.blob(S.pts(-4, 3.4, 4, 3.4, 5.2, 11, 7.8, 22.4, -7.8, 22.4, -5.2, 11), 5));
-    h.piece(sleeve, IVORY, 6, Weave.Silk, 1.7);
-    for (const f of [finger(-5, 0, -13.4, -9, 4.6), finger(5.4, -5, 9.6, -15.6, 4), finger(1.9, -6, 3.6, -21.4, 4.3), finger(-1.9, -6, -2.6, -22, 4.3), finger(-5.4, -5, -8.4, -18, 4.2)]) h.piece(f, IVORY, 2.6, Weave.Silk, 1);
-    h.edge(palm, 0.6).cloth(palm, IVORY, 6, Weave.Silk);
-    for (const x of [-3.6, 0, 3.8]) h.line(at(S.pts(x, -9.4, x * 0.9, -4.6)), INK, 1.1, 0);
-    h.cord(at(S.pts(-5.4, 6, 5.4, 6)), 3.6, GOLD, 2, 0);
-    const [bx, by] = at(S.pts(0, 6)) as [number, number];
-    h.bead(bx, by, 3.4, TEAL, 1.1);
-    h.cord(at(S.pts(-8.8, 21, 8.8, 21)), 4, ROSE, 2, 0);
+  // For going down on. It has a good view of the door.
+  'fainting-couch': icon((h) => {
+    const back = S.blob(S.pts(-21.4, 4, -22.6, -7, -20.4, -16.4, -14.4, -18.4, -10.4, -13, -6, -7.4, 2, -4.6, 12, -2.6, 20.6, 0.6, 21.6, 6, 0, 7.6), 6), seat = S.rect(-21.6, 1.6, 43.6, 9.4, 4.4);
+    for (const x of [-17, 17.4]) h.cord(S.curve(S.pts(x, 10, x + Math.sign(x) * 1.6, 15, x + Math.sign(x) * 0.6, 20.6)), (t) => 4.6 - t * 1.6, GOLD, 3, 0);
+    h.edge(back).edge(seat).cloth(back, ROSE, 7, Weave.Velvet);
+    // Buttoned down, which is more than can be said for whoever is on it.
+    for (const [x, y] of [[-16, -9.6], [-9.6, -4], [-1.6, -0.6], [7, 0]] as const) h.line(S.pts(x - 3, y - 3, x, y, x + 3.4, y - 2.4), WINE, 1.4, 0).bead(x, y, 1.6, GOLD, 0);
+    h.line(S.curve(S.pts(-21.6, -4, -21.4, -13, -17, -17.6, -12.6, -15, -8.4, -8.6, 0, -4.6, 12, -2, 20.6, 1.2)), GOLD, 2);
+    h.cloth(seat, shade(ROSE, 0.06), 4.6, Weave.Velvet);
+    h.cord(S.pts(-20.4, 11.4, 20.8, 11.4), 2.8, GOLD, 2.4, 0);
+    // One arm, over the side.
+    h.piece(tube(S.curve(S.pts(-4, 3, 3, 0.8, 8.6, 3, 10.4, 9.6, 9.8, 16)), 5), IVORY, 3, Weave.Linen, 1.4);
+    h.piece(S.blob(S.pts(7.2, 15.4, 12.4, 15.6, 12.6, 20, 9.6, 23, 6.8, 20)), IVORY, 2.6, Weave.Linen, 1.3).line(S.pts(7, 15.4, 12.4, 15.8), WINE, 1.4, 0);
   }),
   // There is always one more underneath.
   petticoats: icon((h) => {

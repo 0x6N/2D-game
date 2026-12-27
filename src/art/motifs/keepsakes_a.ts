@@ -150,11 +150,11 @@ const marrow: Recipe = (e) => put(e, { x: 5.5, y: -3, s: 0.93 }, () => {
   card(58, 'SECOND', 56, -40, 0.06);
   // first: green velvet, and very nicely made
   put(e, { x: 14, y: 13, rot: 0.045 }, () => {
-    const L = 73, H = 34, p = outline(L, H), vel: Rgb = 0x2f6b4c;
+    const L = 73, H = 34, p = outline(L, H), vel: Rgb = 0x3f7f57;
     e.satinPath(S.curve(S.pts(-70, -2, -82, -8, -93, -5)), (t) => 11 - t * 2, (_x, _y, r) => shade(0x9aa45f, (r - 0.5) * 0.08), { w: 2, shadow: 0.9 });
     e.fabric(p, { color: vel, weave: Weave.Velvet, puff: 34, lift: 1.1, shadow: 1 });
     // its stripes are sewn on
-    for (const [k, w] of [[-0.78, 5], [0.2, 7], [0.66, 6.4]] as const) {
+    for (const [k, w] of [[-0.86, 2.6], [-0.56, 4.4], [0.5, 4.6], [0.82, 3.2]] as const) {
       const q = S.curve(S.pts(-L * 0.95, k * H * 0.2, -L * 0.6, k * H * 0.8, 0, k * H * 0.99, L * 0.6, k * H * 0.84, L * 0.96, k * H * 0.12)), s = band(q, (t) => 1 + w * Math.sin(t * Math.PI) ** 0.7);
       e.fabric(s, { color: 0x9dbb6d, weave: Weave.Silk, puff: 2, lift: 0.8, gloss: 0.8, shadow: 0.7 });
       e.satin(s, (_x, y, r) => shade(0x9dbb6d, 0.03 - (y + 10) * 0.0022 + (r - 0.5) * 0.05), 0, { w: 2.1, len: 22, gloss: 0.8, shadow: 0.1 });
@@ -165,9 +165,9 @@ const marrow: Recipe = (e) => put(e, { x: 5.5, y: -3, s: 0.93 }, () => {
   put(e, { x: 14, y: 13, rot: 0.045 }, () => {
     const cream: Rgb = 0xf6ecd4;
     // the zip. Undone a little at one end, for comfort
-    const z = S.curve(S.pts(-64, -9, -40, -15.5, 0, -17.6, 38, -14.4, 63, -6)), tape = band(z, 13);
-    e.fabric(tape, { color: 0x24523b, weave: Weave.Linen, puff: 1, shadow: 0.8, pitch: 1.4 });
-    const gape = S.blob(S.pts(4, -17.6, 22, -23, 44, -21, 60, -8, 46, -6, 24, -10), 6);
+    const z = S.curve(S.pts(-66, 3, -40, 0.5, 0, -0.6, 38, 0.8, 65, 4)), tape = band(z, 13);
+    e.fabric(tape, { color: 0x2f5b4c, weave: Weave.Linen, puff: 1, shadow: 0.8, pitch: 1.4 });
+    const gape = S.blob(S.pts(4, -0.6, 22, -6, 44, -5, 62, 4, 46, 8, 24, 6), 6);
     felt(e, gape, shade(cream, -0.08), { puff: 6, shadow: 0.2 });
     const brass = metal('brass');
     S.resample(z, 3.6).forEach((v, i) => {
@@ -175,19 +175,19 @@ const marrow: Recipe = (e) => put(e, { x: 5.5, y: -3, s: 0.93 }, () => {
       const u = (v.x - 5) / 58, o = Math.sin(Math.min(1, u * 1.25) * Math.PI * 0.8) * 7.4;
       for (const s of [-1, 1]) e.line(v.x, v.y + s * o, v.x, v.y + s * (o + 4.4), brass(i % 2 ? 0.32 : 0.6), { w: 2.4, gloss: 1, shadow: 0.5 });
     });
-    put(e, { x: 4, y: -17.4, rot: 1.9 }, () => {
+    put(e, { x: 4, y: -0.6, rot: 1.9 }, () => {
       felt(e, S.pts(-5, -5, 5, -4, 4, 6, -4, 6), 0xc9973f, { weave: Weave.Silk, puff: 3, gloss: 1, shadow: 1 });
       e.satinPath(S.ellipse(12, 1, 8, 4.4, 0, 18), 2.8, (x) => brass(clamp01(0.2 + x / 40)), { w: 1.6, closed: true, gloss: 1, shadow: 0.8 });
     });
     // the wadding, having a look out
-    const cloud = S.blob(S.pts(10, -14, 12, -23, 20, -26, 25, -35, 35, -37, 42, -30, 51, -30, 56, -21, 61, -11, 48, -8, 30, -10), 6);
+    const cloud = S.blob(S.pts(10, 2, 11, -9, 19, -13, 24, -23, 35, -25, 42, -18, 52, -17, 57, -7, 63, 3, 48, 7, 30, 6), 6);
     felt(e, cloud, shade(cream, -0.03), { puff: 12, lift: 1, shadow: 1 });
-    pelt(e, S.offset(cloud, 1), (x, y, r) => shade(cream, -(y + 24) * 0.005 - (x - 34) * 0.0012 + (r - 0.6) * 0.13), () => e.rnd() * 6.283, { w: 2.1, len: 8.4, lie: 1.2, jitter: 1.4, shadow: 0.35, gloss: 0.12 });
+    pelt(e, S.offset(cloud, 1), (x, y, r) => shade(cream, -(y + 12) * 0.005 - (x - 34) * 0.0012 + (r - 0.6) * 0.13), () => e.rnd() * 6.283, { w: 2.1, len: 8.4, lie: 1.2, jitter: 1.4, shadow: 0.35, gloss: 0.12 });
   });
 });
 
 /** October to March. He has straw on his head and he would like to be brought up to date. */
-const tortoise: Recipe = (e) => put(e, { y: 1, s: 0.965 }, () => {
+const tortoise: Recipe = (e) => put(e, { x: -0.4, y: 1, s: 0.915 }, () => {
   const card: Rgb = 0xc99b66, shell: Rgb = 0x8a6236, hide: Rgb = 0x9c9a68, dark: Rgb = 0x57563a, pale: Rgb = 0xcfcb95, hay: readonly Rgb[] = [0xe6c778, 0xd3a94f, 0xf2dea0, 0xbb8f3f];
   const straw = (x: number, y: number, l: number, a: number, bend = 0): void => {
     const c = hay[Math.floor(e.rnd() * 4)]!, mx = x + Math.cos(a) * l * 0.55, my = y + Math.sin(a) * l * 0.55;
