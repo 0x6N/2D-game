@@ -70,7 +70,7 @@ npm test           # types, rules, content, and a cat on the keyboard
 
 ## How it is made
 
-There are no image files. Every creature, floor, button and cat is a *recipe*: a function that lays satin, back, stem, chain and blanket stitches, felt, beads and lace.
+There are no image files, but for the cover on the page, which the game sat for. Every creature, floor, button and cat is a *recipe*: a function that lays satin, back, stem, chain and blanket stitches, felt, beads and lace.
 A small WebGL stitch engine sews each recipe once, thread by thread, into an atlas of colour and surface normals, and a deferred renderer lights the result, so that the lamp really does catch the thread.
 There are no recordings either: the score is written in Python as notes, and played by a sampled band with scissors, pins and a sewing machine for percussion; the effects are synthesised. The game has no runtime dependencies.
 

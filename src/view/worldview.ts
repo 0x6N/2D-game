@@ -735,7 +735,9 @@ export class WorldView {
       this.felled.k = Math.min(0.72, this.felled.k + dt * 0.8);
     }
     const both = head < 1e8 ? clamp((r.viewH - 70) / (py + 70 - head), 0.74, 1) : 1;
-    const zoomT = this.fit ? Math.min(1.08, r.viewW / (a.w + 90), r.viewH / (a.h + 210)) : Math.min(both, this.calm ? (bn ? 0.84 : 0.94) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08));
+    // (A long square that was laid out standing up, and then somebody turned the telephone on its side.)
+    const lying = a.h > r.viewH * 1.6 ? 0.76 : 1;
+    const zoomT = this.fit ? Math.min(1.08, r.viewW / (a.w + 90), r.viewH / (a.h + 210)) : lying * Math.min(both, this.calm ? (bn ? 0.84 : 0.94) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08));
     this.cam.zoom = damp(this.cam.zoom, zoomT, 2.4, dt);
     const vw = r.viewW / this.cam.zoom, vh = r.viewH / this.cam.zoom;
     const lead = this.calm ? 0 : 46;

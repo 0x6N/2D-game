@@ -14,5 +14,6 @@ const r = await build({
   }],
 });
 writeFileSync('dist/index.html', readFileSync('src/index.html', 'utf8'));
+if (existsSync('assets/page')) cpSync('assets/page', 'dist', { recursive: true });
 if (existsSync('assets/audio')) cpSync('assets/audio', 'dist/audio', { recursive: true });
 console.log(`game.js ${(statSync('dist/game.js').size / 1024).toFixed(0)} KB, ${Object.keys(r.metafile.inputs).length} modules`);
