@@ -1,6 +1,6 @@
 // Nell's hand, and the few things kept within its reach.
 //
-// It is one hand in five poses, so it is modelled once: bones with real proportions, flesh over them, and the marks that
+// It is one hand in six poses, so it is modelled once: bones with real proportions, flesh over them, and the marks that
 // make it hers pinned to the skin. A pose is a list of joint angles. The recipes look at that model from above, by the
 // light of the window, and embroider what they see: linen cut to the silhouette, long-and-short stitch combed along the
 // bones, stem stitch for the folds, satin for the nails.
@@ -8,12 +8,12 @@ import { Emb, Kind, Print, STITCH_FLOATS, Weave } from './emb.ts';
 import * as S from './shape.ts';
 import { type Rgb, mix, ramp, shade } from '../core/color.ts';
 import { TAU, clamp, clamp01, lerp, pointInPolygon, smoothstep } from '../core/math.ts';
-import { Rng, hash1, noise2 } from '../core/rng.ts';
+import { Rng, hash1 } from '../core/rng.ts';
 import type { Recipe } from '../gfx/atlas.ts';
 import type { ArtPack } from './creatures/types.ts';
 import type { Rig } from '../view/rigs.ts';
 
-export type NellPose = 'ripper' | 'flat' | 'pinch' | 'needle' | 'point';
+export type NellPose = 'ripper' | 'flat' | 'pinch' | 'needle' | 'point' | 'grip';
 
 // ------------------------------------------------------------------------------------------------ bones
 
@@ -289,18 +289,20 @@ interface Sight {
   warm: Float32Array;
   ax: Float32Array;
   ay: Float32Array;
+  /** Nearest bone of its finger, 0..2. */
+  bone: Int8Array;
 }
 
 const STEP = 3.4;
 const sight = (b: Body, box: S.Box): Sight => {
   const s = STEP, w = Math.ceil((box.x1 - box.x0) / s) + 1, h = Math.ceil((box.y1 - box.y0) / s) + 1, n = w * h;
-  const g: Sight = { x0: box.x0, y0: box.y0, s, w, h, id: new Int8Array(n).fill(-1), z: new Float32Array(n), tone: new Float32Array(n), warm: new Float32Array(n), ax: new Float32Array(n), ay: new Float32Array(n) };
+  const g: Sight = { x0: box.x0, y0: box.y0, s, w, h, id: new Int8Array(n).fill(-1), z: new Float32Array(n), tone: new Float32Array(n), warm: new Float32Array(n), ax: new Float32Array(n), ay: new Float32Array(n), bone: new Int8Array(n) };
   const k = b.k, wrist = seen(k.o);
   // Every bone pulls the thread along itself.
-  const bones: { a: V; b: V; id: number }[] = [];
-  KNUCKLE.forEach((m, i) => bones.push({ a: seen(onHand(k, 0.5, CARPUS[i]![1], 0)), b: seen(onHand(k, ...m)), id: 0 }));
-  bones.push({ a: seen(onArm(k, 8, 0, 0)), b: seen(onHand(k, 0.5, 0, 0)), id: 0 });
-  k.digit.forEach((q, i) => q.j.forEach((j, m) => bones.push({ a: seen(j.p), b: seen(m < 2 ? q.j[m + 1]!.p : q.tip), id: i + 1 })));
+  const bones: { a: V; b: V; id: number; m: number }[] = [];
+  KNUCKLE.forEach((m, i) => bones.push({ a: seen(onHand(k, 0.5, CARPUS[i]![1], 0)), b: seen(onHand(k, ...m)), id: 0, m: 0 }));
+  bones.push({ a: seen(onArm(k, 8, 0, 0)), b: seen(onHand(k, 0.5, 0, 0)), id: 0, m: 0 });
+  k.digit.forEach((q, i) => q.j.forEach((j, m) => bones.push({ a: seen(j.p), b: seen(m < 2 ? q.j[m + 1]!.p : q.tip), id: i + 1, m })));
   const rosy: [V, number, number][] = k.digit.flatMap((q, i) => [[seen(step(q.j[0].p, q.j[0].n, 0.8)), 1.15, i < 4 ? 0.5 : 0], [seen(step(q.j[1].p, q.j[1].n, 0.7)), 0.95, i < 4 ? 0.62 : 0.2], [seen(step(q.j[2].p, q.j[2].n, 0.6)), 0.75, 0.42], [seen(step(q.tip, q.j[2].d, 0.4)), 1.05, 0.72]] as [V, number, number][]);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = (box.x0 + i * s) / U, y = (box.y0 + j * s) / U, q = b.look(x, y, 6);
@@ -321,11 +323,15 @@ const sight = (b: Body, box: S.Box): Sight => {
     g.z[o] = q.p[2];
     g.tone[o] = clamp01((0.2 + 0.17 * nz + 0.58 * kd) * lerp(1, clamp01(1 - ao * 0.6), 0.85) * lerp(1, 0.62, smoothstep(-1.5, 0.1, up)));
     for (const [c, r, a] of rosy) g.warm[o] = Math.max(g.warm[o]!, a * Math.exp(-((gap(c, q.p) / r) ** 2)));
-    let ax = 0, ay = 0, az = 0;
+    let ax = 0, ay = 0, az = 0, closest = 1e9;
     for (const m of bones) {
       if (m.id !== q.id && m.id !== 0 && q.id !== 0) continue;
       const bx = m.b[0] - m.a[0], by = m.b[1] - m.a[1], bz = m.b[2] - m.a[2], l = bx * bx + by * by + bz * bz, t = clamp01(((x - m.a[0]) * bx + (y - m.a[1]) * by + (q.p[2] - m.a[2]) * bz) / l);
       const dd = (x - m.a[0] - bx * t) ** 2 + (y - m.a[1] - by * t) ** 2 + (q.p[2] - m.a[2] - bz * t) ** 2 + 0.05, wt = 1 / (dd * dd * Math.sqrt(l));
+      if (m.id === q.id && dd < closest) {
+        closest = dd;
+        g.bone[o] = m.m;
+      }
       ax += bx * wt;
       ay += by * wt;
       az += bz * wt;
@@ -565,10 +571,19 @@ class Hand {
     // in the crook between two fingers
     let close = 0;
     for (const c of this.cut) for (let i = 0; i < c.length; i += 2) if ((c[i]! - x) ** 2 + (c[i + 1]! - y) ** 2 < 70) {
-      if (++close > 1) return 0;
+      if (++close > 1) return id;
       break;
     }
     return -1;
+  }
+  /** Linen for part of a finger: the first two bones, or only the last. */
+  part(id: number, last: boolean): S.Shape {
+    const l = fingerFlesh(this.k.digit[id - 1]!, GIRTH[id - 1]!);
+    return silhouette(flesh(id, last ? [l[4]!, l[5]!, l[8]!, l[9]!] : l.filter((_, i) => i !== 4 && i !== 5)));
+  }
+  bone(x: number, y: number): number {
+    const c = cell(this.g, x, y);
+    return c < 0 ? 0 : this.g.bone[c]!;
   }
   /** Lines along which layers change over; no linen is left bare near them. */
   seams: ((x: number, y: number) => number)[] = [];
@@ -651,8 +666,8 @@ const swell = (e: Emb, r: S.Shape, c: (x: number, y: number) => Rgb, w: number, 
   }
 };
 /** Folds of skin over a joint: they part in the middle and gather at the sides, like the grain round a knot in wood. Bending irons them out. */
-const folds = (e: Emb, h: Hand, id: number, j: number, at: readonly number[], half: number, w: number, dark: number): void => {
-  const J = h.k.digit[id - 1]!.j, bend = Math.acos(clamp(dot(J[j]!.d, J[j - 1]!.d), -1, 1)) / RAD, k = clamp01(1.12 - bend / 62);
+const folds = (e: Emb, h: Hand, id: number, j: number, at: readonly number[], half: number, w: number, dark: number, least = 0): void => {
+  const J = h.k.digit[id - 1]!.j, bend = Math.acos(clamp(dot(J[j]!.d, J[j - 1]!.d), -1, 1)) / RAD, k = Math.max(least, clamp01(1.12 - bend / 62));
   at.forEach((s0, i) => {
     if (k < 0.3 && s0 < 0) return;
     const r0 = hash1(id * 31 + j * 7 + i * 3), r1 = hash1(id * 17 + j * 5 + i * 11), reach = half * lerp(0.5, 1, k) * (0.6 + 0.4 * r0) * (1 - Math.abs(s0) * 0.5), off = (r1 - 0.5) * 20;
@@ -970,6 +985,8 @@ interface Hold {
   /** What it holds: as a shadow on the skin, and as drawn. */
   tool?: readonly Limb[];
   draw?: Recipe;
+  /** The free fingers hook round what it holds, so their last bones are behind it. */
+  hooked?: boolean;
   /** Digits wearing something over the nail. */
   wears?: Record<number, (e: Emb, h: Hand) => void>;
 }
@@ -995,6 +1012,11 @@ const HOLDS: Record<NellPose, Hold> = {
     pose: { wrist: [8.87, -12.96, 5.62], turn: [135.7, 13.9, 11.8], arm: [14, 27], thumb: [17, 36, 84, 14, 10], f: [[1.3, 4.2, 13.2, 9, 0.2], [-3, 65.2, 79.7, 35.1, -1], [-5, 58, 74, 36, 0], [-9, 56, 70, 34, 0]] },
     order: [0, 4, 3, 2, 5, 1], free: [[1, 0, 2.6]],
   },
+  // Four fingers hooked over the near side of a level bar about a thumb thick, thumb and palm behind it. The middle of the bar is the working point.
+  grip: {
+    pose: { wrist: [0.71, -8.82, 1.31], turn: [101.5, -13.3, 19.8], arm: [26, 25], thumb: [26.5, 44.4, 100.7, 24.5, 30.3], f: [[-3.3, 67.7, 62.7, 49.1, 0.8], [-9.5, 65.4, 81.6, 53.7, 0.1], [-8.7, 51.1, 88.7, 50.5, -4.3], [-0.5, 28.1, 68.4, 45.3, -8.6]] },
+    order: [0, 5, 4, 3, 2, 1], free: [[4, 0, 0.7], [3, 0, 1.1], [2, 0, 1.2], [1, 0, 1.1]], tool: rod([1, 0, 0], -6, 6, 0.55), hooked: true,
+  },
 };
 const DIGIT = ['', 'finger', 'middle', 'ring', 'little', 'thumb'];
 /** Signed distance past the line where a free finger changes layers. */
@@ -1008,6 +1030,8 @@ const hand = (name: NellPose): Hand => {
   if (!q) {
     hands.set(name, (q = new Hand(HOLDS[name].pose, HOLDS[name].tool)));
     q.seams = HOLDS[name].free.map((f) => cutLine(q!, f));
+    // hooked fingers turn under, into their own shade
+    if (HOLDS[name].hooked) q.g.tone.forEach((v, i, all) => (all[i] = v * lerp(1, 0.6, smoothstep(6, 38, q!.g.y0 + Math.floor(i / q!.g.w) * q!.g.s))));
   }
   return q;
 };
@@ -1045,30 +1069,41 @@ const slice = (c: S.Shape, f: (x: number, y: number) => number): S.Shape => {
 // A free finger is sewn twice where the layers meet, thread for thread, and its linen stops short of its stitches. It can
 // bend a few degrees and nobody will find the join.
 const LAP = 13;
+/** Linen with a cut end that does not show: the cut is covered by a flat patch with no edge to catch the light. */
+const lapped = (e: Emb, sh: S.Shape, f: (x: number, y: number) => number): void => {
+  e.fabric(slice(sh, f), { ...LINEN, puff: 20 });
+  e.fabric(slice(slice(sh, (x, y) => f(x, y) + 5), (x, y) => 24 - f(x, y)), { ...LINEN, puff: 0, shadow: 0 });
+};
 const back = (name: NellPose): Recipe => (e) => {
-  const h = hand(name), { order, free, wears } = HOLDS[name], cuts = new Map(free.map((q) => [q[0], cutLine(h, q)] as const));
-  const take: Take = (id, x, y) => (cuts.get(id)?.(x, y) ?? 0) < LAP;
+  const h = hand(name), { order, free, wears, hooked } = HOLDS[name], cuts = new Map(free.map((q) => [q[0], cutLine(h, q)] as const));
+  const take: Take = (id, x, y) => (cuts.get(id)?.(x, y) ?? 0) < LAP || (!!hooked && cuts.has(id) && h.bone(x, y) === 2);
   // scraps of darker linen in the crooks of the fingers, so that no daylight shows between
   if (h.k.D[2] > 0.7) for (let i = 0; i < 3; i++) {
     const a = h.k.digit[i]!, b = h.k.digit[i + 1]!, p = seen(step(a.j[0].p, a.j[0].d, a.len[0] * 0.5)), q = seen(step(b.j[0].p, b.j[0].d, b.len[0] * 0.58)), an = Math.atan2(a.j[0].d[1] + b.j[0].d[1], a.j[0].d[0] + b.j[0].d[0]);
     e.fabric(S.ellipse(((p[0] + q[0]) / 2) * U, ((p[1] + q[1]) / 2) * U, 17, 9, an, 18), { ...LINEN, color: 0xa06c57, puff: 0, shadow: 0 });
   }
+  const far = hooked ? free.map(([id]) => [id, h.part(id, true)] as const) : [];
+  for (const [, sh] of far) e.fabric(sh, { ...LINEN, color: 0xb98468, puff: 18 });
   for (const i of order) {
     const f = cuts.get(i);
-    e.fabric(f ? slice(h.cut[i]!, (x, y) => LAP + 3 - f(x, y)) : h.cut[i]!, { ...LINEN, puff: i ? 20 : 44 });
+    if (f) lapped(e, h.cut[i]!, (x, y) => LAP + 3 - f(x, y));
+    else e.fabric(h.cut[i]!, { ...LINEN, puff: i ? 20 : 44 });
   }
   lay(e, h, take);
+  for (const [id, sh] of far) contour(e, h, id, sh, take);
   for (const i of order) contour(e, h, i, h.cut[i]!, take);
   marks(e, h);
   for (const i of order) if (i && !cuts.has(i)) details(e, h, i, wears?.[i]);
-  if ((cuts.get(1) ? HOLDS[name].free.find((q) => q[0] === 1)![1] : 1) > 0) scar(e, h);
+  if ((cuts.get(1) ? free.find((q) => q[0] === 1)![1] : 1) > 0) scar(e, h);
 };
 const digit = (name: NellPose, q: Free): Recipe => (e) => {
-  const h = hand(name), f = cutLine(h, q), id = q[0], take: Take = (i, x, y) => i === id && f(x, y) > 0;
-  e.fabric(slice(h.cut[id]!, (x, y) => f(x, y) - LAP * 0.55), { ...LINEN, puff: 20 });
+  const h = hand(name), f = cutLine(h, q), id = q[0], { hooked, wears } = HOLDS[name], sh = hooked ? h.part(id, false) : h.cut[id]!;
+  const take: Take = (i, x, y) => i === id && f(x, y) > -9 && !(hooked && h.bone(x, y) === 2);
+  lapped(e, sh, (x, y) => f(x, y) - LAP * 0.55);
   lay(e, h, take);
-  contour(e, h, id, h.cut[id]!, take);
-  details(e, h, id, HOLDS[name].wears?.[id]);
+  contour(e, h, id, sh, take);
+  if (hooked) folds(e, h, id, 1, [-0.62, -0.34, -0.08, 0.18], 52, 1.6, 0.13, 0.62);
+  else details(e, h, id, wears?.[id]);
   if (id === 1 && q[1] === 0) scar(e, h);
 };
 
@@ -1215,7 +1250,6 @@ const sprig = (e: Emb): void => {
   for (const a of [-2.5, -2.1, -1.7]) e.satin(S.leaf(113.4, 16, 9.5, 3.4, a, 0.5), 0x7c9a5a, a, { w: 1.2 });
   flax(e, 77, -42, 24, 0.3, 0.86, -0.35);
   flax(e, -97, 8, 18, 1.1, 0.72, 0.5);
-
 };
 const bird = (e: Emb): void => {
   const snow: Rgb = 0xf6f0e4, ink: Rgb = 0x2c2425;
@@ -1347,17 +1381,20 @@ const ruled = (e: Emb, x0: number, x1: number, y: number, w = 1.1): void => {
   const q = many(6, (u) => [lerp(x0, x1, u), y + 0.4 * Math.sin(u * 5 + y)] as const).flatMap((p) => [p[0], p[1]]);
   e.back(q, (_x, _y, r) => shade(RULE, (r - 0.5) * 0.05), { w, len: 6.4, shadow: 0.05, gloss: 0.3, twist: 0.2 });
 };
-/** Where paper has been folded for twenty years: a pale ridge with a grey one beside it. */
-const creased = (e: Emb, p: S.Shape, w = 1.5): void => {
-  const nx = p[p.length - 1]! - p[1]!, ny = p[0]! - p[p.length - 2]!, l = Math.hypot(nx, ny) || 1, side = nx + ny > 0 ? 1 : -1;
-  e.stem(p.map((v, i) => v + (((i & 1 ? ny : nx) * side) / l) * w * 0.8), 0xe0d6c3, { w, shadow: 0, gloss: 0.1, len: 12, twist: 0.05 });
-  e.stem(p, 0xf9f3e5, { w: w * 0.8, shadow: 0, gloss: 0.1, len: 12, twist: 0.05 });
+/** Where paper has been folded for twenty years: a grey hairline, worn away in places, beside a rubbed one. */
+const creased = (e: Emb, p: S.Shape, w = 1.2): void => {
+  const nx = p[p.length - 1]! - p[1]!, ny = p[0]! - p[p.length - 2]!, l = Math.hypot(nx, ny) || 1, side = nx + ny > 0 ? 1 : -1, s = S.resample(p, 6);
+  for (let i = 0; i + 1 < s.length; i++) {
+    const a = s[i]!, b = s[i + 1]!, ox = ((nx * side) / l) * w * 0.7, oy = ((ny * side) / l) * w * 0.7;
+    if (e.rnd() < 0.82) e.line(a.x + ox, a.y + oy, b.x + ox, b.y + oy, mix(0xe3d9c6, 0xcfc3ab, e.rnd()), { w: w * (0.6 + e.rnd() * 0.4), shadow: 0, gloss: 0, twist: 0 });
+    if (e.rnd() < 0.7) e.line(a.x - ox * 0.6, a.y - oy * 0.6, b.x - ox * 0.6, b.y - oy * 0.6, 0xfaf5e8, { w: w * 0.6, shadow: 0, gloss: 0, twist: 0 });
+  }
 };
 const noteFolded = (e: Emb): void => {
   e.fabric(S.pts(-28, -17, 31, -20, 32, 20.5, -27, 22.5), { ...PAPER, color: 0xe2d6bf, puff: 2.4, lift: 0.7, shadow: 0.9 });
   e.fabric(S.pts(-30, -21, 17, -21, 29, -9.6, 29.6, 18.6, -29.4, 20), { ...PAPER, color: 0xf5eedd, puff: 3.4, lift: 0.6, shadow: 0.6 });
   for (let i = 0; i < 4; i++) ruled(e, -26.4, i === 0 ? 14 : 26.4, -12.6 + i * 8.6, 1);
-  creased(e, S.curve(S.pts(-1.6, -20, -0.8, 0, -1.8, 19.4)), 1.3);
+  creased(e, S.curve(S.pts(-1.6, -20, -0.8, 0, -1.8, 19.4)), 1);
   e.back(S.curve(S.pts(-28.6, -19, -28, 0, -28.2, 18.4)), 0xfffcf2, { w: 1.3, shadow: 0, len: 6 });
   // one ear turned down
   e.fabric(S.pts(16.6, -21.4, 29.4, -9.2, 17.6, -8.8), { ...PAPER, color: 0xe6dbc4, puff: 2.4, lift: 0.7, shadow: 0.9 });
@@ -1370,14 +1407,14 @@ const noteOpen = (e: Emb): void => {
   edge.push(100.8, -30, 99.6, 20, 100.4, 73.4, 40, 74.6, -20, 73.6, -99.6, 75, -100.6, 22, -99.4, -28);
   e.fabric(edge, { ...PAPER, color: 0xf3ebd9, puff: 4, lift: 0.6, shadow: 0.9 });
   // four leaves, each lying at its own angle to the light
-  const leaf4 = (x0: number, y0: number, x1: number, y1: number, c: Rgb): void => void e.fabric(S.pts(x0, y0, x1, y0, x1, y1, x0, y1), { ...PAPER, color: c, puff: 17, lift: 0.26, shadow: 0 });
+  const leaf4 = (x0: number, y0: number, x1: number, y1: number, c: Rgb): void => void e.fabric(S.pts(x0, y0, x1, y0, x1, y1, x0, y1), { ...PAPER, color: c, puff: 20, lift: 0.32, shadow: 0 });
   leaf4(-97.5, -71.5, -1, fold - 1, 0xf8f1e1);
   leaf4(1, -71.5, 97.5, fold - 1, 0xf3ebd8);
   leaf4(-97.5, fold + 1, -1, 71.5, 0xf2e9d6);
   leaf4(1, fold + 1, 97.5, 71.5, 0xf6efde);
   for (let i = 0; i < 5; i++) ruled(e, -95, 95, -53.6 + i * 25.56, 1.2);
-  creased(e, S.curve(S.pts(0.4, -73, -0.4, -30, 0.6, 20, 0, 72.6)), 1.6);
-  creased(e, S.curve(S.pts(-98, fold + 0.4, -30, fold - 0.6, 40, fold + 0.6, 98.4, fold - 0.4)), 1.6);
+  creased(e, S.curve(S.pts(0.4, -73, -0.4, -30, 0.6, 20, 0, 72.6)));
+  creased(e, S.curve(S.pts(-98, fold + 0.4, -30, fold - 0.6, 40, fold + 0.6, 98.4, fold - 0.4)));
   // worn through where the folds cross
   e.satin(S.ellipse(0.4, fold + 0.2, 2.2, 1.5), 0xb9a98d, 0.4, { w: 1, shadow: 0 });
 };
@@ -1450,12 +1487,27 @@ const heartLoose = (e: Emb): void => {
 
 const BAKE: Rgb = 0x2e2527;
 const bakelite = { color: BAKE, weave: Weave.Silk, lift: 1.1, gloss: 0.9, pitch: 3.2 };
+/** How the cord lies when nobody is on the telephone. */
+const CORD = [-103, 78, -118, 72, -133, 48, -133, 14, -122, -22, -102, -56] as const;
 /** The dial. Holes run back round from one o'clock, 1 to 0; a finger carries each one down to the stop. */
 export const PHONE = {
   dial: [0, 6] as const, handset: [0, -76] as const,
-  /** Middle of the holes, and how much rounder it is than it looks. */
-  ring: 38, squash: 0.94, stop: 0.72,
+  /** Distance from the centre of the dial to the middle of a hole, and the angle of the finger stop. */
+  ring: 38, stop: 0.72,
   hole: (digit: number): number => -0.62 - ((digit + 9) % 10) * 0.47,
+  /**
+   * The cord, as a line to draw (x, y, x, y, ...) in the telephone's own units, from behind its base to the end of a receiver that has been
+   * moved by (x, y) and turned by `rot` about its pivot. (0, 0, 0) is at rest in the cradle. Slack at first; straighter the farther it is pulled.
+   */
+  cord: (x: number, y: number, rot: number, t = 0): number[] => {
+    const c = Math.cos(rot), n = Math.sin(rot), ex = x - 102 * c - 20 * n, ey = -76 + y - 102 * n + 20 * c, pull = Math.hypot(ex + 102, ey + 56), slack = 1 / (1 + (pull / 170) ** 2), last = CORD.length / 2 - 1;
+    const q = CORD.map((v, i) => {
+      const u = (i >> 1) / last, lazy = lerp(i & 1 ? CORD[1]! : CORD[0]!, i & 1 ? -56 : -102, u), taut = lerp(i & 1 ? CORD[1]! : CORD[0]!, i & 1 ? ey : ex, u);
+      // what is left of its resting curl, a sag of its own weight, and a slow swing
+      return taut + (v - lazy) * slack + Math.sin(u * Math.PI) * (i & 1 ? 46 * (1 - slack) * Math.exp(-pull / 420) : -16 * (1 - slack) + Math.sin(t * 1.1 + u * 4) * 2.4 * (1 - slack * 0.7));
+    });
+    return S.curve(q, 7);
+  },
 };
 /** A strip of polish. */
 const gleamOn = (e: Emb, p: S.Shape, w: number, c: Rgb, gloss = 0.7): void => void e.satinPath(S.curve(p), (q) => w * Math.sin(0.12 + q * 2.9), c, { w: 1.4, slant: 2.4, shadow: 0, gloss, twist: 0.1 });
@@ -1481,8 +1533,6 @@ const DIGITS: Record<string, number[][]> = {
 const chrome = (k: number): Rgb => mix(0xf7fafc, 0x6b7585, clamp01(k));
 const phoneBody = (e: Emb): void => {
   mat(e);
-  // plaited cord
-  e.chain(S.curve(S.pts(-84, 74, -112, 78, -132, 56, -133, 18, -124, -20, -100, -58), 9), (x, y) => mix(0x8a6748, 0x57402f, 0.5 + 0.5 * Math.sin(x * 0.4 + y * 0.5)), 7, { w: 2.9, shadow: 0.6 });
   e.fabric(S.rect(-101, 68, 202, 21, 8), { ...bakelite, color: 0x251d20, puff: 9, shadow: 1 });
   const side: number[] = [97, 74, 90, 54, 77, 24, 67, -8, 59, -36, 54, -56];
   const body = [...S.curve(side.map((v, i) => (i & 1 ? v : -v)), 6), ...S.curve(S.pts(54, -56, 59, -36, 67, -8, 77, 24, 90, 54, 97, 74), 6)];
@@ -1499,26 +1549,26 @@ const phoneBody = (e: Emb): void => {
   e.back(S.pts(-24, 78.6, 24, 78.6), 0x120d10, { w: 1.4, shadow: 0, len: 7 });
   e.bead(0, 82.4, 2.8, 0xc7ced7, { shadow: 0.5 });
   // number plate and rim
-  const [X, Y] = PHONE.dial, q = PHONE.squash;
-  e.satinPath(S.ellipse(X, Y, 50.6, 50.6 * q, 0, 54), 6.4, (x, y) => chrome(0.46 + ((x - X) * 0.5 + (y - Y) * 0.7) / 80 + 0.2 * Math.sin(Math.atan2(y - Y, x - X) * 3)), { w: 1.7, closed: true, gloss: 1, shadow: 0.7 });
-  e.fabric(S.ellipse(X, Y, 47.6, 47.6 * q, 0, 44), { color: 0xf0e7d4, weave: Weave.Silk, puff: 4, lift: -0.7, gloss: 0.6, shadow: 0, pitch: 2 });
+  const [X, Y] = PHONE.dial;
+  e.satinPath(S.ellipse(X, Y, 50.6, 50.6, 0, 54), 6.4, (x, y) => chrome(0.46 + ((x - X) * 0.5 + (y - Y) * 0.7) / 80 + 0.2 * Math.sin(Math.atan2(y - Y, x - X) * 3)), { w: 1.7, closed: true, gloss: 1, shadow: 0.7 });
+  e.fabric(S.ellipse(X, Y, 47.6, 47.6, 0, 44), { color: 0xf0e7d4, weave: Weave.Silk, puff: 4, lift: -0.7, gloss: 0.6, shadow: 0, pitch: 2 });
   for (let d = 0; d < 10; d++) {
-    const a = PHONE.hole(d), x = X + Math.cos(a) * PHONE.ring, y = Y + Math.sin(a) * PHONE.ring * q;
+    const a = PHONE.hole(d), x = X + Math.cos(a) * PHONE.ring, y = Y + Math.sin(a) * PHONE.ring;
     for (const g of DIGITS[String(d)]!) e.back(S.curve(g.map((v, k) => (k & 1 ? y + (v - 5.3) * 0.86 : x + (v - 3) * 0.86))), 0x2a2326, { w: 1.35, len: 2.2, shadow: 0 });
   }
 };
 /** The part that turns. Pivot at its centre; the holes really are holes. */
 const phoneWheel = (e: Emb): void => {
-  const q = PHONE.squash, holes = Array.from({ length: 10 }, (_, d) => S.ellipse(Math.cos(PHONE.hole(d)) * PHONE.ring, Math.sin(PHONE.hole(d)) * PHONE.ring * q, 7.2, 7.2 * q, 0, 18)), rim = S.ellipse(0, 0, 47, 47 * q, 0, 50);
+  const holes = Array.from({ length: 10 }, (_, d) => S.ellipse(Math.cos(PHONE.hole(d)) * PHONE.ring, Math.sin(PHONE.hole(d)) * PHONE.ring, 7.2, 7.2, 0, 18)), rim = S.ellipse(0, 0, 47, 47, 0, 50);
   e.satin([rim, ...holes], (x, y, r) => mix(0xd3dae2, 0x7d8898, clamp01(0.4 + (x * 0.5 + y * 0.75) / 84 + 0.16 * Math.sin(Math.atan2(y, x) * 2 + 0.6) + (r - 0.5) * 0.08)), -0.5, { w: 1.9, len: 80, gloss: 0.8, shadow: 0.3, twist: 0.1 });
   for (const h of holes) e.back(h, (x, y) => mix(0x4f5866, 0xf2f6fa, clamp01(0.5 + (x * 0.4 + y * 0.5) / 60)), { w: 1.4, closed: true, len: 3.2, shadow: 0.4, gloss: 1 });
   e.back(rim, 0x5f6978, { w: 1.4, closed: true, len: 5, shadow: 0.35, gloss: 1 });
-  e.satinPath(S.ellipse(0, 0, 21, 21 * q, 0, 34), 3.4, (x, y) => chrome(0.5 + (x + y) / 46), { w: 1.4, closed: true, gloss: 1, shadow: 0.4 });
-  e.fabric(S.ellipse(0, 0, 19, 19 * q, 0, 30), { color: 0xf1e8d5, weave: Weave.Felt, puff: 3, lift: 0.5, shadow: 0.1, pitch: 1 });
+  e.satinPath(S.ellipse(0, 0, 21, 21, 0, 34), 3.4, (x, y) => chrome(0.5 + (x + y) / 46), { w: 1.4, closed: true, gloss: 1, shadow: 0.4 });
+  e.fabric(S.ellipse(0, 0, 19, 19, 0, 30), { color: 0xf1e8d5, weave: Weave.Felt, puff: 3, lift: 0.5, shadow: 0.1, pitch: 1 });
   for (const [y, w] of [[-5.5, 8], [0, 12], [5.5, 7]] as const) e.back(S.pts(-w, y, w, y), 0x6d6668, { w: 1.1, len: 3.2, shadow: 0 });
 };
 const fingerStop = (e: Emb): void => {
-  const [X, Y] = PHONE.dial, c = Math.cos(PHONE.stop + 0.14), n = Math.sin(PHONE.stop + 0.14) * PHONE.squash;
+  const [X, Y] = PHONE.dial, c = Math.cos(PHONE.stop + 0.14), n = Math.sin(PHONE.stop + 0.14);
   e.satinPath(S.curve(S.pts(X + c * 53, Y + n * 53, X + c * 44, Y + n * 44, X + c * 33 + 2, Y + n * 33 - 3)), (u) => 6.4 - u * 2.2, (_x, y) => chrome(0.2 + (y - Y - 20) / 24), { w: 1.4, gloss: 1, shadow: 0.9 });
 };
 /** Pivot at the middle of the grip. */
@@ -1612,15 +1662,16 @@ const card = (e: Emb): void => {
   e.satin(S.ellipse(8.8, -4.6, 2, 1.2, 0.9), 0x8c7a5e, 0.9, { w: 0.9, shadow: 0 });
   e.bead(-16.4, -35.4, 5, 0xf1e9dc, { shadow: 0.9 });
 };
-/** Morning, through a sash window, as it falls across cloth. Draw it large and faint. */
+/** Morning, through a sash window, as it falls across cloth. Draw it large and faint. It has no edges, only fewer and fewer threads. */
 const windowLight = (e: Emb): void => {
   const K = -0.42;
   for (let c = 0; c < 2; c++) for (let r = 0; r < 3; r++) {
-    const x0 = -98 + c * 102, x1 = x0 + 92, y0 = -86 + r * 60, y1 = y0 + 51, n = 25, near2 = 1 - Math.hypot((c - 0.4) * 0.5, (r - 0.8) * 0.45);
+    const x0 = -99 + c * 103, x1 = x0 + 93, y0 = -88 + r * 60, y1 = y0 + 50, n = 27, near2 = 1 - Math.hypot((c - 0.4) * 0.5, (r - 0.8) * 0.45);
     for (let i = 0; i <= n; i++) {
-      if ((i === 0 || i === n) && e.rnd() < 0.5) continue;
-      const u = i / n, y = lerp(y0, y1, u), soft = 3 * Math.abs(u - 0.5) ** 2, a = x0 + (e.rnd() - 0.3) * 9 + soft, b = x1 - (e.rnd() - 0.3) * 9 - soft, m = lerp(a, b, 0.35 + e.rnd() * 0.3);
-      for (const [s, t] of [[a, m + 2], [m, b]] as const) e.line(s + y * K, y, t + (y - 0.8) * K, y - 0.8, mix(0xffd595, 0xfff3d6, clamp01(near2 * 0.8 + (e.rnd() - 0.5) * 0.3)), { w: 2.5, shadow: 0, gloss: 0.15, twist: 0.12 });
+      const u = i / n, rim = Math.min(u, 1 - u) * (y1 - y0);
+      if (e.rnd() > 0.5 + rim / 7) continue;
+      const y = lerp(y0, y1, u), in0 = 13 * e.rnd() ** 1.5 + Math.max(0, 6 - rim) * e.rnd() * 2.4, in1 = 13 * e.rnd() ** 1.5 + Math.max(0, 6 - rim) * e.rnd() * 2.4, a = x0 + in0, b = x1 - in1, m = lerp(a, b, 0.35 + e.rnd() * 0.3);
+      for (const [s, t] of [[a, m + 2], [m, b]] as const) e.line(s + y * K, y, t + (y - 0.6) * K, y - 0.6, mix(0xffd595, 0xfff3d6, clamp01(near2 * 0.8 + (e.rnd() - 0.5) * 0.3)), { w: 2.3 - Math.max(0, 8 - rim) * 0.1, shadow: 0, gloss: 0.15, twist: 0.1 });
     }
   }
 };
@@ -1682,8 +1733,15 @@ export const STORY_RECIPES: Record<string, Recipe> = {
   'story/note_open': noteOpen,
   'story/heartpatch': heartPatch,
   'story/heartpatch_loose': heartLoose,
-  'story/phone': (e) => { phoneBody(e); placed(e, phoneWheel, ...PHONE.dial); fingerStop(e); cradle(e); placed(e, phoneHandset, ...PHONE.handset); },
-  // ...and in pieces, for a dial that turns: body, wheel (at PHONE.dial, pivot at its centre), stop, handset (at PHONE.handset)
+  'story/phone': (e) => {
+    phoneBody(e);
+    e.chain(PHONE.cord(0, 0, 0), (x, y) => mix(0x8a6748, 0x57402f, 0.5 + 0.5 * Math.sin(x * 0.4 + y * 0.5)), 7, { w: 2.9, shadow: 0.6 });
+    placed(e, phoneWheel, ...PHONE.dial);
+    fingerStop(e);
+    cradle(e);
+    placed(e, phoneHandset, ...PHONE.handset);
+  },
+  // ...and in pieces, to be worked: body, wheel (at PHONE.dial, pivot at its centre), stop, handset (at PHONE.handset). The cord is yours to draw: PHONE.cord.
   'story/phone_body': (e) => { phoneBody(e); cradle(e); },
   'story/phone_wheel': phoneWheel,
   'story/phone_stop': fingerStop,
@@ -1705,12 +1763,13 @@ export const NELL_ART: ArtPack = { extra: { ...NELL_RECIPES, ...STORY_RECIPES } 
 const WARM = { glow: 0.2, r: 1.03, g: 0.985, b: 0.95 };
 /**
  * Draws the hand at the rig's origin, which is the working point. She is never quite still: a slow breath comes down the arm, there is a very
- * fine tremor, and finger and thumb roll what they hold. `press` (0..1) leans her weight on it; a pinch takes -1..0 as well, which parts finger and thumb.
+ * fine tremor, and finger and thumb roll what they hold. `press` (0..1) leans her weight on it; a pinch and a grip take -1..0 as well, which opens them.
+ * `hold` draws whatever is in the hand that is not hers to bring: it is called between the palm and the fingers.
  */
-export const nellHand = (g: Rig, name: NellPose, t: number, press: number): void => {
+export const nellHand = (g: Rig, name: NellPose, t: number, press: number, hold?: () => void): void => {
   const h = hand(name), q = HOLDS[name], o = seen(h.k.o), wx = o[0] * U, wy = o[1] * U, arm = Math.atan2(h.k.A[1], h.k.A[0]);
   const p = clamp01(press), breath = Math.sin(t * 1.15), tremor = (Math.sin(t * 9.7) + Math.sin(t * 13.3 + 1)) * 0.5 * (0.55 + 0.45 * Math.sin(t * 0.83));
-  const lean = 0.007 * breath + 0.0016 * tremor + p * 0.045, dip = p * 5 + breath * 0.8;
+  const firm = name === 'grip' ? 0.25 : 1, lean = (0.007 * breath + 0.0016 * tremor + p * 0.045) * firm, dip = (p * 5 + breath * 0.8) * firm;
   const C = Math.cos(lean), N = Math.sin(lean), dx = -Math.cos(arm) * dip, dy = -Math.sin(arm) * dip;
   /** Turns a part by `d` about (hx, hy), then leans it with everything else. `held` parts stay on the working point. */
   const put = (part: string, x: number, y: number, d: number, hx: number, hy: number, k: number, held: boolean, cast: number, skinny = false): void => {
@@ -1721,11 +1780,12 @@ export const nellHand = (g: Rig, name: NellPose, t: number, press: number): void
     const a = cast * (1 - p * 0.35), ca = Math.cos(a), sa = Math.sin(a), sx = (px * ca - py * sa + cast * 34) * g.flip * g.s, sy = (px * sa + py * ca + cast * 48) * g.s, cr = Math.cos(g.rot), sr = Math.sin(g.rot);
     g.b.shadow(part, g.x + sx * cr - sy * sr, g.y + sx * sr + sy * cr, { rot: g.rot + (r + a) * g.flip, sx: g.flip * g.s * k, sy: g.s * k, a: g.base.a ?? 1 }, 0.17, 2.8);
   };
-  const rub = Math.sin(t * 0.9) * 0.5 + Math.sin(t * 2.3) * 0.3, open = name === 'pinch' ? clamp01(-press) : 0;
+  const rub = Math.sin(t * 0.9) * 0.5 + Math.sin(t * 2.3) * 0.3, open = name === 'pinch' || name === 'grip' ? clamp01(-press) : 0;
   /** How far a free finger turns, in radians. */
   const bend = (id: number): number => {
     if (name === 'flat') return [0, -0.034, -0.006, 0.02, 0.05, 0][id]! * p + 0.005 * Math.sin(t * 1.15 + id * 0.7);
     if (name === 'point') return 0.02 * p + 0.004 * rub;
+    if (name === 'grip') return (2.5 - id) * 0.03 * open + 0.004 * Math.sin(t * 1.3 + id);
     if (id === 2) return 0.03 * p + 0.006 * Math.sin(t * 1.4);
     return id === 5 ? -0.012 * rub - 0.02 * p - 0.15 * open : 0.012 * rub + 0.03 * p + 0.13 * open;
   };
@@ -1734,17 +1794,18 @@ export const nellHand = (g: Rig, name: NellPose, t: number, press: number): void
     const fingers = (under: boolean): void => {
       for (const [id, j, u, low] of q.free) if (!!low === under) {
         const J = h.k.digit[id - 1]!.j[j]!, c = seen(step(J.p, J.d, u + 0.25));
-        put(`nell/${name}.${DIGIT[id]}`, 0, 0, bend(id), c[0] * U, c[1] * U, 1, false, cast, true);
+        // a grip opens by drawing the fingers up off the bar, the first one first
+        const up = name === 'grip' ? -14 * smoothstep(0, 1, open * 1.45 - (id - 1) * 0.15) + p * 2.5 : 0;
+        put(`nell/${name}.${DIGIT[id]}`, J.d[0] * up, J.d[1] * up + up * 0.4, bend(id), c[0] * U, c[1] * U, 1, false, cast, true);
       }
     };
     fingers(true);
+    if (cast <= 0) hold?.();
     if (q.draw) put(`nell/${name}.tool`, 0, 0, 0.006 * rub, 0, 0, 1, true, cast);
     if (name === 'needle') put('nell/needle.thread', NEEDLE_EYE[0], NEEDLE_EYE[1], 0.05 * Math.sin(t * 1.3) + 0.02 * Math.sin(t * 2.9), NEEDLE_EYE[0], NEEDLE_EYE[1], 1, true, cast);
     fingers(false);
-    put('nell/arm', wx, wy, arm - 0.6 * lean - 0.03 * p, wx, wy, near(h.k.o) / 1.0, false, cast);
+    put('nell/arm', wx, wy, arm - 0.6 * lean - 0.03 * p, wx, wy, near(h.k.o), false, cast);
   };
   for (const cast of [0.05, 0.085, 0.12]) all(cast);
   all(0);
 };
-
-void Kind.Thread; void [noise2];

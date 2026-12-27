@@ -89,6 +89,8 @@ export class WorldView {
   /** Extra lights. */
   lamps: ((r: Renderer, t: number) => void) | null = null;
   threadColor: Rgb = RED;
+  /** Draws the thread with a contrasting edge. */
+  outline = false;
   threadGlow = 0;
   /** Shows where the next lunge would go and what figure it would finish. */
   aimLine = true;
@@ -822,6 +824,8 @@ export class WorldView {
   private emit(rb: Ribbons, hw: number, col: Rgb, glow: number): void {
     if (this.bn < 2) return;
     rb.strandShadow(this.buf, this.bn, hw, 4, 11, 0.34);
+    // A pale edge, for anyone to whom red on green is no use at all.
+    if (this.outline) rb.strand(this.buf, this.bn, hw + 1.7, this.pale ? 0x2a1822 : 0xfff6e4, 1, 0.06);
     rb.strand(this.buf, this.bn, hw, col, 1, glow);
     this.bn = 0;
   }

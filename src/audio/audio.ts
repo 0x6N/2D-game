@@ -168,7 +168,9 @@ export class Audio {
   }
 
   /** Warm the cache for a cue that will be needed soon. */
+  private next: string | null = null;
   prepare(name: string): void {
+    this.next = name;
     void this.ready?.then(() => {
       const m = this.manifest[name];
       if (m) for (const s of m.stems) void this.decode(`${name}.${s}.mp3`);
@@ -188,8 +190,9 @@ export class Audio {
       for (const s of old.src) s.stop(c.currentTime + fade * 1.6);
       this.playing = null;
     }
-    // Keep memory in check: remember only this cue and the last one.
-    for (const k of [...this.buffers.keys()]) if (k.endsWith('.mp3') && !k.startsWith(`${name}.`) && !(old && k.startsWith(`${old.name}.`)) && this.buffers.size > 14) this.buffers.delete(k);
+    // A decoded cue is some 25 MB a stem: keep only this one, the last one, whatever is expected next, and the stingers.
+    const keep = new Set([name, old?.name, this.next]);
+    for (const k of [...this.buffers.keys()]) if (k.endsWith('.mp3') && !k.startsWith('sting_') && !keep.has(k.slice(0, k.indexOf('.')))) this.buffers.delete(k);
     if (!info || !name) return;
     const out = c.createGain(), t0 = c.currentTime + 0.06;
     out.gain.setValueAtTime(0.0001, t0);

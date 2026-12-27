@@ -41,7 +41,8 @@ export interface RoomOpts {
   /** Title card shown at the start of a boss. */
   card?: string;
   lines?: string[];
-  hanging?: number[] | null;
+  /** Seconds of fighting already done tonight, for the timer. */
+  since?: number;
   /** Lets a special place draw on its own floor, over everybody's heads, and light itself. */
   dress?: (v: WorldView, w: World) => void;
   /** One Pull: counted strokes, no danger, and leave to give up. */
@@ -87,6 +88,7 @@ export class RoomScene implements Scene {
     this.view = new WorldView(app.r, world, o.palette, o.seed);
     this.view.shakeScale = app.settings.shake;
     this.view.aimLine = app.settings.aimLine;
+    this.view.outline = app.settings.outline;
     this.view.known = o.known ?? null;
     o.dress?.(this.view, world);
     this.hud = new Hud(app.ui, o.buttons);
@@ -129,6 +131,11 @@ export class RoomScene implements Scene {
 
   update(dt: number): void {
     const w = this.world, app = this.app, live = !this.paused && !app.ui.modal;
+    // Settings can change in the middle of a fight.
+    this.view.shakeScale = app.settings.shake;
+    this.view.aimLine = app.settings.aimLine;
+    this.view.outline = app.settings.outline;
+    this.hud.timer = app.settings.showTimer;
     if (live && app.input.take('quilt') && !this.done && w.player.state !== 'dead') this.o.onPatches?.();
     if (live) {
       app.hands(this.inp, w);
@@ -155,7 +162,7 @@ export class RoomScene implements Scene {
       this.coach?.update(w, w.events, dt);
       this.labels?.update(w, dt);
       w.events.length = 0;
-      this.hud.update(w, this.time);
+      this.hud.update(w, this.time, (this.o.since ?? 0) + this.time);
       if (this.card) {
         this.cardT += dt;
         if (this.cardT > 2.5) {

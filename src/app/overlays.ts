@@ -143,6 +143,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0): void =
       slider(app, 'Screen shake', () => s.shake, (v) => (s.shake = v), 1.5),
       slider(app, 'Flashes', () => s.flash, (v) => (s.flash = v)),
       choice(app, 'Text size', [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']] as const, () => s.textScale, (v) => (s.textScale = v)),
+      choice(app, 'Outline the thread', ONOFF, () => s.outline, (v) => (s.outline = v), 'A pale edge, for when red on green is no use'),
       choice(app, 'Calm motion', ONOFF, () => s.calm, (v) => (s.calm = v), 'Fewer bounces, no typing effect'),
       choice(app, 'Show a timer', ONOFF, () => s.showTimer, (v) => (s.showTimer = v)),
       h('div', { class: 'opt' }, h('span', { class: 'grow' }, 'Full screen'), app.ui.button('Toggle', () => {

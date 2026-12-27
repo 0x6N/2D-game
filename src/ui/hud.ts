@@ -3,6 +3,8 @@ import { h, type UI } from './kit.ts';
 import { buttonIcon, heartIcon, mendedIcon, pinIcon, shieldIcon, tearIcon } from './icons.ts';
 import type { World } from '../sim/world.ts';
 
+const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
 export class Hud {
   readonly el: HTMLElement;
   private hearts: HTMLElement;
@@ -15,6 +17,7 @@ export class Hud {
   private bossbar = h('div', { class: 'bossbar' });
   private clock = h('div', { class: 'runclock' });
   private lastPocket = '';
+  private lastClock = '';
   private bossShown = -1;
   notions: (() => { id: string; name: string; icon: (e: import('../art/emb.ts').Emb) => void }[]) | null = null;
   timer = false;
@@ -34,14 +37,16 @@ export class Hud {
     ui.root.append(this.el);
   }
 
-  update(w: World, time = 0): void {
+  /** `time` in this square, and `night` in all of them so far, in seconds of fighting. */
+  update(w: World, time = 0, night = 0): void {
     const p = w.player, l = this.last, max = w.stats.maxHp;
     const nn = this.notions?.() ?? [], key = nn.map((n) => n.id).join(',');
     if (key !== this.lastPocket) {
       this.lastPocket = key;
       this.pocket.replaceChildren(...nn.map((n, i) => h('div', { class: `notion ${i === 0 ? 'first' : ''}`, title: n.name }, this.ui.icon(`notion.${n.id}`, n.icon))));
     }
-    if (this.timer) this.clock.textContent = `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`;
+    const clock = this.timer ? `${mmss(time)}   ${mmss(night)}` : '';
+    if (clock !== this.lastClock) this.clock.textContent = this.lastClock = clock;
     if (w.boss) {
       const k = Math.max(0, w.boss.hp / w.boss.max);
       if (this.bossShown < 0) {
