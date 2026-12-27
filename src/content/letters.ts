@@ -308,7 +308,7 @@ const shadowed = (w: World, spec: RoomSpec): void => {
 export const LETTERS: readonly Letter[] = [
   { id: 'holes', map: 'There are holes in it where your stitches were. Very small ones, and neat' },
   { id: 'pins', map: 'There are pins in it tonight, in rows. Somebody has been *reading* it', after: 'She has left her pins in it, in rows, where you can reach them', name: 'Her pins', about: 'She has been over it a line at a time. Your thread turns round every one of them, and a lunge comes back.', room: pinned },
-  { id: 'left', map: 'She has left some of it in. One in every part, with a small question mark', name: 'Left in', about: 'Four of last night\'s squares are still where you sewed them, and their patches are still working.', quilt: leftIn },
+  { id: 'left', map: 'She has left some of it in. One in every part, with a small question mark', name: 'Left in', about: 'Four squares of the last one you finished are still where you sewed them, and their patches are still working.', quilt: leftIn },
   {
     id: 'crossed', map: 'She has crossed out a whole row, in every part of it. Quite *firmly*', after: 'She has crossed out a row in every part of it. It was getting too easy', name: 'Crossed out', about: crossedOut.text,
     quilt: (run) => {

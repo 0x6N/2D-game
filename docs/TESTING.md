@@ -29,7 +29,7 @@ Real input works: `page.mouse.move/down/up/click`, `page.keyboard.press`. `windo
 | `window.autopilot('player')` | A bot plays every fight: novice, average, skilled, expert, newcomer, player, veteran, careless; `''` to stop |
 | `window.game.meta`, `window.app.run`, `window.app.scene` | What the box remembers, tonight, and what is on |
 
-A fresh browser context is a first-time player. `tools/uitest.mjs` presses every kind of button there is (`ONLY=pad,help` for some of it), and `tools/campaign.mjs` plays the whole story from the title to
+A fresh browser context is a first-time player. `tools/uitest.mjs` presses every kind of button there is (`ONLY=pad,help` for some of it; `answers` sets out on each of the six nights of the story in turn, `endless` on the one that does not get light), and `tools/campaign.mjs` plays the whole story from the title to
 the epilogue by itself, looking for anything that is stuck, empty or cut off.
 
 ## Pictures of one thing
@@ -40,7 +40,7 @@ the epilogue by itself, looking for anything that is stuck, empty or cut off.
 
 ## Measuring
 
-    node tools/run.mjs tools/night.ts 8 player 0          # whole nights: how far, what kills, how long rooms take. PRESS=, STRAIN=, MERCY=, PAR= '{"grow":1.17}' to try settings; LEAN=1 for one way of saying it, PACK=1 with a cloth packed, as anybody does from the third night on
+    node tools/run.mjs tools/night.ts 8 player 0          # whole nights: how far, what kills, how long rooms take. PRESS=, STRAIN=, MERCY=, PAR= '{"grow":1.17}' to try settings; LETTER=0..5 for a night of the story (what Nell has done to the quilt: src/content/letters.ts); LEAN=1 for one way of saying it, PACK=1 with a cloth packed, as anybody does from the third night on
     node tools/run.mjs tools/pressure.ts 6                # how hard ordinary rooms press, by depth
     node tools/run.mjs tools/gates.ts 3,9 6 average       # rooms, with exploit bots (masher, poker, pinger)
     node tools/run.mjs tools/boss.ts smother 10           # one boss

@@ -22,7 +22,7 @@ export default async (page, api) => {
         const a = window.app;
         for (let t = 0, i = 0; t < sec; t += dt, i++) {
           const v = a.scene?.view;
-          if (v && !v.thrifty) {
+          if (v?.frame && !v.thrifty) {
             const f = v.frame.bind(v);
             v.thrifty = true;
             let k = 0;
@@ -249,7 +249,7 @@ export default async (page, api) => {
     // Story: go through letters and labels if there are any, sit down when asked, and otherwise let it happen.
     await page.evaluate(() => {
       const a = window.app, sc = a.scene, w = sc.w, p = w?.player;
-      const live = (sc.free ?? false) && w ? w.props.filter((q) => (q.def.id === 'story-letter' || q.def.id === 'story-tag') && !q.dead && !q.strung && !q.n.sewn && !q.n.due) : [];
+      const live = (sc.free ?? false) && w?.props ? w.props.filter((q) => (q.def.id === 'story-letter' || q.def.id === 'story-tag') && !q.dead && !q.strung && !q.n.sewn && !q.n.due) : [];
       if (live.length) {
         const q = live.sort((x, y) => Math.hypot(x.x - p.x, x.y - p.y) - Math.hypot(y.x - p.x, y.y - p.y))[0];
         if (w.thread.beads.length >= 4) window.act('pull');
