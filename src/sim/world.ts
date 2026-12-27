@@ -1097,7 +1097,7 @@ export class World {
     if (set) patterns.push(set);
     if (shape) patterns.push({ id: shape.id, rank: shape.rank, mult: shape.mult });
     if (beads >= 5 && th.sealing()) patterns.push({ id: 'whipstitch', rank: 1, mult: 0 });
-    const t: Tally = { chips, mult: 1 + st.mult + st.perBead * Math.max(0, beads - 1 - shots * 0.6), final: st.final, total: 0, patterns, shape, set, crossings: th.crossings, beads, kinds, ringed };
+    const t: Tally = { chips, mult: 1 + st.mult + st.perBead * Math.max(0, beads - 1 - shots * 0.6), final: st.final, total: 0, patterns, shape, set, crossings: th.crossings, beads, kinds, ringed, thread: th };
     for (const q of patterns) t.mult += q.mult;
     for (const h of this.hooks) h.tally?.(this, t);
     t.total = beads > 0 ? Math.max(1, Math.round(t.chips * t.mult * t.final)) : 0;

@@ -41,7 +41,7 @@ export type SimEvent =
   | { e: 'spawn'; ent: Ent; x: number; y: number; tear: number }
   | { e: 'tearOpen'; ent: Ent }
   | { e: 'tearHit'; ent: Ent; amount: number; left: number }
-  | { e: 'mend'; ent: Ent; x: number; y: number; clean: boolean; sewn: number; last: boolean; swatch: boolean }
+  | { e: 'mend'; ent: Ent; x: number; y: number; clean: boolean; sewn: number; last: boolean; swatch?: boolean }
   | { e: 'shot'; x: number; y: number; kind: string }
   | { e: 'shotEnd'; x: number; y: number; kind: string; vx: number; vy: number }
   | { e: 'chalk'; x: number; y: number }

@@ -54,6 +54,8 @@ export interface Tally {
   kinds: Record<Material, number>;
   /** Beads caught by closing a loop round them. */
   ringed: number;
+  /** The thread being counted: usually the live one, but shadows of old threads are counted too. */
+  thread: Thread;
 }
 
 export type AnchorKind = 'ent' | 'tear' | 'tack';

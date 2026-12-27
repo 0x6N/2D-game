@@ -14,7 +14,7 @@ export const BINDINGS: BindingDef[] = [
   { id: 'bias', name: 'Bias Binding', text: 'Corners count as touching: patches match across the diagonal too.', hooks: () => ({}) },
   { id: 'interfacing', name: 'Interfacing', text: '+2 stuffing, and two back now.', take: (r) => { r.hpMax += 2; r.hp = Math.min(r.hpMax, r.hp + 2); } },
   { id: 'long-reel', name: 'The Long Reel', text: 'Your thread holds 3 more strokes.', hooks: () => ({ stats: (s) => void (s.spool += 3) }) },
-  { id: 'hem-weights', name: 'Hem Weights', text: 'Everything you string is worth 3 more. You walk a little slower.', hooks: () => ({ tally: (w, t) => void (t.chips += w.thread.beads.length * 3), stats: (s) => void (s.speed *= 0.88) }) },
+  { id: 'hem-weights', name: 'Hem Weights', text: 'Everything you string is worth 3 more. You walk a little slower.', hooks: () => ({ tally: (_w, t) => void (t.chips += t.beads * 3), stats: (s) => void (s.speed *= 0.88) }) },
   { id: 'pin-tuck', name: 'Pin Tucks', text: 'One more pin, and they all come back twice as fast.', hooks: () => ({ stats: (s) => { s.pins += 1; s.pinRegen *= 0.5; } }) },
   { id: 'french-seam', name: 'French Seam', text: 'The first hit in every square costs nothing and does not break your thread.', hooks: () => { let used = false; return { roomStart: () => void (used = false), hurt: (_w, h) => { if (!used) { used = true; h.cancel = true; } } }; } },
   { id: 'overlock', name: 'Overlocker', text: 'A pull with any figure in it is never worth less than 40. (It grows as the night does.)', hooks: () => ({ tally: (w, t) => { const floor = 40 * w.hpScale, v = t.chips * t.mult * t.final; if (t.shape && v < floor && v > 0) t.final *= floor / v; } }) },

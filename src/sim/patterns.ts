@@ -61,7 +61,7 @@ export interface Stroke {
   /** New things pierced during this lunge. */
   hits: number;
   /** Went through at least one new body, so it draws. Stays true if that body dies. */
-  loaded: boolean;
+  loaded?: boolean;
   /** Corner points between start and end, for needles that bend: [x,y,...]. Usually empty. */
   mid: number[];
 }

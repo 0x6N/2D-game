@@ -20,8 +20,8 @@ export const STARTER: PatchDef[] = [
   {
     id: 'apron', name: 'Apron Pockets', fabric: 'cotton', rarity: 'plain',
     text: 'The first thing on every thread is worth 4 more.', matched: 'So is the last.',
-    make: (c) => ({ tally: (w, t) => {
-      const b = w.thread.beads;
+    make: (c) => ({ tally: (_w, t) => {
+      const b = t.thread.beads;
       if (b.length) t.chips += 4 * c.lv;
       if (c.matched && b.length > 1) t.chips += 4 * c.lv;
     } }),
@@ -40,8 +40,8 @@ export const STARTER: PatchDef[] = [
   {
     id: 'rivets', name: 'Copper Rivets', fabric: 'denim', rarity: 'plain',
     text: 'Reels and buttons on your thread are worth 8 more each.', matched: 'And +0.4 multiplier each.',
-    make: (c) => ({ tally: (w, t) => {
-      for (const b of w.thread.beads) if (b.ent.etype === 'prop') {
+    make: (c) => ({ tally: (_w, t) => {
+      for (const b of t.thread.beads) if (b.ent.etype === 'prop') {
         t.chips += 8 * c.lv;
         if (c.matched) t.mult += 0.4 * c.lv;
       }
@@ -119,9 +119,9 @@ export const STARTER: PatchDef[] = [
   {
     id: 'openwork', name: 'Openwork', fabric: 'lace', rarity: 'plain',
     text: 'Shots you string are worth 5 more each.', matched: 'And count as a creature of their own kind.',
-    make: (c) => ({ tally: (w, t) => {
+    make: (c) => ({ tally: (_w, t) => {
       let n = 0;
-      for (const b of w.thread.beads) if (b.ent.etype === 'shot') n++;
+      for (const b of t.thread.beads) if (b.ent.etype === 'shot') n++;
       t.chips += n * 5 * c.lv;
       if (c.matched && n > 0) t.mult += 0.3 * c.lv;
     } }),
@@ -129,9 +129,9 @@ export const STARTER: PatchDef[] = [
   {
     id: 'picot', name: 'Picot Edge', fabric: 'lace', rarity: 'plain',
     text: 'Every eyelet your thread is laced through is worth 2.', matched: 'And +0.08 multiplier.',
-    make: (c) => ({ tally: (w, t) => {
-      const n = w.thread.laces.length;
-      if (w.thread.beads.length) t.chips += n * 2 * c.lv;
+    make: (c) => ({ tally: (_w, t) => {
+      const n = t.thread.laces.length;
+      if (t.thread.beads.length) t.chips += n * 2 * c.lv;
       if (c.matched) t.mult += n * 0.08 * c.lv;
     } }),
   },

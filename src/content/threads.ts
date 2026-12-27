@@ -34,7 +34,7 @@ export const THREADS: ThreadDef[] = [
   {
     id: 'fuse', name: 'Fuse Cord', color: 0xf08a3c, glow: 0.2, text: 'Off a firework that was never let off.', how: 'The longer the thread, the bigger the bang: +7% for every hundred paces of it. Tears and tough things along the line are scorched.',
     hooks: () => ({
-      tally: (w, t) => void (t.final *= 1 + (lengthOf(w.thread) / 100) * 0.07),
+      tally: (_w, t) => void (t.final *= 1 + (lengthOf(t.thread) / 100) * 0.07),
       pull: (w, c, th) => {
         const hot = c.total * 0.3;
         for (const t of w.tears) if (t.open && !t.dead && !t.mending && c.anchor.ent !== t && th.touching(t.x, t.y, t.len * 0.5 + 10, w.t + 9, 0)) w.strain(t, Math.round(Math.min(t.strain - 1, hot)));
@@ -46,14 +46,14 @@ export const THREADS: ThreadDef[] = [
   {
     id: 'copper', name: 'Copper Wire', color: 0xe08a4a, glow: 0.12, text: 'From the inside of the wireless.', how: 'Things strung close together spark: +0.12 multiplier for each close pair, up to ten. When you pull, the sparks jump to whatever is near.',
     hooks: () => {
-      const pairs = (w: World): number => {
-        const b = w.thread.beads;
+      const pairs = (th: Thread): number => {
+        const b = th.beads;
         let n = 0;
         for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) if (Math.hypot(b[i]!.ent.x - b[j]!.ent.x, b[i]!.ent.y - b[j]!.ent.y) < 120) n++;
         return Math.min(10, n);
       };
       return {
-        tally: (w, t) => void (t.mult += pairs(w) * 0.12),
+        tally: (_w, t) => void (t.mult += pairs(t.thread) * 0.12),
         pull: (w, c, th) => {
           let z = 0;
           for (const b of th.beads) for (const e of w.enemies) {
