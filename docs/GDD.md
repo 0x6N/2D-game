@@ -79,7 +79,7 @@ Three lunges into a star, the two that are left are chalked in from where she st
 **WHIPSTITCH**: every eyelet laced in one thread, 5+ strung, finishing on the tear: a third as much again, and none of it springs back.
 **The sum.** Under the figure's name goes what it was all worth, times what (*142 x 16.3*), adding up while the thread winds in; the patches that put something in hop along the hem and say how much. The last pull and the best
 tonight are written out in full under Tab (`src/sim/sum.ts`), and each patch says how much of every pull has been its doing.
-**Swatches**: one tear a room has a figure pinned beside it. Close it with that figure for half as much again, and the mend counts as quick. From the theatre up its card is hemmed in red, and it feels only half of anything else.
+**Swatches**: one tear a room has a figure pinned beside it. Close it with that figure *anywhere on the thread*, best of them or not, for half as much again, and the mend counts as quick. (The aiming line goes gold for a lunge that would make it.) From the theatre up its card is hemmed in red, and it feels only half of anything else.
 **Pearl pins** stand in some rooms: a lunge through one comes back, and it bends the thread, but it is not a body.
 **Pattern Slips** found in the night raise a figure or set (+50% each).
 

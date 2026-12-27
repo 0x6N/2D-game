@@ -2,6 +2,10 @@
 
 *A whole game set inside a quilt that comes undone every night.*
 
+![A thread with five things on it is pulled tight, a tear in the cloth is sewn shut with them, and the colour comes back into the Harbour](docs/pictures/play.webp)
+
+**[Play it in the browser](https://claude.ai/artifact/RgoZbaTXCjYTbPvyZdTzZa)**. There is nothing to install. (The page belongs to whoever made it, and opens for others once they have shared it. Until then, [run it from here](#running-it-from-here).)
+
 You are Pocket: a rag doll, one black eye, one blue. By day you live in a sewing box with a pompous pincushion, a retired thimble and a very large cat.
 By night you climb into the quilt over the back of the chair and sew it back together, because somebody has to, and because it is supposed to be sent to someone, one day.
 
@@ -13,10 +17,22 @@ flies to the last thing you went through. End on a rip in the cloth, and the rip
 * The *map is your build*. Every square you mend lends you its patch until morning, and patches work harder beside their own cloth. Route planning is deck building.
 * Four places, four things that were once said in an argument, a hand at the top of the quilt that undoes it all at sunrise, and a reason.
 
+<p>
+<img src="docs/pictures/garden.webp" width="49%" alt="The Garden, half of it mended and in colour, half still grey. Whipstitch, it says, in red letters">
+<img src="docs/pictures/map.webp" width="49%" alt="The quilt as a map: squares of cloth with a patch on each, the hour, and a card for the square being pointed at">
+<img src="docs/pictures/theatre.webp" width="49%" alt="The Theatre, under a spotlight, with a cross stitch being drawn round a reel">
+<img src="docs/pictures/kitchen.webp" width="49%" alt="The Kitchen in winter, with the word FINE strung on a thread three times">
+<img src="docs/pictures/box.webp" width="49%" alt="The sewing box by day: a pincushion, a reel, a thimble, a tape measure, a burnt match, and a cat">
+<img src="docs/pictures/tea.webp" width="49%" alt="Tea: Pocket in a cup the size of a bath, with her boots off">
+</p>
+
 It is a complete action roguelite with a beginning, a middle and an end: about ten hours to the last telephone call, and a good deal to do after that.
 
-Seven needles, eight threads, ninety-six patches and thirteen bindings to build a night from; a hundred and twenty small embroidered things to bring back; eight neighbours with some four hundred and fifty conversations between them;
-a puzzle book, a shared quilt every day, a night that never gets light, and ten loose threads for people who thought it was easy.
+* **To build a night from:** seven needles, eight threads, ninety-six patches, thirteen bindings, twelve pins and ten notions. Whatever a pull was worth, a page will tell you who put in what.
+* **To meet:** fifty-two creatures in four places, a dozen things a square can have wrong with it, and four bosses who can each say their one sentence in three different ways.
+* **To find:** a hundred and twenty small embroidered memories, thirty-two keepsakes with three things to be done about each, eighty-four buttons, eighteen coats.
+* **To talk to:** eight neighbours, with some four hundred and sixty conversations between them, about what you did last night among other things.
+* **For afterwards:** a puzzle book, a shared quilt every day, a night that never gets light, a chart with a cross to be sewn for every needle and every thread, and ten loose threads for people who thought it was easy.
 
 ## Playing
 
