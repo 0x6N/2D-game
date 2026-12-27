@@ -16,8 +16,8 @@ interface Lesson {
   done: (e: SimEvent, w: World, c: Coach) => boolean;
   /** Gives up after this many seconds on screen. */
   max?: number;
-  /** Something has just happened that makes no sense without it: said at once, over whatever else was being said. */
-  now?: true;
+  /** Something has just happened that makes no sense without it: said at once, over whatever else was being said. 'first': even over another of those. */
+  now?: true | 'first';
   /** Can be said while something is holding a seam. Nothing else is: there is enough going on. */
   seam?: true;
   /** Only learnt once it has been said: what shows that it has been understood also happens to people who have not. */
@@ -47,7 +47,7 @@ export const LESSONS: Lesson[] = [
   // (It lies there for less than two seconds. It cannot wait until somebody else has finished.)
   // Before anything else is said about anything: it is lying across the first square, and there is nothing else like it.
   { id: 'hanging', from: 0, now: true, when: (w) => w.t > 1.2 && w.ghosts.some((g) => g.kind === 'hanging' && g.t > 0 && g.th.strokes.some((s) => inSight(w, { x: s.x1, y: s.y1 }))), text: () => 'That is *your thread*, still hanging where you fell last night. Go through it, and it pulls itself', done: (e) => e.e === 'thread' && !!e.old, max: 8 },
-  { id: 'hurt', seam: true, from: 0, now: true, said: true, when: (w) => w.fallen !== null,
+  { id: 'hurt', seam: true, from: 0, now: 'first', said: true, when: (w) => w.fallen !== null,
     // And this once it waits until that has been read.
     begin: (w) => {
       if (w.fallen) [w.fallen.t, w.fallen.dur] = [w.fallen.t + 4, w.fallen.dur + 4];
@@ -126,6 +126,17 @@ export class Coach {
     if (!this.learned.includes(id)) this.learned.push(id);
   }
 
+  /** On a strip that is as wide as the words are, and not as wide as they might have been. (A line that breaks in two leaves its box at full stretch.) */
+  private write(text: string): void {
+    const el = this.el;
+    el.style.width = '';
+    el.replaceChildren(...rich(text));
+    const all = document.createRange();
+    all.selectNodeContents(el);
+    const w = all.getBoundingClientRect().width, s = getComputedStyle(el), pad = parseFloat(s.paddingLeft) + parseFloat(s.paddingRight);
+    if (w > 0 && w + pad + 2 < el.offsetWidth) el.style.width = `${Math.ceil(w + pad + 2)}px`;
+  }
+
   /** How much of what is written in the world would be underneath, if it stood up there (or down here). */
   private hides(high: boolean, words: readonly { x: number; y: number; w: number; h: number }[]): number {
     const [y0, y1] = high ? [0.47, 0.6] : [0.73, 0.86], W = window.innerWidth, H = window.innerHeight;
@@ -151,7 +162,7 @@ export class Coach {
     this.beside = events.some((e) => e.e === 'pull' && e.mine && e.anchor !== 'tear' && w.tears.some((t) => t.open && !t.dead && inSight(w, t) && e.total >= t.strain)) ? 0.8 : Math.max(0, this.beside - dt);
     this.held = events.some((e) => e.e === 'held' && !!(e.ent as Tear).warden && !(e.ent as Tear).warden!.dead) ? 0.6 : Math.max(0, this.held - dt);
     const may = (l: Lesson): boolean => !this.knows(l.id) && !this.fresh.has(l.id) && l.from <= this.rooms && (!w.boss || !!l.seam || !!l.now) && l.when(w, this);
-    const now = this.cur?.l.now ? undefined : LESSONS.find((l) => l.now && may(l));
+    const now = LESSONS.find((l) => l.now && l !== this.cur?.l && (!this.cur?.l.now || (l.now === 'first' && this.cur.l.now !== 'first')) && may(l));
     // Not over her head: there are two places for it. It takes the free one, and gets up and goes to the other at most once, if she has come to stand in it.
     const [sx, sy] = this.app.toScreen(p.x, p.y), at = sy / window.innerHeight, high = this.el.classList.contains('high');
     this.under = Math.abs(sx / window.innerWidth - 0.5) < 0.24 && (high ? at > 0.47 && at < 0.65 : at > 0.74) ? this.under + dt : 0;
@@ -179,7 +190,7 @@ export class Coach {
       // Put the mouse down and picked up a pad? Then so does this.
       if (this.cur.hands !== this.app.input.hands) {
         this.cur.hands = this.app.input.hands;
-        this.el.replaceChildren(...rich(this.cur.l.text(this.key)));
+        this.write(this.cur.l.text(this.key));
       }
       const over = !!now || (this.knows(this.cur.l.id) && this.cur.t > this.cur.read) || this.cur.t > (this.cur.l.max ?? 40) || w.cleared || p.state === 'dead';
       if (over) {
@@ -201,7 +212,7 @@ export class Coach {
       l.begin?.(w);
       this.cur = { l, t: 0, read: clamp(0.4 + long * 0.13, 0.8, 3.2), hands: this.app.input.hands };
       if (l.max) this.fresh.add(l.id);
-      this.el.replaceChildren(...rich(l.text(this.key)));
+      this.write(l.text(this.key));
       const up = this.el.classList.contains('high');
       if (this.hides(up, words) > this.hides(!up, words) + 4) this.el.classList.toggle('high', !up);
       this.el.classList.add('rise');
