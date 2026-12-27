@@ -353,7 +353,7 @@ export class Night {
   private common(w: World) {
     const th = threadById(this.run.thread);
     return {
-      buttons: this.run.buttons, onPause: () => this.onPause(), onPatches: (figures) => this.onPatches(figures), onEvents: this.watch, thread: { color: th.color, glow: th.glow },
+      buttons: this.run.buttons, onPause: () => this.onPause(), onPatches: (figures?: boolean) => this.onPatches(figures), onEvents: this.watch, thread: { color: th.color, glow: th.glow },
       notions: () => this.run.notions.map((n) => notionById(n)!).filter(Boolean),
       coach: { learned: this.meta.learned, rooms: this.meta.totals.mended + this.run.stats.mended },
       since: this.run.stats.time,

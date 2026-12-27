@@ -495,8 +495,9 @@ test('what she answered: the quilt', () => {
     for (const q of old.squares) if (q.patch) Object.assign(q, { state: 'mended', stitch: [0.1, 0.1, 0.9, 0.9] });
     const last = { squares: old.squares.filter((q) => q.state === 'mended').map((q) => ({ c: q.c, r: q.r, f: q.fabric, p: q.patch, m: q.memory, s: q.stitch })) };
     for (const kept of [last, null]) {
-      const r = newRun({ seed: seed * 7919, night: 9, letter: 2 }, src);
+      const r = newRun({ seed: seed * 7919, night: 9, letter: 2 }, src), quiet = (): string => [0, 1, 2, 3].map((b) => r.squares.filter((q) => bandOf(q.r) === b && q.type !== 'patch').map((q) => q.type).sort().join()).join('|'), was = quiet();
       letterOf(r)!.quilt!(r, kept, src);
+      check(quiet() === was, `seed ${seed}: with as much tea in every part as there would have been (${was}, then ${quiet()})`);
       const left = r.squares.filter((q) => q.left);
       check(left.length === 4 && [0, 1, 2, 3].every((b) => left.filter((q) => bandOf(q.r) === b).length === 1), `seed ${seed}: one in every part (${left.map((q) => q.r)})`);
       check(left.every((q) => q.state === 'mended' && q.patch !== null && q.type === 'patch' && q.r % 3 !== 2), `seed ${seed}: mended, and not at the top of anything`);

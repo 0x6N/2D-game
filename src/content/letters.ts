@@ -72,12 +72,19 @@ const leftIn = (run: RunState, last: Kept | null, src: QuiltSource): void => {
   const rng = new Rng(run.seed).fork('letter'), kept: Square[] = [];
   for (let b = 0; b < BANDS; b++) {
     const mine = run.squares.filter((q) => bandOf(q.r) === b && q.r % BAND_ROWS < BAND_ROWS - 1);
-    // (Where there is tea tonight, or a stall, or something lying about, that is where it is. She has left it in somewhere else.)
-    const old = (last?.squares ?? []).filter((q) => bandOf(q.r) === b && q.r % BAND_ROWS < BAND_ROWS - 1 && q.p !== null && !kept.some((k) => k.patch === q.p) && mine.some((k) => k.c === q.c && k.r === q.r && k.type === 'patch'));
+    const old = (last?.squares ?? []).filter((q) => bandOf(q.r) === b && q.r % BAND_ROWS < BAND_ROWS - 1 && q.p !== null && !kept.some((k) => k.patch === q.p));
     const own = old.filter((q) => run.cloths.includes(q.f as Fabric)), pool = own.length ? own : old;
     const o = pool.length ? rng.pick(pool) : null, q = o ? mine.find((k) => k.c === o.c && k.r === o.r) : rng.pick(mine.filter((k) => k.patch !== null && k.type === 'patch'));
     if (!q) continue;
-    if (o) Object.assign(q, { fabric: o.f as Fabric, patch: o.p, memory: o.m, stitch: o.s });
+    if (o) {
+      // Whatever there was to be here tonight, tea or a stall or something lying about, is next door instead.
+      const next = q.type === 'patch' ? [] : run.squares.filter((k) => k !== q && bandOf(k.r) === b && k.r % BAND_ROWS > 0 && k.type === 'patch'), to = next.length ? rng.pick(next) : null;
+      if (to) Object.assign(to, { type: q.type, rule: q.rule, patch: q.patch, fabric: q.fabric });
+      // And nobody remembers the same thing twice in one night.
+      const twin = run.squares.find((k) => k !== q && k.memory === o.m);
+      if (twin) twin.memory = q.memory;
+      Object.assign(q, { fabric: o.f as Fabric, patch: o.p, memory: o.m, stitch: o.s });
+    }
     q.type = 'patch';
     q.rule = '';
     q.state = 'mended';
