@@ -72,7 +72,8 @@ const leftIn = (run: RunState, last: Kept | null, src: QuiltSource): void => {
   const rng = new Rng(run.seed).fork('letter'), kept: Square[] = [];
   for (let b = 0; b < BANDS; b++) {
     const mine = run.squares.filter((q) => bandOf(q.r) === b && q.r % BAND_ROWS < BAND_ROWS - 1);
-    const old = (last?.squares ?? []).filter((q) => bandOf(q.r) === b && q.r % BAND_ROWS < BAND_ROWS - 1 && q.p !== null && !kept.some((k) => k.patch === q.p));
+    // (Where there is tea tonight, or a stall, or something lying about, that is where it is. She has left it in somewhere else.)
+    const old = (last?.squares ?? []).filter((q) => bandOf(q.r) === b && q.r % BAND_ROWS < BAND_ROWS - 1 && q.p !== null && !kept.some((k) => k.patch === q.p) && mine.some((k) => k.c === q.c && k.r === q.r && k.type === 'patch'));
     const own = old.filter((q) => run.cloths.includes(q.f as Fabric)), pool = own.length ? own : old;
     const o = pool.length ? rng.pick(pool) : null, q = o ? mine.find((k) => k.c === o.c && k.r === o.r) : rng.pick(mine.filter((k) => k.patch !== null && k.type === 'patch'));
     if (!q) continue;
@@ -234,7 +235,7 @@ const begun = (w: World): void => {
 export interface Lean { x: number; y: number; off: number; k: number; t: number; /** 0 not there, 1 coming, 2 looking, 3 going */ phase: 0 | 1 | 2 | 3 }
 export const LEAN = new WeakMap<World, Lean>();
 /** The shape of it, as it is sewn (art/letters.ts), and how many times bigger than that it falls. */
-export const HEAD = { rx: 28, ry: 33 }, BUN = { x: 5, y: 40, r: 15 }, SHADE = { x: 7.2, y: 5.7 };
+export const HEAD = { rx: 28, ry: 33 }, BUN = { x: 5, y: 40, r: 15 }, SHADE = { x: 4.9, y: 4.3 };
 const LOOK = { rest: 6.2, come: 0.85, stay: 2.6, go: 0.8, from: -430 };
 /** Is this in it? Head, bun, neck and shoulders: what looks dark has to be what keeps still. */
 export const inShade = (s: Lean, x: number, y: number): boolean => {
@@ -303,17 +304,17 @@ const shadowed = (w: World, spec: RoomSpec): void => {
 
 /** By how many words there were at the top when she set out. */
 export const LETTERS: readonly Letter[] = [
-  { id: 'holes', map: 'There are holes in it where your stitches were. Very small ones, and very neat. You would have to know where to look' },
-  { id: 'pins', map: 'There are pins in it tonight, in rows. Somebody has been *reading* it', after: 'She has left her pins in it. In rows, where you can reach them', name: 'Her pins', about: 'She has been over it a line at a time. Your thread turns round every one of them, and a lunge comes back.', room: pinned },
-  { id: 'left', map: 'She has left some of it in. One in every part of it, each with a very small question mark', name: 'Left in', about: 'Four of last night\'s squares are still where you sewed them, and their patches are still working.', quilt: leftIn },
+  { id: 'holes', map: 'There are holes in it where your stitches were. Very small ones, and neat' },
+  { id: 'pins', map: 'There are pins in it tonight, in rows. Somebody has been *reading* it', after: 'She has left her pins in it, in rows, where you can reach them', name: 'Her pins', about: 'She has been over it a line at a time. Your thread turns round every one of them, and a lunge comes back.', room: pinned },
+  { id: 'left', map: 'She has left some of it in. One in every part, with a small question mark', name: 'Left in', about: 'Four of last night\'s squares are still where you sewed them, and their patches are still working.', quilt: leftIn },
   {
-    id: 'crossed', map: 'She has crossed out a whole row, in every part of it. It is quite a *firm* crossing-out', after: 'She has crossed out a row, in every part of it. She says it was getting too easy for you', name: 'Crossed out', about: crossedOut.text,
+    id: 'crossed', map: 'She has crossed out a whole row, in every part of it. Quite *firmly*', after: 'She has crossed out a row in every part of it. It was getting too easy', name: 'Crossed out', about: crossedOut.text,
     quilt: (run) => {
       for (const q of run.squares) if (q.r % BAND_ROWS === 1 && (q.type === 'patch' || q.type === 'snarl')) q.rule = crossedOut.id;
     },
   },
-  { id: 'begun', map: 'She has begun on every one of these. And stopped; and left the needle in', after: 'She has begun on every one of these, and left the needle in. On purpose, this time', name: 'Her needle', about: 'Standing at the end of every tear. Go through it and her thread comes with yours: the pull is worth half as much again.', room: begun },
-  { id: 'shadow', map: 'Her light is still on. When she leans over to look, everything down here *plays dead*. Nobody has ever told you to', after: 'She is leaning over to see how you are getting on. They all *play dead*. She isn\'t fooled for a minute', name: 'Her shadow', about: 'Whatever it falls on keeps perfectly still until she has finished looking. Everything but you.', room: shadowed },
+  { id: 'begun', map: 'She has begun on every one of these. And stopped; and left the needle in', after: 'She has begun on all of these, and left the needle in. On purpose, this time', name: 'Her needle', about: 'Standing at the end of every tear. Go through it and her thread comes with yours: the pull is worth half as much again.', room: begun },
+  { id: 'shadow', map: 'Her light is still on. When she leans over, everything down here *plays dead*', after: 'She is leaning over to see how you are. They all *play dead*. She isn\'t fooled', name: 'Her shadow', about: 'Whatever it falls on keeps perfectly still until she has finished looking. Everything but you.', room: shadowed },
 ];
 /** What there is of hers in a quilt once it is all said: something, two nights out of three. (Nothing is left in from last night, because there is nothing to leave it in: it has been sent.) */
 export const afterwards = (seed: number): number | undefined => new Rng(seed).fork('afterwards').pick([1, 3, 4, 5, undefined, undefined]);

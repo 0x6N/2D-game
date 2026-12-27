@@ -160,6 +160,7 @@ export class MapView {
       e.fabric(S.rect(p.x - h, p.y - h, SQ, SQ, 5), { ...look.cloth, ...(on || q.fabric !== 'silk' ? {} : { color: 0x2fa583 }), puff: 24, lift: 0.62, shadow: 0.35, fray: q.state === 'loose' ? 5 : 0 });
       e.run(S.rect(p.x - h + 9, p.y - h + 9, SQ - 18, SQ - 18, 8), on ? 0xfff4e2 : look.thread, { w: 1.7, closed: true });
       if (!on && this.stage.before) this.holes(e, q, p.x, p.y);
+      if (!on && this.stage.letter === 3 && q.r % BAND_ROWS === 1) this.struck(e, p.x, p.y);
       if (on && !this.stage.live && q.stitch && q.stitch.length >= 4) {
         const k = SQ * 0.9, pts: number[] = [];
         for (let i = 0; i < q.stitch.length; i += 2) pts.push(p.x + (q.stitch[i]! - 0.5) * k, p.y + (q.stitch[i + 1]! - 0.5) * k);
@@ -206,6 +207,15 @@ export class MapView {
     }
   }
 
+  /** One square's worth of a line drawn through the whole row, twice, from one side of the quilt to the other. It slopes, by two degrees. */
+  private struck(e: Emb, x: number, y: number): void {
+    for (const d of [-13, 13]) for (let i = 0; i < 5; i++) {
+      const x0 = x - SQ / 2 + i * (SQ / 5) + 2.5, x1 = x0 + SQ / 5 - 5, at = (u: number): number => y + d - u * 0.036 + Math.sin(u * 0.03 + d) * 1.6, path = S.pts(x0, at(x0), x1, at(x1));
+      e.satinPath(path, (u) => 7 + Math.sin(u * Math.PI) * 4.4, SLATE_DARK, { w: 1.6, shadow: 1, lift: 1.3, slant: 0.4 });
+      e.satinPath(path, (u) => 4.6 + Math.sin(u * Math.PI) * 3.6, (_x, _y, r) => mix(SLATE, SLATE_LIGHT, 0.15 + r * 0.4), { w: 1.5, shadow: 0, gloss: 0.6, lift: 1.45, slant: 0.4 });
+    }
+  }
+
   /** What has been done to it since: in slate, because that is what was on the machine. */
   private marks(e: Emb, q: Square, x: number, y: number, h: number): void {
     const n = this.stage.letter, on = q.state === 'mended', fight = q.type === 'patch' || q.type === 'snarl';
@@ -221,11 +231,6 @@ export class MapView {
       e.line(px + 1.6, py + 2.6, px + 7.4, py + 13, 0xc6cfda, { w: 1.8, shadow: 0.9 });
       e.bead(px, py, 5.6, 0x3f73b4, { shadow: 0.9 });
       e.bead(px - 1.7, py - 1.9, 1.7, 0xf1f8ff, { shadow: 0 });
-    }
-    else if (n === 3 && q.rule === 'crossed') for (const s of [-1, 1]) {
-      const a = h - 13, path = S.pts(x - a * s, y - a, x + a * s, y + a);
-      e.back(path, SLATE_DARK, { w: 8.4, len: 25, shadow: 0.9, lift: 1.3 });
-      e.back(path, (_x, _y, r) => mix(SLATE, SLATE_LIGHT, r * 0.5), { w: 5.4, len: 25, shadow: 0, gloss: 0.6, lift: 1.4 });
     }
     else if (n === 4) {
       // A needle left in it, and the thread left in that.
@@ -244,7 +249,7 @@ export class MapView {
     const r = this.r, u = (this.t + 3) % 15, k = smoothstep(0, 1.6, u) * (1 - smoothstep(6.5, 8.2, u));
     if (k <= 0.01) return;
     const vh = r.viewH / r.cam.zoom, x = Math.sin(Math.floor((this.t + 3) / 15) * 2.4) * 190 + Math.sin(this.t * 0.5) * 9, y = this.cam.y - vh * 0.24 - (1 - k) * 420 + Math.sin(this.t * 0.37) * 6;
-    for (const [m, a, z] of [[1.05, 0.34, 4.6], [1, 0.42, 3.6]] as const) b.shadow('letter/head', x, y, { sx: 6.6 * m, sy: 5.6 * m, rot: 0.03 * Math.sin(this.t * 0.4) }, a * k, z);
+    for (const [m, a, z] of [[1.035, 0.36, 2.6], [1, 0.46, 1.6]] as const) b.shadow('letter/head', x, y, { sx: 4.9 * m, sy: 4.3 * m, rot: 0.03 * Math.sin(this.t * 0.4) }, a * k, z);
   }
 
   /** How far up the quilt she is standing. */

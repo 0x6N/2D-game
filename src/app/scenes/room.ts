@@ -321,7 +321,7 @@ export class RoomScene implements Scene {
       for (const f of a.floorCells()) {
         let s = -Math.hypot(f.x, f.y) / 200 - Math.max(0, 150 - Math.hypot(f.x - p.x, f.y - p.y)) / 60 - Math.hypot(f.x - p.x, f.y - p.y) / 420;
         // Things stand taller than they are wide, so what is just below gets in the way most.
-        for (const q of this.world.props) if (!q.dead && q.def.id !== 'pearl') {
+        for (const q of this.world.props) if (!q.dead && !q.def.pin) {
           const d = Math.hypot(q.x - f.x, (q.y - 26 - f.y) * 0.85);
           if (d < 118 + q.r) s -= 1.5 + 3 * (1 - d / (118 + q.r));
         }

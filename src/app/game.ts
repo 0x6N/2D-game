@@ -137,7 +137,12 @@ export class Game {
     this.asked = true;
     // It can take its time answering. What counts is how things stood when the page was opened: a first evening begun in the meantime does not make this the newer box.
     const at = store.at(), had = this.anything(), seed = this.meta.seed, f = await this.shelf.open();
-    if (!this.shelf.ready) return this.nowhere();
+    if (!this.shelf.ready) {
+      // It was there a moment ago, with something newer on it, and will be again. Until it says what, nothing is taken across.
+      if (news) window.setTimeout(() => void this.reachUp(true), Shelf.patience * 15);
+      else this.nowhere();
+      return;
+    }
     const mine = (soon = false): void => {
       this.shelf.held = false;
       if (this.anything()) this.shelf.touch(soon);

@@ -16,7 +16,7 @@ for (let who = 0; who < N; who++) {
     for (let i = 0; i < 120 * 90 && !w.cleared && w.player.state !== 'dead'; i++) {
       w.step(b.update(w)); T += 1 / 120;
       const ev = w.events.slice(); w.events.length = 0;
-      dry = ev.some((e) => e.e === 'dry') ? 0.6 : Math.max(0, dry - 1 / 120); hop = ev.some((e) => e.e === 'hop') ? 0.8 : Math.max(0, hop - 1 / 120); near = ev.some((e) => e.e === 'nearly') ? 0.6 : Math.max(0, near - 1 / 120); shape = ev.some((e) => e.e === 'shape' && e.id !== 'running') ? 1.5 : Math.max(0, shape - 1 / 120); held = ev.some((e) => e.e === 'held') ? 0.6 : Math.max(0, held - 1 / 120);
+      dry = ev.some((e) => e.e === 'dry') ? 0.6 : Math.max(0, dry - 1 / 120); hop = ev.some((e) => e.e === 'hop') ? 0.8 : Math.max(0, hop - 1 / 120); near = ev.some((e) => e.e === 'nearly') ? 0.6 : Math.max(0, near - 1 / 120); shape = ev.some((e) => e.e === 'shape' && e.id !== 'running') ? 1.5 : Math.max(0, shape - 1 / 120); held = ev.some((e) => e.e === 'held' && !!(e.ent as { warden?: { dead: boolean } | null }).warden && !(e.ent as { warden?: { dead: boolean } | null }).warden!.dead) ? 0.6 : Math.max(0, held - 1 / 120);
       const c = { knows: (id: string) => learned.includes(id), dry, hop, near, shape, held, walked: 200 } as never;
       for (const l of LESSONS) if (!learned.includes(l.id) && (!l.said || cur?.id === l.id)) for (const e of ev) if (l.done(e, w, c)) { learned.push(l.id); break; }
       const now = LESSONS.find((l) => l.now && !learned.includes(l.id) && !fresh.has(l.id) && l.from <= rooms && (!w.boss || l.seam || l.now) && l.when(w, c));

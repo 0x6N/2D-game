@@ -98,7 +98,7 @@ export const LETTER_ART: ArtPack = {
         if (!s || s.k <= 0.01) return;
         // A good deal bigger than what it falls on.
         const x = s.x + Math.sin(t * 0.9) * 5, y = s.y + s.off + Math.sin(t * 0.7) * 4, tilt = Math.sin(t * 0.55) * 0.02;
-        for (const [m, a, b] of [[1.05, 0.26, 5], [1, 0.36, 4]] as const) g.b.shadow('letter/head', x, y, { sx: SHADE.x * m, sy: SHADE.y * m, rot: tilt }, a * Math.min(1, s.k * 1.6), b);
+        for (const [m, a, b] of [[1.035, 0.3, 2.6], [1, 0.4, 1.6]] as const) g.b.shadow('letter/head', x, y, { sx: SHADE.x * m, sy: SHADE.y * m, rot: tilt }, a * Math.min(1, s.k * 1.6), b);
       },
     },
   ],

@@ -427,10 +427,12 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
       } }, c.icon ?? null, h('span', { class: 'grow' }, h('b', null, rich(c.label)), c.note ? h('small', null, rich(c.note)) : null));
       b.addEventListener('focus', () => o.on?.(i));
       b.addEventListener('pointerenter', () => o.on?.(i));
+      // What is pointed at is what Enter would take. (Pointed at: not merely lying under a mouse that somebody has let go of.)
+      b.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY) && !c.disabled && document.activeElement !== b) b.focus({ preventScroll: true }); });
       if (i === o.at && !c.disabled) first = b;
       rows.push(b);
-      return out && i === n && n > 4 ? null : b;
-    })), ...(out && n > 4 ? [h('div', { class: 'foot' }, rows[n]!)] : []));
+      return out && i === n && n > 3 ? null : b;
+    })), ...(out && n > 3 ? [h('div', { class: 'foot' }, rows[n]!)] : []));
   if (o.aside) panel.classList.add('aside');
   const layer = h('div', { class: o.aside ? 'layer on beside' : 'layer veil on center' }, panel), close = app.ui.push(layer, leave, o.at === null ? layer : first, 520);
   if (o.spots) {

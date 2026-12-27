@@ -138,7 +138,7 @@ export default async (page, api) => {
         if (!host.on) { host.on = true; await page.addInitScript(() => {
           if (sessionStorage.getItem('refuse')) Storage.prototype.setItem = function (k, v) { if (this === window.localStorage) throw new DOMException('no', 'QuotaExceededError'); Object.getPrototypeOf(this); };
           if (!sessionStorage.getItem('host')) return;
-          const ref = { get: async () => { if (sessionStorage.getItem('late')) await new Promise((r) => { window.answer = r; }); const s = sessionStorage.getItem('doc'); return { exists: !!s, data: () => (s ? JSON.parse(s) : undefined), metadata: { fromCache: false } }; }, set: async (d) => sessionStorage.setItem('doc', JSON.stringify(d)) };
+          const ref = { get: async () => { if (sessionStorage.getItem('late')) await new Promise((r) => { window.answer = r; }); const s = sessionStorage.getItem('doc'), q = sessionStorage.getItem('stale'); if (q !== null) sessionStorage.setItem('stale', String(Number(q) - 1)); return { exists: !!s, data: () => (s ? JSON.parse(s) : undefined), metadata: { fromCache: q !== null && Number(q) <= 0 } }; }, set: async (d) => sessionStorage.setItem('doc', JSON.stringify(d)) };
           window.claude = { use: async (n) => (n === 'db' ? { doc: (p) => (p === 'data/users/u_test/box' ? ref : null) } : n === 'user' ? { id: async () => 'u_test' } : null) };
         }); }
       };
@@ -174,6 +174,15 @@ export default async (page, api) => {
       ok((await layers()).includes('You have another box'), 'a page left open does not write over what was done since', await layers());
       await click('Keep this one'); await ff(1); await wait(500);
       ok(!(await doc()).includes('4102444800999') && (await nights()) === 4, 'unless somebody says so', await nights());
+      // The same again, and now there is only an old copy of it to be had: that is not an answer, and it is asked for until there is one.
+      await page.evaluate((d) => { sessionStorage.setItem('doc', d); sessionStorage.setItem('stale', '1'); window.game.shelf.constructor.patience = 5; }, kept.replace(/"at":\d+/, '"at":4102444800777'));
+      await page.evaluate(() => { window.game.meta.nights = 5; window.game.save(); }); await wait(5200); await ff(0.5); await wait(600);
+      await page.evaluate(() => { window.game.meta.nights = 6; window.game.save(); }); await wait(4600);
+      ok((await doc()).includes('4102444800777') && (await layers()).length === 0, 'an old copy is not an answer: nothing is written over it, and nobody is asked about it', await layers());
+      await page.evaluate(() => sessionStorage.removeItem('stale')); await wait(700); await ff(0.5); await wait(700);
+      ok((await layers()).includes('You have another box'), 'and when it can be read, somebody is', await layers());
+      await click('Keep this one'); await ff(1); await wait(500);
+      ok(!(await doc()).includes('4102444800777') && (await nights()) === 6, 'and that settles it', await nights());
       // It can take its time. A first evening begun while it does is not the newer box, and hiding the page while the question is up answers nothing.
       const far = kept.replace(/"at":\d+/, '"at":4102444800000');
       await page.evaluate((d) => { sessionStorage.setItem('doc', d); sessionStorage.setItem('late', '1'); }, far);
@@ -199,6 +208,21 @@ export default async (page, api) => {
       await page.reload(); await page.waitForFunction(() => window.app?.scene, null, { timeout: 60000 }); await api.manual(); await ff(1.2); await wait(400);
       ok((await layers()).includes('Nowhere to put things'), 'where nothing can be kept, somebody says so', await layers());
       await page.evaluate(() => sessionStorage.clear()); await page.reload(); await page.waitForFunction(() => window.app?.scene, null, { timeout: 60000 }); await api.manual();
+    },
+    // Two pins that are good for one go a night. Neither is spent on a hit that came to nothing.
+    async pins() {
+      await fresh(); await jump('map', 1);
+      await page.evaluate(() => { const r = window.game.night.run; r.pins = ['duck', 'safety']; r.seen = []; }); await page.evaluate(() => window.square('patch')); await ff(2.4);
+      const string = () => page.evaluate(() => { const w = window.app.scene.world, p = w.player; w.script = null; w.hazards = []; for (const e of w.enemies) e.dead = true; p.state = 'free'; p.hurtT = 9; p.x = p.px = -40; p.y = p.py = 0; p.charges = 3; for (const x of [20, 60]) { const e = w.spawn('lint', x, 0); e.stun = 9; } const i = { mx: 0, my: 0, ax: 1, ay: 0, lunge: true, pull: false, notion: false, assist: 0, reach: 170 }; w.step(i); i.lunge = false; for (let k = 0; k < 50; k++) w.step(i); return w.thread.beads.length; });
+      const hit = (hp, shield = 0) => page.evaluate(([hp, shield]) => { const w = window.app.scene.world, p = w.player; p.iframes = 0; p.state = 'free'; p.hp = hp; p.shield = shield; w.hurt(1, p.x + 20, p.y); return { seen: window.game.night.run.seen.filter((s) => s.startsWith('pin.')).join(' '), beads: w.thread.beads.length, hp: p.hp }; }, [hp, shield]);
+      const n = await string(); ok(n >= 2, 'two things on a thread', n);
+      await page.evaluate(() => { window.app.settings.strongThread = true; });
+      let h = await hit(5); ok(h.seen === '' && h.beads === n, 'a thread that would have held anyway does not need him', h);
+      await page.evaluate(() => { window.app.settings.strongThread = false; });
+      h = await hit(5); ok(h.seen === 'pin.duck' && h.beads === n, 'him with the duck has hold of it, once', h);
+      h = await hit(5); ok(h.beads === 0, 'and only once', h);
+      h = await hit(1, 2); ok(!h.seen.includes('safety') && h.hp === 1, 'padding that takes a hit saves the safety pin', h);
+      h = await hit(1); ok(h.seen.includes('safety') && h.hp === 2, 'and then it is what keeps her together', h);
     },
     // The quiet squares: whatever has been chosen is had once, however suddenly somebody has to go.
     async quiet() {

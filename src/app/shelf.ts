@@ -49,11 +49,15 @@ export class Shelf {
   ready = false;
   /** Until it is settled whose box is whose, nothing is taken across. */
   held = true;
+  /** Milliseconds between one asking and the next, and a little more each time. */
+  static patience = 2000;
   /** It is not as we left it. */
   onNews: (() => void) | null = null;
 
   /** Looks for it, and at what is on it. Null: nothing there, or no such shelf. */
   async open(): Promise<Found | null> {
+    // (Asked again, it has to answer again.)
+    this.ready = false;
     const h = host();
     if (!h?.use || typeof CompressionStream === 'undefined') return null;
     // (Where there is nobody to answer it can take a minute and more to say so. Nothing is waiting for this.)
@@ -69,7 +73,7 @@ export class Shelf {
       d = await within(15000, this.ref.get());
       if (d && !d.metadata.fromCache) break;
       d = null;
-      await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+      await new Promise((r) => setTimeout(r, Shelf.patience * (i + 1)));
     }
     // No answer is not the same as nothing there. What cannot be read must not be written over.
     if (!d) return null;

@@ -77,7 +77,7 @@ export class Night {
     this.src = { patch: meta.nights === 0 && mode === 'night' ? first : cut, memory: memorySource(mode === 'daily' ? [] : meta.memories), rule: this.ruleSource(mode === 'daily') };
     this.run = resume ?? newRun(o!, this.src);
     // Whatever was said at the top last night has been on her mind since.
-    if (!resume) letterOf(this.run)?.quilt?.(this.run, meta.gallery.find((q) => q.end === 'finished') ?? null, this.src);
+    if (!resume) letterOf(this.run)?.quilt?.(this.run, meta.gallery.find((q) => q.end === 'finished' && !q.post) ?? null, this.src);
     app.run = this.run;
   }
 
@@ -152,7 +152,7 @@ export class Night {
     const l = letterOf(this.run), m = this.meta, id = `letter.${l?.id}${m.done ? '.after' : ''}`, say = m.done ? l?.after : l?.map;
     if (!l) return {};
     // (Afterwards it is another quilt every time, and nobody has taken anything out of it.)
-    return { ...(m.done ? {} : { before: m.gallery.find((q) => q.squares.length > 0)?.squares ?? [] }), ...(!say || m.learned.includes(id) ? {} : { letter: say, onLetter: () => void m.learned.push(id) }) };
+    return { ...(m.done ? {} : { before: m.gallery.find((q) => q.squares.length > 0 && !q.post)?.squares ?? [] }), ...(!say || m.learned.includes(id) ? {} : { letter: say, onLetter: () => void m.learned.push(id) }) };
   }
 
   private saying(band: number): string {
@@ -190,18 +190,6 @@ export class Night {
       const h = PIN_DEFS.find((q) => q.id === p)?.hooks?.();
       if (h) out.push(signed(`pin.${p}`, h));
     }
-    if (run.pins.includes('duck') && !run.seen.includes('pin.duck')) out.push({ hurt: (w, h) => {
-      if (run.seen.includes('pin.duck') || w.thread.beads.length < 2) return;
-      run.seen.push('pin.duck');
-      h.keepThread = true;
-    } });
-    if (run.pins.includes('safety') && !run.seen.includes('pin.safety')) out.push({ hurt: (w, h) => {
-      if (run.seen.includes('pin.safety') || w.player.hp - h.amount > 0) return;
-      run.seen.push('pin.safety');
-      h.cancel = true;
-      w.player.hp = Math.min(2, w.stats.maxHp);
-      w.emit({ e: 'heal', amount: 1, hp: w.player.hp });
-    } });
     // Help is asked for in the middle of things, so it is read in the middle of things. (Not "from the next square".)
     out.push({
       by: 'help',
@@ -216,6 +204,24 @@ export class Night {
     return out;
   }
 
+  /** Two pins that are good for one go a night. They wait until everybody else has had their say about a hit: it may be that nothing is going to come of it. */
+  private lastly(): Hooks[] {
+    const run = this.run, out: Hooks[] = [], left = (id: string): boolean => run.pins.includes(id) && !run.seen.includes(`pin.${id}`);
+    if (left('safety')) out.push({ hurt: (w, h) => {
+      if (h.cancel || !left('safety') || w.player.hp + w.player.shield - h.amount > 0) return;
+      run.seen.push('pin.safety');
+      h.cancel = true;
+      w.player.hp = Math.min(2, w.stats.maxHp);
+      w.emit({ e: 'heal', amount: 1, hp: w.player.hp });
+    } });
+    if (left('duck')) out.push({ hurt: (w, h) => {
+      if (h.cancel || h.keepThread || !left('duck') || w.thread.beads.length < 2) return;
+      run.seen.push('pin.duck');
+      h.keepThread = true;
+    } });
+    return out;
+  }
+
   private prepare(w: World): void {
     const run = this.run;
     this.door = JSON.stringify(run);
@@ -225,6 +231,7 @@ export class Night {
     w.maxHpBase = run.hpMax;
     w.purse = run.buttons;
     equip(w, activePatches(run, PATCHES), this.kit());
+    w.hooks.push(...this.lastly());
     w.player.hp = Math.min(run.hp, w.stats.maxHp);
     w.notion = () => {
       const id = run.notions[0], d = id ? notionById(id) : undefined;

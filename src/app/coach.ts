@@ -1,4 +1,5 @@
 // Teaches by watching. Each lesson waits until it is relevant, shows one line, and never comes back once you have done the thing.
+import type { Tear } from '../sim/ents.ts';
 import type { App } from './app.ts';
 import type { World } from '../sim/world.ts';
 import type { SimEvent } from '../sim/events.ts';
@@ -104,7 +105,8 @@ export class Coach {
     this.hop = events.some((e) => e.e === 'hop') ? 0.8 : Math.max(0, this.hop - dt);
     this.near = events.some((e) => e.e === 'nearly') ? 0.6 : Math.max(0, this.near - dt);
     this.shape = events.some((e) => e.e === 'shape' && e.id !== 'running') ? 1.5 : Math.max(0, this.shape - dt);
-    this.held = events.some((e) => e.e === 'held') ? 0.6 : Math.max(0, this.held - dt);
+    // (A tear also tugs back when there was nothing on the thread at all. That is nobody's doing.)
+    this.held = events.some((e) => e.e === 'held' && !!(e.ent as Tear).warden && !(e.ent as Tear).warden!.dead) ? 0.6 : Math.max(0, this.held - dt);
     const may = (l: Lesson): boolean => !this.knows(l.id) && !this.fresh.has(l.id) && l.from <= this.rooms && (!w.boss || !!l.seam || !!l.now) && l.when(w, this);
     const now = this.cur?.l.now ? undefined : LESSONS.find((l) => l.now && may(l));
     // Not over her head: there are two places for it. It takes the free one, and gets up and goes to the other at most once, if she has come to stand in it.

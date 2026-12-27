@@ -91,6 +91,8 @@ export interface QuiltRecord {
   seams: number;
   end: string;
   best: number;
+  /** Tonight's Post: the same quilt for everybody, and not the one on the chair. */
+  post?: true;
   /** Threads left hanging that night. */
   loose?: number;
   /** What it was made with. */
@@ -212,7 +214,7 @@ export const bank = (m: Meta, run: RunState, by: string): void => {
     m.chart[pair] = Math.max(m.chart[pair] ?? 0, run.looseThreads + 1);
   }
   m.gallery.unshift({
-    night: m.nights, name: quiltName(run.seed), seams: run.seams, end: run.over, best: s.best, ...(run.looseThreads ? { loose: run.looseThreads } : {}),
+    night: m.nights, name: quiltName(run.seed), seams: run.seams, end: run.over, best: s.best, ...(run.mode === 'daily' ? { post: true as const } : {}), ...(run.looseThreads ? { loose: run.looseThreads } : {}),
     needle: run.needle, thread: run.thread, strips: [...run.bindings], time: Math.round(s.time), hurt: s.hurt,
     ...(s.bestSum ? { hand: { n: s.bestSum.n, by: telling(s.bestSum) } } : {}),
     squares: run.squares.filter((q) => q.state === 'mended').map((q) => ({ c: q.c, r: q.r, f: q.fabric, p: q.patch, m: q.memory, s: q.stitch })),

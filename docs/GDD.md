@@ -159,7 +159,7 @@ an explanation):
 | the first sunrise | needle holes where last night's stitches were | nothing; but now you know |
 | *LINNET*, unpicked in one length | blue-headed pins, in rows: she has been reading it | the thread turns round every one, and a lunge comes back |
 | *?* | one square in every part is still there from last night, with a very small question mark | its patch works from the start, and it is a second way up |
-| *NO* | a whole row of every part crossed out in backstitch | nothing walks over her stitches, nor do you; go through one and it comes undone; ×1.4 buttons |
+| *NO* | a whole row of every part struck through in backstitch, from one side to the other | nothing walks over her stitches, nor do you; go through one and it comes undone; ×1.4 buttons |
 | *I CAN'T* | a needle left standing in everything she began | every tear has some of her stitches in it and her needle beside it: go through that and her thread comes with yours, for half as much again |
 | *I'M FINE* | the shadow of somebody leaning over | whatever it falls on plays dead until she has finished looking |
 
