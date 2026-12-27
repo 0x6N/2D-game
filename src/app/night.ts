@@ -428,7 +428,7 @@ export class Night {
   /** What has been won is written down first and handed over after: shut the lid in between, and it is all still there tomorrow. */
   private async handOver(): Promise<void> {
     const run = this.run, o = run.owe!, n = o.found ? notionById(o.found) : undefined;
-    if (n) await notice(this.app, `In your pocket: ${n.name}`, n.text);
+    if (n) await notice(this.app, `In your pocket: ${n.name}`, `${n.text}\n\n*Good for one go, in any square.* ${this.app.input.device === 'touch' ? 'The **pocket** button' : `[[${this.app.input.label('notion')}]]`} *gets it out.*`);
     if (o.slip) await notice(this.app, 'Pattern Slip', `**${PATTERNS[o.slip].name}** is worth half as much again, tonight.`);
     if (o.four) await this.block(o.four.map((k) => run.squares[k]!));
     if (o.binding) await this.binding();
@@ -474,12 +474,16 @@ export class Night {
       });
       if (i === 0) run.hp = Math.min(run.hpMax, run.hp + mercy(run).tea);
       else if (i === 1) {
-        const s = await this.pickPatch('Which one?', 'Double thickness, double stitched.', (p) => p.level < 2);
+        const s = await this.pickPatch('Which one?', 'Double thickness, double stitched: its numbers double until morning.', (p) => p.level < 2);
         if (!s) continue;
         s.level = 2;
       } else {
         run.buttons += 10;
-        if (run.notions.length < POCKETS) run.notions.push(this.rng('tea').pick(NOTIONS).id);
+        if (run.notions.length < POCKETS) {
+          const got = this.rng('tea').pick(NOTIONS).id;
+          run.notions.push(got);
+          (run.owe ??= {}).found = got;
+        }
       }
       break;
     }
@@ -513,7 +517,7 @@ export class Night {
       goods.forEach((g, i) => {
         if (g.icon) opts[i]!.icon = u.icon(`notion.${NOTIONS.find((n) => n.name === g.label)?.id}`, NOTIONS.find((n) => n.name === g.label)!.icon);
       });
-      const i = await choose(this.app, { title: 'Mr. Pomfret\'s Stall', cls: 'wide linen', picture: u.icon('type.stall.big', (e) => emblem(e, 'stall', 2.2)), text: `"Everything must go. Not tonight. In general." You have **${run.buttons}** buttons.`, options: [...opts, { label: 'That will be all' }] });
+      const i = await choose(this.app, { title: 'Mr. Pomfret\'s Stall', cls: 'wide linen', picture: u.icon('type.stall.big', (e) => emblem(e, 'stall', 2.2)), text: `"Everything must go. Not tonight. In general." You have **${run.buttons}** button${run.buttons === 1 ? '' : 's'}.`, options: [...opts, { label: 'That will be all' }] });
       const g = goods[i];
       if (!g) break;
       if (await g.buy()) {
@@ -560,7 +564,7 @@ export class Night {
       }
       if (m[1] === 'buttons') {
         run.buttons = Math.max(0, run.buttons + v);
-        return v > 0 ? `${v} buttons.` : `${-v} buttons gone.`;
+        return v > 0 ? `${v} button${v === 1 ? '' : 's'}.` : `${-v} button${v === -1 ? '' : 's'} gone.`;
       }
       if (m[1] === 'clock') {
         run.clock = Math.max(0, run.clock + v);
@@ -590,7 +594,7 @@ export class Night {
         if (a === 'reinforce') {
           const c = mine.filter((s) => s.level < 2);
           if (!c.length) return '';
-          const s = (await this.pickPatch('Reinforce which?', 'Double stitched.', (p) => p.level < 2)) ?? rng.pick(c);
+          const s = (await this.pickPatch('Reinforce which?', 'Double stitched: its numbers double until morning.', (p) => p.level < 2)) ?? rng.pick(c);
           s.level = 2;
           return `${PATCHES.get(s.patch!)!.name} is reinforced.`;
         }

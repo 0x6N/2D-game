@@ -16,7 +16,7 @@ import { NOTIONS } from '../content/notions.ts';
 import { PATTERN_IDS } from '../sim/patterns.ts';
 import { ENEMIES, BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
 import { threadById } from '../content/threads.ts';
-import { ANSWERS, SLOTS } from '../content/story.ts';
+import { ANSWERS, FIRST_MORNING, SLOTS } from '../content/story.ts';
 import { patchIcon } from '../art/icons.ts';
 import { sewLast } from '../view/sewnwords.ts';
 import { LAST_Y } from '../view/mapview.ts';
@@ -132,7 +132,7 @@ export class Game {
     this.save();
     this.app.audio.play('box');
     this.app.go(() => new BoxScene(this.app, {
-      present: this.present(), names: NAMES, waking,
+      present: this.present(), names: NAMES, waking, hello: waking && m.nights === 1 ? FIRST_MORNING : undefined,
       news: (id) => hasNews(m, CONVOS, id),
       onTalk: (id) => void this.visit(id),
       trade: (id) => this.trade(id),

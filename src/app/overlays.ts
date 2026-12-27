@@ -317,7 +317,7 @@ export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; o
   });
   const n = run ? run.squares.filter((q) => q.state === 'mended' && q.patch).length : 0;
   const tabs: [PauseTab, string, () => Node[]][] = [['figures', 'What a thread can say', figures]];
-  if (run) tabs.push(['patches', `Patches (${n})`, () => patchList(app, run)], ['pockets', 'Pockets', () => pockets(run)]);
+  if (run) tabs.push(['patches', `Patches (${n})`, () => patchList(app, run)], ['pockets', 'Pockets', () => pockets(run, app.input.device === 'touch' ? 'The pocket button' : `[[${app.input.label('notion')}]]`)]);
   const bar = h('div', { class: 'tabs' }), body = h('div', { class: 'scroll on hands' });
   const show = (id: PauseTab): void => {
     const t = tabs.find((q) => q[0] === id) ?? tabs[0]!;
@@ -395,6 +395,12 @@ export interface ChoiceOpt {
 /** A small story card with options. Resolves to the index picked. */
 export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string; /** The one to start on. */ at?: number }): Promise<number> => new Promise((done) => {
   let first: HTMLElement | undefined;
+  // Backing out does whatever the last thing on the list says, if that is a way of saying no. On a long list it stays in sight below.
+  const n = o.options.length - 1, out = n > 0 && LEAVE.test(o.options[n]!.label), leave = out ? (): void => {
+    close();
+    done(n);
+  } : null;
+  const rows: HTMLElement[] = [];
   const panel = h('div', { class: `panel ${o.cls ?? 'linen'} drop choose` }, h('div', { class: 'row top' }, o.picture ? h('div', { class: 'pic' }, o.picture) : null, h('div', { class: 'grow' }, h('h1', null, o.title), h('p', null, rich(o.text)))),
     h('div', { class: 'opts scroll on' }, ...o.options.map((c, i) => {
       const b = h('button', { class: 'choice tag on', disabled: c.disabled, onclick: () => {
@@ -403,13 +409,9 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
         done(i);
       } }, c.icon ?? null, h('span', { class: 'grow' }, h('b', null, rich(c.label)), c.note ? h('small', null, rich(c.note)) : null));
       if (i === o.at && !c.disabled) first = b;
-      return b;
-    })));
-  // Backing out does whatever the last thing on the list says, if that is a way of saying no.
-  const n = o.options.length - 1, leave = n > 0 && LEAVE.test(o.options[n]!.label) ? (): void => {
-    close();
-    done(n);
-  } : null;
+      rows.push(b);
+      return out && i === n && n > 4 ? null : b;
+    })), ...(out && n > 4 ? [h('div', { class: 'foot' }, rows[n]!)] : []));
   const close = app.ui.push(h('div', { class: 'layer veil on center' }, panel), leave, first, 520);
   // Back from trying something on: the list is where it was left.
   if (first) requestAnimationFrame(() => first?.scrollIntoView({ block: 'center' }));

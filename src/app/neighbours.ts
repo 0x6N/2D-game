@@ -31,7 +31,7 @@ import { COATS, coatById, type Coat } from '../content/coats.ts';
 import { dress } from '../art/coats.ts';
 import { pocketIn } from '../art/portraits.ts';
 
-const purse = (m: Meta): string => `You have **${m.buttons}** buttons.`;
+const purse = (m: Meta): string => `You have **${m.buttons.toLocaleString('en-GB')}** button${m.buttons === 1 ? '' : 's'}.`;
 
 export const pinShop = async (app: App, m: Meta): Promise<void> => {
   let i = 0;

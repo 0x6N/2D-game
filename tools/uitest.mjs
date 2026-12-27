@@ -220,17 +220,40 @@ export default async (page, api) => {
     },
     async button() {
       await fresh(); await jump('map', 1); await page.evaluate(() => window.app.scene.sayings.length = 0); await wait(500);
+      await page.mouse.move(700, 500); await wait(30); await page.mouse.move(702, 500); await ff(2.5);
       // Somewhere on the left that can be mended, and has squares between it and the card.
       const at = await page.evaluate(() => { const a = window.app, V = a.scene.view, k = a.canvas.width / innerWidth; for (let x = 40; x < 400; x += 12) for (let y = 260; y < 520; y += 12) { const [wx, wy] = a.r.screenToWorld(x * k, y * k), p = V.pick(wx, wy), q = V.pick(...a.r.screenToWorld((x + 30) * k, (y + 25) * k)); if (p?.kind === 'square' && q?.q === p.q && V.canGo(p)) return [x + 14, y + 12, p.q.c, p.q.r]; } return null; });
-      const step = async (x, y, n = 1) => { await page.mouse.move(x, y); for (let i = 0; i < n; i++) await page.evaluate(() => window.app.frame(1 / 60)); };
+      const step = async (x, y, n = 1) => { await page.mouse.move(x, y); await wait(20); for (let i = 0; i < n; i++) await page.evaluate(() => window.app.frame(1 / 60)); };
       await step(at[0], at[1], 2); await step(at[0] + 1, at[1], 30);
       const card = () => page.evaluate(() => { const h = window.app.scene.view.hover; return h?.kind === 'square' ? [h.q.c, h.q.r] : null; });
       ok(JSON.stringify(await card()) === JSON.stringify([at[2], at[3]]), 'resting on a square brings up its card', [await card(), at]);
+      if (!(await page.locator('.card .go .btn').count())) return ok(false, 'its card has a button', await page.evaluate(() => document.querySelector('.card')?.textContent.slice(0, 80)));
       const to = await centre('.card .go .btn');
       for (let i = 1; i <= 24; i++) await step(at[0] + (to[0] - at[0]) * i / 24, at[1] + (to[1] - at[1]) * i / 24, 1);
       ok(JSON.stringify(await card()) === JSON.stringify([at[2], at[3]]), 'and the button is still there when the pointer arrives', [await card(), at]);
       await step(at[0] + 118, at[1], 1); await step(at[0] + 119, at[1], 30);
       ok(JSON.stringify(await card()) !== JSON.stringify([at[2], at[3]]), 'while resting on another asks about that one', await card());
+    },
+    async standing() {
+      // Real keys, standing still, in front of everybody.
+      await fresh(); await jump('box');
+      for (const who of ['pomfret', 'agnes', 'reel', 'inch', 'tin', 'unwin', 'wick', 'cat']) {
+        const there = await page.evaluate((w) => { const s = window.app.scene, r = s.world.props.find((o) => o.def.id === 'npc-' + w), p = s.world.player; if (!r) return false; p.x = w === 'cat' ? 420 : r.x - 60; p.y = w === 'cat' ? -80 : r.y + 34; p.vx = p.vy = 0; return true; }, who);
+        if (!there) continue;
+        await ff(0.5);
+        const tag = await page.evaluate(() => [...document.querySelectorAll('.tag')].filter((e) => e.offsetParent && !e.closest('.pinned')).map((e) => e.textContent).join('|'));
+        await page.keyboard.press('KeyE'); await ff(0.2); await wait(250);
+        const got = await page.evaluate(() => document.querySelectorAll('.layer').length > 0 || !!window.app.scene.petting);
+        ok(got, `E talks to ${who}, standing still`, tag);
+        for (let i = 0; i < 40 && (await page.locator('.layer').count()); i++) { await page.keyboard.press((await page.locator('.talk').count()) ? 'Enter' : 'Escape'); await wait(150); await ff(0.1); }
+        if (who === 'cat') { await ff(3); await page.keyboard.press('KeyE'); await ff(1); }
+        await jump('box');
+      }
+      await page.evaluate(() => { const p = window.app.scene.world.player; p.x = 0; p.y = -215; }); await ff(0.5);
+      await page.keyboard.press('KeyE'); await ff(0.2); await wait(700);
+      ok((await layers()).some((l) => /Go to bed|What will you pack/.test(l)), 'and E goes to bed', [await layers(), await page.evaluate(() => [...document.querySelectorAll('.tag')].map((e) => e.textContent).join('|'))]);
+      for (let i = 0; i < 6 && (await page.locator('.layer').count()); i++) await key('Enter'); await ff(3);
+      ok((await scene()) === 'MapScene', 'and the next night can be begun by anybody', await scene());
     },
     async letters() {
       await fresh(); await jump('word', 0); await ff(8);

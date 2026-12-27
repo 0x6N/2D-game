@@ -29,6 +29,8 @@ export interface BoxOpts {
   onPause: () => void;
   /** Asleep on arrival: the morning after. */
   waking: boolean;
+  /** Said once she has her eyes open, a line at a time. */
+  hello?: readonly string[];
 }
 
 export class BoxScene implements Scene {
@@ -71,6 +73,7 @@ export class BoxScene implements Scene {
 
   dispose(): void {
     this.view.dispose();
+    this.hello?.remove();
     this.tag.remove();
     this.petting?.el?.remove();
     this.app.audio.loop('purr', false);
@@ -93,7 +96,9 @@ export class BoxScene implements Scene {
     this.view.fixedCam = { x: 448 * k, y: -30 - 74 * k + this.low, zoom: Math.min(0.92, this.app.r.viewW / 1160) * (1 + 1.03 * k) };
   }
   private lean(dt: number): void {
-    const q = this.petting, p = this.world.player, cat = this.world.props.find((o) => o.def.id === 'npc-cat'), inp = this.inp, own = inp.mx !== 0 || inp.my !== 0 || inp.lunge || inp.pull || this.app.input.take('interact');
+    const q = this.petting, p = this.world.player, cat = this.world.props.find((o) => o.def.id === 'npc-cat'), inp = this.inp;
+    // (Only while there is a cat to be leant on. Otherwise that press was meant for somebody else.)
+    const own = !!q && (inp.mx !== 0 || inp.my !== 0 || inp.lunge || inp.pull || this.app.input.take('interact'));
     const want = q ? 1 : 0;
     this.close += (want - this.close) * Math.min(1, dt * (q ? 1.7 : 3));
     const k = this.close * this.close * (3 - 2 * this.close);
@@ -135,9 +140,26 @@ export class BoxScene implements Scene {
     this.o.onPause();
   }
 
+  private hello: HTMLElement | null = null;
+  private helloT = 1.6;
+  private helloN = 0;
+  /** Where this is, for somebody who has never been here. */
+  private greet(dt: number): void {
+    const l = this.o.hello;
+    if (!l || this.app.ui.modal || this.helloN > l.length || (this.helloT -= dt) > 0) return;
+    this.hello?.remove();
+    this.hello = null;
+    const s = l[this.helloN++];
+    this.helloT = 5.2;
+    if (!s) return;
+    this.hello = h('div', { class: 'caption rise' }, rich(s));
+    this.app.ui.root.append(this.hello);
+  }
+
   update(dt: number): void {
     const w = this.world, app = this.app;
     this.t += dt;
+    this.greet(dt);
     if (!app.ui.modal) {
       app.hands(this.inp, w);
       if (this.view.asleep) {

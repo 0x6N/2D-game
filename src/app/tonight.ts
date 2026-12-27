@@ -49,7 +49,7 @@ export const patchList = (app: App, run: RunState): Node[] => {
 };
 
 /** Needle, thread, pins, bindings, notions, slips. */
-export const pockets = (run: RunState): Node[] => {
+export const pockets = (run: RunState, notionKey = '[[Q]]'): Node[] => {
   const row = (kind: string, name: string, text: string): HTMLElement => h('div', { class: 'hand' }, h('b', null, name), h('span', { class: 'mult' }, kind), h('p', null, ...rich(text)));
   const out: HTMLElement[] = [], nd = NEEDLES.find((n) => n.id === run.needle), th = threadById(run.thread);
   if (nd) out.push(row('needle', nd.name, nd.how));
@@ -64,7 +64,7 @@ export const pockets = (run: RunState): Node[] => {
   }
   for (const n of run.notions) {
     const d = notionById(n);
-    if (d) out.push(row('notion', d.name, d.text));
+    if (d) out.push(row('notion', d.name, `${d.text} *(One go. ${notionKey} in any square.)*`));
   }
   for (const [id, lv] of Object.entries(run.slips)) if (lv) out.push(row('slip', PATTERNS[id as PatternId].name, `Worth ${lv * 50}% more, tonight.`));
   if (run.looseThreads) out.push(row(run.looseThreads === 1 ? 'left hanging' : `${run.looseThreads} left hanging`, LOOSE[run.looseThreads - 1]!.name, LOOSE.slice(0, run.looseThreads).map((t) => t.text).join(' ')));

@@ -23,6 +23,9 @@ export const ANSWERS: readonly string[] = ['', '?', 'NO', 'I CAN’T', 'I’M FI
 /** Over the first map anybody ever sees. */
 export const STAKES = ['It comes undone every day. Every night you sew it back.', 'Finished quilts get sent. You know who to.'];
 
+/** The first morning in the box. */
+export const FIRST_MORNING = ['This is the sewing box. It is where you are in the daytime.', 'Up on the chair, the quilt has come undone. It always does. Go to bed when you are ready.'];
+
 export const FIRST_NIGHT = {
   enter: 'The last square. White linen, and a great many very small holes.',
   look: 'Nobody up here to fight.',
