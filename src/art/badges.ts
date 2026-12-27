@@ -3,9 +3,12 @@ import type { Emb } from './emb.ts';
 import { Weave } from './emb.ts';
 import * as S from './shape.ts';
 import type { Recipe } from '../gfx/atlas.ts';
+import { BADGE_CLOTH, BADGE_PICTURES } from './badge_pictures.ts';
 
-/** What goes in the middle, drawn about 34 across around (0,0). Filled in by src/art/badge_pictures.ts. */
-export const BADGE_ART: Record<string, { felt: number; edge: number; draw: (e: Emb) => void }> = {};
+/** What goes in the middle, drawn about 36 across around (0,0), and what it is sewn on. The pictures are in src/art/badge_pictures.ts. */
+export const BADGE_ART: Record<string, { felt: number; edge: number; draw: (e: Emb) => void }> = Object.fromEntries(
+  Object.entries(BADGE_PICTURES).map(([id, pic]) => [id, { ...BADGE_CLOTH[id]!, draw: (e: Emb): void => pic(e, 0, 0, 1) }]),
+);
 
 export const badge = (id: string, earned = true): Recipe => (e) => {
   const b = BADGE_ART[id], felt = earned ? b?.felt ?? 0x41608f : 0xcbbd9f, edge = earned ? b?.edge ?? 0xe9b44c : 0xb3a483;

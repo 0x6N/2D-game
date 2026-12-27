@@ -361,8 +361,8 @@ export const confirm = (app: App, title: string, text: string, yes: string, go: 
 /** A badge arrives: slides in, is looked at, goes. One at a time. */
 let queue: Promise<void> = Promise.resolve();
 export const award = (app: App, list: readonly Badge[]): void => {
-  // Not in the middle of a fight. It will still have been earned afterwards.
-  const lull = async (): Promise<void> => { while (app.scene?.tense) await new Promise((r) => setTimeout(r, 300)); };
+  // Not in the middle of a fight, nor on top of something that is being read. It will still have been earned afterwards.
+  const lull = async (): Promise<void> => { while (app.scene?.tense || app.ui.modal || app.busy) await new Promise((r) => setTimeout(r, 300)); };
   for (const b of list) queue = queue.then(lull).then(() => new Promise((done) => {
     const t = h('div', { class: 'toast linen drop' }, app.ui.icon(`badge.${b.id}`, badge(b.id), 2), h('div', null, h('small', null, 'Badge'), h('b', null, b.name), h('span', null, b.text)));
     app.ui.root.append(t);

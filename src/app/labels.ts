@@ -22,6 +22,8 @@ export class Labels {
 
   private next(w: World): Enemy | Prop | null {
     const p = w.player;
+    // Whatever tonight's rule brought with it goes first, or nobody will know what they are looking at.
+    for (const q of w.props) if (q.def.lead && q.def.about && !q.dead && !this.met.includes(q.def.id) && Math.abs(q.x - p.x) < 560 && Math.abs(q.y - p.y) < 320) return q;
     let best: Enemy | Prop | null = null, bd = 520;
     for (const e of w.enemies) {
       if (!e.def.about || e.dead || e.hidden || e.emerge > 0 || e.strung > 0 || this.met.includes(e.def.id)) continue;

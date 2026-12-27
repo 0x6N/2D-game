@@ -45,14 +45,33 @@ export class Portraits {
     if (hit) return hit;
     const def = ENEMIES.get(id), art = CREATURE_ART.get(id);
     if (!def || !art) return null;
-    const px = this.shoot(id);
-    if (!px) return null;
+    // Stands back for anybody who does not fit, and if there is nobody there at all, tries them on a thread.
+    let wide = 1, held = false, px = this.shoot(id, wide, held);
+    for (let i = 0; i < 4; i++) {
+      const f = this.fits(px);
+      if (f === 'yes') break;
+      if (f === 'none') {
+        if (held) return null;
+        held = true;
+      } else wide *= 1.45;
+      px = this.shoot(id, wide, held);
+    }
     const c = this.crop(px, size, Math.min(2.6, 74 / Math.max(10, def.r)));
     this.cache.set(id, c);
     return c;
   }
 
-  private shoot(id: string): { data: Uint8Array; n: number; ppu: number } | null {
+  private fits({ data, n }: { data: Uint8Array; n: number }): 'yes' | 'none' | 'no' {
+    let any = false;
+    for (let i = 3, k = 0; i < data.length; i += 4, k++) if (data[i]! > 40) {
+      any = true;
+      const x = k % n, y = Math.floor(k / n);
+      if (x < 2 || y < 2 || x > n - 3 || y > n - 3) return 'no';
+    }
+    return any ? 'yes' : 'none';
+  }
+
+  private shoot(id: string, wide: number, held: boolean): { data: Uint8Array; n: number; ppu: number } {
     const r = this.r, gl = r.gl, w = new World(new Arena(['#####', '#####', '#####'], 200), 5, ENEMIES), n = 360;
     w.autoClear = false;
     w.player.x = w.player.px = 340;
@@ -65,7 +84,8 @@ export class Portraits {
       e = w.spawn(id, 0, 0, { emerge: 0.01 });
       for (let i = 0; i < 6; i++) w.step(inp);
     }
-    const half = e.r * 4 + 34, ppu = n / (half * 2), cy = -e.r * 0.5, mat = new Target(gl, n, n, [{}, {}, {}]), out = new Target(gl, n, n, [{}]);
+    if (held) e.strung = 1;
+    const half = (e.r * 4 + 34) * wide, ppu = n / (half * 2), cy = -e.r * 0.5 - (wide - 1) * 60, mat = new Target(gl, n, n, [{}, {}, {}]), out = new Target(gl, n, n, [{}]);
     for (let go = 0; go < 2; go++) {
       const sewn = r.atlas.resets;
       mat.bind();

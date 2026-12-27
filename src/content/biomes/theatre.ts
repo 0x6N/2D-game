@@ -17,7 +17,7 @@ export const SPOT = 92;
 /** Nothing but light: cannot be touched, only stood in. */
 const spotlight: PropDef = { id: 'th-spotlight', r: 1, solid: false, fixed: true, weight: 0, mass: 1 };
 /** Where its label hangs: with the pool of light, lit or not. */
-const limelight: PropDef = { id: 'th-limelight', name: 'The Followspot', about: 'End a pull in the light: half as much again, and flowers.', r: 1, solid: false, fixed: true, weight: 0, mass: 1 };
+const limelight: PropDef = { id: 'th-limelight', name: 'The Followspot', lead: true, about: 'End a pull in the light: half as much again, and flowers.', r: 1, solid: false, fixed: true, weight: 0, mass: 1 };
 
 /**
  * Somebody up in the gods has the followspot, and goes where the show is. The more you are holding, and the longer you hold it, the nearer it comes.

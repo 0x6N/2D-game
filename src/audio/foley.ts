@@ -1,11 +1,9 @@
 // Listens to a fight and plays it: which sound, how loud, where, in which note, and how hot the music runs.
 import type { Audio } from './audio.ts';
 import type { SimEvent } from '../sim/events.ts';
-import type { World } from '../sim/world.ts';
+import { materialOf, type World } from '../sim/world.ts';
 import type { Enemy } from '../sim/ents.ts';
 import { clamp, damp } from '../core/math.ts';
-
-const METAL = new Set(['thimble', 'snippet']);
 
 export class Foley {
   private heat = 0;
@@ -51,8 +49,8 @@ export class Foley {
       case 'patch': a.sfx('ui.ok', { pan: this.pan(e.x), gain: 0.42, rate: 1.35, min: 0.16 }); break;
       case 'charge': a.sfx('pin_back', { gain: 0.7, rate: 0.9 + e.n * 0.08 }); break;
       case 'pierce': {
-        const p = this.pan(e.x), en = e.ent.etype === 'enemy' ? (e.ent as Enemy) : null;
-        a.sfx(e.ent.etype === 'prop' ? (e.ent.species.includes('button') ? 'pierce_button' : 'pierce_wood') : en && METAL.has(en.def.id) ? 'pierce_steel' : 'pierce', { pan: p, gain: e.again ? 0.4 : 1, min: 0.012 });
+        const p = this.pan(e.x), m = materialOf(e.ent), prop = e.ent.etype === 'prop';
+        a.sfx(m === 'steel' ? 'pierce_steel' : !prop || m === 'fluff' ? 'pierce' : e.ent.species.includes('button') ? 'pierce_button' : 'pierce_wood', { pan: p, gain: e.again ? 0.4 : 1, min: 0.012 });
         // The melody of a chain: each new bead is the next note up the chord the band is on.
         if (!e.again && e.ent.etype !== 'tear') {
           this.step = Math.max(0, e.n - 1);

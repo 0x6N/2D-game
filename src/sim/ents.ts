@@ -202,6 +202,8 @@ export interface PropDef {
   /** Furniture that does something: its label for a first meeting. Leave both out for plain scenery. */
   name?: string;
   about?: string;
+  /** What this square is about: introduced before anybody else in it. */
+  lead?: true;
   r: number;
   /** Blocks walking. */
   solid: boolean;

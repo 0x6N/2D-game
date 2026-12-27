@@ -113,7 +113,7 @@ const lunged = (w: World, x0: number, y0: number, x1: number, y1: number): { x: 
 
 /** Lazy daisy, worked in white, with a number beside it. */
 export const daisy: PropDef = {
-  id: 'daisy', name: 'Daisy', about: 'Numbered. String them in order, all on the one thread.', kind: 'fluff', r: 14, solid: false, fixed: false, weight: 2, mass: 0.5,
+  id: 'daisy', name: 'Daisy', lead: true, about: 'Numbered. String them in order, all on the one thread.', kind: 'fluff', r: 14, solid: false, fixed: false, weight: 2, mass: 0.5,
   onLand: (p, w) => {
     p.dead = true;
     sfx(w, 'puff', p.x, p.y);
@@ -322,7 +322,7 @@ const dotToDot = rule('dot-to-dot', 'Dot to Dot', 'The daisies are numbered. Thr
 
 // ------------------------------------------------------------------ heavy weather
 
-export const windsock: PropDef = { id: 'windsock', name: 'Windsock', about: 'Stands up, and then it blows. What is on a thread stays put.', kind: 'fluff', r: 14, solid: false, fixed: true, weight: 1, mass: 1e6 };
+export const windsock: PropDef = { id: 'windsock', name: 'Windsock', lead: true, about: 'Stands up, and then it blows. What is on a thread stays put.', kind: 'fluff', r: 14, solid: false, fixed: true, weight: 1, mass: 1e6 };
 const heavyWeather = rule('heavy-weather', 'Heavy Weather', 'Every few seconds it blows, and whatever is not on a thread goes with it. Sew a net.', [1], 1.6, 1.3, (w, spec, st, rng) => {
   const at = spot(w, spec, rng, 0), wind = (st.wind = { ang: rng.angle(), phase: 'calm' as 'calm' | 'warn' | 'blow', t: 1.8, k: 0, sock: at });
   scenery(w, windsock, at.x, at.y);
@@ -858,7 +858,7 @@ const smash = (p: Prop, w: World, power: number): void => {
 };
 /** The good plates. As a bead, magnificent. Once. */
 export const china: PropDef = {
-  id: 'china', name: 'A Good Plate', about: 'As a bead, magnificent. It will not survive the landing.', kind: 'button', r: 19, solid: false, fixed: false, weight: 11, mass: 1.4,
+  id: 'china', name: 'A Good Plate', lead: true, about: 'As a bead, magnificent. It will not survive the landing.', kind: 'button', r: 19, solid: false, fixed: false, weight: 11, mass: 1.4,
   onLand: (p, w, _into, power) => smash(p, w, power),
   onStruck: (p, w) => smash(p, w, 0),
 };
@@ -887,7 +887,7 @@ const heirloomChina = rule('heirloom-china', 'Heirloom China', 'Six good plates.
 
 // ------------------------------------------------------------------ moth night
 
-export const lamp: PropDef = { id: 'trouble-lamp', name: 'The Lamp', about: 'Every moth in the room goes round it. So should your thread.', kind: 'steel', r: 16, solid: false, fixed: true, weight: 1, mass: 1e6 };
+export const lamp: PropDef = { id: 'trouble-lamp', name: 'The Lamp', lead: true, about: 'Every moth in the room goes round it. So should your thread.', kind: 'steel', r: 16, solid: false, fixed: true, weight: 1, mass: 1e6 };
 /** The same moths as ever, with their minds on something else. In this room, and in this room only, they are what 'moth' means. */
 export const lampMoth: EnemyDef = {
   ...moth,
@@ -970,7 +970,7 @@ const mothNight = rule('moth-night', 'Moth Night', 'Moths, and one lamp. They wi
 
 // ------------------------------------------------------------------ somebody's sleeping
 
-export const sleeper: PropDef = { id: 'sleeper', name: 'Somebody Large', about: 'One pull as big as the number on her tag, and she is awake.', r: 40, solid: false, fixed: true, weight: 1, mass: 1e6 };
+export const sleeper: PropDef = { id: 'sleeper', name: 'Somebody Large', lead: true, about: 'One pull as big as the number on her tag, and she is awake.', r: 40, solid: false, fixed: true, weight: 1, mass: 1e6 };
 export const paw: PropDef = { id: 'paw', r: 40, solid: false, fixed: true, weight: 1, mass: 1e6 };
 export const PAW_R = 108;
 const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'Somebody very large is asleep on this bit. Keep your pulls small, or be elsewhere when the paw comes down.', [0, 1, 2, 3], 1, 1.5, (w, spec, st, rng) => {

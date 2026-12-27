@@ -266,7 +266,8 @@ const spear = (w: World, c: Cinch): void => {
 const spill = (w: World, from: Tear, amount: number): void => {
   let best: Tear | null = null, bd = Infinity;
   for (const t of w.tears) {
-    if (t === from || t.dead || !t.open || t.mending) continue;
+    // (Not one that somebody is still holding open.)
+    if (t === from || t.dead || !t.open || t.mending || (t.warden && !t.warden.dead)) continue;
     const d = dist(t.x, t.y, from.x, from.y);
     if (d < bd) {
       bd = d;

@@ -12,7 +12,7 @@ import type { Enemy } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { DrawOpts } from '../../gfx/batch.ts';
 import { FRAY, eye } from '../fray.ts';
-import { FLY, type Line, PINCH, type Pup, Rope, type Stage, heightOf, sideOf, stageOf } from '../../content/bosses/puppeteer.ts';
+import { FLY, type Line, PINCH, Pup, Rope, type Stage, heightOf, sideOf, stageOf } from '../../content/bosses/puppeteer.ts';
 
 const INK: Rgb = 0x2b2438, NIGHT: Rgb = 0x1b1626, KID: Rgb = 0xe2dad2, KID_DARK: Rgb = 0xa59bb0, CORD: Rgb = 0xe0d6c4, WOOD: Rgb = 0x7a6248, BRASS: Rgb = 0xa48a52;
 
@@ -603,6 +603,9 @@ const sceneRecipes: Record<string, (e: Emb) => void> = {
 // ------------------------------------------------------------------ posing the company
 
 /** Leans with the swing of the strings: everything is positioned by how high it is. */
+/** For their portraits: nobody has them by the strings, and they are standing up straight. */
+const SITTING: Partial<Record<Pup['kind'], Pup>> = {};
+const sitting = (k: Pup['kind']): Pup => (SITTING[k] ??= new Pup(k));
 const puppet = (g: Rig, q: Pup): ((x: number, y: number) => [number, number]) => {
   const k = q.sway * 0.9 * q.dir;
   g.flip = q.dir;
@@ -931,8 +934,8 @@ export const PUPPETEER_ART: ArtPack = {
         drawGlove(g, e, t, w);
       },
     },
-    { id: 'pup-tenor', colors: [0x3a3150, 0x6d3f63, 0xd9d0c8, 0xc9bba8], shadow: 0, recipes: tenorRecipes, rig: (g, e, t, w) => { const q = stageOf(w)?.pupOf(e); if (q) drawTenor(g, q, t); } },
-    { id: 'pup-horse', colors: [0x9a91a4, 0x6d3f63, 0x5a5170, 0x4a4258], shadow: 0, recipes: horseRecipes, rig: (g, e, t, w) => { const q = stageOf(w)?.pupOf(e); if (q) drawHorse(g, q, t); } },
+    { id: 'pup-tenor', colors: [0x3a3150, 0x6d3f63, 0xd9d0c8, 0xc9bba8], shadow: 0, recipes: tenorRecipes, rig: (g, e, t, w) => { const q = stageOf(w) ? stageOf(w)!.pupOf(e) : sitting('tenor'); if (q) drawTenor(g, q, t); } },
+    { id: 'pup-horse', colors: [0x9a91a4, 0x6d3f63, 0x5a5170, 0x4a4258], shadow: 0, recipes: horseRecipes, rig: (g, e, t, w) => { const q = stageOf(w) ? stageOf(w)!.pupOf(e) : sitting('horse'); if (q) drawHorse(g, q, t); } },
     {
       id: 'pup-finger', colors: [0x6c7690, 0x8a6f8a, 0x8b8168, 0xd9d0c0],
       recipes: {
