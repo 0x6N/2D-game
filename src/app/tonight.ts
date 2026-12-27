@@ -83,8 +83,8 @@ const sumList = (app: App, run: RunState, title: string, s: Sum): HTMLElement =>
   for (const p of by((q) => q.chips)) rows.push(line(whose(app, run, p.by, s), `${p.by === 'things' ? '' : p.chips > 0 ? '+' : '−'}${Math.round(Math.abs(p.chips))}`, true));
   for (const p of by((q) => q.mult)) rows.push(line(whose(app, run, p.by, s), `${p.mult > 0 ? '+' : '−'}${times(Math.abs(p.mult))}`));
   for (const p of by((q) => q.times - 1)) rows.push(line(whose(app, run, p.by, s), `×${p.times.toFixed(2).replace(/0$/, '').replace(/\.0?$/, '')}`));
-  const e = s.tear, why = e ? [e.laced ? `laced through ${e.laced} of ${e.of}` : '', e.whip ? 'whipstitched' : '', e.swatch ? 'and just what it asked for' : '', e.wanted ? `and only ${e.wanted.felt < 0.4 ? 'a third' : 'half'} of it, because it wanted a ${PATTERNS[e.wanted.figure as PatternId]?.name ?? 'different figure'}` : ''].filter(Boolean).join(', ') : '';
-  return h('div', null, h('h2', null, title), ...rows, h('div', { class: 'hand all' }, h('b', null, `${Math.round(s.chips)} × ${times(s.mult)}`), h('span', { class: 'mult' }, s.total.toLocaleString('en-GB')), ...(e && why ? [h('p', null, `The tear felt ${e.felt.toLocaleString('en-GB')}: ${why}.`)] : [])));
+  const e = s.tear, why = e?.held ? 'held' : e ? [e.laced ? `laced through ${e.laced} of ${e.of}` : '', e.whip ? 'whipstitched' : '', e.swatch ? 'and just what it asked for' : '', e.wanted ? `and only ${e.wanted.felt < 0.4 ? 'a third' : 'half'} of it, because it wanted a ${PATTERNS[e.wanted.figure as PatternId]?.name ?? 'different figure'}` : ''].filter(Boolean).join(', ') : '';
+  return h('div', null, h('h2', null, title), ...rows, h('div', { class: 'hand all' }, h('b', null, `${Math.round(s.chips)} × ${times(s.mult)}`), h('span', { class: 'mult' }, s.total.toLocaleString('en-GB')), ...(e && why ? [h('p', null, e.held ? 'The tear felt none of it: somebody knotted was holding it open.' : `The tear felt ${e.felt.toLocaleString('en-GB')}: ${why}.`)] : [])));
 };
 export const sums = (app: App, run: RunState): Node[] => {
   const { bestSum: a, lastSum: b } = run.stats;

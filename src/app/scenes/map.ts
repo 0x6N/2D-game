@@ -15,7 +15,7 @@ import type { UiAction } from '../input.ts';
 
 export const TYPE_TEXT: Record<SquareType, [string, string]> = {
   patch: ['', ''],
-  snarl: ['Snarl', 'Something knotted lives here, holding a tear that will only give to one figure. Harder; and there is something in it for you besides the patch.'],
+  snarl: ['Snarl', 'Something knotted lives here. Nothing shuts the tear it is tied to while it is loose, and that tear will only give to one figure. Harder; and there is something in it for you besides the patch.'],
   stall: ['Mr. Pomfret\'s Stall', 'Buttons spent here are buttons well spent, says the owner.'],
   tea: ['Tea', 'Sit down for half an hour. Get some stuffing back, or see to a patch.'],
   keepsake: ['Keepsake', 'Something somebody meant to throw away.'],

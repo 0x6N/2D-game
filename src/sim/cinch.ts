@@ -49,7 +49,7 @@ export interface Cinch {
   landed: number;
   started: boolean;
   /** The tear this pull ends on, what it takes off it, and whether that is enough. */
-  tear: { tear: Tear; dmg: number; net: number; closes: boolean; clean: boolean; swatch: boolean } | null;
+  tear: { tear: Tear; dmg: number; net: number; closes: boolean; clean: boolean; swatch: boolean; held: boolean } | null;
   sewn: number;
   done: boolean;
 }

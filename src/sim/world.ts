@@ -1229,7 +1229,7 @@ export class World {
   }
 
   /** What a pull of this worth would do to the tear it ends on. */
-  strikes(th: Thread, t: Tally, a: Anchor | null): { tear: Tear; dmg: number; net: number; closes: boolean; clean: boolean; swatch: boolean } | null {
+  strikes(th: Thread, t: Tally, a: Anchor | null): { tear: Tear; dmg: number; net: number; closes: boolean; clean: boolean; swatch: boolean; /** By somebody knotted, who is not on this thread. */ held: boolean } | null {
     if (!a || a.kind !== 'tear') return null;
     const tear = a.ent as Tear;
     if (tear.dead || tear.mending) return null;
@@ -1238,7 +1238,7 @@ export class World {
     // While its warden is loose the tear is held open; string the warden onto the same thread and it goes in too.
     const held = tear.warden !== null && !tear.warden.dead && !th.has(tear.warden);
     const net = held || t.beads < 1 ? 0 : Math.max(0, dmg - (whip ? 0 : tear.spring(this.stats.bite)));
-    return { tear, dmg, net, closes: net >= tear.strain, clean: tear.tugs === 0, swatch };
+    return { tear, dmg, net, closes: net >= tear.strain, clean: tear.tugs === 0, swatch, held };
   }
 
   /** Takes strain off a tear without closing it. */
@@ -1321,6 +1321,7 @@ export class World {
       const { tear, dmg, swatch } = c.tear;
       sum.tear = { laced: th.lacedOf(tear), of: tear.eyelets.length, whip: forms.whipstitch !== undefined, swatch, times: dmg / Math.max(1, tally.total), felt: dmg };
       if (tear.swatch !== null && !swatch && tear.stubborn < 1) sum.tear.wanted = { figure: tear.swatch, felt: tear.stubborn };
+      if (c.tear.held) sum.tear.held = true;
       if (c.tear.closes) tear.mending = true;
     }
     // Lay out what flies.

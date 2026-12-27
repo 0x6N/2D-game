@@ -320,6 +320,13 @@ export class WorldView {
       case 'held': {
         const t = e.ent as Tear;
         c.pinch(t.x, t.y, t.len, -300);
+        // It is not the tear that wants seeing to. It is that one.
+        const k = t.warden;
+        if (k && !k.dead) {
+          fx.stitchRing(k.x, k.y, 10, k.r + 34, [COLD, 0xf3e6cf], 0.5, 1.3);
+          this.numbers.add('!', k.x, k.y - k.r - 30, 34, COLD, { life: 1.1, punch: 1.2 });
+          for (let i = 1; i < 8; i++) fx.spark({ kind: Glow.Glint, x: lerp(k.x, t.x, i / 8), y: lerp(k.y, t.y, i / 8), w0: 18, w1: 3, rot: i, color: COLD, life: 0.2 + i * 0.05, hdr: 1.6 });
+        }
         for (let i = 0; i < 4; i++) fx.spark({ kind: Glow.Glint, x: t.x + t.dx * (i - 1.5) * 24, y: t.y + t.dy * (i - 1.5) * 24, w0: 12, w1: 2, rot: 0.4, color: COLD, life: 0.25, hdr: 1.4 });
         break;
       }
@@ -352,7 +359,7 @@ export class WorldView {
         this.toasts = this.toasts.filter((q) => !q.small);
         lines.forEach((l, i) => this.toasts.push({ ...l, x: px, y: py - i * 30, t: -i * 0.09, life: 1.25, small: false }));
         // And underneath, the sum: what it was all worth, times what. It adds up while the thread winds in.
-        if (this.sums && e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / (e.sum.tear?.wanted?.felt ?? 1) / Math.max(1, e.sum.chips), cut: e.sum.tear?.wanted?.felt ?? 1 };
+        if (this.sums && e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / (e.sum.tear?.wanted?.felt ?? 1) / Math.max(1, e.sum.chips), cut: e.sum.tear?.held ? 0 : e.sum.tear?.wanted?.felt ?? 1 };
         break;
       }
       case 'cross':
@@ -620,7 +627,7 @@ export class WorldView {
     }
     const on = this.shown(), k = clamp01(q.t / q.dur), a = Math.min(1, q.t / 0.06) * clamp01((1.45 - q.t) / 0.3), pop = Math.max(0, 1 - Math.abs(q.t - q.dur) / 0.1), s = 0.56 * (1 + 0.24 * pop);
     const c = String(Math.round(q.chips * (1 - (1 - k) ** 2))), m = times(1 + (q.mult - 1) * clamp01((k - 0.25) / 0.75) ** 1.4), x = '×';
-    // On a tear that wanted another figure, and hardly felt this one, that is the last thing it is multiplied by.
+    // On a tear that wanted another figure, and hardly felt this one, that is the last thing it is multiplied by; and if somebody is holding it open, by nothing.
     const cut = q.cut < 1 ? String(q.cut) : '', xw = textWidth(x, s * 1.45) + 16 * s, tw = cut ? textWidth(cut, s) + xw : 0;
     const cw = textWidth(String(Math.round(q.chips)), s), mw = textWidth(times(q.mult), s), half = (cw + mw + xw + tw) / 2;
     const px = clamp(q.x, on.x0 + half + 6, Math.max(on.x0 + half + 6, on.x1 - half - 6)), y = q.y - Math.min(q.t, 1.25) * 16 + down, mid = px - half + cw + xw / 2;
@@ -629,8 +636,9 @@ export class WorldView {
     drawText(b, x, mid, y + 5 * s, s * 1.45, 0xfff1d6, a, 0, 0.1);
     drawText(b, m, mid + xw / 2 + textWidth(m, s) / 2, y, s, 0xffc46a, a, 0, 0.25 + pop * 0.8);
     if (cut && k > 0.6) {
-      drawText(b, x, mid + xw + mw, y + 5 * s, s * 1.45, 0xff7a62, a, 0, 0.1);
-      drawText(b, cut, mid + xw * 1.5 + mw + textWidth(cut, s) / 2, y, s, 0xff7a62, a, 0, 0.3 + pop * 0.6);
+      const ink = q.cut ? 0xff7a62 : COLD;
+      drawText(b, x, mid + xw + mw, y + 5 * s, s * 1.45, ink, a, 0, 0.1);
+      drawText(b, cut, mid + xw * 1.5 + mw + textWidth(cut, s) / 2, y, s, ink, a, 0, 0.3 + pop * 0.6);
     }
   }
   private blanks: { x0: number; y0: number; x1: number; y1: number; t: number }[] = [];
@@ -1531,7 +1539,8 @@ export class WorldView {
     const hit = this.w.strikes(th, t, th.anchor()), v = hit ? hit.dmg : t.total, closes = hit?.closes ?? false;
     this.tallyShown = this.tallyShown < v ? Math.min(v, this.tallyShown + Math.max(1, (v - this.tallyShown) * 14 * dt)) : v;
     const heat = clamp01((t.beads - 2) / 7), s = 0.58 + heat * 0.28 + this.tallyPunch * 0.24 + (closes ? 0.08 + 0.05 * Math.sin(this.t * 14) : 0);
-    const col = closes ? 0xffd27a : mix(0xfff1d6, 0xffb14a, heat), y = py - 64 - heat * 8, txt = String(Math.round(this.tallyShown)), tw = textWidth(txt, s);
+    // (Cold, if somebody is holding that tear open: then it is worth nothing to it, however much it is.)
+    const col = closes ? 0xffd27a : hit?.held ? COLD : mix(0xfff1d6, 0xffb14a, heat), y = py - 64 - heat * 8, txt = String(Math.round(this.tallyShown)), tw = textWidth(txt, s);
     // The last one has been read.
     this.numbers.quit(px, y, 74, 0.18);
     this.backing(b, px, y - 9, tw, s, 0.5);

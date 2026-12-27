@@ -22,7 +22,7 @@ export interface Sum {
   total: number;
   parts: Part[];
   /** It ended on a tear: how that went. */
-  tear?: { laced: number; of: number; whip: boolean; swatch: boolean; times: number; felt: number; /** The figure it wanted instead, and how much of this one it felt. */ wanted?: { figure: string; felt: number } };
+  tear?: { laced: number; of: number; whip: boolean; swatch: boolean; times: number; felt: number; /** The figure it wanted instead, and how much of this one it felt. */ wanted?: { figure: string; felt: number }; /** Somebody was holding it open, and it felt nothing at all. */ held?: true };
 }
 
 const KEYS = ['chips', 'mult', 'perBead', 'laceChips', 'snagWeight', 'beadWeight', 'final'] as const;
