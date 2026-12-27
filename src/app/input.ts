@@ -79,6 +79,8 @@ export class Input {
   leanOn = false;
   /** Is there anything there to lunge at? Asked in a fight, where the dark round the cloth is where thumbs come to rest. */
   cloth: ((x: number, y: number) => boolean) | null = null;
+  /** When and where a thumb last let go of the stick. */
+  private hold = { t: -1e9, x: 0, y: 0 };
   /** She has been sent somewhere with a stroke of the thumb. */
   swiped = false;
   touches: TouchZone[] = [];
@@ -416,8 +418,11 @@ export class Input {
         // A tap is a tap wherever it lands. (On the left it might have been a thumb coming down to walk, but then it would have gone somewhere.)
         const long = Math.min(performance.now() - q.t, e.timeStamp - q.at);
         // In a fight, not every touch is meant: a thumb that is put back on the stick, or that has just missed a button, comes down on the dark, and there is nothing there to lunge at.
+        // (Nor when it has only just let go of the stick just there, and is taking hold of it again.)
+        const again = q.role === 'move' && q.t - this.hold.t < 340 && len(q.x - this.hold.x, q.y - this.hold.y) < 90;
+        if (q.role === 'move' && q.fired) this.hold = { t: performance.now(), x: q.x, y: q.y };
         const dark = this.lean && !!this.cloth && !this.cloth(q.x, q.y) && (q.role === 'move' || q.y > window.innerHeight - 64 - 104 * this.thumbs);
-        if (!q.fired && !q.leaned && !dark && long < (this.lean && q.role === 'move' ? 320 : 500)) this.tapAt = [q.x, q.y];
+        if (!q.fired && !q.leaned && !dark && !again && long < (this.lean && q.role === 'move' ? 320 : 500)) this.tapAt = [q.x, q.y];
         this.touches = this.touches.filter((z) => z !== q);
       }
     };

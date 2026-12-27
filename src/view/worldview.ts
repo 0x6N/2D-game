@@ -1395,6 +1395,12 @@ export class WorldView {
     };
     for (const t of w.tears) if (t.open && !t.dead) point(t.x, t.y, t.ready ? 'fx/edgeGold' : 'fx/edge', 0.35);
     if (w.fallen) point(w.fallen.x, w.fallen.y, 'fx/edgeRed', 0.6);
+    // Where there is nothing to be strung anywhere in the picture, but there is something outside it: that way. (Whoever is holding a seam has a wide stage, and a telephone held upright shows half of it.)
+    if (w.boss) {
+      const loose = w.enemies.filter((e) => !e.dead && !e.hidden && !e.boss && e.strung <= 0 && e.def.cost < 90 && e.def.weight > 0);
+      if (loose.length && !loose.some((e) => Math.abs(e.x - this.cam.x) < hw - 12 && Math.abs(e.y - this.cam.y) < hh - 12))
+        for (const e of loose.sort((p, q) => dist(p.x, p.y, w.player.x, w.player.y) - dist(q.x, q.y, w.player.x, w.player.y)).slice(0, 2)) point(e.x, e.y, 'fx/edgeSoft', 0.15);
+    }
   }
 
   /** Where the next lunge goes, whom it takes, and whether it finishes a figure. */
