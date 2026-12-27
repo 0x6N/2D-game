@@ -2,7 +2,7 @@
 import type { App } from './app.ts';
 import { MapScene } from './scenes/map.ts';
 import { RoomScene, type RoomResult } from './scenes/room.ts';
-import type { PlaceScene } from './scenes/place.ts';
+import { PlaceScene } from './scenes/place.ts';
 import { TeaScene } from './scenes/tea.ts';
 import { type Goods, StallScene } from './scenes/stall.ts';
 import { KeepsakeScene } from './scenes/keepsake.ts';
@@ -489,7 +489,7 @@ export class Night {
     // It is getting light: there is nothing left tonight to use any of it on.
     if (this.run.over === 'dawn' || this.run.over === 'fell') return void delete this.run.owe;
     const run = this.run, o = run.owe!, n = o.found ? notionById(o.found) : undefined;
-    if (n) await notice(this.app, `In your pocket: ${n.name}`, `${n.text}\n\n*Good for one go, in any square.* ${this.app.input.device === 'touch' ? 'The **pocket** button' : `[[${this.app.input.label('notion')}]]`} *gets it out.*`);
+    if (n) await notice(this.app, `In your pocket: ${n.name}`, `${n.text}\n\n*Good for one go, in any square.* ${this.app.input.device === 'touch' ? 'The **pocket** button' : `[[${this.app.input.label('notion')}]]`} *gets it out.*`, undefined, undefined, undefined, this.app.scene instanceof PlaceScene);
     if (o.slip && PATTERNS[o.slip]) await notice(this.app, 'Pattern Slip', `**${PATTERNS[o.slip].name}** is worth half as much again, tonight.`);
     if (o.four) await this.block(o.four.map((k) => run.squares[k]!));
     if (o.binding) await this.binding();
@@ -516,10 +516,11 @@ export class Night {
   }
 
   /** `as`: show them as they would be at that thickness. */
-  private async pickPatch(title: string, text: string, ok: (q: Square) => boolean = () => true, as?: number): Promise<Square | null> {
+  /** `at`: where she is, if that is anywhere in particular. The card stands to one side of it then, and she may hold up whichever is being looked at. */
+  private async pickPatch(title: string, text: string, ok: (q: Square) => boolean = () => true, as?: number, at?: { hold?(q: Square): void }): Promise<Square | null> {
     const list = this.run.squares.filter((s) => s.state === 'mended' && s.patch && ok(s));
     if (!list.length) return null;
-    const i = await choose(this.app, { title, text, options: [...list.map((s) => {
+    const i = await choose(this.app, { title, text, aside: !!at, on: (o) => list[o] && at?.hold?.(list[o]!), options: [...list.map((s) => {
       const d = PATCHES.get(s.patch!)!;
       return { label: d.name + (s.level > 1 ? ' (reinforced)' : ''), note: `${say(d.text, as ?? s.level)}\n*Beside its own cloth:* ${say(d.matched, as ?? s.level)}`, icon: this.app.ui.icon(`patch.${s.patch}.${s.fabric}`, patchThumb(s.patch!, s.fabric), 1.5) };
     }), { label: 'Never mind' }] });
@@ -552,7 +553,7 @@ export class Night {
       });
       if (i === 0) run.hp = Math.min(run.hpMax, run.hp + mercy(run).tea);
       else if (i === 1) {
-        const s = await this.pickPatch('Which one?', 'Double thickness, double stitched. This is what each of them would do then, until morning.', (p) => p.level < 2, 2);
+        const s = await this.pickPatch('Which one?', 'Double thickness, double stitched. This is what each of them would do then, until morning.', (p) => p.level < 2, 2, place);
         if (!s) continue;
         s.level = 2;
       } else {
@@ -581,9 +582,9 @@ export class Night {
     goods.push({ on: { kind: 'slip', id: pat }, label: `Pattern Slip: ${PATTERNS[pat].name}`, note: `${PATTERNS[pat].how} Worth half as much again, tonight.`, price: ask(STALL.slip), buy: () => !!this.slip(rng, pat) });
     goods.push({ on: { kind: 'mushroom' }, label: 'Half an hour with a darning mushroom', note: `${words(mercy(run).mushroom)} stuffing back.`, price: ask(STALL.mushroom), not: () => (run.hp >= run.hpMax ? 'You are as full as you go.' : ''), buy: () => run.hp < run.hpMax && !!(run.hp = Math.min(run.hpMax, run.hp + mercy(run).mushroom)) });
     goods.push({ on: { kind: 'swatches' }, label: 'Re-cover a patch', note: 'Same patch, different cloth. Useful if it is sitting next to the wrong people.', price: ask(STALL.recover), buy: async () => {
-      const s = await this.pickPatch('Which one?', 'He holds up swatches.');
+      const s = await this.pickPatch('Which one?', 'He holds up swatches.', undefined, undefined, {});
       if (!s) return false;
-      const f = await choose(this.app, { title: 'In what?', text: 'Mind the nap.', options: FABRICS.map((k) => ({ label: FABRIC[k].name, note: FABRIC[k].about, disabled: k === s.fabric, icon: this.app.ui.icon(`pack.${k}`, (e) => emblem(e, k, 1)) })) });
+      const f = await choose(this.app, { title: 'In what?', text: 'Mind the nap.', aside: true, options: FABRICS.map((k) => ({ label: FABRIC[k].name, note: FABRIC[k].about, disabled: k === s.fabric, icon: this.app.ui.icon(`pack.${k}`, (e) => emblem(e, k, 1)) })) });
       s.fabric = FABRICS[f]!;
       return true;
     } });

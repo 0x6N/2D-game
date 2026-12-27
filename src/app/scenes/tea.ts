@@ -49,12 +49,12 @@ const SETTINGS: Record<TeaPlace, Setting> = {
     cup: 26, age: 0, steam: 1, coat: [184, 12], boots: [-128, 146], dish: DISH,
   },
   harbour: {
-    mood: M({ ambient: 0x7c9cd8, ambientK: 0.42, key: 0xffbd80, keyK: 0.6, keyDir: [0.12, -0.93, 0.26], void0: 0x2b3936, void1: 0x40504c, lift: [0.002, 0.002, 0.01], gain: [1.05, 1.01, 0.97], sat: 1.12, contrast: 1.07, vignette: 0.52, bloom: 0.42 }),
+    mood: M({ ambient: 0x86a8dc, ambientK: 0.46, key: 0xffc48c, keyK: 0.68, keyDir: [0.12, -0.93, 0.26], void0: 0x2b3936, void1: 0x40504c, lift: [0.002, 0.002, 0.01], gain: [1.05, 1.01, 0.97], sat: 1.12, contrast: 1.07, vignette: 0.52, bloom: 0.42 }),
     cup: 14, age: 1, steam: 1, coat: [166, 38], boots: [-150, 176], dish: [196, 164, 183, 183, 172, 165, 166, 186, 154, 170, 146, 187, 137, 171, 129, 184, 119, 170, 160, 154],
   },
   theatre: {
     mood: M({ ambient: 0x6656b0, ambientK: 0.3, key: 0xffc684, keyK: 0.24, keyDir: [0, -0.8, 0.5], void0: 0x1a1020, void1: 0x2c1a30, sat: 1.08, contrast: 1.07, vignette: 0.52, bloom: 0.42 }),
-    cup: 18, age: 2, steam: 1, coat: [168, 38], boots: [-170, 168], dish: DISH.map((v, i) => v + (i & 1 ? 2 : -4)),
+    cup: 18, age: 2, steam: 1, coat: [168, 38], boots: [-192, 184], dish: DISH.map((v, i) => v + (i & 1 ? 2 : -4)),
   },
   kitchen: {
     mood: M({ ambient: 0x5c64b0, ambientK: 0.27, key: 0xffc27c, keyK: 0.09, keyDir: [-0.3, -0.72, 0.6], void0: 0x140f16, void1: 0x241a20, vignette: 0.55, bloom: 0.4 }),
@@ -470,8 +470,8 @@ export class TeaScene extends PlaceScene {
     // Everything that stands on it, lying down across it; and her, head and all.
     this.under(b, this.its.cast, cx, FOOT, 1, 1, 0, this.lee[2], 2.6);
     const hn = this.neck - 12 * K, hx0 = this.mid;
-    if (this.out || this.dip.x < 1.5) this.lies(b, 'dollL/head', hx0, FOOT, K, (FOOT - hn) / K, 4.6, 0.9);
-    this.lies(b, 'dollL/knot', hx0, FOOT, K, (FOOT - hn) / K + 15, 4.6, 0.8);
+    if (this.out || this.dip.x < 1.5) this.lies(b, 'dollL/head', hx0, FOOT, K, (FOOT - hn) / K, 5.2, 0.9);
+    this.lies(b, 'dollL/knot', hx0, FOOT, K, (FOOT - hn) / K + 15, 5.2, 0.6);
     // (Closest and darkest where it stands.)
     this.under(b, 'tea/spot', cx + 4, FOOT + w.half(1) * 0.2, (w.half(1) * 2.3) / 100, (w.half(1) * 1.06) / 100, 0, 0.6, 1.6);
     this.onCup = true;
@@ -535,11 +535,22 @@ export class TeaScene extends PlaceScene {
     this.nearest(b);
   }
 
-  /** The corner of something very close, out of focus and out of the light. It goes wherever the corner is. */
+  /**
+   * The corner of something very close, out of focus and out of the light. It goes wherever the corner is; and on a window held upright, where the
+   * corner is on top of the card until there is no card, it goes out in the one place and comes up in the other.
+   */
   private nearest(b: Batch): void {
-    const r = this.app.r, up = r.width < r.height, z = this.cam.zoom, x = this.cam.x - r.viewW / 2 / z, y = this.cam.y - r.viewH / 2 / z + ((up ? lerp(0.54, 1, clamp01(this.loose.x)) : 1) * r.viewH) / z, o = this.dim;
+    const r = this.app.r, go = clamp01(this.loose.x);
+    if (r.width >= r.height) return this.corner(b, 1, 1);
+    this.corner(b, 0.54, 1 - go * 2.6);
+    this.corner(b, 1, go * 2 - 1);
+  }
+  private corner(b: Batch, down: number, a: number): void {
+    if (a <= 0) return;
+    const r = this.app.r, z = this.cam.zoom, o = this.dim;
+    o.a = Math.min(1, a);
     // As far out of focus on a big screen as on a small one.
-    b.put(b.atlas.get(this.its.by), x + 6, y + 14, 1, 0, 0, 1, o, 0, 2.2 + Math.max(0, Math.log2(((r.height / r.viewH) * z) / 1.28)));
+    b.put(b.atlas.get(this.its.by), this.cam.x - r.viewW / 2 / z + 6, this.cam.y + ((down - 0.5) * r.viewH) / z + 14, 1, 0, 0, 1, o, 0, 2.2 + Math.max(0, Math.log2(((r.height / r.viewH) * z) / 1.28)));
   }
   private readonly dim: DrawOpts = { r: 0.5, g: 0.46, b: 0.5, a: 1 };
 
@@ -979,6 +990,7 @@ export class TeaScene extends PlaceScene {
     }
   }
 
+  private glare = 1.7;
   protected lamps(): void {
     const r = this.app.r, t = this.t;
     if (this.here === 'garden') {
@@ -991,8 +1003,11 @@ export class TeaScene extends PlaceScene {
       r.glow(Glow.Disc, 232, -179, 34, 34, 0, 0xffb860, 0.22);
     } else if (this.here === 'harbour') {
       // Low, and behind her: it is all edges and long shadows, and the steam has the best of it.
-      r.light(SUN[0] + 14, SUN[1] + 150, 60, 560, 0xffbc7c, 1.7);
+      // (Sat up, she is right in it; and her hair is red, whatever the sun thinks.)
+      this.glare += (1.02 + 0.68 * clamp01(this.lie.x) - this.glare) * Math.min(1, this.dt * 5);
+      r.light(SUN[0] + 14, SUN[1] + 150, 60, 560, 0xffbc7c, this.glare);
       r.light(-46, 56, 210, 370, 0xffe4d0, 0.4);
+      r.light(190, 60, 170, 460, 0xffd0a0, 0.46);
       r.glow(Glow.Disc, SUN[0], SUN[1], 210, 180, 0, 0xffb648, 0.2);
       r.glow(Glow.Disc, SUN[0], SUN[1], 54, 54, 0, 0xffe6a6, 0.6);
       // where the sun has caught a wave

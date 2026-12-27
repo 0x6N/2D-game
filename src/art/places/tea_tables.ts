@@ -7,8 +7,11 @@ import { TAU, clamp01, lerp, smoothstep } from '../../core/math.ts';
 import { C, band, felt, hand, ink, metal, pencil, put, rounded, tube } from '../motifs/kit.ts';
 import { BISCUITS, type TeaPlace, rose, tinBack, lid } from './tea.ts';
 
-/** How much is sewn. The window can be any shape: a wide one shows a long way to the right, one held upright a long way down. */
-export const SHEET = [-470, -450, 1500, 1590] as const;
+/**
+ * How much is sewn. The window can be any shape: a wide one shows a long way to the right of the cup while there is a card there, and as much of
+ * the left as of the right once there is not; one held upright shows a long way down.
+ */
+export const SHEET = [-640, -450, 1670, 1590] as const;
 const [X0, Y0, WIDE, TALL] = SHEET, X1 = X0 + WIDE, Y1 = Y0 + TALL;
 
 /** Where the foot of the cup stands, and where all the lines on the table are going. */
@@ -134,7 +137,7 @@ const garden = (e: Emb, seed: number): void => {
   const low = (x: number): number => BACK + 5 * Math.sin(x * 0.019 + 1) + 3.4 * Math.sin(x * 0.047 + 2);
   const tall = (x: number): number => 0.3 + 0.8 * smoothstep(60, 250, Math.abs(x - 24)) - 0.42 * Math.exp(-(((x - 214) / 46) ** 2)), sun = (x: number): number => Math.exp(-(((x - 10) / 230) ** 2));
   e.fabric([X0, H + 26, X1, H + 26, X1, BACK + 14, X0, BACK + 14], { color: 0x6a6a5c, weave: Weave.Felt, puff: 0, shadow: 0 });
-  for (const [dy, h0, w, n, root, tip] of [[-30, 60, 4.6, 190, 0x77745f, 0xb8a47c], [-14, 96, 5.6, 130, 0x59604f, 0x9d9668], [-2, 128, 6.6, 92, 0x3f4b40, 0x7d8453]] as const) for (let i = 0; i < n; i++) {
+  for (const [dy, h0, w, n, root, tip] of [[-30, 60, 4.6, 210, 0x77745f, 0xb8a47c], [-14, 96, 5.6, 144, 0x59604f, 0x9d9668], [-2, 128, 6.6, 102, 0x3f4b40, 0x7d8453]] as const) for (let i = 0; i < n; i++) {
     const x = X0 + ((i + e.rnd()) / n) * WIDE, h = h0 * tall(x) * (0.55 + 0.7 * e.rnd()), side = x < 24 ? 1 : -1, l = h * ((e.rnd() - 0.42) * 0.55 + side * 0.08);
     blade(e, x, low(x) + dy, h, l, w * (0.75 + 0.5 * e.rnd()), root, mix(tip, 0xf0d49a, 0.6 * sun(x) * e.rnd()));
   }
@@ -151,7 +154,7 @@ const garden = (e: Emb, seed: number): void => {
   for (let x = X0; x <= X1; x += 14) hem.push(x, low(x));
   e.satinPath(hem, 6, (_x, _y, r) => shade(0xe6dfc8, (r - 0.5) * 0.06), { w: 2.8, slant: 0.1, shadow: 0.7 });
   e.run(hem.map((v, i) => v + (i & 1 ? 9 : 0)), 0x9aa888, { w: 2, len: 7, gap: 5, shadow: 0.1 });
-  for (let i = 0; i < 70; i++) { const x = X0 + e.rnd() * WIDE, h = (16 + e.rnd() * 26) * (0.5 + 0.6 * tall(x)); blade(e, x, low(x) + 5, h, h * (e.rnd() - 0.45), 5, 0x566049, mix(0x8d9164, 0xe6cd92, 0.6 * sun(x))); }
+  for (let i = 0; i < 78; i++) { const x = X0 + e.rnd() * WIDE, h = (16 + e.rnd() * 26) * (0.5 + 0.6 * tall(x)); blade(e, x, low(x) + 5, h, h * (e.rnd() - 0.45), 5, 0x566049, mix(0x8d9164, 0xe6cd92, 0.6 * sun(x))); }
   // Somebody has been making a daisy chain, and has been called in.
   const chain = S.resample(S.curve([...lay(-300, -86), ...lay(-262, -142), ...lay(-196, -150), ...lay(-150, -196), ...lay(-84, -202), ...lay(-40, -172)]), 27);
   if (seed % 3 !== 1) chain.forEach((q, i) => {
@@ -236,6 +239,11 @@ const harbour = (e: Emb): void => {
     for (const s of [14, plank - 14]) { const [x, y] = lay(a + s, b1 - 70); e.satin(S.ellipse(x, y, 3.4, 1.8, 0, 10), 0x57504e, 0, { w: 1.6, shadow: 0.2, gloss: 0.9 }); }
   }
   e.satinPath([X0, BACK, X1, BACK], 7, (x, _y, r) => shade(mix(0xb9a684, 0xffe2a4, 0.8 * Math.exp(-(((x - SX) / 210) ** 2))), (r - 0.5) * 0.1), { w: 3, slant: 0.1, shadow: 0.6 });
+  // The sun again, along the grain of it: a great deal at the far edge, and less and less on the way over here.
+  for (let i = 0; i < 210; i++) {
+    const v = b1 * (1 - 0.92 * e.rnd() ** 1.7), u = SX + 20 + (e.rnd() + e.rnd() - 1) * (900 + 0.9 * (b1 - v)), l = 60 + 210 * e.rnd(), [x] = lay(u, v), k = Math.exp(-(((x - SX) / 330) ** 2)) * (0.35 + 0.65 * (v / b1));
+    if (k > 0.12) ink(e, along(u, v - l, u + (e.rnd() - 0.5) * 5, v), mix(0xa8967b, 0xffe0a6, clamp01(k * 1.1 + (e.rnd() - 0.5) * 0.25)), { w: 1.7 + 1.1 * (1 - v / b1) + 0.6 * k, even: 0.15, shadow: 0, gloss: 1, len: 40 });
+  }
   // a chart, folded so many times that it will only lie one way
   const sheet = (a0: number, b2: number, a1: number, b3: number, c: Rgb): void => void e.fabric([...lay(a0, b2), ...lay(a1, b2 - 6), ...lay(a1 + 4, b3), ...lay(a0 + 3, b3 + 5)], { color: c, weave: Weave.Felt, puff: 4, lift: 0.5, shadow: 1, pitch: 1.6 });
   sheet(-222, -204, 258, 250, 0xcdbd97);
