@@ -145,7 +145,7 @@ const topple = (p: Prop, w: World, dy: number, power: number): void => {
   }
   w.chalkLine(0, x, y, x, y + dir * TALL, WIDE, FALL);
   w.emit({ e: 'sfx', id: 'tear_hit', x, y, power: 0.9 });
-  let down = false;
+  let down = false, up = false;
   // Falling, it is above everybody; fallen, it is underneath them, and they have come through the canvas.
   const f = w.addProp(falling, x, dir > 0 ? y + TALL : y);
   f.yank = -1;
@@ -174,7 +174,9 @@ const topple = (p: Prop, w: World, dy: number, power: number): void => {
           } else ww.hurt(1, x, cy);
         }
       }
-      if (h.t + ww.dt >= h.dur && !ww.cleared) {
+      // Time creeps while the world is hushed, so this can be nearly over for several ticks: one piece of scenery goes back up, once.
+      if (!up && h.t + ww.dt >= h.dur && !ww.cleared) {
+        up = true;
         const r = ww.addProp(flat, x, y);
         r.n['paint'] = face;
         r.wobble = 0.6;
