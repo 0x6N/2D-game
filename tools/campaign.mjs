@@ -93,7 +93,7 @@ export default async (page, api) => {
 
   await ready();
   await run(2);
-  let last = '', still = 0, sig = '', wait = 0, nights = 0, t0 = Date.now(), rooms = 0, resumed = 0, evening = -1;
+  let last = '', still = 0, sig = '', wait = 0, nights = 0, t0 = Date.now(), rooms = 0, resumed = 0, endless = 0, evening = -1;
   const say = (s) => console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(5)}s  ${s}`);
   for (let step = 0; step < 60000; step++) {
     const s = await look();
@@ -220,7 +220,28 @@ export default async (page, api) => {
     if (s.kind === 'RoomScene') {
       if (wait === 0) { rooms++; if (process.env.TALK) say(`  room ${rooms} ${JSON.stringify(s.run)}`); }
       wait += 2;
-      if (wait > 420) { fault(`a fight that will not end: ${JSON.stringify(s.run)}`); await page.evaluate(() => { window.app.scene.world.player.hp = 0; }); wait = 1; }
+      // One Pull squares are beyond the bot: have a go, make a mess of it, and leave, as you may after the first try.
+      if (await page.evaluate(() => { const o = window.app.scene.o; if (!o?.puzzle || window.app.scene.world.cleared) return false; for (const a of ['lunge', 'pull', 'notion']) { window.act(a); window.run(1.4); } return true; })) { await shot('puzzle'); await run(0.5); continue; }
+      if (wait > 260) {
+        fault(`a fight that will not end: ${JSON.stringify(s.run)}`);
+        const d = await page.evaluate(() => {
+          const sc = window.app.scene, w = sc.world, r = (v) => Math.round(v * 10) / 10, p = w.player;
+          const out = {
+            square: { card: sc.o.card, rule: sc.o.rule?.id, swatch: w.swatch }, t: r(w.t), cleared: w.cleared, state: p.state, at: [r(p.x), r(p.y)], hp: p.hp, pins: p.charges, held: w.thread.beads.length, fallen: !!w.fallen,
+            tears: w.tears.map((t) => ({ at: [r(t.x), r(t.y)], r: r(t.r ?? 0), strain: r(t.strain), max: r(t.max ?? 0), open: t.open, dead: t.dead, left: t.left, swell: r(t.swell ?? 0) })),
+            foes: w.enemies.map((e) => `${e.def.id}@${Math.round(e.x)},${Math.round(e.y)}${e.dead ? ' dead' : ''}${e.hidden ? ' hidden' : ''} hp${r(e.hp)}`), props: w.props.length, shots: w.shots.length, hazards: w.hazards.map((h) => h.kind),
+            patches: window.app.run.squares.filter((q) => q.state === 'mended' && q.patch).map((q) => q.patch), boss: w.boss, needle: window.app.run.needle, thread: window.app.run.thread,
+          };
+          // Let it go on from here.
+          for (const t of w.tears) t.strain = 0;
+          w.player.hp = Math.max(1, w.player.hp);
+          return out;
+        });
+        console.log('     ' + JSON.stringify(d));
+        if (SHOTS) await api.shot(`${SHOTS}/endless_${rooms}.png`);
+        wait = 1;
+        if (++endless > 6) { fault('too many of those'); break; }
+      }
       await run(2);
       continue;
     }
