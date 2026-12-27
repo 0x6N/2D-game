@@ -40,7 +40,7 @@ import { dress } from '../art/coats.ts';
 import { said } from '../content/meant.ts';
 import { looseHooks, loosen, raised } from '../run/loose.ts';
 import { bindingIcon } from '../art/bindings.ts';
-import { inBag } from '../run/ragbag.ts';
+import { FIRST_ROW, inBag } from '../run/ragbag.ts';
 import { segIntersect } from '../core/math.ts';
 import { NELL } from '../content/bosses/nell.ts';
 import { dressLinen } from './scenes/last.ts';
@@ -60,7 +60,12 @@ export class Night {
   constructor(private readonly app: App, private readonly meta: Meta, o: NewRun | null, resume?: RunState) {
     // The post is the same for everybody; otherwise a quilt is cut from what is in the ragbag.
     const mode = resume?.mode ?? o?.mode ?? 'night';
-    this.src = { patch: patchSource(PATCHES, mode === 'daily' ? undefined : inBag(meta, PATCHES)), memory: memorySource(), rule: this.ruleSource() };
+    const cut = patchSource(PATCHES, mode === 'daily' ? undefined : inBag(meta, PATCHES));
+    const first: QuiltSource['patch'] = (rng, fabric, band, fine, row) => {
+      const easy = row === 0 ? FIRST_ROW.filter((id) => PATCHES.get(id)?.fabric === fabric) : [];
+      return easy.length ? rng.pick(easy) : cut(rng, fabric, band, fine);
+    };
+    this.src = { patch: meta.nights === 0 && mode === 'night' ? first : cut, memory: memorySource(), rule: this.ruleSource() };
     this.run = resume ?? newRun(o!, this.src);
     app.run = this.run;
   }

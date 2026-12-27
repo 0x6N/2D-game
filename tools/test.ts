@@ -28,7 +28,7 @@ import { BUTTON_LIST, CONVOS, KEEPSAKE_LIST, MEMORY_LIST } from '../src/content/
 import { holds, newMeta, nextConvo } from '../src/run/meta.ts';
 import { Rng } from '../src/core/rng.ts';
 import { BADGES, earn } from '../src/run/badges.ts';
-import { inBag, newScraps } from '../src/run/ragbag.ts';
+import { FIRST_ROW, inBag, newScraps } from '../src/run/ragbag.ts';
 
 const only = process.argv[2] ?? '';
 let bad = 0, good = 0;
@@ -318,6 +318,15 @@ test('puzzles are well made', () => {
     for (let i = 0; i < 30; i++) w.step(noInput());
     check(w.arena.inside(p.start.x, p.start.y, 8), `${p.id}: starts off the cloth`);
   }
+});
+test('first choices', () => {
+  const bag = inBag(newMeta(), PATCHES);
+  for (const id of FIRST_ROW) {
+    const p = PATCHES.get(id);
+    check(!!p && bag.has(id), `${id} is there on the first night`);
+    if (p) check(!/multiplier|figure|\bset\b|eyelet|Matched/.test(p.text), `${id} says what it does in words nobody has to be taught`);
+  }
+  for (const f of ['cotton', 'denim', 'silk', 'velvet', 'wool', 'lace']) check(FIRST_ROW.filter((id) => PATCHES.get(id)?.fabric === f).length >= 2, `there is some choice in ${f}`);
 });
 test('the ragbag', () => {
   const m = newMeta(), first = inBag(m, PATCHES).size;

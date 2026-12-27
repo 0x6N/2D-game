@@ -105,7 +105,7 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .titlemenu.rise{animation-name:riseC} @keyframes riseC{from{opacity:0;transform:translate(-50%,calc(22*var(--u)))}to{opacity:1;transform:translate(-50%,0)}}
 .prompt.rise,.caption.rise{animation-name:riseC}
 
-.maptip.why{font-style:italic;font-size:calc(27*var(--u)*var(--text))} .maptip{background:rgba(18,11,32,.66);padding:.25em .8em .3em;border-radius:calc(12*var(--u));left:calc((100vw - 390*var(--u))/2);bottom:calc(20*var(--u));white-space:normal;max-width:calc(100vw - 440*var(--u));width:max-content;font-size:calc(24*var(--u)*var(--text))}
+.maptip.why{bottom:auto;top:calc(26*var(--u));font-style:italic;font-size:calc(27*var(--u)*var(--text))} .maptip{background:rgba(18,11,32,.66);padding:.25em .8em .3em;border-radius:calc(12*var(--u));left:calc((100vw - 390*var(--u))/2);bottom:calc(20*var(--u));white-space:normal;max-width:calc(100vw - 440*var(--u));width:max-content;font-size:calc(24*var(--u)*var(--text))}
 .corner{position:absolute;right:calc(26*var(--u) + env(safe-area-inset-right));bottom:calc(16*var(--u));font-size:calc(19*var(--u)*var(--text));color:var(--cream);opacity:.8;text-shadow:0 1px 3px #150e20;text-decoration:underline dashed;text-underline-offset:.25em;padding:.3em .5em} .corner:hover{opacity:1}
 
 /* ---- panels */

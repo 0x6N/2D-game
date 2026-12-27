@@ -126,7 +126,7 @@ export const spreadFray = (run: RunState, rng: Rng, speed = 1): { lost: Square[]
 
 export interface QuiltSource {
   /** Draws a patch id for a square. */
-  patch: (rng: Rng, fabric: Fabric, band: number, fine: boolean) => string | null;
+  patch: (rng: Rng, fabric: Fabric, band: number, fine: boolean, row?: number) => string | null;
   memory: (rng: Rng, band: number) => string;
   rule: (rng: Rng, band: number, type: SquareType) => string;
 }
@@ -165,7 +165,7 @@ export const makeSquares = (seed: number, src: QuiltSource, cloths: readonly Fab
     for (const q of cells) {
       if (q.type === 'patch' || q.type === 'snarl' || q.type === 'onepull') {
         for (let k = 0; k < 24; k++) {
-          const id = src.patch(rng, q.fabric, b, q.type === 'snarl');
+          const id = src.patch(rng, q.fabric, b, q.type === 'snarl', q.r);
           if (id === null) break;
           q.patch = id;
           if (!used.has(id)) break;

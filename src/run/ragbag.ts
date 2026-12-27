@@ -38,3 +38,9 @@ export const newScraps = (m: Meta, patches: Map<string, PatchDef>, n: number): P
   m.rag.push(...out.map((p) => p.id));
   return out;
 };
+
+/** The first choice anybody ever makes: things that can be seen working, in words that need no explaining. */
+export const FIRST_ROW = [
+  'extra-thread', 'tacky', 'carpet-beater', 'apron', 'loose-button', 'rivets', 'slip', 'casting-on', 'eye-of-the-needle',
+  'best-foot', 'take-a-bow', 'lining', 'cold-hands', 'static-cling', 'counting-sheep', 'drawstring', 'string-vest',
+];
