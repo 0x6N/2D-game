@@ -69,8 +69,16 @@ export class WorldView {
   /** Locks the camera (title, story scenes). */
   fixedCam: { x: number; y: number; zoom: number } | null = null;
   asleep = false;
+  /** Sat down, watching. */
+  sitting = false;
   /** Extra sprites drawn above everything in the world. */
   overlay: ((b: Renderer['batch'], t: number) => void) | null = null;
+  /** Extra sprites sewn flat on the cloth, under everyone. `at` follows the cloth as it moves. */
+  ground: ((b: Renderer['batch'], t: number, at: (x: number, y: number) => readonly [number, number]) => void) | null = null;
+  /** Extra strands drawn just above the actors. */
+  strings: ((rb: Ribbons, t: number) => void) | null = null;
+  /** Extra lights. */
+  lamps: ((r: Renderer, t: number) => void) | null = null;
   threadColor: Rgb = RED;
   threadGlow = 0;
   faded = 1;
@@ -374,7 +382,7 @@ export class WorldView {
   }
 
   /** A length of thread that has come off: it whips once and lies down. */
-  private looseStrand(x0: number, y0: number, x1: number, y1: number, k: number): void {
+  looseStrand(x0: number, y0: number, x1: number, y1: number, k: number, color: Rgb = RED): void {
     const m = clamp(Math.round(dist(x0, y0, x1, y1) / 12), 4, 24), p = new Float32Array(m * 2), v = new Float32Array(m * 2);
     for (let i = 0; i < m; i++) {
       const u = i / (m - 1);
@@ -383,7 +391,13 @@ export class WorldView {
       v[i * 2] = this.rng.spread(120 * k);
       v[i * 2 + 1] = this.rng.spread(120 * k);
     }
-    this.strands.push({ p, v, n: m, t: 0, life: 0.9, color: RED });
+    this.strands.push({ p, v, n: m, t: 0, life: 0.9, color });
+  }
+
+  /** Flowers along a line, as if something had been mended there. */
+  sproutAt(x: number, y: number, w: number, n: number): void {
+    const kinds = ['deco/flowerA', 'deco/flowerB', 'deco/flowerC', 'deco/leafs'];
+    for (let i = 0; i < n; i++) this.flowers.push({ sprite: this.rng.pick(kinds), x: x + this.rng.spread(w / 2), y: y + this.rng.pick([-1, 1]) * this.rng.range(44, 66), rot: this.rng.spread(0.5), size: this.rng.range(0.6, 1), t: -this.rng.next() * 0.5 });
   }
 
   private sprout(t: Tear, n: number): void {
@@ -503,6 +517,7 @@ export class WorldView {
       const d = this.cloth.sample(f.x, f.y);
       b.draw(f.sprite, f.x + d[0], f.y + d[1], { rot: f.rot + (1 - k) * 1.2 + Math.sin(this.t * 1.7 + f.x) * 0.05, sx: Math.max(0.01, s) });
     }
+    this.ground?.(b, this.t, this.onCloth);
     b.flush(cv);
 
     for (const t of w.tears) rb.drawTear(cv, t.x, t.y, t.ang, t.len, t.gape, t.id * 7.3, this.t, 0xe8dcc0, 0x140d22, 0x5a4a8a);
@@ -561,6 +576,7 @@ export class WorldView {
     b.flush(cv);
     this.drawStitchMarks(rb);
     this.drawStrands(rb, dt);
+    this.strings?.(rb, this.t);
     rb.flush(cv);
     this.fx.drawBits(b, true);
     this.numbers.draw(b);
@@ -570,10 +586,16 @@ export class WorldView {
     b.flush(cv);
 
     this.lights(px, py);
+    this.lamps?.(r, this.t);
     this.fx.drawSparks(r);
     this.worldGlow(px, py);
     r.finish();
   }
+
+  private onCloth = (x: number, y: number): readonly [number, number] => {
+    const d = this.cloth.sample(x, y);
+    return [x + d[0], y + d[1]];
+  };
 
   private emergeK(e: Enemy): number {
     return e.scale * (e.emerge > 0 ? 0.35 + 0.65 * smoothstep(0.55, 0, e.emerge) : 1);
@@ -613,6 +635,7 @@ export class WorldView {
   private pose: DollPose = { x: 0, y: 0, aim: 0, face: 0, run: 0, walk: 0, lunge: 0, lungeAng: 0, land: 0, hurt: 0, pull: 0, dead: 0, t: 0, lean: 0, scale: 1 };
   private run = 0;
   private deadT = 0;
+  private sat = 0;
   private drawPlayer(x: number, y: number): void {
     const p = this.w.player, q = this.pose;
     this.run = damp(this.run, p.moving && p.state === 'free' ? 1 : 0, 14, 1 / 60);
@@ -629,6 +652,9 @@ export class WorldView {
     q.hurt = Math.max(0, 1 - p.hurtT * 3);
     q.pull = this.pull;
     q.dead = this.deadT;
+    this.sat = damp(this.sat, this.sitting ? 1 : 0, 9, 1 / 60);
+    q.sit = this.sat;
+    if (this.sitting) q.aim = 0.9;
     q.t = this.t;
     q.lean = this.lean;
     const blink = p.iframes > 0 && p.hurtT < 1.2 && Math.sin(this.t * 38) > 0.2 ? 0.45 : 1;

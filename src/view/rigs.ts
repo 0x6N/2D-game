@@ -55,6 +55,12 @@ export interface DollPose {
   t: number;
   lean: number;
   scale: number;
+  /** 0 standing .. 1 sat down, legs out, as rag dolls sit. */
+  sit?: number;
+  /** Which bake of the doll to use: 'doll' or the close-up 'dollL'. */
+  set?: string;
+  /** Leaves the needle out. */
+  bare?: boolean;
 }
 
 export const drawDoll = (g: Rig, b: Batch, p: DollPose, o: DrawOpts): { eyeX: number; eyeY: number } => {
@@ -101,16 +107,24 @@ export const drawDoll = (g: Rig, b: Batch, p: DollPose, o: DrawOpts): { eyeX: nu
   const aimLocal = flip > 0 ? p.aim : Math.PI - p.aim;
   const rest = lookUp ? -0.75 : -2.2;
   const na = p.pull > 0 ? lerp(rest, aimLocal + Math.PI, Math.min(1, p.pull * 1.4)) : rest + step * 0.1 * p.run;
-  g.part('doll/leg', -4.6, 12 - lift(step), step * 0.75 * p.run, 1, sy);
-  g.part('doll/leg', 4.6, 12 - lift(-step), -step * 0.75 * p.run, 1, sy);
-  if (!lookUp) g.part('doll/needle', -10, 2 - bob, na);
-  g.part('doll/arm', -10, -5 - bob, 0.32 + step * 0.7 * p.run - p.pull * 1.2);
-  g.part('doll/arm', 10, -5 - bob, -0.32 + step * 0.7 * p.run + p.pull * 1.5);
-  g.part(lookUp ? 'doll/bodyB' : 'doll/body', 0, 4 - bob, step * 0.04 * p.run, sq * (1 + breathe * 0.012), sy * (1 - breathe * 0.012));
-  if (lookUp) g.part('doll/needle', 2, 2 - bob, na);
-  const hy = -19 * sy - bob * 1.25;
-  g.part('doll/knot', -step * 0.8 * p.run, hy - 15, -p.lean * 2.4 * flip + step * 0.16 * p.run + breathe * 0.03, 1, 1);
-  g.part(lookUp ? 'doll/headB' : 'doll/head', 0, hy, step * 0.05 * p.run + p.lean * -0.4 * flip, sq * 1.0, sy);
+  const S = p.set ?? 'doll', sit = p.sit ?? 0, down = sit * 9;
+  if (sit < 0.5) {
+    g.part(`${S}/leg`, -4.6, 12 - lift(step), step * 0.75 * p.run, 1, sy);
+    g.part(`${S}/leg`, 4.6, 12 - lift(-step), -step * 0.75 * p.run, 1, sy);
+  }
+  if (!lookUp && !p.bare) g.part(`${S}/needle`, -10 - sit * 9, 2 - bob + sit * 15, lerp(na, -0.12, sit));
+  g.part(`${S}/arm`, -10, -5 - bob + down, 0.32 + step * 0.7 * p.run - p.pull * 1.2 + sit * 0.16);
+  g.part(`${S}/arm`, 10, -5 - bob + down, -0.32 + step * 0.7 * p.run + p.pull * 1.5 - sit * 0.16);
+  g.part(lookUp ? `${S}/bodyB` : `${S}/body`, 0, 4 - bob + down, step * 0.04 * p.run, sq * (1 + breathe * 0.012), sy * (1 - breathe * 0.012));
+  if (sit >= 0.5) {
+    // Legs straight out toward us, toes apart.
+    g.part(`${S}/leg`, -6, 19, 0.42, 1, 0.86);
+    g.part(`${S}/leg`, 6, 19, -0.42, 1, 0.86);
+  }
+  if (lookUp && !p.bare) g.part(`${S}/needle`, 2, 2 - bob, na);
+  const hy = -19 * sy - bob * 1.25 + down;
+  g.part(`${S}/knot`, -step * 0.8 * p.run, hy - 15, -p.lean * 2.4 * flip + step * 0.16 * p.run + breathe * 0.03, 1, 1);
+  g.part(lookUp ? `${S}/headB` : `${S}/head`, 0, hy, step * 0.05 * p.run + p.lean * -0.4 * flip + sit * Math.sin(p.t * 0.9) * 0.05, sq * 1.0, sy);
   const nx = -10 + Math.cos(na) * -10, ny = 2 - bob + Math.sin(na) * -10;
   out.eyeX = p.x + nx * flip * p.scale;
   out.eyeY = p.y + ny * p.scale;

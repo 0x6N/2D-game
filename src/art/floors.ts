@@ -165,3 +165,22 @@ export const TITLE_FLOOR: FloorPalette = {
     }
   },
 };
+
+/** The last square: good white linen, pricked all over by twenty years of second thoughts. */
+export const LINEN_FLOOR: FloorPalette = {
+  ground: [{ color: 0xf0e9da }, { color: 0xeee6d6 }],
+  accent: [{ color: 0xf0e9da }],
+  binding: { color: 0xd9ceb8, weave: Weave.Linen },
+  quilting: 0xfffaf0,
+  scatterCount: 46,
+  plain: true,
+  scatter: (e, x, y, r) => {
+    // Short unpicked lines: pairs of tiny holes, nothing left in them.
+    const a = r.angle(), n = r.int(3, 9), st = r.range(6, 9);
+    for (let i = 0; i < n; i++) {
+      const px = x + Math.cos(a) * st * i + r.spread(0.8), py = y + Math.sin(a) * st * i + r.spread(0.8);
+      e.knot(px, py, 1.35, 0xfffaf0, { shadow: 0.15, lift: 0.3 });
+      e.knot(px, py, 0.8, 0x9c9188, { shadow: 0, lift: 0.1 });
+    }
+  },
+};

@@ -128,6 +128,11 @@ export class Input {
     return false;
   }
 
+  /** Is this action being held right now? On touch, resting a finger on the right half counts as interact. */
+  holding(a: Action): boolean {
+    return this.held(a) || (a === 'interact' && this.touches.some((t) => t.role === 'swipe' && !t.fired && performance.now() - t.t > 350));
+  }
+
   /** Was this action pressed since the last call? */
   take(a: Action): boolean {
     return this.pressed.delete(a);

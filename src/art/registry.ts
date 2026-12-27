@@ -7,6 +7,7 @@ import { PATTERNS } from '../sim/patterns.ts';
 import { letter } from './lettering.ts';
 import * as S from './shape.ts';
 import { mix } from '../core/color.ts';
+import { defineWords } from '../view/sewnwords.ts';
 
 export const registerArt = (a: Atlas): void => {
   a.define('doll/head', (e) => dollHead(e));
@@ -36,5 +37,6 @@ export const registerArt = (a: Atlas): void => {
     e.knot(0, 0, 3, 0xd2332e);
   });
   defineGlyphs(a);
+  defineWords(a);
   for (const p of Object.values(PATTERNS)) a.define(`w/${p.id}`, (e) => letter(e, FONT, p.name, 0, 0, { size: 27, color: 0xf6ead2, outline: 0x2a1822, outlineW: 2.4, angle: -0.35, w: 1.5, under: 0x2a1822, align: 'center' }));
 };
