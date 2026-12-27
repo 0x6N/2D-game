@@ -56,7 +56,7 @@ export const install = (app: App, game: Game): void => {
   const g = globalThis as unknown as Dev;
   /** Everything inside the game is fair play from the console. */
   const guts = game as unknown as { night: { run: RunState; enter: (q: Square) => void; seam: () => void } | null; visit: (id: string) => void; begin: (r: RunState) => void };
-  g.visit = (id) => guts.visit(id);
+  g.visit = (id) => void guts.visit(id);
   g.square = (type) => {
     const n = guts.night;
     if (!n) return false;

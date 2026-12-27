@@ -41,6 +41,9 @@ export class BoxScene implements Scene {
   private near: NpcId | 'quilt' | null = null;
   private news = new Set<NpcId>();
   private newsT = 0;
+  /** Leaning on the cat. */
+  private petting: { t: number; still: number; line: string; el: HTMLElement | null; done: () => void } | null = null;
+  private close = 0;
 
   constructor(private readonly app: App, private readonly o: BoxOpts) {
     app.r.mood = { ...BOX_MOOD };
@@ -54,10 +57,11 @@ export class BoxScene implements Scene {
     app.ui.root.append(this.tag);
     this.view.overlay = (b) => {
       // A small floating button over anyone with news.
-      for (const r of RESIDENTS) if (this.news.has(r.id)) {
+      const shy = 1 - Math.min(1, this.close * 2.2);
+      if (shy > 0.02) for (const r of RESIDENTS) if (this.news.has(r.id)) {
         // The cat is a landscape: hers goes between the ears.
         const cat = r.id === 'cat', x = cat ? 496 : r.x, y = (cat ? -275 : r.y - r.r * 1.2 - 66) - Math.abs(Math.sin(this.t * 2.6 + r.x)) * 7;
-        b.draw('pick/button1', x, y, { rot: Math.sin(this.t * 2 + r.x) * 0.2, sx: 1.15, glow: 0.35 });
+        b.draw('box/news', x, y, { rot: Math.sin(this.t * 2 + r.x) * 0.07, sx: 1.1 * (0.6 + 0.4 * shy), a: shy, glow: 0.12 });
       }
       void drawText;
     };
@@ -66,6 +70,57 @@ export class BoxScene implements Scene {
   dispose(): void {
     this.view.dispose();
     this.tag.remove();
+    this.petting?.el?.remove();
+    this.app.audio.loop('purr', false);
+  }
+
+  /** Over to the cat, and lean. Ends when you have had enough, which is up to you. */
+  pet(line: string): Promise<void> {
+    return new Promise((done) => {
+      this.petting = { t: 0, still: 0, line, el: null, done };
+      this.tag.style.display = 'none';
+    });
+  }
+
+  private lean(dt: number): void {
+    const q = this.petting, p = this.world.player, cat = this.world.props.find((o) => o.def.id === 'npc-cat'), inp = this.inp, own = inp.mx !== 0 || inp.my !== 0 || inp.lunge || inp.pull || this.app.input.take('interact');
+    const want = q ? 1 : 0;
+    this.close += (want - this.close) * Math.min(1, dt * (q ? 1.7 : 3));
+    const k = this.close * this.close * (3 - 2 * this.close);
+    this.app.r.mood = { ...BOX_MOOD, keyK: BOX_MOOD.keyK * (1 - 0.24 * k), bloom: BOX_MOOD.bloom * (1 - 0.35 * k), vignette: BOX_MOOD.vignette + 0.08 * k };
+    this.view.fixedCam = { x: 448 * k, y: -30 - 74 * k, zoom: 0.92 + 0.95 * k };
+    if (cat) cat.n['pet'] = (cat.n['pet'] ?? 0) + ((q && q.still > 0 ? 1 : 0) - (cat.n['pet'] ?? 0)) * Math.min(1, dt * 2.6);
+    if (!q) return;
+    q.t += dt;
+    const X = 409, Y = -92, dx = X - p.x, dy = Y - p.y, d = Math.hypot(dx, dy);
+    inp.lunge = inp.pull = inp.notion = false;
+    inp.mx = inp.my = 0;
+    if (q.still <= 0 && d > 9 && q.t < 2.5) {
+      inp.mx = dx / d;
+      inp.my = dy / d;
+      return;
+    }
+    if (q.still === 0) {
+      this.view.leaning = { aim: -0.12, by: 0.3 };
+      this.app.audio.loop('purr', true, 1);
+      this.app.audio.sfx('puff', { gain: 0.35, rate: 0.7 });
+    }
+    q.still += dt;
+    if (q.still > 0.9 && !q.el) {
+      q.el = h('div', { class: 'caption rise' }, rich(q.line));
+      this.app.ui.root.append(q.el);
+    }
+    if (q.still > 9 || (own && q.still > 1.6)) {
+      const el = q.el;
+      el?.classList.add('leave');
+      setTimeout(() => el?.remove(), 420);
+      this.app.audio.loop('purr', false);
+      this.view.leaning = null;
+      this.petting = null;
+      this.near = null;
+      this.app.input.flush();
+      q.done();
+    }
   }
   pause(): void {
     this.o.onPause();
@@ -81,7 +136,8 @@ export class BoxScene implements Scene {
         this.inp.mx = this.inp.my = 0;
         this.inp.lunge = this.inp.pull = false;
       }
-      const click = this.inp.lunge && app.input.device !== 'kbm';
+      this.lean(dt);
+      const busy = this.petting !== null, click = this.inp.lunge && app.input.device !== 'kbm';
       this.acc += dt;
       let n = 0;
       while (this.acc >= DT && n++ < 12) {
@@ -102,6 +158,7 @@ export class BoxScene implements Scene {
           best = r.id;
         }
       }
+      if (busy) best = null;
       if (best !== this.near) {
         this.near = best;
         this.tag.classList.remove('rise');
@@ -121,13 +178,13 @@ export class BoxScene implements Scene {
       }
       this.foley.update(dt);
     }
-    app.audio.mix({ main: 1, lift: app.ui.modal ? 1 : 0.15 }, 0.8);
+    app.audio.mix({ main: 1, lift: app.ui.modal || this.petting ? 1 : 0.15 }, 0.8);
     this.view.frame(clamp(this.acc / DT, 0, 1), dt, { hud: false });
   }
 
   private act(): void {
     const n = this.near;
-    if (!n || this.app.busy) return;
+    if (!n || this.app.busy || this.petting) return;
     this.app.input.flush();
     if (n === 'quilt') this.o.onQuilt();
     else this.o.onTalk(n);

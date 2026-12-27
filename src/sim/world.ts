@@ -224,8 +224,10 @@ export class World {
     this.chalks = this.chalks.filter((c) => c.owner !== owner);
   }
 
+  /** What a room with a rule to it pays, against an ordinary one. */
+  pay = 1;
   dropButtons(x: number, y: number, n: number): void {
-    n = Math.floor(n * this.stats.buttonGain + this.rng.next());
+    n = Math.floor(n * this.stats.buttonGain * this.pay + this.rng.next());
     while (n > 0) {
       const v = n >= 5 ? 5 : 1;
       n -= v;
@@ -1114,7 +1116,7 @@ export class World {
     const tear = a.ent as Tear;
     if (tear.dead || tear.mending) return null;
     const whip = t.patterns.some((q) => q.id === 'whipstitch'), swatch = tear.swatch !== null && t.shape?.id === tear.swatch;
-    const dmg = Math.round(tearDamage(t.total, th.lacedOf(tear), tear.eyelets.length) * (whip ? 1.33 : 1) * (swatch ? 1.5 : 1));
+    const dmg = Math.round(tearDamage(t.total, th.lacedOf(tear), tear.eyelets.length) * (whip ? 1 + 0.33 * (1 + 0.5 * (this.levels.whipstitch ?? 0)) : 1) * (swatch ? 1.5 : 1));
     // While its warden is loose the tear is held open; string the warden onto the same thread and it goes in too.
     const held = tear.warden !== null && !tear.warden.dead && !th.has(tear.warden);
     const net = held || t.beads < 1 ? 0 : Math.max(0, dmg - (whip ? 0 : tear.spring(this.stats.bite)));

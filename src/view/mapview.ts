@@ -247,7 +247,7 @@ export class MapView {
     const cv = r.camVec(), b = r.batch, rb = this.ribbons;
     r.beginMaterials();
     this.uploadMask();
-    r.drawFloor(this.floor, this.cloth, 1, EMPTY, 0, { tex: this.mask, x0: -COLS * SQ * 0.5, y0: LAST_Y - 100, w: COLS * SQ, h: SQ / 2 + 120 - (LAST_Y - 100) });
+    r.drawFloor(this.floor, this.cloth, 1, EMPTY, 0, { tex: this.mask, x0: -COLS * SQ * 0.5, y0: LAST_Y - 100, w: COLS * SQ, h: SQ / 2 + 120 - (LAST_Y - 100), keep: this.stage.live ? 0.2 : 0.42 });
 
     if (this.stage.live) this.threads(rb);
     // basting round every square you could reach

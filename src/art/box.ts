@@ -992,7 +992,9 @@ LIDS.forEach((c, i) => {
 const drawCat = (g: Rig, p: Prop, t: number, w: World): void => {
   const m = mind(p, t, w, 175, 0.4), n = p.n, dt = clamp(t - (n['q'] ?? t), 0, 0.1);
   n['q'] = t;
-  const br = wave(t, 1.15), purr = m.near * Math.sin(t * 150) * 0.22;
+  // Being leaned on: eyes shut, head down into it, paw going, and a purr you can see.
+  const pet = p.n['pet'] ?? 0;
+  const br = wave(t, 1.15), purr = Math.max(m.near * 0.22, pet * 0.75) * Math.sin(t * 150);
   // Now and then she opens her eyes properly, to see whether the small red one is still there.
   const peek = since(t, 14, 3), look = peek > 0 && peek < 4.6 ? smoothstep(0, 1.3, peek) * smoothstep(4.6, 3.4, peek) : 0;
   // Somebody under her chin: she draws back to see who, which is also how the player can see who.
@@ -1000,12 +1002,12 @@ const drawCat = (g: Rig, p: Prop, t: number, w: World): void => {
   n['r'] = lerp(n['r'] ?? 0, beneath, 1 - Math.exp(-dt * (beneath > (n['r'] ?? 0) ? 6 : 2.2)));
   const want = Math.max(look, m.near * 0.72, n['r'] > 0.1 ? 1 : 0), slow = since(t, 6.2, 9), nod = slow > 0 && slow < 1.7 ? smoothstep(0, 0.55, slow) * smoothstep(1.7, 0.95, slow) : 0;
   n['w'] = lerp(n['w'] ?? 0, want, 1 - Math.exp(-dt * 3));
-  const shut = lerp(lerp(0.66, 0.17, n['w']), 1, nod * (1 - n['r']));
+  const shut = lerp(lerp(lerp(0.66, 0.17, n['w']), 1, nod * (1 - n['r'])), 1, smoothstep(0.25, 0.8, pet));
   // Where Pocket is, from up here.
-  const hx = -64 + n['r'] * 168, hy = -46 + br * 1.3 - n['w'] * 2.5 - n['r'] * 16, dx = w.player.x - (p.x + hx), dy = w.player.y - (p.y + hy), d = Math.hypot(dx, dy) || 1, fol = Math.max(look, m.near, n['r'] > 0.1 ? 1 : 0);
+  const hx = -64 + n['r'] * 168 * (1 - pet) - pet * 15, hy = -46 + br * 1.3 - n['w'] * 2.5 - n['r'] * 16 * (1 - pet) + pet * (13 + wave(t, 0.62) * 4), dx = w.player.x - (p.x + hx), dy = w.player.y - (p.y + hy), d = Math.hypot(dx, dy) || 1, fol = Math.max(look, m.near, n['r'] > 0.1 ? 1 : 0);
   n['ex'] = lerp(n['ex'] ?? 0, lerp(-0.25, dx / Math.max(d, 70), fol), 1 - Math.exp(-dt * 3.4));
   n['ey'] = lerp(n['ey'] ?? 0, lerp(0.5, dy / Math.max(d, 70), fol), 1 - Math.exp(-dt * 3.4));
-  const tilt = -0.055 + n['ex'] * 0.03 + br * 0.004 - n['r'] * 0.1, ct = Math.cos(tilt), st = Math.sin(tilt);
+  const tilt = -0.055 + n['ex'] * 0.03 + br * 0.004 - n['r'] * 0.1 * (1 - pet) - pet * (0.1 + wave(t, 0.62, 0.6) * 0.022), ct = Math.cos(tilt), st = Math.sin(tilt);
   const K = 1.13, H = (name: string, x: number, y: number, r = 0, kx = 1, ky = 1): void => g.part(name, hx + (x * ct - y * st) * K + purr, hy + (x * st + y * ct) * K, tilt + r, kx * K, ky * K);
 
   // tail: comes round the far corner of the box, because of course it does
@@ -1024,7 +1026,7 @@ const drawCat = (g: Rig, p: Prop, t: number, w: World): void => {
   const tw = (k: number): number => { const q = since(t, 5.6, 12 + k * 5); return q > 0 && q < 0.7 ? Math.sin(q * 31) * Math.exp(-q * 6) * 0.3 : 0; };
   H('cat/ear', -61, -56, -0.3 + tw(0) + m.near * 0.05 - n['w'] * 0.04, -1, 1);
   H('cat/ear', 61, -56, 0.3 - tw(1) - m.near * 0.05 + n['w'] * 0.04);
-  const knead = m.near * Math.max(0, wave(t, 1.9));
+  const knead = Math.max(m.near, pet * 1.5) * Math.max(0, wave(t, 1.9));
   g.part('cat/paw', -88, 67 + br * 0.5, -0.09 - knead * 0.02, 1.1 + knead * 0.035, 1.06 - knead * 0.03);
   H('cat/head', 0, 0);
   for (const s of [-1, 1]) {

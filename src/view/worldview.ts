@@ -72,6 +72,8 @@ export class WorldView {
   asleep = false;
   /** Sat down, watching. */
   sitting = false;
+  /** Leaning on somebody: which way, and how far over. */
+  leaning: { aim: number; by: number } | null = null;
   /** Extra sprites drawn above everything in the world. */
   overlay: ((b: Renderer['batch'], t: number) => void) | null = null;
   /** Extra sprites sewn flat on the cloth, under everyone. `at` follows the cloth as it moves. */
@@ -514,7 +516,7 @@ export class WorldView {
     this.hurt = damp(this.hurt, 0, 2.6, dt);
     this.aber = damp(this.aber, 0, 7, dt);
     this.loopFlash = damp(this.loopFlash, 0, 3, dt);
-    this.lean = damp(this.lean, clamp(p.vx / 252, -1, 1) * 0.12, 10, dt);
+    this.lean = damp(this.lean, this.leaning ? this.leaning.by : clamp(p.vx / 252, -1, 1) * 0.12, this.leaning ? 4 : 10, dt);
 
     // Cloth reacts to feet.
     this.cloth.weigh(px, py + 10, 46, 5.5, dt);
@@ -781,6 +783,7 @@ export class WorldView {
     this.sat = damp(this.sat, this.sitting ? 1 : 0, 9, 1 / 60);
     q.sit = this.sat;
     if (this.sitting) q.aim = 0.9;
+    if (this.leaning) q.aim = this.leaning.aim;
     q.t = this.t;
     q.lean = this.lean;
     const blink = p.iframes > 0 && p.hurtT < 1.2 && Math.sin(this.t * 38) > 0.2 ? 0.45 : 1;

@@ -57,7 +57,7 @@ uniform vec4 u_rect;         // floor texture world rect: x0,y0,w,h
 uniform vec4 u_crect;        // cloth sim world rect
 uniform vec2 u_ctexel;
 uniform vec3 u_v0, u_v1;
-uniform float u_time, u_faded;
+uniform float u_time, u_faded, u_keep;
 uniform vec4 u_blooms[16]; uniform int u_nb;
 uniform sampler2D u_mask; uniform vec4 u_mrect;   // optional per-square 'already mended' map
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
@@ -99,6 +99,8 @@ void main(){
   float g = dot(col, vec3(.299,.587,.114));
   float moth = smoothstep(.62,.78,vn(src*.021+7.)*.7+vn(src*.09)*.3);
   vec3 faded = mix(vec3(g)*vec3(.60,.59,.66), vec3(.36,.35,.40), .38) * (1.-.22*moth);
+  // How much of its own colour cloth keeps when it has been forgotten (the map has to be readable).
+  faded = mix(faded, col*vec3(.66,.64,.72)*(1.-.16*moth), u_keep);
   col = mix(col, mix(faded, col, alive), a.a);
   // radial puckers where the cloth is gathered
   float str = length(disp);
@@ -394,7 +396,7 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
   }
 
-  drawFloor(f: FloorTex, cloth: Cloth, faded: number, blooms: Float32Array, nb: number, mask?: { tex: WebGLTexture; x0: number; y0: number; w: number; h: number }): void {
+  drawFloor(f: FloorTex, cloth: Cloth, faded: number, blooms: Float32Array, nb: number, mask?: { tex: WebGLTexture; x0: number; y0: number; w: number; h: number; keep?: number }): void {
     const gl = this.gl, p = this.pFloor.use(), v = this.camVec();
     gl.disable(gl.BLEND);
     // uv in [0,1] -> world
@@ -406,7 +408,7 @@ export class Renderer {
     const m = this.mood;
     p.f('u_v0', r8(m.void0) / 255, g8(m.void0) / 255, b8(m.void0) / 255);
     p.f('u_v1', r8(m.void1) / 255, g8(m.void1) / 255, b8(m.void1) / 255);
-    p.f('u_time', this.time).f('u_faded', faded).i('u_nb', nb);
+    p.f('u_time', this.time).f('u_faded', faded).f('u_keep', mask?.keep ?? 0).i('u_nb', nb);
     p.tex('u_mask', 3, mask?.tex ?? f.target.tex[0]!);
     p.f('u_mrect', mask?.x0 ?? 0, mask?.y0 ?? 0, mask?.w ?? 0, mask?.h ?? 1);
     if (nb > 0) p.fv('u_blooms', 4, blooms);

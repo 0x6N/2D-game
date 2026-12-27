@@ -21,7 +21,7 @@ export const FABRIC: Record<Fabric, FabricLook> = {
   denim: { name: 'Denim', about: 'anchors and weight', thread: 0xe9b44c, dark: 0x1f3050, css: '#4a6a9c', cloth: { color: 0x41608f, weave: Weave.Denim, pitch: 1.6 } },
   silk: { name: 'Silk', about: 'lunges and speed', thread: 0xf6eed6, dark: 0x1d5a57, css: '#3f9a92', cloth: { color: 0x3f9a92, weave: Weave.Silk, gloss: 1 } },
   velvet: { name: 'Velvet', about: 'patterns and drama', thread: 0xf0c987, dark: 0x3b1538, css: '#7d3c73', cloth: { color: 0x7d3c73, weave: Weave.Velvet } },
-  wool: { name: 'Wool', about: 'keeping warm, keeping hold', thread: 0xf6eed6, dark: 0x4b5637, css: '#9a9a62', cloth: { color: 0x9d9c66, weave: Weave.Knit, pitch: 2.6 } },
+  wool: { name: 'Wool', about: 'warmth and keeping hold', thread: 0xf6eed6, dark: 0x4b5637, css: '#9a9a62', cloth: { color: 0x9d9c66, weave: Weave.Knit, pitch: 2.6 } },
   lace: { name: 'Lace', about: 'tears, loops and holes', thread: 0x6b5f8c, dark: 0x6b5f8c, css: '#d9cfc0', cloth: { color: 0xd9cfc2, weave: Weave.Linen, print: Print.Diamonds, color2: 0xc3b6cf, color3: 0xf6efe2, scale: 15 } },
 };
 

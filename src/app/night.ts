@@ -305,6 +305,7 @@ export class Night {
     const w = lesson ? lessonWorld(ENEMIES) : buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
     const rule = lesson ? undefined : RULES.get(q.rule);
     if (rule) {
+      w.pay = rule.pay ?? 1;
       rule.start?.(w, spec);
       if (rule.tick) w.hooks.push({ tick: rule.tick });
     }

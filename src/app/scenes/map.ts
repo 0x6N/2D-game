@@ -32,7 +32,7 @@ export interface MapOpts {
   bandNames: string[];
   bossNames: string[];
   memory: (id: string) => string;
-  rule: (id: string) => { name: string; text: string } | null;
+  rule: (id: string) => { name: string; text: string; pay?: number } | null;
   onGo: (p: NonNullable<Pick>) => void;
   onPause: () => void;
   onPatches: () => void;
@@ -125,7 +125,19 @@ export class MapScene implements Scene {
     }), n ? h('button', { class: 'lgall on', tabindex: '-1', onclick: () => this.o.onPatches() }, `All ${n === 1 ? 'one patch' : `${n} patches`}`, this.app.input.device === 'kbm' ? h('span', { class: 'key' }, 'Tab') : null) : null);
   }
 
+  /** A square with a lot to say gets the whole column: the cloths step aside, and if need be it is set smaller. */
+  private squeeze(): void {
+    const c = this.card, over = (): boolean => c.offsetTop + c.offsetHeight > this.el.clientHeight;
+    this.el.classList.remove('tight', 'tighter');
+    if (over()) this.el.classList.add('tight');
+    if (over()) this.el.classList.add('tighter');
+  }
+
   private show(p: Pick): void {
+    this.fill(p);
+    this.squeeze();
+  }
+  private fill(p: Pick): void {
     const key = !p ? '' : p.kind === 'seam' ? `s${p.band}` : `q${idx(p.q.c, p.q.r)}${p.q.state}`;
     if (key === this.shown) return;
     this.shown = key;
@@ -164,7 +176,7 @@ export class MapScene implements Scene {
     if (q.state === 'mended' && q.level > 1) kids.push(h('p', { class: 'small block' }, h('b', null, 'Reinforced. '), 'Its numbers are doubled.'));
     if (tt) kids.push(h('p', { class: 'small dim' }, tt));
     const rule = q.rule ? this.o.rule(q.rule) : null;
-    if (rule && q.state !== 'mended') kids.push(h('p', { class: 'small rule' }, h('b', null, `${rule.name}. `), rule.text));
+    if (rule && q.state !== 'mended') kids.push(h('p', { class: 'small rule' }, h('b', null, `${rule.name}. `), rule.text, (rule.pay ?? 1) > 1.05 ? ` Buttons ×${(rule.pay ?? 1).toFixed(2).replace(/\.?0+$/, '')}.` : ''));
     if (q.state === 'loose') kids.push(h('p', { class: 'small red' }, 'Coming loose. It will be gone after the next square.'));
     if (q.state === 'mended') kids.push(h('div', { class: 'stitch' }), h('p', { class: 'small' }, h('em', null, this.o.memory(q.memory))));
     this.card.replaceChildren(...kids.filter((k): k is Node => k !== null), ...(go ? [go] : []));

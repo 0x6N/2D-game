@@ -72,6 +72,13 @@ export const defineFigures = (a: Atlas): void => {
     e.stem(S.arc(0, 0, 8, 8, 0.4, 5.6), 0xd2332e, { w: 3 });
     e.stem(S.arc(0, 0, 4.4, 4.4, 2.4, 7.4), 0xff6a4a, { w: 2.6 });
   });
+  // Somebody in the box has something to say.
+  a.define('box/news', (e) => {
+    const r = [...S.curve(S.pts(-19, -4, -17, -14, -6, -17.5, 6, -17.5, 17, -14, 19, -4, 16, 5, 6, 8), 5), 1.5, 15.5, -4.5, 8.2, ...S.curve(S.pts(-7, 8, -16, 5, -19, -4), 5)];
+    e.fabric(r, { color: 0xfbf1dc, weave: Weave.Felt, puff: 7, lift: 1.1, shadow: 1 });
+    e.blanket(r, 0xd9b98a, { w: 1.3, depth: 3.4, spacing: 4.6 });
+    for (const x of [-8.4, 0, 8.4]) e.knot(x, -5, 2.7, 0xd2332e, { shadow: 0.4 });
+  }, 1.6);
   // Woven mat left by a Basketweave.
   a.define('fx/mat', (e) => {
     const n = 9, R = 60;

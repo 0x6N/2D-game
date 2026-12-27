@@ -2,7 +2,8 @@
 import type { App } from './app.ts';
 import type { Meta } from '../run/meta.ts';
 import { h, rich } from '../ui/kit.ts';
-import { choose, notice } from './overlays.ts';
+import { choose } from './overlays.ts';
+import { BoxScene } from './scenes/box.ts';
 import { NEEDLES } from '../content/needles.ts';
 import { THREADS } from '../content/threads.ts';
 import { PIN_DEFS } from '../content/pins.ts';
@@ -11,7 +12,8 @@ import { PATTERNS, SHAPE_IDS, type ShapeId } from '../sim/patterns.ts';
 import { figure } from '../art/figures.ts';
 import { quiltPicture } from './scenes/credits.ts';
 import { PUZZLES, type PullPuzzle } from '../content/trials.ts';
-import { ENEMIES, PATCHES } from '../content/index.ts';
+import { BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
+import { Portraits } from '../view/portraits.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS } from '../run/types.ts';
 import { patchIcon } from '../art/icons.ts';
@@ -20,6 +22,7 @@ import { Weave } from '../art/emb.ts';
 import * as S from '../art/shape.ts';
 import { CREATURE_ART } from '../art/creatures/index.ts';
 
+let portraits: Portraits | null = null;
 const purse = (m: Meta): string => `You have **${m.buttons}** buttons.`;
 
 export const pinShop = async (app: App, m: Meta): Promise<void> => {
@@ -116,11 +119,37 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
       return h('div', { class: `cell ${seen ? '' : 'unseen'}` }, app.ui.icon(`patch.${p.id}`, (e) => { emblem(e, f, 1); patchIcon(p.id)?.(e, 0, 0, 0.62); }, 1.5), h('b', null, seen ? p.name : '...'), h('small', null, seen ? p.text : 'Not yet mended'));
     }))];
   })],
-  ['The Fray', () => [...ENEMIES.values()].map((d) => {
-    const n = m.foes[d.id] ?? 0, art = CREATURE_ART.get(d.id);
-    void art;
-    return h('div', { class: `fig ${n ? '' : 'unseen'}` }, h('span', null, n ? d.name : '...'), h('b', null, n ? String(n) : ''));
-  })],
+  ['The Fray', () => {
+    const todo: [HTMLElement, string][] = [], out: Node[] = [];
+    for (const k of BAND_ORDER) {
+      const list = BIOMES[k].enemies.filter((d) => d.name && d.cost < 99 && CREATURE_ART.has(d.id));
+      if (!list.length) continue;
+      out.push(h('h2', { class: 'fabhead' }, BIOMES[k].name, h('small', null, ` ${list.filter((d) => m.foes[d.id]).length} of ${list.length}`)));
+      out.push(h('div', { class: 'grid two' }, ...list.map((d) => {
+        const n = m.foes[d.id] ?? 0, pic = h('div', { class: 'pic' });
+        todo.push([pic, d.id]);
+        return h('div', { class: `cell beast ${n ? '' : 'unseen'}` }, pic, h('b', null, n ? d.name : '...'), h('small', null, n ? `${d.about ?? ''} ` : m.met.includes(d.id) ? 'Seen, but not seen off.' : 'Not met yet.', n ? h('i', null, `${n.toLocaleString('en-GB')} seen off.`) : null));
+      })));
+    }
+    const said = [...BOSSES.values()].filter((b) => m.foes[b.id]).sort((a, b) => a.band - b.band);
+    if (said.length) out.push(h('h2', { class: 'fabhead' }, 'What holds the seams'), ...said.map((b) => h('div', { class: 'fig' }, h('span', null, `“${b.saying}”`), h('b', null, `${m.foes[b.id]}`))));
+    // Drawn one at a time, so the book opens at once and fills in as you look at it.
+    const next = (): void => {
+      const q = todo.shift();
+      if (!q) return;
+      if (q[0].isConnected) {
+        const c = (portraits ??= new Portraits(app.r)).take(q[1]);
+        if (c) {
+          const mine = h('canvas', { class: 'ic', width: c.width, height: c.height });
+          mine.getContext('2d')!.drawImage(c, 0, 0);
+          q[0].append(mine);
+        }
+      } else if (todo.every(([e]) => !e.isConnected)) return;
+      requestAnimationFrame(next);
+    };
+    requestAnimationFrame(next);
+    return out;
+  }],
   ['Quilts', () => m.gallery.length ? [h('div', { class: 'quilts' }, ...m.gallery.map((q) => h('div', { class: 'cq' }, quiltPicture(q, 13), h('b', null, q.name), h('small', null, `Night ${q.night}. ${q.squares.length} squares, ${q.end === 'finished' ? 'all the way up' : `${q.seams} seam${q.seams === 1 ? '' : 's'}`}. Best pull ${q.best.toLocaleString('en-GB')}.`))))] : [h('p', null, 'None yet.')]],
 ]);
 
@@ -138,12 +167,16 @@ export const looseThreads = async (app: App, m: Meta): Promise<void> => {
   if (i <= m.maxLoose) m.looseThreads = i;
 };
 
+const PURR = [
+  'She allows it.', 'Her whole side goes up and down like a hill with somebody asleep under it.', 'One eye opens, checks, closes.', 'It is like leaning on a warm sofa that has opinions.', 'She smells of dust and the airing cupboard.',
+  'Somewhere inside, an engine starts.', 'There is a place behind the ear. It takes both hands.', 'She leans back. You are moved about a foot.', 'For a minute there is nothing at all that needs mending.', 'The purr goes through the floor of the box, and all the buttons hum.',
+  'You come away covered in cat. Nobody mentions it.', 'She has decided you are hers. There was no meeting about it.', 'You had only meant to stop for a second.', 'One paw comes down on your foot, so that you will know where you are.', '"That will do," you say, and go on doing it.',
+];
 export const petCat = async (app: App, m: Meta): Promise<void> => {
+  const s = app.scene;
+  if (!(s instanceof BoxScene)) return;
   m.petted++;
-  app.audio.loop('purr', true, 0.9);
-  const lines = ['She allows it.', 'Her whole side goes up and down like a hill with somebody asleep under it.', 'One eye opens, checks, closes.', 'You lean on her for a while. It is like leaning on a warm sofa that has opinions.', 'She smells of dust and the airing cupboard.', 'Somewhere inside, an engine starts.'];
-  await notice(app, '', lines[(m.petted - 1) % lines.length]!, 'Enough', 'felt');
-  app.audio.loop('purr', false);
+  await s.pet(PURR[(m.petted - 1) % PURR.length]!);
 };
 
 const TIER = ['First steps', 'Plain sewing', 'Fancy work', 'By lamplight', 'For Dame Agnes only'];

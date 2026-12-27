@@ -159,8 +159,8 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0): void =
       choice(app, 'Lunge toward', [['cursor', 'the pointer'], ['move', 'where you walk']] as const, () => s.aimMode, (v) => (s.aimMode = v)),
       choice(app, 'Hold to keep lunging', ONOFF, () => s.holdRepeat, (v) => (s.holdRepeat = v)),
       choice(app, 'Rumble', ONOFF, () => s.rumble, (v) => (s.rumble = v)),
-      ...(['up', 'left', 'down', 'right', 'lunge', 'pull', 'notion', 'interact', 'pause'] as Action[]).map((a) => {
-        const names: Record<string, string> = { up: 'Walk up', down: 'Walk down', left: 'Walk left', right: 'Walk right', lunge: 'Lunge', pull: 'Pull', notion: 'Use notion', interact: 'Talk / confirm', pause: 'Pause' };
+      ...(['up', 'left', 'down', 'right', 'lunge', 'pull', 'notion', 'interact', 'quilt', 'pause'] as Action[]).map((a) => {
+        const names: Record<string, string> = { up: 'Walk up', down: 'Walk down', left: 'Walk left', right: 'Walk right', lunge: 'Lunge', pull: 'Pull', notion: 'Use notion', interact: 'Talk / confirm', quilt: 'See your patches', pause: 'Pause' };
         const keys = h('button', { class: 'keys on', onclick: () => listen() });
         const paint = (): void => keys.replaceChildren(...s.binds[a].map((k) => h('span', { class: 'key' }, keyName(k))));
         const listen = (): void => {
@@ -247,7 +247,7 @@ export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; o
   const u = app.ui, run = o.run;
   const figures = (): Node[] => PATTERN_IDS.map((id) => {
     const p = PATTERNS[id], lv = o.run?.slips[id] ?? 0;
-    return h('div', { class: 'hand' }, h('b', null, p.name, lv ? h('span', { class: 'red' }, ` +${lv}`) : null), h('span', { class: 'mult' }, `+${(p.base * (1 + lv * 0.5)).toFixed(1).replace(/\.0$/, '')}`), h('p', null, p.how, ' ', h('em', null, p.does)));
+    return h('div', { class: 'hand' }, h('b', null, p.name, lv ? h('span', { class: 'red' }, ` +${lv}`) : null), h('span', { class: 'mult' }, id === 'whipstitch' ? `×${(1.33 + lv * 0.165).toFixed(2)}` : `+${(p.base * (1 + lv * 0.5)).toFixed(1).replace(/\.0$/, '')}`), h('p', null, p.how, ' ', h('em', null, p.does)));
   });
   const n = run ? run.squares.filter((q) => q.state === 'mended' && q.patch).length : 0;
   const tabs: [PauseTab, string, () => Node[]][] = [['figures', 'What a thread can say', figures]];
