@@ -108,7 +108,7 @@ export const newMeta = (): Meta => ({
   bestPull: 0, bestHand: '', totals: { kills: 0, pulls: 0, beads: 0, hurt: 0, mended: 0, time: 0, sewn: 0, buttons: 0 }, gallery: [], chart: {}, kept: {}, hanging: null, daily: {}, sleepless: 0, seed: 1 + Math.floor(Math.random() * 2e9),
 });
 
-const ADJ = ['Patient', 'Lopsided', 'Stubborn', 'Moonlit', 'Unlikely', 'Second-Best', 'Borrowed', 'Rainy', 'Upstairs', 'Quarrelsome', 'Buttoned', 'Mended', 'Sleepless', 'Small Hours', 'Crooked', 'Brave', 'Threadbare', 'Sunday', 'Unfinished', 'Homemade', 'Left-Handed', 'Draughty', 'Slightly Singed', 'Two-Kettle'];
+const ADJ = ['Patient', 'Lopsided', 'Stubborn', 'Moonlit', 'Unlikely', 'Second-Best', 'Borrowed', 'Rainy', 'Upstairs', 'Quarrelsome', 'Buttoned', 'Mended', 'Sleepless', 'Small Hours', 'Crooked', 'Brave', 'Threadbare', 'Sunday', 'Long-Promised', 'Homemade', 'Left-Handed', 'Draughty', 'Slightly Singed', 'Two-Kettle'];
 const NOUN = ['Quilt', 'Blanket', 'Counterpane', 'Coverlet', 'Eiderdown', 'Bedspread', 'Throw', 'Wrap'];
 const OF = ['Plums', 'Gulls', 'Cold Toast', 'the Back Stairs', 'Low Tide', 'Odd Socks', 'the Wrong Bus', 'Birdsong', 'Ironed Sheets', 'the Good Lamp', 'Early Trains', 'Marmalade', 'Loose Change', 'the Coal Hole', 'Warm Milk', 'Pencil Marks', 'Harbour Lights', 'the Last Biscuit'];
 
