@@ -215,6 +215,8 @@ export class Coach {
     }
     this.rest -= dt;
     if (this.rest > 0 || w.cleared || (hush && !now)) return;
+    // (She begins a seam standing where this usually goes, and whoever holds it is making an entrance in the other place. It can wait until she has moved.)
+    if (this.seam && !now && w.t < 12 && this.hides(false, words) > 0) return;
     for (const l of now ? [now] : LESSONS) {
       if (!may(l)) continue;
       const long = l.text(this.key).split(/\s+/).length;

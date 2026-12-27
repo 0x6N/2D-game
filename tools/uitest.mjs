@@ -35,7 +35,7 @@ export default async (page, api) => {
       await page.evaluate(() => { const i = window.app.input; i.mouseT = -1e9; });
       await key('Space'); await ff(1);
       const tip = await page.evaluate(() => document.querySelector('.prompt').textContent);
-      ok(!/click/i.test(tip), 'somebody on the keyboard is told a key', tip);
+      ok(/\bJ\b/.test(tip), 'somebody on the keyboard is told a key', tip);
       await page.evaluate(() => { const p = document.querySelector('.prompt'); p.classList.add('on', 'tapme'); });
       ok(await page.evaluate(() => getComputedStyle(document.querySelector('.prompt')).pointerEvents === 'auto'), 'the Pull prompt can be tapped');
     },
