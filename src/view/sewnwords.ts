@@ -71,11 +71,12 @@ export const drawWord = (b: Batch, look: Look, word: string, x: number, y: numbe
 /** The whole correspondence so far, small, for the last square of the map. `y` is the middle of the square. */
 export const sewLast = (words: readonly string[], answers: readonly string[], y: number, bird = false) => (e: Emb): void => {
   const k = 0.162;
-  if (bird) return;
   words.forEach((w, i) => {
+    // Afterwards there is only her name, and what the two of them sewed beside it.
+    if (bird && i > 0) return;
     const ry = y + ROW_Y[i]! * k + BIG * k * 0.355;
     if (i > 0 || words.length > 1) letter(e, FONT, w, LEFT * k, ry, { size: BIG * k, color: RED, outline: RED_DARK, outlineW: 0.9, align: 'left', angle: -0.35, w: 1 });
-    const a = answers[i];
+    const a = bird ? undefined : answers[i];
     if (a) letter(e, FONT, a, RIGHT * k, ry, { size: HERS * k * 1.15, color: SLATE, outline: SLATE_DARK, outlineW: 0.8, align: 'right', angle: -0.35, w: 0.9 });
   });
 };

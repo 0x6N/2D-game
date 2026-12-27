@@ -11,9 +11,10 @@ import { THEATRE_A } from './theatre_a.ts';
 import { THEATRE_B } from './theatre_b.ts';
 import { KITCHEN_A } from './kitchen_a.ts';
 import { KITCHEN_B } from './kitchen_b.ts';
-import { KEEPSAKES } from './keepsakes.ts';
+import { KEEPSAKES_A } from './keepsakes_a.ts';
+import { KEEPSAKES_B } from './keepsakes_b.ts';
 
-export const MOTIFS: Record<string, Recipe> = { ...GARDEN_A, ...GARDEN_B, ...HARBOUR_A, ...HARBOUR_B, ...THEATRE_A, ...THEATRE_B, ...KITCHEN_A, ...KITCHEN_B, ...KEEPSAKES };
+export const MOTIFS: Record<string, Recipe> = { ...GARDEN_A, ...GARDEN_B, ...HARBOUR_A, ...HARBOUR_B, ...THEATRE_A, ...THEATRE_B, ...KITCHEN_A, ...KITCHEN_B, ...KEEPSAKES_A, ...KEEPSAKES_B };
 
 /** How many stages a picture is sewn in. */
 export const STAGES = 5;

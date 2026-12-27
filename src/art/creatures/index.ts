@@ -42,3 +42,22 @@ export const addPack = (p: ArtPack): void => {
   Object.assign(ART_RECIPES, p.extra ?? {});
 };
 for (const p of PACKS) addPack(p);
+
+const PLACES: Record<string, ArtPack[]> = {
+  garden: [GARDEN_ART, GARDEN_MORE_ART], harbour: [HARBOUR_ART], theatre: [THEATRE_ART], kitchen: [KITCHEN_ART], rule: [RULE_ART],
+  scarecrow: [SCARECROW_ART], smother: [SMOTHER_ART], puppeteer: [PUPPETEER_ART], shears: [SHEARS_ART], nell: [{ extra: NELL_RECIPES }],
+};
+/**
+ * Names of the sprites a place may need besides its creatures and furniture (hazards, shots, effects), so they can be
+ * sewn before the lights go up instead of in the middle of a fight. `all` adds the creatures and furniture too: bosses.
+ */
+export const spritesOf = (place: string, all = false): string[] => {
+  const out: string[] = [];
+  for (const p of PLACES[place] ?? []) {
+    for (const h of p.hazards ?? []) out.push(...Object.keys(h.recipes));
+    for (const s of p.shots ?? []) out.push(`shot/${s.kind}`);
+    out.push(...Object.keys(p.extra ?? {}));
+    if (all) for (const c of [...(p.creatures ?? []), ...(p.props ?? [])]) out.push(...Object.keys(c.recipes));
+  }
+  return out;
+};

@@ -38,6 +38,8 @@ export interface MapStage {
   live?: boolean;
   /** Embroidery already on the last square. */
   last?: (e: Emb) => void;
+  /** ...and, once everything has been said, the bird. */
+  bird?: boolean;
 }
 
 export type Pick = { kind: 'square'; q: Square } | { kind: 'seam'; band: number } | null;
@@ -250,6 +252,7 @@ export class MapView {
     r.drawFloor(this.floor, this.cloth, 1, EMPTY, 0, { tex: this.mask, x0: -COLS * SQ * 0.5, y0: LAST_Y - 100, w: COLS * SQ, h: SQ / 2 + 120 - (LAST_Y - 100), keep: this.stage.live ? 0.2 : 0.42 });
 
     if (this.stage.live) this.threads(rb);
+    if (this.stage.bird) b.draw('story/linnet', 14, LAST_Y + 14, { sx: 0.34 });
     // basting round every square you could reach
     const can = this.cine ? [] : reachable(run);
     const dash = (x0: number, y0: number, x1: number, y1: number, col: Rgb, w: number, g: number): void => {

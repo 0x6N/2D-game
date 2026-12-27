@@ -113,8 +113,8 @@ export class App {
   }
 
   /** Sews everything these creatures and props are made of before they are needed. */
-  warm(ids: Iterable<string>): void {
-    const names = new Set<string>();
+  warm(ids: Iterable<string>, sprites: readonly string[] = []): void {
+    const names = new Set<string>(sprites);
     for (const id of ids) for (const list of [CREATURE_ART.get(id.replace('*', ''))?.recipes, PROP_ART.get(id)?.recipes]) for (const n of Object.keys(list ?? {})) names.add(n);
     this.r.atlas.warm((n) => names.has(n) || n.startsWith('doll/') || n.startsWith('fx/') || n.startsWith('deco/'));
   }

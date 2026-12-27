@@ -14,6 +14,7 @@ import { quiltPicture } from './scenes/credits.ts';
 import { PUZZLES, type PullPuzzle } from '../content/trials.ts';
 import { BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
 import { Portraits } from '../view/portraits.ts';
+import { MOTIFS } from '../art/motifs/index.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS } from '../run/types.ts';
 import { patchIcon } from '../art/icons.ts';
@@ -155,7 +156,7 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
 
 export const tin = (app: App, m: Meta): Promise<void> => page(app, 'The Button Tin', [
   [`Buttons (${m.tin.length} of ${BUTTON_LIST.length})`, () => m.tin.length ? BUTTON_LIST.filter((b) => m.tin.includes(b.id)).map((b) => h('div', { class: 'btnrow' }, app.ui.icon(`tin.${b.id}`, (e) => void e.button(0, 0, b.size * 1.15, b.color, b.holes, 0.5, 0xfff3d6)), h('div', { class: 'grow' }, h('b', null, b.off), h('p', null, rich(b.story))))) : [h('p', null, 'Every square you mend may have an odd button in it. Bring them home and they will talk.')]],
-  [`Squares (${m.memories.length} of ${MEMORY_LIST.length})`, () => m.memories.length ? MEMORY_LIST.filter((x) => m.memories.includes(x.id)).map((x) => h('p', { class: 'mem' }, rich(x.line))) : [h('p', null, 'Nothing mended yet.')]],
+  [`Squares (${m.memories.length} of ${MEMORY_LIST.length})`, () => m.memories.length ? [h('div', { class: 'grid two' }, ...MEMORY_LIST.filter((x) => m.memories.includes(x.id)).map((x) => h('div', { class: 'cell beast' }, h('div', { class: 'pic' }, MOTIFS[x.id] ? app.ui.icon(`motif.${x.id}`, MOTIFS[x.id]!, 0.9) : null), h('p', { class: 'mem' }, rich(x.line)))))] : [h('p', null, 'Nothing mended yet.')]],
 ]);
 
 export const looseThreads = async (app: App, m: Meta): Promise<void> => {

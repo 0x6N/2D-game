@@ -33,6 +33,8 @@ import { ANSWERS } from '../content/story.ts';
 import { pickPuzzle, puzzleWorld, type PullPuzzle } from '../content/trials.ts';
 import { Thread } from '../sim/thread.ts';
 import { lessonWorld } from '../content/lesson.ts';
+import { spritesOf } from '../art/creatures/index.ts';
+import { MOTIFS } from '../art/motifs/index.ts';
 import { segIntersect } from '../core/math.ts';
 import { NELL } from '../content/bosses/nell.ts';
 import { dressLinen } from './scenes/last.ts';
@@ -90,7 +92,7 @@ export class Night {
     this.app.audio.prepare(BIOMES[BAND_ORDER[Math.min(3, run.seams)]!].music);
     this.app.go(() => new MapScene(this.app, run, {
       patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.bossFor(b)?.saying ?? '...'),
-      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done),
+      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done,
       onPause: () => this.onPause(), onPatches: () => this.onPatches(),
       onGo: (p) => {
         this.app.audio.sfx('map_go');
@@ -315,7 +317,7 @@ export class Night {
     const cast = new Set<string>(spec.tears.flatMap((t) => [...t.burst, ...(t.brood ?? [])]));
     for (const p of w.props) cast.add(p.def.id);
     this.app.go(() => {
-      this.app.warm(cast);
+      this.app.warm(cast, [...spritesOf(biome.id), ...(rule ? spritesOf('rule') : [])]);
       return new RoomScene(this.app, w, {
         ...this.common(w), palette: biome.floor, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory), memory: q.memory,
         onClear: (r) => {
@@ -443,7 +445,8 @@ export class Night {
     const k = rng.pick(pool);
     run.seen.push(k.id);
     this.app.audio.play('keepsake');
-    const i = await choose(this.app, { title: k.title, text: k.text, options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${c.cost}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
+    const pic = MOTIFS[k.id];
+    const i = await choose(this.app, { title: k.title, text: k.text, picture: pic ? this.app.ui.icon(`motif.${k.id}`, pic, 2) : null, options: k.choices.map((c) => ({ label: c.label, note: c.cost ? `**${c.cost}** buttons` : undefined, disabled: c.cost !== undefined && run.buttons < c.cost })) });
     const c = k.choices[i]!;
     if (c.cost) run.buttons -= c.cost;
     const notes: string[] = [];
@@ -540,7 +543,7 @@ export class Night {
     this.prepare(w);
     this.app.audio.play(b.music);
     void this.app.audio.sting('sting_boss', 0.3, 1.8);
-    this.app.go(() => new RoomScene(this.app, w, {
+    this.app.go(() => (this.app.warm(w.props.map((q) => q.def.id), spritesOf(b.id, true)), new RoomScene(this.app, w, {
       ...this.common(w), palette: b.floor ?? biome.floor, mood: { ...(b.mood ?? biome.mood) }, seed: run.seams + 40, card: b.saying, lines: b.lines,
       onClear: (r) => {
         this.bank(r);
@@ -548,7 +551,7 @@ export class Night {
         void this.app.audio.sting('sting_win', 0.2, 3);
         void cross();
       },
-    }));
+    })));
   }
 
   /** The last square, on the last night. The hand comes while it is still dark. */
@@ -557,16 +560,15 @@ export class Night {
     this.prepare(w);
     this.app.audio.play(NELL.music);
     void this.app.audio.sting('sting_boss', 0.3, 1.8);
-    this.app.go(() => new RoomScene(this.app, w, {
+    this.app.go(() => (this.app.warm([], spritesOf('nell', true)), new RoomScene(this.app, w, {
       ...this.common(w), palette: NELL.floor!, mood: { ...NELL.mood! }, seed: 404, card: NELL.saying, lines: NELL.lines, cut: true,
       dress: (v) => dressLinen(v, w, words),
       onClear: (r) => {
         this.bank(r);
         this.meta.foes['nell'] = (this.meta.foes['nell'] ?? 0) + 1;
-        run.stats.time += 0;
         then();
       },
-    }));
+    })));
   }
 
   private async binding(): Promise<void> {

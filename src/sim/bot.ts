@@ -23,6 +23,8 @@ export interface BotSkill {
   tempo: number;
   /** How well it sees figures: 0 draws them only by accident. */
   flair: number;
+  /** Chance of noticing any one threat in time. People get tunnel vision; left out, nothing is ever missed. */
+  notice?: number;
 }
 
 export const BOTS: Record<string, BotSkill> = {
@@ -30,6 +32,10 @@ export const BOTS: Record<string, BotSkill> = {
   average: { name: 'average', react: 0.28, aim: 0.06, greed: 0.6, care: 0.62, tempo: 0.37, flair: 0.45 },
   skilled: { name: 'skilled', react: 0.23, aim: 0.045, greed: 0.85, care: 0.82, tempo: 0.28, flair: 0.8 },
   expert: { name: 'expert', react: 0.18, aim: 0.03, greed: 1, care: 0.95, tempo: 0.21, flair: 1 },
+  // The same machinery with a person's attention: for judging whole nights rather than single fights.
+  newcomer: { name: 'newcomer', react: 0.45, aim: 0.12, greed: 0.35, care: 0.45, tempo: 0.62, flair: 0.05, notice: 0.58 },
+  player: { name: 'player', react: 0.34, aim: 0.08, greed: 0.55, care: 0.62, tempo: 0.46, flair: 0.35, notice: 0.74 },
+  veteran: { name: 'veteran', react: 0.26, aim: 0.05, greed: 0.8, care: 0.8, tempo: 0.33, flair: 0.75, notice: 0.88 },
 };
 
 interface Plan {
@@ -55,10 +61,21 @@ export class Bot {
     const t = this.noticed.get(o);
     if (t === undefined) {
       if (this.noticed.size > 500) this.noticed.clear();
-      this.noticed.set(o, this.clock);
+      this.noticed.set(o, this.clock + (this.skill.notice === undefined || this.rng.chance(this.skill.notice) ? 0 : 1.3));
       return false;
     }
     return this.clock - t >= this.skill.react;
+  }
+
+  /** Who it is keeping an eye on changes every second or so. */
+  private readonly eyes = new Map<object, { until: number; on: boolean }>();
+  private minds(e: object): boolean {
+    const k = this.eyes.get(e);
+    if (k && k.until > this.clock) return k.on;
+    if (this.eyes.size > 300) this.eyes.clear();
+    const on = this.rng.chance(this.skill.notice!);
+    this.eyes.set(e, { until: this.clock + this.rng.range(0.6, 1.5), on });
+    return on;
   }
 
   private threat(w: World, x: number, y: number): number {
@@ -69,13 +86,15 @@ export class Bot {
         if (segDist2(x, y, c.x, c.y, c.x2, c.y2) < (c.w / 2 + 18) ** 2) d += 3;
       } else if (dist(x, y, c.x, c.y) < c.r + 14) d += 3;
     }
-    for (const h of w.hazards) if (h.dmg > 0 && segDist2(x, y, h.x, h.y, h.x2, h.y2) < (h.r + 22) ** 2) d += 3;
+    const drifting = this.skill.notice !== undefined;
+    for (const h of w.hazards) if (h.dmg > 0 && (!drifting || this.see(h)) && segDist2(x, y, h.x, h.y, h.x2, h.y2) < (h.r + 22) ** 2) d += 3;
     for (const s of w.shots) {
       if (s.strung || s.dead || !this.see(s)) continue;
       if (segDist2(x, y, s.x, s.y, s.x + s.vx * 0.34, s.y + s.vy * 0.34) < (s.r + 18) ** 2) d += 2;
     }
     for (const e of w.enemies) {
       if (e.strung || e.stun > 0 || e.hidden || e.def.contact <= 0 || e.emerge > 0.1) continue;
+      if (drifting && !this.minds(e)) continue;
       const q = dist(x, y, e.x, e.y), r = e.r + (e.boss ? 60 : 40);
       if (q < r) d += 1.5 * (1 - q / r) + 0.3;
     }
