@@ -8,6 +8,11 @@ export type Guard = 'ok' | 'block' | 'hurt';
 export interface EnemyDef {
   id: string;
   name: string;
+  /**
+   * What its label says the first time you ever meet one, and in Inch's book: one dry line of at most
+   * 64 characters, about what it does to your thread or what to do about it. "Climbs your thread. Do not dawdle."
+   */
+  about?: string;
   hp: number;
   r: number;
   mass: number;
@@ -194,6 +199,9 @@ export class Shot implements Ent {
 
 export interface PropDef {
   id: string;
+  /** Furniture that does something: its label for a first meeting. Leave both out for plain scenery. */
+  name?: string;
+  about?: string;
   r: number;
   /** Blocks walking. */
   solid: boolean;

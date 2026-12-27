@@ -14,6 +14,7 @@ import type { SimEvent } from '../../sim/events.ts';
 import type { Mood } from '../../gfx/renderer.ts';
 import { Foley } from '../../audio/foley.ts';
 import { Coach } from '../coach.ts';
+import { Labels } from '../labels.ts';
 
 export interface RoomOpts {
   palette: FloorPalette;
@@ -31,6 +32,8 @@ export interface RoomOpts {
   onEvents?: (e: readonly SimEvent[], w: World) => void;
   /** Lessons learned so far (mutated), and how many squares have ever been entered. */
   coach?: { learned: string[]; rooms: number };
+  /** Who has been introduced already (mutated). Leave out for no labels. */
+  met?: string[];
   /** Figures sewn before: the others show as a question mark while aiming. */
   known?: ReadonlySet<string>;
   notions?: () => { id: string; name: string; icon: (e: import('../../art/emb.ts').Emb) => void }[];
@@ -71,6 +74,7 @@ export class RoomScene implements Scene {
   private won: number[] | null = null;
   private quick = false;
   private coach: Coach | null = null;
+  private labels: Labels | null = null;
   private card: HTMLElement | null = null;
   private cardT = 0;
   private lineT = 0;
@@ -88,6 +92,7 @@ export class RoomScene implements Scene {
     this.hud = new Hud(app.ui, o.buttons);
     this.foley = new Foley(app.audio, world, () => app.r.cam.x, () => app.r.viewW / 2);
     if (o.coach) this.coach = new Coach(app, o.coach.learned, o.coach.rooms);
+    if (o.met) this.labels = new Labels(app, o.met);
     if (o.thread) {
       this.view.threadColor = o.thread.color;
       this.view.threadGlow = o.thread.glow;
@@ -108,6 +113,7 @@ export class RoomScene implements Scene {
     this.pad.dispose();
     this.caption?.remove();
     this.coach?.dispose();
+    this.labels?.dispose();
     this.card?.remove();
     this.line?.remove();
     this.tip?.remove();
@@ -147,6 +153,7 @@ export class RoomScene implements Scene {
         this.o.onEvents?.(w.events, w);
       }
       this.coach?.update(w, w.events, dt);
+      this.labels?.update(w, dt);
       w.events.length = 0;
       this.hud.update(w, this.time);
       if (this.card) {

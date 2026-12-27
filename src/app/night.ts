@@ -211,6 +211,7 @@ export class Night {
       buttons: this.run.buttons, onPause: () => this.onPause(), onPatches: () => this.onPatches(), onEvents: this.watch, thread: { color: th.color, glow: th.glow },
       notions: () => this.run.notions.map((n) => notionById(n)!).filter(Boolean),
       coach: { learned: this.meta.learned, rooms: this.meta.totals.mended + this.run.stats.mended },
+      met: this.meta.learned.includes('mend') ? this.meta.met : undefined,
       known: new Set<string>([...Object.keys(this.meta.patterns), ...Object.keys(this.run.stats.patterns)]),
       onDeath: (r: RoomResult) => {
         this.leaveThread(r.world);
