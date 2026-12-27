@@ -24,7 +24,7 @@ BPM = 138
 METER = 3
 KEY = 'Dm'
 BARS = 64
-LUFS = -16.5  # it spends its first third nearly silent; the rest is allowed to be strong
+LUFS = -17.0  # it spends its first third nearly silent; the rest is allowed to be strong
 
 CH = {'Dm/A': 'A:D F A', 'Am7': 'A:A C E G', 'Bb/A': 'A:Bb D F A', 'A7s': 'A:A D E G', 'A7': 'A:A C# E G', 'Dm/F': 'F:D F A', 'Gm7': 'G:G Bb D F', 'E7/B': 'B:E Ab B D', 'A7/C#': 'C#:A C# E G',
       'F/C': 'C:F A C', 'G7/B': 'B:G B D F', 'C7/Bb': 'Bb:C E G Bb', 'E7/G#': 'Ab:E Ab B D', 'F': 'F:F A C', 'C/E': 'E:C E G', 'Dm': 'D:D F A', 'Am/C': 'C:A C E', 'Bb': 'Bb:Bb D F', 'Bb/D': 'D:Bb D F', 'F/A': 'A:F A C',
@@ -257,7 +257,7 @@ def drive(c):
     # horns: A B C C# and again no D; then a hymn; then the only thing in the piece that goes up when the floor goes down
     put(hn, 17, 1, "A3:6~ B3:6~ C4:6~ C#4:6", 74)
     put(hn, 25, 1, "D4:6~ Bb3:6~ B3:6~ C#4:5", 78)
-    for t, d, ps in [(33, 6, 'A3 C4'), (35, 6, 'G3 C4'), (37, 6, 'A3 D4'), (39, 6, 'A3 C4'), (41, 6, 'Bb3 D4'), (43, 6, 'A3 C4'), (45, 6, 'Bb3 F4'), (47, 6, 'C#4 G4')]:
+    for t, d, ps in [(33, 6, 'A3 C4'), (35, 6, 'G3 C4'), (37, 6, 'A3 D4'), (39, 6, 'A3 C4'), (41, 6, 'Bb3 D4'), (43, 6, 'A3 C4'), (45, 4, 'Bb3 F4'), (46.334, 2, 'Bb3 E4'), (47, 6, 'C#4 G4')]:
         hn.chord(at(t), d - 0.1, ps.split(), 82)
     for t, d, ps in [(49, 3, 'Bb3 D4'), (50, 3, 'C#4 E4'), (51, 3, 'B3 E4'), (52, 3, 'B3 F4'), (53, 3, 'C4 F#4'), (54, 3, 'C4 A4'), (55, 3, 'C#4 A4'), (56, 3, 'C#4 G4')]:
         hn.chord(at(t), d + 0.05, ps.split(), 92)

@@ -18,7 +18,7 @@ BPM = 90
 BARS = 32
 KEY = 'Dm'
 METER = 3
-LUFS = -19.0  # night
+LUFS = -21.8  # night
 
 V = {
     'Dm9': ('D2', 'D F A E'), 'Dm': ('D2', 'D F A'), 'C6': ('C2', 'C E G A'), 'C9': ('C2', 'C E G D'), 'C': ('C2', 'C E G'), 'Bbmaj7': ('Bb1', 'Bb D F A'), 'Bb9': ('Bb1', 'Bb D F C'), 'Bb': ('Bb1', 'Bb D F'), 'Asus': ('A1', 'A D E G'), 'A7': ('A1', 'A C# E G'),

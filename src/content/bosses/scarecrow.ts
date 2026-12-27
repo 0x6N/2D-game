@@ -2,6 +2,7 @@
 //
 //   One leg.    It comes down where you were standing, and chalks the place first. Lay a line across the middle of the mark and that is
 //               what it lands on, and it goes over like a ladder. The end of a line will not do: there has to be something to catch a foot.
+//               At the end it only goes round and round on the spot. It still has the one leg, and now you know where it is.
 //   Two arms.   Crows sit along them in a row, which is how beads sit. Go along the arm before they come along you.
 //   Straw.      It is coming apart. Every landing and every pull knocks some out of it, and that is what you throw at it.
 //
@@ -9,14 +10,25 @@
 import type { BossDef } from '../biomes/types.ts';
 import type { Enemy, EnemyDef, PropDef } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
-import type { Brain } from '../../sim/types.ts';
+import type { Brain, Hazard } from '../../sim/types.ts';
 import { clock, facePlayer, go, ring, stop, wait } from '../../sim/brain.ts';
 import { pieces, strokeLength } from '../../sim/patterns.ts';
-import { angleDiff, clamp, dist, segT } from '../../core/math.ts';
+import { TAU, angleDiff, clamp, dist, segT } from '../../core/math.ts';
 import { strainAt } from '../../run/rooms.ts';
 import { windUp } from '../enemies/garden_more.ts';
 
 export const cane: PropDef = { id: 'cane', r: 13, solid: true, fixed: true, weight: 5, mass: 1e6 };
+
+/** How firm it is, in one place, so that it can be measured and moved. Health is in tears of its own depth; the rest are shares of that health. */
+export const FIRM = {
+  hp: 48,
+  /** For each thing that lands on it, however good the sewing. */
+  chip: 0.002,
+  /** For going over. */
+  fall: 0.045,
+  /** How much more it feels everything while it is down. */
+  down: 1.5,
+};
 
 const sfx = (w: World, id: string, x: number, y: number, power = 1): void => w.emit({ e: 'sfx', id, x, y, power });
 const say = (w: World, i: number): void => w.emit({ e: 'say', id: `boss.${i}`, x: 0, y: 0 });
@@ -80,11 +92,17 @@ function* swoop(e: Enemy, w: World): Brain {
   e.setAnim('perch');
 }
 
+/** The picture takes in the scarecrow as well as her, so that is what can be seen. */
+const inView = (w: World, e: Enemy): boolean => {
+  const p = w.player, b = w.enemies.find((q) => q.boss), k = b ? 0.36 : 0;
+  return Math.abs(e.x - p.x - ((b?.x ?? 0) - p.x) * k) < 480 && Math.abs(e.y - p.y - ((b?.y ?? 0) - 30 - p.y) * k) < 270;
+};
+
 /** Cloth crow. Sits on the thing that is there to stop it. */
 export const crow: EnemyDef = {
   id: 'crow', name: 'Cloth Crow', about: 'They sit in a row. That is a mistake, and it is theirs.', kind: 'wing', hp: 14, r: 14, mass: 0.5, speed: 300, weight: 5, contact: 0, cost: 2, loot: 0.4, flying: true,
   *brain(e, w) {
-    const host = w.enemies.find((q) => q.def.id === 'scarecrow'), due = clock(e) + [0.9, 0.5, 0.25][host ? stage(host) : 0]! + (e.n['seat'] ?? 0) * 0.3 + w.rng.range(0, 0.25);
+    const host = w.enemies.find((q) => q.def.id === 'scarecrow'), due = clock(e) + [0.55, 0.35, 0.15][host ? stage(host) : 0]! + (e.n['seat'] ?? 0) * 0.24 + w.rng.range(0, 0.15);
     e.setAnim('perch');
     while (e.n['seat'] !== undefined) {
       const s = SEATS[e.n['seat']]!, k = 1 - Math.exp(-16 * w.dt);
@@ -102,7 +120,7 @@ export const crow: EnemyDef = {
     for (let n = 0; n < 3; ) {
       const p = w.toPlayer(e);
       if (e.strung) stop(e);
-      else if (Math.abs(p.x * p.d) > 470 || Math.abs(p.y * p.d) > 265) {
+      else if (!inView(w, e) || p.d > 520) {
         // Nobody can see it from there. Comes in closer before it tries anything.
         e.setAnim('fly');
         go(e, w, p.x, p.y, 210);
@@ -141,7 +159,7 @@ const FOOT = 17, HOLD = 26;
 /** Going over, and getting up again. */
 export const FALL = 0.42, RISE = 0.55;
 
-/** Is there a line lying across this spot? Anybody's line: yours, or the shadow of one. */
+/** Is there a line lying across this spot? Any line: the one in her hand, one she has dropped, or the shadow of one. */
 const lineAcross = (w: World, x: number, y: number): boolean => {
   let yes = false;
   const read = (l: World['thread']): void => l.strokes.forEach((s) => {
@@ -152,6 +170,7 @@ const lineAcross = (w: World, x: number, y: number): boolean => {
     });
   });
   read(w.thread);
+  if (w.fallen) read(w.fallen.th);
   for (const g of w.ghosts) read(g.th);
   return yes;
 };
@@ -162,23 +181,25 @@ function* over(e: Enemy, w: World): Brain {
   e.n['down'] = 1;
   e.setAnim('land');
   // The art lies down in the hazard: standing up straight is the only thing the rest of it knows how to do.
+  let hit = false;
   const flat = w.hazard({ kind: 'scarecrow-over', x, y, r: 0, dmg: 0, dur: all + 0.1, data: dir, owner: e.id, x2: all, tick: (h) => {
     if (e.dead) h.dead = true;
+    if (h.dead) return;
     const k = clamp((h.t - 0.14) / (FALL - 0.14), 0, 1) ** 2 * (1 - clamp((h.t - all + RISE) / RISE, 0, 1));
     e.x = x + dir * 58 * k;
     e.y = y;
+    if (hit || h.t < FALL) return;
+    hit = true;
+    w.emit({ e: 'slam', x: x + dir * 70, y, power: 700 });
+    w.emit({ e: 'shake', power: 0.5 });
+    shed(e, w, 4 + ph, 9);
+    for (const q of w.enemies) if (q !== e && !q.dead && !q.strung && dist(q.x, q.y, x + dir * 60, y) < 120) q.stun = Math.max(q.stun, 1.4);
+    w.damage(e, e.maxHp * FIRM.fall, 'impact', dir, 0);
   } });
   e.scale = 0.001;
   e.stun = all;
   w.emit({ e: 'twang', x, y, r: 64 });
   w.slowmo(0.4, 0.4);
-  w.after(FALL, () => {
-    if (e.dead || w.cleared) return;
-    w.emit({ e: 'slam', x: x + dir * 70, y, power: 700 });
-    w.emit({ e: 'shake', power: 0.5 });
-    shed(e, w, 4 + ph, 9);
-    for (const q of w.enemies) if (q !== e && !q.dead && !q.strung && dist(q.x, q.y, x + dir * 60, y) < 120) q.stun = Math.max(q.stun, 1.4);
-  });
   yield;
   flat.dead = true;
   e.x = x;
@@ -189,13 +210,29 @@ function* over(e: Enemy, w: World): Brain {
   yield* wait(e, 0.45);
 }
 
+/** Everybody else, out of the way. */
+const clearOff = (e: Enemy, w: World, x: number, y: number, r: number, v: number): void => {
+  for (const o of w.enemies) if (o !== e && !o.dead && !o.strung && dist(o.x, o.y, x, y) < r) {
+    const d = dist(o.x, o.y, x, y) || 1;
+    o.kx += ((o.x - x) / d) * v;
+    o.ky += ((o.y - y) / d) * v;
+    if (o.def.id !== 'crow') continue;
+    // Wind-up and all.
+    w.dropChalk(o.id);
+    o.stun = Math.max(o.stun, 0.5);
+  }
+};
+
+/** Marks where its one foot is going to be. Goes gold as soon as there is something there for it to catch on. */
+const footmark = (e: Enemy, w: World, x: number, y: number): Hazard => w.hazard({ kind: 'scarecrow-foot', x, y, r: 0, dmg: 0, dur: 9, owner: e.id, tick: (h) => {
+  h.data = lineAcross(w, x, y) ? 1 : 0;
+  if (e.dead) h.dead = true;
+} });
+
 /** Up, across, and down where she was. True if there was something there to catch its foot on. */
 function* hop(e: Enemy, w: World, air: number): Generator<void, boolean, void> {
   const p = w.player, q = w.arena.resolve(p.x + p.vx * 0.25, p.y + p.vy * 0.25, 60), x = q.x, y = q.y, sx = e.x, sy = e.y, all = CROUCH + air;
-  const c = w.chalkCircle(e.id, x, y, SLAM, all), mark = w.hazard({ kind: 'scarecrow-foot', x, y, r: 0, dmg: 0, dur: 9, owner: e.id, tick: (h) => {
-    h.data = lineAcross(w, x, y) ? 1 : 0;
-    if (e.dead) h.dead = true;
-  } });
+  const c = w.chalkCircle(e.id, x, y, SLAM, all), mark = footmark(e, w, x, y);
   stop(e);
   e.n['up'] = 1;
   e.setAnim('crouch');
@@ -203,6 +240,8 @@ function* hop(e: Enemy, w: World, air: number): Generator<void, boolean, void> {
   for (const t0 = clock(e); clock(e) - t0 < all; ) {
     const t = clock(e) - t0;
     c.t = Math.min(t, all - 0.02);
+    // Stopped in mid-air, it is still coming down there.
+    if (!w.chalks.includes(c)) w.chalks.push(c);
     const k = clamp((t - CROUCH) / air, 0, 1);
     if (t >= CROUCH) {
       if (e.anim !== 'air') sfx(w, 'swipe', e.x, e.y, 0.6);
@@ -226,11 +265,7 @@ function* hop(e: Enemy, w: World, air: number): Generator<void, boolean, void> {
   w.emit({ e: 'strike', x, y, kind: 'slam', r: SLAM });
   shed(e, w, 1);
   if (dist(p.x, p.y, x, y) < SLAM) w.hurt(1, x, y);
-  for (const o of w.enemies) if (o !== e && !o.dead && !o.strung && dist(o.x, o.y, x, y) < SLAM) {
-    const d = dist(o.x, o.y, x, y) || 1;
-    o.kx += ((o.x - x) / d) * 300;
-    o.ky += ((o.y - y) / d) * 300;
-  }
+  clearOff(e, w, x, y, SLAM, 300);
   return false;
 }
 
@@ -252,6 +287,52 @@ function* sweep(e: Enemy, w: World, sec: number): Brain {
   yield* wait(e, 0.3);
 }
 
+/** How long it goes round for, and how far its arms reach. */
+export const TWIRL = 0.62;
+const ARMS = 172;
+
+/** Round and round with its arms out, so as not to have to listen. Still only the one leg: a line through that, and it is over. */
+function* twirl(e: Enemy, w: World): Generator<void, boolean, void> {
+  const x = e.x, y = e.y, c = w.chalkCircle(e.id, x, y, ARMS, 0.86), mark = footmark(e, w, x, y);
+  stop(e);
+  e.setAnim('wind');
+  sfx(w, 'puff', x, y, 0.7);
+  const go1 = yield* windUp(e, w, c, 0.86);
+  mark.dead = true;
+  if (!go1) return false;
+  if (lineAcross(w, x, y)) {
+    yield* over(e, w);
+    return true;
+  }
+  const from = clock(e), a0 = e.face, spin = w.hazard({ kind: 'scarecrow-twirl', x, y, r: 0, dmg: 0, dur: 9, owner: e.id, data: 0, tick: (h) => void (e.dead && (h.dead = true)) });
+  e.setAnim('stand');
+  e.scale = 0.001;
+  let thrown = 0;
+  sfx(w, 'swipe', x, y, 1.1);
+  w.emit({ e: 'strike', x, y, kind: 'sweep', r: ARMS * 0.8 });
+  clearOff(e, w, x, y, ARMS, 620);
+  for (let t = 0; t < TWIRL; t = clock(e) - from) {
+    spin.data = (t / TWIRL) * (2 - t / TWIRL) * 5 * TAU;
+    if (dist(w.player.x, w.player.y, x, y) < ARMS && t < 0.3) w.hurt(1, x, y);
+    // Bits of it come off as it goes.
+    for (; thrown < (t / TWIRL) * 15; thrown++) {
+      const a = a0 + thrown * 2.6;
+      w.shoot({ kind: 'straw', x: x + Math.cos(a) * 60, y: y + Math.sin(a) * 60, vx: Math.cos(a) * 178, vy: Math.sin(a) * 178, r: 8, owner: e.id });
+    }
+    yield;
+  }
+  spin.dead = true;
+  e.scale = 1;
+  e.setAnim('stand');
+  shed(e, w, 2);
+  // Has to stand still for a bit afterwards.
+  for (const end = clock(e) + 1.1; clock(e) < end; ) {
+    e.face = clock(e) * 7;
+    yield;
+  }
+  return false;
+}
+
 /** Holds its arms out, and they come and sit on them. It has never once worked. */
 function* call(e: Enemy, w: World): Brain {
   const ph = stage(e);
@@ -265,12 +346,13 @@ function* call(e: Enemy, w: World): Brain {
     n--;
     const [dx, dy] = SEATS[i]!, side = dx ? Math.sign(dx) : w.rng.chance(0.5) ? 1 : -1, q = w.spawn('crow', e.x + dx + side * 330, e.y + dy - 170, { emerge: 0.75 });
     q.n['seat'] = i;
+    q.setAnim('fly');
     q.toss = { x0: q.x, y0: q.y, x1: e.x + dx, y1: e.y + dy, dur: 0.75 };
     yield* wait(e, 0.13);
   }
   // Stands there being sat on.
   e.setAnim('stand');
-  yield* wait(e, 1.7 - ph * 0.2);
+  yield* wait(e, 1.15 - ph * 0.2);
 }
 
 export const scarecrow: EnemyDef = {
@@ -280,7 +362,7 @@ export const scarecrow: EnemyDef = {
     yield* wait(e, 1.3);
     let last = '';
     for (let n = 1; ; n++) {
-      const ph = stage(e), end = clock(e) + [0.75, 0.55, 0.4][ph]!;
+      const ph = stage(e), end = clock(e) + [0.6, 0.45, 0.32][ph]!;
       e.setAnim('stand');
       while (clock(e) < end) {
         facePlayer(e, w, 5);
@@ -290,11 +372,15 @@ export const scarecrow: EnemyDef = {
       if (birds < 2 + ph && (n % 3 === 1 || last === 'over')) {
         yield* call(e, w);
         last = 'call';
-      } else if (near && last !== 'sweep' && w.rng.chance(0.8)) {
+      } else if (near && last !== 'sweep' && w.rng.chance(0.85)) {
+        last = 'sweep';
+        if (ph === 2) {
+          if (yield* twirl(e, w)) last = 'over';
+          continue;
+        }
         yield* sweep(e, w, 0.7);
         // And another thing.
         if (ph > 0 && w.toPlayer(e).d < 230) yield* sweep(e, w, 0.62);
-        last = 'sweep';
       } else {
         last = 'hop';
         for (let i = 0; i <= ph; i++) {
@@ -336,8 +422,10 @@ export const SCARECROW: BossDef = {
   setup: (w, d) => {
     for (const [x, y] of [[-430, -150], [430, -150], [-430, 150], [430, 150]] as const) w.addProp(cane, x, y);
     const e = w.spawn('scarecrow', 0, -120);
-    e.maxHp = e.hp = Math.round(strainAt(d) * Number((globalThis as unknown as { process?: { env: Record<string, string> } }).process?.env['HK'] ?? 14.5));
+    e.maxHp = e.hp = Math.round(strainAt(d) * FIRM.hp);
     w.boss = { name: 'Because I said so', hp: e.hp, max: e.maxHp, phase: 0 };
+    // Not up yet. It is on the list so that whoever is to sit on it gets sewn in good time.
+    w.addProp(barepole, 0, -120).dead = true;
     w.hooks.push({
       // The harder it is hit, the more comes out.
       knot: (q, c) => {
@@ -345,11 +433,11 @@ export const SCARECROW: BossDef = {
       },
       // Whatever lands on it knocks some out as well, however good the sewing.
       land: (q, c) => {
-        if (c.anchor.ent === e && !e.dead) q.damage(e, e.maxHp * Number((globalThis as unknown as { process?: { env: Record<string, string> } }).process?.env['LK'] ?? 0.004), 'impact');
+        if (c.anchor.ent === e && !e.dead) q.damage(e, e.maxHp * FIRM.chip, 'impact');
       },
       // It is a good deal easier to be firm with standing up.
       damage: (_w, c) => {
-        if (c.ent === e && e.n['down']) c.amount *= 1.5;
+        if (c.ent === e && e.n['down']) c.amount *= FIRM.down;
       },
     });
   },

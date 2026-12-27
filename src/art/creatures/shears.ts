@@ -305,7 +305,8 @@ const shade2 = (g: Rig, name: string, h: Limb, up: number): void => {
 
 const FLAT = new Set(['aim', 'cut', 'gape', 'gape2', 'jam', 'work', 'turn', 'look']);
 const pairRig: Draw = (g, e, t, w) => {
-  const k = e.animT, a = e.anim, n = e.n, dir = n['a'] ?? 0, phi = n['phi'] ?? 0, quiet = (n['last'] ?? 0) > 0;
+  // Having its portrait taken, it stands up straight.
+  const k = e.animT, a = w.boss ? e.anim : 'stand', n = e.n, dir = n['a'] ?? 0, phi = n['phi'] ?? 0, quiet = (n['last'] ?? 0) > 0;
   const rest = Math.round(phi / Math.PI) * Math.PI, side = Math.cos(phi) < 0 ? -1 : 1, breathe = Math.sin(t * (quiet ? 0.9 : 1.7) + e.id);
   g.flip = 1;
   g.rot = 0;
@@ -534,7 +535,7 @@ const bladeRig: Draw = (g, e, t, w) => {
 // ------------------------------------------------------------------ the scraps
 
 const scrapRig: Draw = (g, e, t, w) => {
-  const k = e.animT, a = e.anim, id = e.id, hx = e.n['hx'] ?? 1, step = Math.sin(t * 10 + id * 1.7), held = e.strung > 0;
+  const k = e.animT, a = w.boss ? e.anim : 'wait', id = e.id, hx = e.n['hx'] ?? 1, step = Math.sin(t * 10 + id * 1.7), held = e.strung > 0;
   let dir = hx < 0 ? -1 : hx > 0 ? 1 : id % 2 ? 1 : -1, x = 0, y = -15, rot = 0, sx = 1, sy = 1, alpha = 1, kick = 0, br = -0.66, bx = 7, by = -3;
   if (a === 'lie') {
     y = -5;

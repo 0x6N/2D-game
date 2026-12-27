@@ -123,40 +123,72 @@ export const WOOL_ICONS: Record<string, Icon> = {
     e.knot(px(0), py(4), 1.8 * s, 0xffffff);
   },
 
-  // A pillow, in use.
-  eiderdown: (e, x, y, s) => {
-    const { X, w } = pen(x, y, s);
-    e.fabric(X(S.blob(S.pts(-22, -4, -10, -4.5, 6, -4.5, 21, -5, 18.5, 7, 22, 19, 7, 18, -8, 18, -22, 20, -18.5, 8))), { color: IVORY, print: Print.Stripes, color2: SKY, color3: IVORY, scale: 7.6 * s, weave: Weave.Linen, puff: 11 * s, lift: 1, shadow: 0.9 });
-    const zed = (zx: number, zy: number, k: number): void => void e.satinPath(X(S.xf(S.pts(-1, -1, 1, -1, -1, 1, 1, 1), { x: zx, y: zy, s: k })), 2.6 * s, OCHRE, { w: w(1.5), slant: 0.9, shadow: 0.7 });
-    zed(-2, -12, 3.6);
-    zed(10, -17.5, 5);
+  // Number six. Went over the gate and straight off.
+  'counting-sheep': (e, x, y, s) => {
+    const { X, w, px, py } = pen(x, y, s), dark = 0x4a3a34;
+    for (const [lx, ly, r] of [[-9, 11, 0.12], [-3.5, 12.5, -0.05], [7, 12.5, 0.05], [12.5, 11, -0.12]] as const) e.fabric(X(S.xf(S.rect(-1.9, 0, 3.8, 9.5, 1.8), { x: lx, y: ly, rot: r })), { color: dark, weave: Weave.Felt, puff: 2 * s, lift: 0.9, shadow: 0.7 });
+    const fleece: S.Shape = [];
+    for (let i = 0; i < 11; i++) for (const k of [0, 1]) {
+      const a = ((i + k * 0.5) / 11) * Math.PI * 2, r = k ? 0.88 : 1.08;
+      fleece.push(2.5 + Math.cos(a) * 18.5 * r, 3 + Math.sin(a) * 13 * r);
+    }
+    e.fabric(X(S.blob(fleece)), { color: shade(IVORY, -0.1), weave: Weave.Felt, puff: 10 * s, lift: 1, shadow: 0.95 });
+    // every curl a knot
+    for (let i = 0; i < 74; i++) {
+      const a = i * 2.39996, r = Math.sqrt((i + 0.5) / 74);
+      e.knot(px(2.5 + Math.cos(a) * 17.6 * r), py(2.8 + Math.sin(a) * 12.2 * r), 2.5 * s, i % 3 ? IVORY : shade(OAT, 0.14));
+    }
+    // asleep on its feet
+    e.fabric(X(S.xf(S.ellipse(0, 0, 3.2, 5.4), { x: -9.2, y: -5.6, rot: 1.0 })), { color: dark, weave: Weave.Felt, puff: 2.4 * s, lift: 1, shadow: 0.7 });
+    e.fabric(X(S.blob(S.pts(-15, -7.5, -9.5, -5, -9, 3, -13, 9.5, -18.5, 9, -20.8, 3, -19.5, -4.5))), { color: dark, weave: Weave.Felt, puff: 5 * s, lift: 1, shadow: 0.9 });
+    e.back(X(S.curve(S.pts(-17.8, 0.4, -15.4, 2.4, -12.4, 0.8))), IVORY, { w: w(1.7) });
+    for (let i = 0; i < 7; i++) e.knot(px(-15.4 + Math.cos(i * 2.4) * 3.4 * Math.sqrt(i / 7)), py(-7.4 + Math.sin(i * 2.4) * 2.2 * Math.sqrt(i / 7)), 2.2 * s, IVORY);
+    const zed = (zx: number, zy: number, k: number): void => void e.satinPath(X(S.xf(S.pts(-1, -1, 1, -1, -1, 1, 1, 1), { x: zx, y: zy, s: k })), 2.4 * s, OCHRE, { w: w(1.5), slant: 0.9, shadow: 0.7 });
+    zed(-12, -16.5, 2.9);
+    zed(-3, -20.5, 3.9);
   },
 
-  // For wearing in bed, with a bobble.
-  nightcap: (e, x, y, s) => {
-    const { X, w, px, py } = pen(x, y, s), line = S.curve(S.pts(-4, 14, -5, 0, 0, -13, 10, -15, 17, -6, 18, 3));
-    e.fabric(X(tube(line, (t) => 28 * (1 - t) ** 0.72 + 4)), { color: SKY, weave: Weave.Knit, puff: 9 * s, lift: 1, shadow: 0.9, pitch: 2.4 * s });
-    const c = S.resample(line, 1), n = c.length;
-    for (const t of [0.2, 0.42, 0.64, 0.86]) {
-      const p = c[Math.round(t * (n - 1))]!, h = (28 * (1 - t) ** 0.72 + 4) / 2 - 0.6;
-      e.satinPath(X(S.curve(S.pts(p.x - p.ty * h, p.y + p.tx * h, p.x - p.tx * 1.6, p.y - p.ty * 1.6, p.x + p.ty * h, p.y - p.tx * h))), 4.2 * s, IVORY, { w: w(1.5), shadow: 0.35 });
-    }
-    const brim = X(S.rect(-21, 9, 33, 10.5, 4.5));
-    e.fabric(brim, { color: OCHRE, weave: Weave.Knit, puff: 5 * s, lift: 1, shadow: 0.8, pitch: 2.4 * s });
-    for (let i = 0; i < 26; i++) {
-      const a = i * 2.4, r = 6.6 * Math.sqrt((i + 1) / 26);
-      e.line(px(18), py(7), px(18 + Math.cos(a) * r), py(7 + Math.sin(a) * r), i % 3 ? IVORY : OAT, { w: w(2), shadow: 0.4 });
-    }
-  },
-
-  // Fresh out of the dryer. Do not shake hands with it.
+  // Fresh out of the dryer. Do not walk it through a room full of lint.
   'static-cling': (e, x, y, s) => {
-    const { X, w } = pen(x, y, s);
+    const { X, w, px, py } = pen(x, y, s);
+    for (const [a, b, r] of [[14.5, -14, 0.3], [-19, 13, -0.2]] as const) e.satinPath(X(S.xf(S.pts(1.8, -8, -2.4, -0.6, 2.4, 0.6, -1.8, 8), { x: a, y: b, rot: r })), 2.7 * s, 0xffdf8a, { w: w(1.4), slant: 0.5, gloss: 1, shadow: 0.7 });
     e.fabric(X(S.blob(S.pts(-9, -19, 5, -19, 5.5, -4, 11, 4, 19, 8, 20, 16, 10, 19.5, -4, 18.5, -10.5, 11, -9.5, -4))), { color: ROSE, weave: Weave.Knit, puff: 8 * s, lift: 1, shadow: 0.9, pitch: 2.4 * s });
     e.fabric(X(S.blob(S.pts(13, 5, 19, 7.5, 21, 13, 17, 18.5, 12, 19, 14, 12))), { color: IVORY, weave: Weave.Knit, puff: 5 * s, lift: 1, shadow: 0.3, pitch: 2 * s });
-    e.fabric(X(S.blob(S.pts(-10.5, 6, -4, 9, -1.5, 15, -5, 19, -11, 14))), { color: IVORY, weave: Weave.Knit, puff: 5 * s, lift: 1, shadow: 0.3, pitch: 2 * s });
     e.fabric(X(S.rect(-11, -22, 18, 8, 3)), { color: IVORY, weave: Weave.Knit, puff: 4 * s, lift: 1, shadow: 0.6, pitch: 2 * s });
-    for (const [a, b, r] of [[13, -13, 0.25], [-18, -5, -0.15], [-17, 15, -0.75]] as const) e.satinPath(X(S.xf(S.pts(1.8, -8, -2.4, -0.6, 2.4, 0.6, -1.8, 8), { x: a, y: b, rot: r })), 2.7 * s, 0xffdf8a, { w: w(1.4), slant: 0.5, gloss: 1, shadow: 0.7 });
+    // it has made friends
+    const lint = (lx: number, ly: number, r: number, look: number): void => {
+      for (let i = 0; i < 34; i++) {
+        const a = i * 2.4, k = Math.sqrt((i + 0.5) / 34), c = Math.cos(a), n = Math.sin(a);
+        e.line(px(lx + c * r * k * 0.55), py(ly + n * r * k * 0.55), px(lx + c * r * (0.45 + k * 0.62)), py(ly + n * r * (0.45 + k * 0.62)), [0x8d879b, 0x6f6783, 0xa9a3b5][i % 3]!, { w: w(2), shadow: 0.45 });
+      }
+      for (const d of [-1, 1]) e.bead(px(lx + look + d * r * 0.34), py(ly - 0.4), r * 0.24 * s, 0xe8fbff);
+    };
+    lint(-11, -5, 6.4, 0.9);
+    lint(8.6, -5.5, 5.2, -0.7);
+    lint(-1.5, 11, 6.6, 0.6);
+  },
+
+  // It went in a size fourteen.
+  'boil-wash': (e, x, y, s) => {
+    const { X, w, px, py } = pen(x, y, s), knit = { color: ROSE, weave: Weave.Knit, lift: 1, shadow: 0.85, pitch: 1.9 * s }, rib = { color: IVORY, weave: Weave.Knit, lift: 1, shadow: 0.5, pitch: 1.6 * s };
+    e.stem(X(S.curve(S.pts(-25, -13.5, -10, -11, 0, -10.2, 10, -11, 25, -13.5))), RED, { w: w(2), shadow: 0.7 });
+    for (const d of [-1, 1]) {
+      e.fabric(X(S.xf(S.rect(-3.2, -1.6, 6.4, 10.6, 2.6), { x: d * 8.2, y: -5.4, rot: d * -0.5 })), { ...knit, puff: 3 * s });
+      e.fabric(X(S.xf(S.rect(-2.8, -1.8, 5.6, 3.6, 1.4), { x: d * 12.6, y: 3.2, rot: d * -0.5 })), { ...rib, puff: 1.6 * s });
+    }
+    e.fabric(X(S.blob(S.pts(-7, -9.4, 0, -8.2, 7, -9.4, 7.2, 0, 7.2, 8.6, 0, 9.4, -7.2, 8.6, -7.2, 0))), { ...knit, puff: 5 * s });
+    e.fabric(X(S.rect(-7.4, 6.4, 14.8, 4.4, 1.6)), { ...rib, puff: 1.8 * s });
+    e.fabric(X(S.ellipse(0, -8.8, 4.4, 2.2)), { ...rib, puff: 1.4 * s });
+    // two ordinary pegs, for scale
+    for (const d of [-1, 1]) {
+      const P = (p: S.Shape): S.Shape => X(S.xf(p, { x: d * 7.6, y: -13.6, rot: d * 0.1 }));
+      for (const k of [-1, 1]) e.fabric(P(S.pts(k * 0.5, -9.5, k * 3.8, -8.5, k * 4.2, 1.5, k * 3, 10.5, k * 0.8, 10.5, k * 0.7, 1)), { color: shade(OCHRE, k * 0.05 - 0.04), weave: Weave.Corduroy, puff: 2 * s, lift: 1, shadow: 0.85, pitch: 1.6 * s });
+      e.satinPath(P(S.pts(-4.4, -1.2, 4.4, -1.2)), 2 * s, 0xd5dbe2, { w: w(1.3), shadow: 0.5 });
+    }
+    for (const [a, b, r] of [[-17.5, 17.5, 3.2], [16.5, 15.5, 3.8], [20.5, 8, 2.3], [-20.5, 10, 2.2]] as const) {
+      e.stem(X(S.ellipse(a, b, r, r)), SKY, { w: w(1.5), closed: true, shadow: 0.4 });
+      e.knot(px(a - r * 0.3), py(b - r * 0.35), 0.9 * s, 0xffffff);
+    }
   },
 
   // Three blankets, folded, still warm.
@@ -189,8 +221,8 @@ export const WOOL_ICONS: Record<string, Icon> = {
     e.bead(px(2.2), py(12), 1.5 * s, 0xffe9b0);
   },
 
-  // Has been loved, and it shows.
-  'much-mended': (e, x, y, s) => {
+  // Has been loved, sat on, dropped, boiled and left on a bus.
+  'hard-wearing': (e, x, y, s) => {
     const { X, w, px, py } = pen(x, y, s), fur = { color: CARAMEL, weave: Weave.Felt, lift: 1, shadow: 0.85 };
     for (const d of [-1, 1]) {
       e.fabric(X(S.ellipse(d * 14, -12, 8, 8)), { ...fur, puff: 5 * s });

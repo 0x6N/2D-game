@@ -33,17 +33,19 @@ const nearestTear = (w: World, from: Tear): Tear | null => {
 const loose = (e: Enemy): boolean => !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss;
 const flying = (w: World): Shot[] => w.shots.filter((s) => !s.dead && !s.strung && !s.yank && !s.solid);
 const shotsOn = (th: Thread): number => th.beads.reduce((n, b) => n + (b.ent.etype === 'shot' ? 1 : 0), 0);
-/** How far a tear flings things when it springs back. */
-const REACH = 190;
-
 export const LACE: PatchDef[] = [
   // ------------------------------------------------------------------ out of the air
   {
     // Go through them, not round them; then let them fill the air first. (BIG, living dangerously)
     id: 'openwork', name: 'Openwork', fabric: 'lace', rarity: 'plain',
-    text: 'Shots you string are worth 5 more each.', matched: 'So are any still in the air when you pull.',
+    text: 'Shots you string are worth 5 more each.', matched: 'And 2 for every one still in the air when you pull.',
     make: (c) => ({
-      tally: (w, t) => void (t.chips += (shotsOn(t.thread) + (c.matched ? flying(w).length : 0)) * 5 * c.lv),
+      strung: (w, b) => {
+        if (b.ent.etype !== 'shot') return;
+        lit(w, 'openwork', b.ent.x, b.ent.y);
+        w.emit({ e: 'sfx', id: 'crossing', x: b.ent.x, y: b.ent.y });
+      },
+      tally: (w, t) => void (t.chips += (shotsOn(t.thread) * 5 + (c.matched ? flying(w).length * 2 : 0)) * c.lv),
       pull: (w, p, th) => {
         const air = c.matched ? flying(w) : [];
         if (!air.length && !shotsOn(th)) return;
@@ -56,26 +58,35 @@ export const LACE: PatchDef[] = [
     }),
   },
   {
-    // Draw a line between you and them, and stand behind it. (COMFORT, SETS)
-    id: 'net-curtain', name: 'Net Curtain', fabric: 'lace', rarity: 'plain',
-    text: 'Shots that fly into your thread are caught on it.', matched: 'So is anything with wings.',
+    // Shots are food, for as long as your hands are full. So do not let go. (BIG, COMFORT, SETS, living dangerously)
+    id: 'string-vest', name: 'String Vest', fabric: 'lace', rarity: 'plain',
+    text: 'With 4 or more things strung, any shot or wing that hits you is strung too, instead of hurting you.', matched: 'With 2 or more.',
     make: (c) => {
-      const hang = (w: World, e: Shot | Enemy, r: number): boolean => {
-        const h = w.thread.touching(e.x, e.y, r, w.t, 0.04);
-        if (!h) return false;
-        w.catch({ ent: e, how: 'snagged', k: h.k, u: h.u, hx: h.x, hy: h.y, t: w.t });
-        w.emit({ e: 'snag', ent: e, x: h.x, y: h.y, n: w.thread.beads.length });
-        lit(w, 'net-curtain', h.x, h.y);
-        return true;
+      const need = Math.max(1, Math.round((c.matched ? 2 : 4) / c.lv));
+      const hang = (w: World, e: Shot | Enemy): void => {
+        const th = w.thread;
+        if (e.etype === 'shot') e.vx = e.vy = 0;
+        else e.stun = Math.max(e.stun, 0.35);
+        // It hangs where it met her, off to one side: the line does not go out of its way for it.
+        w.catch({ ent: e, how: 'snagged', k: th.strokes.length - 1, u: th.drawn, hx: e.x, hy: e.y, t: w.t, side: true });
+        w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
+        lit(w, 'string-vest', e.x, e.y);
       };
       return {
         tick: (w) => {
-          if (w.thread.empty) return;
-          for (const s of flying(w)) if (hang(w, s, s.r + 1 + 5 * c.lv)) s.vx = s.vy = 0;
-          if (c.matched) for (const e of w.enemies) {
-            if (!loose(e) || e.emerge > 0 || materialOf(e) !== 'wing' || (e.n['free'] ?? 0) > w.t || !hang(w, e, e.r * 0.5 + 5 * c.lv)) continue;
-            e.stun = Math.max(e.stun, 0.35);
-          }
+          const p = w.player;
+          if (w.thread.beads.length < need || p.state === 'lunge' || p.state === 'dead') return;
+          // A little before it would have landed, so that a whole volley is caught and not only the first of it.
+          const met = (e: Shot | Enemy): boolean => dist2(e.x, e.y, p.x, p.y) < (e.r + p.r + 5) ** 2;
+          for (const s of flying(w)) if (met(s)) hang(w, s);
+          for (const e of w.enemies) if (loose(e) && e.emerge <= 0 && materialOf(e) === 'wing' && met(e)) hang(w, e);
+        },
+        // Some of them have a longer reach than that: a point, a ring, a yard of ribbon.
+        hurt: (w, h) => {
+          const e = h.cancel || w.thread.beads.length < need ? undefined : w.enemies.find((q) => loose(q) && materialOf(q) === 'wing' && dist2(q.x, q.y, h.x, h.y) < 1);
+          if (!e) return;
+          h.cancel = true;
+          hang(w, e);
         },
       };
     },
@@ -91,7 +102,12 @@ export const LACE: PatchDef[] = [
         t.mult += 0.05 * n * (n + 1) * c.lv;
         if (c.matched) for (const z of new Set(t.thread.laces.map((l) => l.tear))) if (t.thread.lacedOf(z) >= z.eyelets.length) t.mult += c.lv;
       },
-      pull: (w, p, th) => void (th.laces.length > 1 && lit(w, 'picot', p.ax, p.ay)),
+      pierce: (w, p) => {
+        if (p.ent.etype !== 'tear' || p.again) return;
+        lit(w, 'picot', p.x, p.y);
+        const z = p.ent as Tear;
+        if (c.matched && w.thread.lacedOf(z) >= z.eyelets.length) w.emit({ e: 'darn', x: z.x, y: z.y, r: z.len * 0.6 });
+      },
     }),
   },
   {
@@ -121,18 +137,22 @@ export const LACE: PatchDef[] = [
     id: 'school-shoes', name: 'School Shoes', fabric: 'lace', rarity: 'fine',
     text: 'Eyelets stay laced after you pull, until the tear is shut.', matched: 'And a WHIPSTITCH needs only 3 things strung.',
     make: (c) => {
-      const left = new Map<Tear, number[]>();
+      const left = new Map<Tear, Set<number>>();
       return {
         tally: (_w, t) => {
           if (c.matched && t.beads >= 4 - c.lv && t.thread.sealing() && !t.patterns.some((q) => q.id === 'whipstitch')) t.patterns.push({ id: 'whipstitch', rank: 1, mult: 0 });
         },
         pull: (w, _p, th) => {
-          for (const l of th.laces) {
-            const on = left.get(l.tear) ?? [];
-            if (on.includes(l.eyelet)) continue;
-            left.set(l.tear, [...on, l.eyelet]);
-            const q = l.tear.eyeletPos(l.eyelet);
-            lit(w, 'school-shoes', q.x, q.y);
+          for (const t of new Set(th.laces.map((l) => l.tear))) {
+            const on = left.get(t) ?? new Set<number>(), had = on.size;
+            for (const l of th.laces) if (l.tear === t) on.add(l.eyelet);
+            // Reinforced, the next hole along is done up as well.
+            for (let i = 0, more = c.lv - 1; i < t.eyelets.length && more > 0; i++) if (!on.has(i)) {
+              on.add(i);
+              more--;
+            }
+            left.set(t, on);
+            if (on.size > had) lit(w, 'school-shoes', t.x, t.y);
           }
         },
         tick: (w) => {
@@ -168,7 +188,7 @@ export const LACE: PatchDef[] = [
   {
     // Make yourself somewhere to stand. (LOOPS, COMFORT)
     id: 'antimacassar', name: 'Antimacassar', fabric: 'lace', rarity: 'plain',
-    text: 'Catch something in a loop and it leaves a mat that nothing gets across for 4 seconds.', matched: '8 seconds.',
+    text: 'Catch something in a loop and it leaves a mat that shots and walkers cannot cross for 6 seconds.', matched: '12 seconds.',
     make: (c) => ({
       loop: (w, l) => {
         if (l.n < 1) return;
@@ -178,25 +198,47 @@ export const LACE: PatchDef[] = [
           x += l.poly[i * 2]! / m;
           y += l.poly[i * 2 + 1]! / m;
         }
-        w.mat(x, y, clamp(Math.sqrt(Math.abs(polygonArea(l.poly)) / Math.PI) * 1.1, 70, 130), (c.matched ? 8 : 4) * c.lv);
+        w.mat(x, y, clamp(Math.sqrt(Math.abs(polygonArea(l.poly)) / Math.PI) * 1.1, 70, 130), (c.matched ? 12 : 6) * c.lv);
         lit(w, 'antimacassar', x, y);
       },
     }),
   },
   // ------------------------------------------------------------------ shutting them
   {
-    // They come in pairs: wear both tears down, then shut both. (COMFORT, LACING)
+    // They come in pairs: wear both down, then shut both before the clock stops. (COMFORT, LACING; matched, QUICK)
     id: 'lace-cuffs', name: 'Lace Cuffs', fabric: 'lace', rarity: 'plain',
-    text: 'Shut 2 tears within 5 seconds of each other and get 1 stuffing back.', matched: 'Within 8 seconds.',
+    text: 'Shut 2 tears within 6 seconds of each other and get 1 stuffing back.', matched: 'And tears stay as worn as you left them.',
     make: (c) => {
-      let odd: { t: Tear; at: number } | null = null, pair: Tear | null = null;
+      const worn = new Map<Tear, number>();
+      let odd: Tear | null = null, pair: Tear | null = null, until = 0, tock = 0;
       return {
+        tick: (w) => {
+          if (c.matched) for (const t of w.tears) if (wide(t)) {
+            // Only the slow creep is held back. Whatever wrenches one open on purpose still does.
+            const was = worn.get(t);
+            if (was !== undefined && t.strain > was && t.strain - was < t.maxStrain * 0.031 * w.dt + 1e-6) t.strain = was;
+            worn.set(t, t.strain);
+          }
+          // The clock runs, and the ones that would do are ringed.
+          if (!odd || w.t < tock || w.cleared) return;
+          tock += 1;
+          if (w.t > until) {
+            odd = null;
+            return;
+          }
+          w.emit({ e: 'sfx', id: 'clock', x: odd.x, y: odd.y, power: 2.5 });
+          for (const t of w.tears) if (wide(t)) w.emit({ e: 'darn', x: t.x, y: t.y, r: t.len * 0.55 });
+        },
         mend: (w, m) => {
           if (m.tear !== pair) {
-            if (odd && odd.t !== m.tear && w.t - odd.at < (c.matched ? 8 : 5)) {
+            if (odd && odd !== m.tear && w.t <= until) {
               pair = m.tear;
               odd = null;
-            } else odd = { t: m.tear, at: w.t };
+            } else {
+              odd = m.tear;
+              until = w.t + 6;
+              tock = w.t + 0.5;
+            }
           }
           if (m.tear !== pair) return;
           w.dropStuffing(m.tear.x, m.tear.y, c.lv);
@@ -206,36 +248,9 @@ export const LACE: PatchDef[] = [
     },
   },
   {
-    // A pull too small to shut anything is still good for something. (QUICK, COMFORT)
-    id: 'sofa-spring', name: 'Sofa Spring', fabric: 'lace', rarity: 'plain',
-    text: 'When a tear springs back it bowls over everything loose nearby for 1.5 seconds.', matched: 'And what it took back goes into your next pull.',
-    make: (c) => {
-      let owed = 0;
-      return {
-        tally: (_w, t) => void (owed > 0 && t.beads > 0 && (t.final *= 1 + owed / Math.max(1, t.chips * t.mult * t.final))),
-        pull: () => void (owed = 0),
-        knot: (w, k) => {
-          const z = k.tear, back = z && !z.closes && !held(z.tear) ? z.dmg - z.net : 0;
-          if (!z || back < 1) return;
-          if (c.matched) owed = back * c.lv;
-          w.emit({ e: 'twang', x: z.tear.x, y: z.tear.y, r: REACH });
-          lit(w, 'sofa-spring', z.tear.x, z.tear.y);
-          for (const e of w.enemies) {
-            const dx = e.x - z.tear.x, dy = e.y - z.tear.y, d = Math.hypot(dx, dy) || 1;
-            if (!loose(e) || e.fixed || d > REACH + e.r) continue;
-            e.kx += (dx / d) * 300;
-            e.ky += (dy / d) * 300;
-            e.stun = Math.max(e.stun, 1.5 * c.lv);
-            w.dropChalk(e.id);
-          }
-        },
-      };
-    },
-  },
-  {
     // There is no such thing as too much any more. (BIG, LACING)
     id: 'laddered-tights', name: 'Laddered Tights', fabric: 'lace', rarity: 'plain',
-    text: 'All that a shut tear did not need runs on into the next one.', matched: 'And can shut it.',
+    text: 'Shut a tear with more than it needed and all the rest runs on into the next one.', matched: 'And can shut that one too.',
     make: (c) => ({
       knot: (w, k) => {
         if (!k.tear?.closes) return;
@@ -260,7 +275,7 @@ export const LACE: PatchDef[] = [
   {
     // Every tear is a different question. (FIGURES, BUTTONS)
     id: 'swatch-book', name: 'Swatch Book', fabric: 'lace', rarity: 'fine',
-    text: 'Every tear has a figure pinned beside it, not just one in each square.', matched: 'And takes twice the pull for it, not half as much again.',
+    text: 'Every tear has a figure pinned beside it, not just one in each square.', matched: 'And drawing it counts double, not half as much again.',
     make: (c) => {
       const ease: Record<ShapeId, number> = { running: 3, cross: 3, zigzag: 2, snowflake: 1.2, basket: 0.6, star: 0.3 }, seen = new Set<Tear>();
       let last: ShapeId | null = null;
@@ -293,12 +308,12 @@ export const LACE: PatchDef[] = [
           if (!p.tear) return;
           const on = new Set(th.laces.map((l) => l.tear));
           on.delete(p.tear.tear);
-          if (on.size) due.set(p.id, [...on].map((t) => [t, tearDamage(p.total, th.lacedOf(t), t.eyelets.length) * (c.matched ? 1 : 0.5) * c.lv]));
+          if (on.size) due.set(p.id, [...on].map((t) => [t, held(t) && !th.has(t.warden!) ? 0 : tearDamage(p.total, th.lacedOf(t), t.eyelets.length) * (c.matched ? 1 : 0.5) * c.lv]));
         },
         knot: (w, p) => {
           for (const [t, hit] of due.get(p.id) ?? []) {
             if (!wide(t)) continue;
-            const n = held(t) ? 0 : Math.max(0, Math.round(hit) - t.spring(w.stats.bite));
+            const n = Math.max(0, Math.round(hit) - t.spring(w.stats.bite));
             w.emit({ e: 'spill', x: p.ax, y: p.ay, x2: t.x, y2: t.y });
             lit(w, 'bell-pull', t.x, t.y);
             if (n >= t.strain) w.mend(t, t.tugs === 0, 0);
@@ -340,12 +355,13 @@ export const LACE: PatchDef[] = [
     },
   },
   {
-    // Holes are holes. (COMFORT; matched, LACING)
+    // Holes are holes. (COMFORT, living dangerously; matched, LACING)
     id: 'cat-flap', name: 'Cat Flap', fabric: 'lace', rarity: 'fine',
-    text: 'Walk into a tear and you come out of another, safe for 1 second.', matched: 'And your thread is laced through both.',
+    text: 'Once between pulls, walk into a tear and you come out of another, safe for 1 second.', matched: 'And your thread is laced through both.',
     make: (c) => {
-      // She has to have stepped clear of every tear since the last trip, or she would swing between two of them all night.
-      let ready = true, lean = 0;
+      // Once between pulls, or she could stand in a doorway all night and never be touched. And she has to have stepped clear of every
+      // tear since the last trip, or she would swing straight back.
+      let ready = true, lean = 0, goes = 1, last = 0;
       const lace = (w: World, t: Tear, x: number, y: number): void => {
         const th = w.thread, k = th.strokes.length - 1;
         let i = -1, bd = Infinity;
@@ -365,9 +381,13 @@ export const LACE: PatchDef[] = [
         for (const h of w.hooks) h.pierce?.(w, { ent: t, x: q.x, y: q.y, dx: 0, dy: 1, nth: 1, again: false });
       };
       return {
+        pull: (_w, k) => {
+          goes = k.id === last ? goes + 1 : 1;
+          last = k.id;
+        },
         tick: (w, dt) => {
           const p = w.player, holes = w.tears.filter(wide), v = Math.hypot(p.vx, p.vy);
-          if (p.state !== 'free' || !holes.length) return;
+          if (p.state !== 'free' || !holes.length || goes < 1) return;
           let into: Tear | null = null, clear = true;
           for (const t of holes) {
             const hx = t.dx * (t.len / 2 - 8), hy = t.dy * (t.len / 2 - 8), u = segT(p.x, p.y, t.x - hx, t.y - hy, t.x + hx, t.y + hy) * 2 - 1;
@@ -385,6 +405,7 @@ export const LACE: PatchDef[] = [
           if (!w.arena.inside(out.x - out.dy * o * s, out.y + out.dx * o * s, p.bodyR)) s = -s;
           const q = w.freeSpot(out.x - out.dy * o * s, out.y + out.dx * o * s, p.bodyR);
           w.emit({ e: 'zip', x: p.x, y: p.y });
+          w.emit({ e: 'darn', x: q.x, y: q.y, r: 46 });
           lit(w, 'cat-flap', q.x, q.y);
           if (c.matched) {
             lace(w, into, p.x, p.y);
@@ -392,6 +413,7 @@ export const LACE: PatchDef[] = [
           }
           ready = false;
           lean = 0;
+          goes--;
           p.zx = q.x;
           p.zy = q.y;
           p.state = 'zip';

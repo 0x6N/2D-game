@@ -2,7 +2,7 @@ import { type Recipe } from '../../gfx/atlas.ts';
 import { mix, ramp, shade, type Rgb } from '../../core/color.ts';
 import { clamp01, lerp } from '../../core/math.ts';
 import * as S from '../shape.ts';
-import { C, LIT, felt, hand, ink, metal, paper, put, rounded, seat, tube, turn, twine } from './kit.ts';
+import { C, LIT, felt, hand, hoop, ink, metal, paper, put, rounded, seat, tube, turn, twine } from './kit.ts';
 
 /** A view of the bottom of their own road, with their own house marked on it in ink. */
 const postcard: Recipe = (e) => put(e, { rot: -0.05 }, () => {
@@ -34,9 +34,9 @@ const postcard: Recipe = (e) => put(e, { rot: -0.05 }, () => {
   e.satin(S.pts(37, -21, 37, 1, 51, 1), C.cream, 1.2, { w: 1.9 });
   e.satin(S.pts(35, -17, 35, 1, 26, 1), 0xe9c37a, 1.9, { w: 1.9 });
   e.satin(S.blob(S.pts(23, 3, 38, 4, 54, 2, 49, 9, 38, 10.4, 28, 9), 4), C.madder, 0, { w: 1.9 });
-  for (const [x, y, l] of [[56, 9, 14], [18, 13, 9], [60, 40, 12], [-60, 40, 16], [-40, 34, 8]] as const) e.line(x, y, x + l, y - 0.6, C.cream, { w: 1.7, shadow: 0 });
-  hand(e, 'Wish you', 8, 28, 15, C.cream, { w: 2.5, align: 'center', slope: 0.16, shadow: 0.4 });
-  hand(e, 'were here', 24, 46, 15, C.cream, { w: 2.5, align: 'center', slope: 0.16, shadow: 0.4 });
+  for (const [x, y, l] of [[56, 9, 14], [18, 13, 9], [-62, 41, 17], [-42, 34, 8]] as const) e.line(x, y, x + l, y - 0.6, C.cream, { w: 1.7, shadow: 0 });
+  hand(e, 'Wish you', 16, 27, 15, C.cream, { w: 2.5, align: 'center', slope: 0.16, shadow: 0.4 });
+  hand(e, 'were here', 26, 45.6, 15, C.cream, { w: 2.5, align: 'center', slope: 0.16, shadow: 0.4 });
   // stamp and postmark
   put(e, { x: 60, y: -31, rot: 0.06 }, () => {
     paper(e, 26, 30, { deckle: 0.9, puff: 1.4 });
@@ -53,14 +53,14 @@ const postcard: Recipe = (e) => put(e, { rot: -0.05 }, () => {
 
 /** Twenty-six of them, or one. Look at the bucket. */
 const crab: Recipe = (e) => {
-  const shell: Rgb = C.coral, dark: Rgb = 0x94452c, lit: Rgb = 0xf0b184, wire = metal('iron');
+  const shell: Rgb = C.coral, dark: Rgb = 0x94452c, lit: Rgb = 0xf0b184, wire = metal('iron'), enamel = rounded(0x35507f, 0.9);
   const Y = -6, half = (y: number): number => lerp(61, 43, clamp01((y - Y) / 80));
   seat(e, 4, 78, 122);
   // the handle, standing up behind him
   ink(e, S.curve(S.pts(-58, Y - 2, -63, -38, -44, -70, -8, -85, 30, -78, 54, -50, 59, Y - 2)), (_x, y) => wire(0.3 + (y + 85) / 200), { w: 4, even: 1, gloss: 0.9 });
   // inside of the bucket
   e.satin(S.ellipse(0, Y, 59, 14, 0, 36), (x, _y, r) => mix(0x55607c, 0x23283f, clamp01(0.65 - x / 120 + (r - 0.5) * 0.2)), 0, { w: 2.3, gloss: 0.4 });
-  e.satinPath(S.arc(0, Y, 60, 14.4, Math.PI, Math.PI * 2, 24), 4.6, (x, _y, r) => shade(C.navy, -x / 900 + (r - 0.5) * 0.03), { w: 1.9, gloss: 0.9 });
+  hoop(e, 0, Y, 61, 14.6, 5, enamel, 'back', { w: 2.2 });
   // the shell
   const back = S.blob(S.pts(-45, -18, -37, -36, -14, -46, 14, -47, 38, -38, 47, -18, 38, 2, 0, 8, -38, 2), 6);
   felt(e, back, shell, { puff: 18, lift: 1 });
@@ -77,10 +77,10 @@ const crab: Recipe = (e) => {
     }
     felt(q, palm, shell, { puff: 10, lift: 1 });
     turn(q, palm, dark, { depth: 9, w: 1.9 });
-    turn(q, palm, lit, { depth: 8, toward: LIT, wrap: 0.2, w: 1.9 });
+    turn(q, palm, lit, { depth: 7, toward: LIT, wrap: 0.3, w: 1.9 });
     q.knot(-2, 1, 2, 0xe9a071);
   };
-  const limb = (p: S.Shape, a: number, b: number): void => void e.satinPath(S.curve(p), (t) => lerp(a, b, t), (_x, _y, r) => mix(shell, dark, 0.25 + r * 0.35), { w: 1.8, gloss: 0.4 });
+  const limb = (p: S.Shape, a: number, b: number): void => void e.satinPath(S.curve(p), (t) => lerp(a, b, t), (_x, _y, r) => mix(shell, dark, 0.25 + r * 0.35), { w: 1.9, gloss: 0.4 });
   // eyes on stalks
   for (const [x, y, k] of [[-12, -60, -3], [13, -62, 3]] as const) {
     limb(S.pts(x - k, -42, x, y), 6, 5);
@@ -91,13 +91,13 @@ const crab: Recipe = (e) => {
   // holding on to the string, from habit
   limb(S.pts(38, -22, 56, -20, 56, -34), 10, 8);
   put(e, { x: 55, y: -44, rot: 0.16 }, claw);
-  twine(e, S.curve(S.pts(56, -66, 60, -76, 76, -92)), 2.6);
+  twine(e, S.curve(S.pts(56, -66, 60, -75, 75, -89)), 2.6);
   // the bucket
   const body = [...S.arc(0, Y, 61, 14.6, Math.PI, 0, 24), ...S.arc(0, 74, 43, 9, 0, Math.PI, 16)];
   e.fabric(body, { color: C.cream, puff: 20, lift: 0.7, shadow: 0.9 });
-  tube(e, body, rounded(0xf1e5cb, 0.75), { w: 2.6, len: 40, across: (x, y) => (x / half(y) + 1) / 2, shadow: 0.1 });
-  e.satinPath(S.arc(0, Y, 61, 14.6, Math.PI, 0, 28), 6.4, (x, _y, r) => shade(C.navy, 0.05 - x / 700 + (r - 0.5) * 0.04), { w: 1.9, gloss: 1 });
-  e.satinPath(S.arc(0, 74.5, 43.4, 9, Math.PI, 0, 24), 4.6, (x, _y, r) => shade(C.navy, -x / 700 + (r - 0.5) * 0.04), { w: 1.9, gloss: 1 });
+  tube(e, body, rounded(0xf1e5cb, 0.75), { w: 2.9, len: 42, across: (x, y) => (x / half(y) + 1) / 2, shadow: 0.1 });
+  hoop(e, 0, Y, 62, 14.8, 6.6, enamel, 'front', { w: 2.2 });
+  hoop(e, 0, 74.5, 43.6, 9, 5, enamel, 'front', { w: 2.2 });
   limb(S.pts(-34, -20, -58, -26, -70, -10, -73, 4), 7, 2);
   limb(S.pts(-36, -14, -54, -14, -62, 4, -62, 18), 7, 2);
   limb(S.pts(30, -8, 45, 0, 44, 14, 41, 24), 6.4, 2);
@@ -109,7 +109,7 @@ const crab: Recipe = (e) => {
     for (let i = 0; i < Math.min(4, n); i++) e.line(x + i * 5 - 7.5 + e.rnd(), at(x, y) - 7 + e.rnd() * 2, x + i * 5 - 7.5 - e.rnd(), at(x, y) + 7 + e.rnd() * 2, tally, { w: 2.2 });
     if (n > 4) e.line(x - 11, at(x, y) + 5, x + 11, at(x, y) - 5, tally, { w: 2.2 });
   };
-  for (const [x, y, n] of [[4, 30, 5], [32, 27, 5], [-26, 54, 5], [0, 55, 5], [25, 53, 5], [41, 50, 1]] as const) five(x, y, n);
+  for (const [x, y, n] of [[4, 30, 5], [32, 27, 5], [-29, 54, 5], [-4, 55.4, 5], [20, 54, 5], [45, 50, 1]] as const) five(x, y, n);
 };
 
 export const HARBOUR_A: Record<string, Recipe> = { 'harbour.postcard': postcard, 'harbour.crab': crab };

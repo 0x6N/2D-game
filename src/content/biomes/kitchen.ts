@@ -3,7 +3,7 @@
 // snowdrops. The stove is the other thing worth finishing a thread on: what it burns, every open tear in the room can feel.
 import type { BiomeDef } from './types.ts';
 import type { World } from '../../sim/world.ts';
-import type { Enemy, Prop, PropDef } from '../../sim/ents.ts';
+import type { Enemy, Prop, PropDef, Tear } from '../../sim/ents.ts';
 import type { Hazard } from '../../sim/types.ts';
 import type { Hooks } from '../../sim/hooks.ts';
 import type { Stats } from '../../sim/stats.ts';
@@ -12,7 +12,7 @@ import type { RoomSpec } from '../../run/rooms.ts';
 import type { Layout } from '../layouts.ts';
 import { clamp, damp, dist, segDist2 } from '../../core/math.ts';
 import { PROPS } from '../props.ts';
-import { KITCHEN, hearOut, hushed, interrupt } from '../enemies/kitchen.ts';
+import { KITCHEN, hearOut, hushed, interrupt, startled } from '../enemies/kitchen.ts';
 import { KITCHEN_FLOOR, KITCHEN_MOOD } from '../../art/floors_kitchen.ts';
 
 // ------------------------------------------------------------------ frost
@@ -62,6 +62,10 @@ const warmth = (w: World, c: Cold): { x: number; y: number; r: number }[] => {
   return out;
 };
 
+const holed = (t: Tear, x: number, y: number): boolean => {
+  const h = t.len / 2;
+  return segDist2(x, y, t.x - t.dx * h, t.y - t.dy * h, t.x + t.dx * h, t.y + t.dy * h) < 54 * 54;
+};
 const creep = (w: World, c: Cold, dt: number): void => {
   c.t += dt;
   // Rethinks a few times a second; grows all the time.
@@ -72,7 +76,8 @@ const creep = (w: World, c: Cold, dt: number): void => {
       let want = Math.min(DEEP, age) * f.k * (f.h.owner === 1 ? 1.7 : 1);
       for (let d = 0; d <= want; d += 12) {
         const x = f.x + f.dx * d, y = f.y + f.dy * d;
-        if (hot.some((q) => dist(q.x, q.y, x, y) < q.r)) {
+        // It keeps off whatever is warm, and it cannot get a hold on cloth that is not there.
+        if (hot.some((q) => dist(q.x, q.y, x, y) < q.r) || w.tears.some((t) => t.open && !t.dead && holed(t, x, y))) {
           want = Math.max(0, d - 12);
           break;
         }
@@ -154,6 +159,9 @@ const winter = (w: World, c: Cold): Hooks => {
       slide(w, c, dt, ice);
       if (p.state === 'free') glide(ice);
       hearOut(w);
+      startled(w);
+      // Nothing gets any easier while you are down there keeping quiet.
+      if (hushed(w, p.x, p.y)) for (const t of w.tears) if (t.open && !t.dead) t.openT = Math.max(0, t.openT - dt);
     },
     // Down in the Silence nothing reaches you, whoever it comes from.
     hurt: (_w, h) => {
@@ -198,9 +206,11 @@ const thaw = (p: Prop, w: World, total: number): void => {
 };
 export const stove: PropDef = {
   id: 'stove', name: 'The Stove', about: 'Pull things into it. Every open tear feels the warmth.', kind: 'steel', r: 38, solid: true, fixed: true, weight: 4, mass: 1e6,
-  onTick: (p, _w, dt) => {
+  onTick: (p, w, dt) => {
     p.n['fire'] = Math.max(0.3, (p.n['fire'] ?? 0.75) - dt / 60);
     p.n['roar'] = Math.max(0, (p.n['roar'] ?? 0) - dt * 1.4);
+    // A lamp in daylight: the more of the room has its colour back, the less there is for a fire to do.
+    p.n['day'] = damp(p.n['day'] ?? 0, w.cleared ? 1 : w.tearsShut / Math.max(1, w.tearTotal), 1.1, dt);
   },
   onStruck: (p, w, by, power) => {
     const e = foe(by);
@@ -384,10 +394,12 @@ const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {
   const s = a.cell;
   for (const f of a.floorCells()) for (const [ix, iy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
     if (a.isFloor(f.cx + ix, f.cy + iy)) continue;
+    // Some walls are colder than others, and nothing about it is regular.
+    const cold = rng.range(0.66, 1);
     for (const u of [-0.27, 0.25]) {
-      const lean = rng.spread(0.35), c1 = Math.cos(lean), s1 = Math.sin(lean), nx = -ix, ny = -iy;
-      const o = u * s + rng.spread(12);
-      c.fronds.push(frond(w, f.x + ix * s * 0.5 + (iy ? o : 0), f.y + iy * s * 0.5 + (ix ? o : 0), nx * c1 - ny * s1, nx * s1 + ny * c1, rng.range(0.62, 1)));
+      const lean = rng.spread(0.42), c1 = Math.cos(lean), s1 = Math.sin(lean), nx = -ix, ny = -iy;
+      const o = u * s + rng.spread(24);
+      c.fronds.push(frond(w, f.x + ix * s * 0.5 + (iy ? o : 0), f.y + iy * s * 0.5 + (ix ? o : 0), nx * c1 - ny * s1, nx * s1 + ny * c1, cold * rng.range(0.62, 1.06)));
     }
   }
   colds.set(w, c);

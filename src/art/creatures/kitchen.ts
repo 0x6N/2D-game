@@ -44,25 +44,30 @@ const GLYPH: Record<string, Glyph> = {
   I: { w: 7.4, s: [{ p: S.pts(0, -11, 0, 0) }] },
 };
 const SPELL: Record<string, string> = { 'word-well': 'WELL', 'word-no': 'NO', 'word-so': 'SO', 'word-fine': 'FINE' };
-const LETTER_INK: Record<string, [Rgb, Rgb]> = { 'word-well': [0x6b5a86, 0x35294a], 'word-no': [0x4c4460, 0x1f1a2b], 'word-so': [0x5a6a88, 0x2b344c], 'word-fine': [0x7a5674, 0x3f2843] };
+/** One alphabet between the four of them, and each its own dye. */
+const DYE: Record<string, [number, number, number]> = { 'word-well': [1.02, 0.94, 1.16], 'word-no': [0.8, 0.78, 0.86], 'word-so': [0.88, 1.06, 1.16], 'word-fine': [1.16, 0.9, 1] };
+/** Heard out: gilt, like anything else worth having. */
+const GILT: [number, number, number] = [1.42, 1.12, 0.5];
 
-const sewn = (g: Glyph, top: Rgb, foot: Rgb): Recipe => (e) => {
+const INKS: [Rgb, Rgb] = [0x695e80, 0x322942];
+const sewn = (g: Glyph): Recipe => (e) => {
   // A pale raw edge first, so that it can be read on anything.
   for (const q of g.s) e.satinPath(q.p, 8.6, (_x, _y, r) => mix(0xe6dfea, 0xb7aec4, r), { w: 1.9, spacing: 1.35, closed: q.closed ?? false, shadow: 0.85, gloss: 0.15, jitter: 0.45 });
-  for (const q of g.s) e.satinPath(q.p, 4.9, (_x, y, r) => shade(mix(top, foot, clamp01((y + 17) / 17)), (r - 0.5) * 0.05), { w: 1.45, closed: q.closed ?? false, shadow: 0.45, gloss: 0.7 });
+  for (const q of g.s) e.satinPath(q.p, 4.9, (_x, y, r) => shade(mix(INKS[0], INKS[1], clamp01((y + 17) / 17)), (r - 0.5) * 0.05), { w: 1.45, closed: q.closed ?? false, shadow: 0.45, gloss: 0.7 });
 };
 
 const wordArt = (id: string): CreatureArt => {
-  const s = SPELL[id]!, [hi, lo] = LETTER_INK[id]!, recipes: Record<string, Recipe> = {
+  const s = SPELL[id]!, dye = DYE[id]!, recipes: Record<string, Recipe> = {
     'word/eye': (e) => eye(e, 0, 0, 2.5),
     'word/brow': (e) => void e.satinPath(S.pts(-4.6, 0, 4.6, 0), 2, 0x17111f, { w: 1.4, shadow: 0.4 }),
     // Ruled under a word that has been strung where it belongs.
     'word/line': (e) => void e.stem(S.curve(S.pts(-20, 0.4, -7, -0.6, 7, 0.5, 20, -0.3)), 0xe9b44c, { w: 2.2, gloss: 0.9, shadow: 0.7 }),
+    'word/stop': (e) => void e.knot(0, 0, 3.1, 0xe9b44c, { gloss: 0.9, shadow: 0.8 }),
   };
-  for (const ch of new Set(s)) recipes[`${id}/${ch}`] = sewn(GLYPH[ch]!, hi, lo);
+  for (const ch of new Set(s)) recipes[`word/${ch}`] = sewn(GLYPH[ch]!);
   const total = [...s].reduce((a, c) => a + GLYPH[c]!.w, 0);
   return {
-    id, colors: [hi, lo, 0xd6cede], recipes,
+    id, colors: [INKS[0], INKS[1], 0xd6cede], recipes,
     rig: (g, e, t, w0) => {
       g.flip = 1;
       const a = e.anim, k = e.animT, lx = n(e, 'lx'), ly = n(e, 'ly'), look = Math.cos(e.face) * 0.7, of = n(e, 'of') || s.length;
@@ -102,8 +107,12 @@ const wordArt = (id: string): CreatureArt => {
         }
         return p;
       });
+      // Has had its say. Lies there, gilded, for as long as it takes to pick itself up; and stays that way if you get to it in time.
+      const heard = n(e, 'heard') ? clamp01((w0.t - n(e, 'at0')) * 5) : 0, tw = heard * (0.5 + 0.5 * wave(t, 9, e.id)), col: DrawOpts = { r: lerp(dye[0], GILT[0], heard), g: lerp(dye[1], GILT[1], heard), b: lerp(dye[2], GILT[2], heard), glow: heard * 0.16 + tw * 0.12 };
       if (said > 0) g.part('word/line', -(total / 2) * (1 - said), 12.5, 0, (said * (total + 4)) / 40, 1, { glow: 0.3 + 0.5 * (1 - said) });
-      for (const p of pose) g.part(`${id}/${p.ch}`, p.x, p.y, p.rot, p.sx, p.sy);
+      for (const p of pose) g.part(`word/${p.ch}`, p.x, p.y, p.rot, p.sx, p.sy, col);
+      // The end of the sentence.
+      if (said > 0 && n(e, 'stop')) g.part('word/stop', total / 2 + 4, 6 - said * 1.5, 0, said * (1 + 0.6 * Math.sin(clamp01((w0.t - n(e, 'since')) * 3.4) * Math.PI)), undefined, { glow: 0.4 });
       const on = (i: number, ex: number, ey: number): [number, number] => {
         const p = pose[i]!, c = Math.cos(p.rot), q = Math.sin(p.rot);
         return [p.x + ex * p.sx * c - ey * p.sy * q + look, p.y + ex * p.sx * q + ey * p.sy * c];
@@ -637,11 +646,6 @@ const silenceArt: HazardArt = {
         if (e.rnd() < 0.62) e.stem(S.curve(S.pts(v, -h, v + e.rnd() * 4, -h * 0.2, v, h * (e.rnd() < 0.5 ? 0.2 : 0.9))), c, { w: 1.3, gloss: 0, shadow: 0 });
       }
       frayed(e, HOLE, 15, 2.6, [0xb7b1c2, 0x8d879b, 0x6d6780, 0xcac4d2]);
-      for (let i = 0; i < 9; i++) {
-        const a = i * 0.73 + 0.4, r = 66 + hash1(i * 3 + 1) * 22, s = 3 + hash1(i * 5) * 5.4, q = S.blob(S.pts(...S.ellipse(Math.cos(a) * r, Math.sin(a) * r, s, s * 0.8, a, 7)), 3);
-        e.fabric(q, { color: 0x1b1624, weave: Weave.Felt, puff: 0, lift: 0, shadow: 0.4 });
-        frayed(e, q, s * 0.7, 2.2, [0xb7b1c2, 0x8d879b]);
-      }
     },
     'silence/holes': (e) => {
       // Where stitches used to be.
@@ -669,6 +673,11 @@ const silenceArt: HazardArt = {
     if (k < 0.02) return;
     g.part('silence/veil', 0, 0, 0, (ring / 50) * breathe, (ring / 50) * breathe, { a: 0.34 * k });
     g.part('silence/holes', 0, 0, t * 0.05, (ring / 50) * breathe, (ring / 50) * breathe, { a: 0.9 });
+    // It starts small. Everything that is only a pinprick now was cloth yesterday.
+    for (let i = 0; i < 9; i++) {
+      const b = i * 0.73 + 0.4, q = R * (1.27 + hash1(i * 3 + 1) * 0.42), z = (0.06 + hash1(i * 5) * 0.1) * (R / 52);
+      g.part('silence/hole', Math.cos(b) * q, Math.sin(b) * q, i * 1.3, z, z);
+    }
     g.part('silence/hole', 0, 0, 0, (R / 52) * (breathe + gulp * 0.12), (R / 52) * (breathe - gulp * 0.05));
     // Something down there takes an interest.
     let near = 0, lx = 0, ly = 0;
@@ -721,7 +730,9 @@ const silenceBody: CreatureArt = {
 
 // ------------------------------------------------------------------ frost
 
-const ICE = ramp([[0, 0xf4f8fd], [0.5, 0xc9d6e6], [1, 0x93a6c2]]);
+/** Silver, not white. White is chalk, and chalk means something. */
+const ICE = ramp([[0, 0xdbe3ec], [0.5, 0xaebdd1], [1, 0x7f91ae]]);
+const RIB: Rgb = 0xd3deea;
 /** Frost and chalk are nearly the same white, so frost gives way: gently, and only as far as it has to. */
 const giveWay = (w: World, x: number, y: number): number => {
   let k = 0;
@@ -745,17 +756,32 @@ const fern = (e: Emb, x0: number, x1: number, w0: number, w1: number, seed: numb
       for (const d of [-0.75, 0.7]) e.line(qx, qy, qx + Math.cos(a + d) * q, qy + Math.sin(a + d) * q, ICE(0.35 + v * 0.4), { w: 0.95, gloss: 0.9, shadow: 0.2 });
     }
   }
-  e.stem(spine, 0xf4f8fd, { w: 1.9, gloss: 1, shadow: 0.4 });
+  e.stem(spine, RIB, { w: 1.9, gloss: 1, shadow: 0.4 });
 };
 const frostArt: HazardArt = {
   kind: 'frost',
   recipes: {
-    // Satin, where there was cotton: long threads, all lying the same way.
+    // Satin, where there was cotton: long threads, all lying the same way, giving out before they get to the edge.
     'frost/satin': (e) => {
-      const p = S.blob(S.pts(-7, -40, 24, -47, 74, -44, 128, -30, 172, -6, 176, 6, 130, 31, 72, 44, 22, 47, -7, 40), 6);
-      e.paint(p, (x, y, r) => ICE(clamp01(0.62 + Math.abs(y) / 160 + (r - 0.5) * 0.35 - x / 900)), (x, y) => y * 0.0028 + (x > 120 ? y * 0.01 : 0), { w: 2.7, len: 24, spacing: 2.5, gloss: 1, shadow: 0.08, jitter: 0.12 });
+      for (let y = -45; y <= 45; y += 2.3) {
+        const v = Math.abs(y) / 47, reach = 178 * (1 - v ** 2.4) - e.rnd() * 26;
+        for (let x = -6 + e.rnd() * 9 + v * 10; x < reach; ) {
+          const l = 16 + e.rnd() * 26, u = x / 178;
+          if (e.rnd() > u * 0.5 + v * v * 0.55) e.line(x, y + (e.rnd() - 0.5) * 1.6, Math.min(x + l, reach), y + (e.rnd() - 0.5) * 1.6, ICE(clamp01(0.62 + v * 0.3 + (e.rnd() - 0.5) * 0.35)), { w: 2.5, gloss: 1, shadow: 0.08 });
+          x += l + 1 + e.rnd() * 5;
+        }
+      }
     },
-    'frost/patch': (e) => void e.paint(S.blob(S.pts(-46, -8, -30, -36, 4, -46, 34, -32, 47, 2, 32, 33, 0, 45, -34, 32), 6), (x, y, r) => ICE(clamp01(0.6 + Math.hypot(x, y) / 170 + (r - 0.5) * 0.35)), () => 0.5, { w: 2.7, len: 22, spacing: 2.5, gloss: 1, shadow: 0.08, jitter: 0.14 }),
+    'frost/patch': (e) => {
+      for (let y = -44; y <= 44; y += 2.3) {
+        const h = Math.sqrt(Math.max(0, 1 - (y / 46) ** 2)) * 46;
+        for (let x = -h + e.rnd() * 14; x < h - 4; ) {
+          const l = 12 + e.rnd() * 22, v = Math.hypot(x + l / 2, y) / 46;
+          if (e.rnd() > v * v * 0.6) e.line(x, y + (e.rnd() - 0.5) * 1.6, Math.min(x + l, h + e.rnd() * 5), y + (e.rnd() - 0.5) * 1.6, ICE(clamp01(0.62 + v * 0.3 + (e.rnd() - 0.5) * 0.35)), { w: 2.5, gloss: 1, shadow: 0.08 });
+          x += l + 1 + e.rnd() * 5;
+        }
+      }
+    },
     'frost/a': (e) => fern(e, -6, 66, 44, 40, 1),
     'frost/b': (e) => fern(e, -4, 62, 40, 32, 5),
     'frost/c': (e) => fern(e, -4, 58, 31, 5, 9),
@@ -766,7 +792,7 @@ const frostArt: HazardArt = {
     const a = Math.atan2(dy, dx), c = Math.cos(a), s = Math.sin(a), dim = giveWay(w, h.x + dx * 0.5, h.y + dy * 0.5);
     // Grows a length at a time, and each length opens as it comes.
     const at = (d: number): [number, number] => [c * d, s * d], up = h.id % 2 ? 1 : -1;
-    g.part('frost/satin', 0, 0, a, Math.max(0.12, len / 170), (0.45 + 0.55 * clamp01(len / 90)) * up, { a: 0.5 * clamp01(len / 40) * dim });
+    g.part('frost/satin', 0, 0, a, Math.max(0.12, len / 170), (0.45 + 0.55 * clamp01(len / 90)) * up, { a: 0.62 * clamp01(len / 40) * dim });
     (['frost/a', 'frost/b', 'frost/c'] as const).forEach((p, i) => {
       const k = clamp01((len - i * 58) / 62);
       if (k <= 0) return;
@@ -782,7 +808,7 @@ const rimeArt: HazardArt = {
       for (let i = 0; i < 6; i++) {
         const t: { x: number; y: number; r: number } = { x: 0, y: 0, r: (i / 6) * TAU + 0.2 };
         const c = Math.cos(t.r), s = Math.sin(t.r), l = 38 + hash1(i * 5) * 7;
-        e.stem(S.pts(0, 0, c * l, s * l), 0xf4f8fd, { w: 1.6, gloss: 1, shadow: 0.35 });
+        e.stem(S.pts(0, 0, c * l, s * l), RIB, { w: 1.6, gloss: 1, shadow: 0.35 });
         for (let j = 1; j < 6; j++) for (const d of [-0.95, 0.95]) {
           const v = j / 6, q = (1 - v * 0.75) * 14;
           e.line(c * l * v, s * l * v, c * l * v + Math.cos(t.r + d) * q, s * l * v + Math.sin(t.r + d) * q, ICE(0.2 + v * 0.5), { w: 1.1, gloss: 0.9, shadow: 0.25 });
@@ -859,6 +885,8 @@ const tube = (e: Emb, p: S.Shape, w: number, c: Rgb): void => {
 const STOVE_LIGHT: [radius: number, color: Rgb, k: number] = [170, 0xffb868, 0.7];
 /** Most of the warmth is on the floor in front of it. */
 const HEARTH_LIGHT: [radius: number, color: Rgb, k: number] = [420, 0xffb466, 1.3];
+/** What a mended place gives off. */
+const EMBER_LIGHT: [radius: number, color: Rgb, k: number] = [340, 0xffc987, 0.5];
 const stoveArt: PropArt = {
   id: 'stove', shadow: 1.25, light: STOVE_LIGHT,
   recipes: {
@@ -917,9 +945,11 @@ const stoveArt: PropArt = {
   },
   draw: (g, p, t) => {
     const fire = n(p, 'fire') || 0.5, roar = n(p, 'roar'), fl = wave(t, 9.1) * 0.5 + wave(t, 14.7, 2) * 0.3 + wave(t, 23, 4) * 0.2, wob = wave(p.wobble, 16) * p.wobble * 0.03;
-    STOVE_LIGHT[2] = 0.45 + 0.4 * fire + roar * 0.7 + fl * 0.05;
+    const dark = 1 - n(p, 'day') * 0.78;
+    STOVE_LIGHT[2] = (0.45 + 0.4 * fire + fl * 0.05) * (0.5 + 0.5 * dark) + roar * 0.7;
     HEARTH_LIGHT[0] = 330 + 190 * fire + 90 * roar + fl * 10;
-    HEARTH_LIGHT[2] = 0.8 + 1.5 * fire + roar * 0.9 + fl * 0.09;
+    HEARTH_LIGHT[2] = (0.8 + 1.5 * fire + fl * 0.09) * dark + roar * 0.9;
+    EMBER_LIGHT[2] = 0.22 + 0.34 * dark;
     g.part('stove/flue', 0, 0, wob);
     g.part('stove/body', 0, 0, wob);
     for (let i = 0; i < 5; i++) {
@@ -1110,8 +1140,7 @@ const breath = airArt('kitchen-breath', {}, (g, p, t, w) => {
   const s = Math.cos(q.aim) < 0 ? -1 : 1;
   g.part('kettle/puff', q.x - p.x + s * (12 + u * 20), q.y - p.y - 20 - u * 9, t * 0.5, 0.18 + u * 0.55, 0.18 + u * 0.55, { a: 0.42 * Math.sin(Math.min(1, u * 1.15) * Math.PI) * n(p, 'cold') });
 });
-/** What a mended place gives off. */
-const ember = airArt('kitchen-ember', {}, () => undefined, [300, 0xffcb8e, 0.62]);
+const ember = airArt('kitchen-ember', {}, () => undefined, EMBER_LIGHT);
 const hearth = airArt('kitchen-hearth', {}, () => undefined, HEARTH_LIGHT);
 
 const shards: HazardArt = {

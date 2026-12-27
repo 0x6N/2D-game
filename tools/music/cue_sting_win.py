@@ -6,7 +6,7 @@ from cue_ending import arp, bite, conduct, sing, strike, voices
 BEATS = 10.5
 METER, KEY = 2, 'D'
 TAIL = 2.0
-LUFS = -17.0
+LUFS = -17.5
 TEMPO = [(0, 138), (4, 134), (5.5, 122), (6, 108), (7, 116), (10.5, 116)]      # 5 s
 _, _nom = conduct(Cue('sting_win', 124, BEATS, loop=False), TEMPO)
 CHORD_MAP = [[round(_nom(b), 3), pcs, bass] for b, pcs, bass in [(0, [2, 6, 9], 2), (2, [2, 5, 10], 10), (4, [0, 4, 7], 0), (6, [2, 6, 9], 2)]]

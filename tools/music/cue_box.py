@@ -19,7 +19,7 @@ BPM = 102
 BARS = 41
 KEY = 'F'
 METER = 3
-LUFS = -18.5  # evening
+LUFS = -21.8  # evening
 
 # name: (bass, chord tones). One chord per bar; '+' splits a bar 2 + 1.
 V = {

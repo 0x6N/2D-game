@@ -1,15 +1,16 @@
-// Silk: the lunge itself. How far, how often, where from, and what happens where two of them cross.
+// Silk: the lunge itself, fourteen ways. Through things, between them, across your own line, off the edge of the cloth, out of
+// trouble, in a row, in mid-air, from a long way off, with nothing on the needle at all.
 //
 // Nothing here makes her safe while she stands still, and nothing gives a lunge back for ever: whatever returns a pin does it
 // once a thread, or once for each thing on it.
 import type { PatchDef } from '../../run/types.ts';
 import type { Chalk, Ent, Hazard } from '../../sim/types.ts';
-import type { Enemy } from '../../sim/ents.ts';
+import type { Enemy, Prop, Shot, Tear } from '../../sim/ents.ts';
 import type { Stats } from '../../sim/stats.ts';
 import type { Stroke } from '../../sim/patterns.ts';
 import type { Bead, Tally, Thread } from '../../sim/thread.ts';
 import type { World } from '../../sim/world.ts';
-import { clamp, dist, segDist2 } from '../../core/math.ts';
+import { clamp, dist, segDist2, segIntersect } from '../../core/math.ts';
 
 // ------------------------------------------------------------------ tools
 
@@ -49,6 +50,65 @@ const ledger = (): { of: (b: Bead) => number; set: (b: Bead, n: number) => void;
   };
 };
 
+/** Makes the lunge she is on `far` paces long in all, from where she is and without a lurch. She is safe for as long as it lasts. */
+const retime = (w: World, far: number): void => {
+  const p = w.player, st = w.stats;
+  p.lungeDist = far;
+  p.lungeDur = Math.max(0.05, (st.lungeTime * far) / st.lungeDist);
+  p.lungeT = (1 - (1 - Math.min(1, p.lungeGone / far)) ** (1 / 1.7)) * p.lungeDur;
+  p.iframes = Math.max(p.iframes, p.lungeDur - p.lungeT + st.iframes);
+};
+
+/** How far in front of her the needle goes. */
+const TIP = 24;
+
+/** Where a lunge of `far` along `ang` would end if everything it went through carried it `each` farther. */
+const carried = (w: World, ang: number, far: number, each: number): number => {
+  const p = w.player, c = Math.cos(ang), n = Math.sin(ang), at: number[] = [];
+  for (const list of [w.enemies, w.props, w.shots] as Ent[][]) for (const e of list) {
+    if (e.dead || e.yank || (e as Enemy).hidden || (e as Shot).solid || (e.etype === 'prop' && ((e as Prop).def.pin || (e as Prop).def.hard))) continue;
+    const u = (e.x - p.x) * c + (e.y - p.y) * n, v = (e.y - p.y) * c - (e.x - p.x) * n, r = e.r + w.stats.pierceRadius;
+    if (u > -r && Math.abs(v) < r) at.push(u - Math.sqrt(r * r - v * v));
+  }
+  for (const t of w.tears) {
+    if (!t.open || t.mending || t.dead) continue;
+    const hx = t.dx * (t.len / 2), hy = t.dy * (t.len / 2), h = segIntersect(p.x, p.y, p.x + c * 2000, p.y + n * 2000, t.x - hx, t.y - hy, t.x + hx, t.y + hy);
+    if (h) at.push(h.t * 2000);
+  }
+  let L = far;
+  for (const u of at.sort((a, b) => a - b)) {
+    if (u > L + TIP) break;
+    L += each;
+  }
+  return L;
+};
+
+/** As good as going through something new: the pin comes back, and the run goes on. */
+const counts = (w: World): void => {
+  const p = w.player;
+  if (p.refunded) return;
+  p.refunded = true;
+  p.flow++;
+  if (p.charges < w.stats.pins) p.charges++;
+};
+
+/** Two loose creatures with the line from (x0, y0) to (x1, y1) running between them, and neither of them on it. */
+const gate = (w: World, x0: number, y0: number, x1: number, y1: number, wide: number): { a: Enemy; b: Enemy; x: number; y: number } | null => {
+  const l = dist(x0, y0, x1, y1) || 1, c = (x1 - x0) / l, n = (y1 - y0) / l, hits = w.player.state === 'lunge' ? w.player.hits : null;
+  const near = w.enemies.filter((e) => !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss && !e.fixed && !hits?.has(e.id) && (e.n['free'] ?? 0) <= w.t
+    && Math.abs((e.y - y0) * c - (e.x - x0) * n) > e.r + w.stats.pierceRadius);
+  let best: { a: Enemy; b: Enemy; x: number; y: number } | null = null, bd = wide;
+  for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
+    const a = near[i]!, b = near[j]!, d = dist(a.x, a.y, b.x, b.y);
+    if (d >= bd) continue;
+    const h = segIntersect(x0, y0, x1, y1, a.x, a.y, b.x, b.y);
+    if (!h) continue;
+    bd = d;
+    best = { a, b, x: x0 + (x1 - x0) * h.t, y: y0 + (y1 - y0) * h.t };
+  }
+  return best;
+};
+
 /** Could this be put on the thread, here and now? */
 const loose = (e: Enemy, w: World): boolean => !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss && e.emerge <= 0 && (e.n['free'] ?? 0) <= w.t;
 
@@ -72,18 +132,36 @@ const inChalk = (c: Chalk, x: number, y: number): boolean => {
   return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < c.half + 0.08;
 };
 
-/** Seconds a thread stays hot, and seconds of chalk that count as the last moment. */
-const HOT = 5, LAST = 0.35;
+/** Seconds a thread stays hot; seconds of chalk that count as the last moment; the widest gap a needle can be threaded through. */
+const HOT = 4, LAST = 0.35, GAP = 165;
 
 export const SILK: PatchDef[] = [
   // ------------------------------------------------------------------ plain
   {
+    // THROUGH. BIG, FIGURES: looks along rows. A line of five takes her clean across the room.
     id: 'slip', name: 'Slip Stitch', fabric: 'silk', rarity: 'plain',
-    text: 'Lunges carry 20% further.', matched: 'And you have 1 more pin.',
-    make: (c) => ({ stats: (s) => {
-      s.lungeDist *= 1 + 0.2 * c.lv;
-      if (c.matched) s.pins += c.lv;
-    } }),
+    text: 'Everything a lunge goes through carries it 40 paces further.', matched: 'And you have 1 more pin.',
+    make: (c) => {
+      const each = 40 * c.lv;
+      return {
+        stats: (s) => void (c.matched && (s.pins += c.lv)),
+        // The aiming line stretches as it sweeps over things, so she can see where it will put her down.
+        roomStart: (w) => {
+          const see = w.foresee;
+          w.foresee = (ang, far, hits) => see.call(w, ang, carried(w, ang, far, each), hits);
+        },
+        pierce: (w, q) => {
+          const p = w.player, left = p.lungeDist - p.lungeGone;
+          if (p.state !== 'lunge') return;
+          // A straight needle may not miss its landing. One that bends finds the edge for itself.
+          const to = w.stats.curve > 0 || w.stats.steps > 1 ? left + each : w.leap(p.x, p.y, p.ldx, p.ldy, left + each);
+          if (to < left + 6) return;
+          retime(w, p.lungeGone + to);
+          w.emit({ e: 'tick', x: p.x, y: p.y, dx: p.ldx, dy: p.ldy });
+          if (q.nth === 3) w.emit({ e: 'patch', id: 'slip', x: p.x, y: p.y });
+        },
+      };
+    },
   },
   {
     // COMFORT, BIG, and time to see the next figure. The room stays slow for exactly as long as she keeps catching things.
@@ -161,12 +239,7 @@ export const SILK: PatchDef[] = [
         p.ldx = rx;
         p.ldy = ry;
         p.face = Math.atan2(ry, rx);
-        // Carry on as if the lunge had always been this long, without a lurch.
-        const D = p.lungeGone + far;
-        p.lungeDist = D;
-        p.lungeDur = Math.max(0.05, (st.lungeTime * D) / st.lungeDist);
-        p.lungeT = (1 - (1 - p.lungeGone / D) ** (1 / 1.7)) * p.lungeDur;
-        p.iframes = Math.max(p.iframes, p.lungeDur - p.lungeT + st.iframes);
+        retime(w, p.lungeGone + far);
         if (st.curve > 0 || st.steps > 1) {
           bent = { s: st, curve: st.curve, steps: st.steps };
           st.curve = 0;
@@ -208,9 +281,7 @@ export const SILK: PatchDef[] = [
               const o = bendy ? { rx: 0, ry: 0, far: rest } : off(w, p.x + p.ldx * at, p.y + p.ldy * at, p.ldx, p.ldy, rest);
               if (o) {
                 out = { at, dx: p.ldx, dy: p.ldy, ...o };
-                p.lungeDist = at + o.far;
-                p.lungeDur = Math.max(0.05, (st.lungeTime * p.lungeDist) / st.lungeDist);
-                p.iframes = Math.max(p.iframes, p.lungeDur + st.iframes);
+                retime(w, at + o.far);
               }
             }
           }
@@ -235,26 +306,49 @@ export const SILK: PatchDef[] = [
     },
   },
   {
-    // BIG, ANCHORS, LACING. String it, finish it, run.
-    id: 'arms-length', name: 'Arm\'s Length', fabric: 'silk', rarity: 'plain',
-    text: 'Pulls gain +0.5 multiplier for every 100 paces between you and what you end on.', matched: '+0.8 instead.',
-    make: (c) => ({
-      tally: (w, t) => {
-        const a = t.beads > 0 ? t.thread.anchor() : null;
-        if (a) t.mult += (dist(w.player.x, w.player.y, a.x, a.y) / 100) * (c.matched ? 0.8 : 0.5) * c.lv;
-      },
-      pull: (w, k) => {
-        const p = w.player;
-        if (dist(p.x, p.y, k.ax, k.ay) < 200) return;
-        w.emit({ e: 'patch', id: 'arms-length', x: p.x, y: p.y });
-        w.emit({ e: 'spill', x: p.x, y: p.y, x2: k.ax, y2: k.ay });
-      },
-    }),
+    // BETWEEN. FIGURES, QUICK, SETS. Down the aisle, and both sides come too.
+    id: 'eye-of-the-needle', name: 'Eye of the Needle', fabric: 'silk', rarity: 'plain',
+    text: 'Lunge through the gap between two creatures and both are caught.', matched: 'And count in full.',
+    make: (c) => {
+      const wide = GAP * (1 + 0.35 * (c.lv - 1));
+      let said = -1;
+      return {
+        // A lunge that threads a gap draws, and the aiming line should know it.
+        roomStart: (w) => {
+          const see = w.foresee;
+          w.foresee = (ang, far, hits) => {
+            const r = see.call(w, ang, far, hits), p = w.player;
+            return r.better || hits !== undefined || !gate(w, p.x, p.y, r.x, r.y, wide) ? r : see.call(w, ang, far, 2);
+          };
+        },
+        tick: (w) => {
+          const p = w.player, th = w.thread, s = th.strokes[th.strokes.length - 1];
+          if (p.state !== 'lunge' || !s) return;
+          for (let k = 0; k < 6; k++) {
+            const g = gate(w, p.px, p.py, p.x + p.ldx * TIP, p.y + p.ldy * TIP, wide);
+            if (!g) return;
+            for (const e of [g.a, g.b]) {
+              // Which side it came in from is the side it hangs.
+              const d = ((e.x - g.x) * -p.ldy + (e.y - g.y) * p.ldx > 0 ? 1 : -1) * (e.r * 0.7);
+              p.hits.add(e.id);
+              fetch(w, e, c.matched ? 'pierced' : 'snagged', g.x - p.ldy * d, g.y + p.ldx * d, 0.45);
+              s.hits++;
+            }
+            s.loaded = true;
+            counts(w);
+            w.freeze(0.03);
+            w.emit({ e: 'spill', x: g.a.x, y: g.a.y, x2: g.b.x, y2: g.b.y });
+            if (said !== s.x0 + s.y0) w.emit({ e: 'patch', id: 'eye-of-the-needle', x: g.x, y: g.y });
+            said = s.x0 + s.y0;
+          }
+        },
+      };
+    },
   },
   {
     // QUICK, LACING. Greed against the clock, and the clock is written on the needle.
     id: 'hot-iron', name: 'Hot Iron', fabric: 'silk', rarity: 'plain',
-    text: 'Every thread starts hot, at +1.2 multiplier, and cools to nothing in 5 seconds.', matched: 'It starts at +2.',
+    text: 'Every thread starts hot, at +1.2 multiplier, and cools to nothing in 4 seconds.', matched: 'It starts at +2.',
     make: (c) => {
       let lit: { th: Thread; t: number } | null = null;
       const glow = new Map<Stroke, Hazard>();
@@ -285,12 +379,12 @@ export const SILK: PatchDef[] = [
     },
   },
   {
-    // FIGURES, LOOPS.
-    id: 'cats-cradle', name: 'Cat\'s Cradle', fabric: 'silk', rarity: 'plain',
-    text: 'Every place your thread crosses itself adds +0.4 multiplier.', matched: '+0.8 instead.',
+    // ACROSS, and across, and across. FIGURES, LOOPS.
+    id: 'tartan-trousers', name: 'Tartan Trousers', fabric: 'silk', rarity: 'plain',
+    text: 'Every place your thread crosses itself adds +0.5 multiplier.', matched: '+1 instead.',
     make: (c) => ({
-      tally: (_w, t) => void (t.mult += t.crossings.length * (c.matched ? 0.8 : 0.4) * c.lv),
-      pull: (w, k) => void (k.tally.crossings.length > 1 && w.emit({ e: 'patch', id: 'cats-cradle', x: k.ax, y: k.ay })),
+      tally: (_w, t) => void (t.mult += t.crossings.length * (c.matched ? 1 : 0.5) * c.lv),
+      pull: (w, k) => void (k.tally.crossings.length > 1 && w.emit({ e: 'patch', id: 'tartan-trousers', x: k.ax, y: k.ay })),
     }),
   },
   {
@@ -446,27 +540,35 @@ export const SILK: PatchDef[] = [
     }),
   },
   {
-    // BIG, QUICK. There and back.
-    id: 'backstitch', name: 'Backstitch', fabric: 'silk', rarity: 'fine',
-    text: 'Go back through something on your thread and it counts double.', matched: 'And you get the pin back.',
+    // GROWTH, QUICK, FIGURES. Finish in the air every time, and by the Kitchen she crosses rooms.
+    id: 'seven-league', name: 'Seven-League Slippers', fabric: 'silk', rarity: 'fine',
+    text: 'Shut a tear with a pull in mid-lunge and your lunges go 10 paces further until morning.', matched: '15 paces.',
     make: (c) => {
-      const book = ledger();
-      let last: Ent | null = null, at = -1;
+      const due = new Set<Tear>(), BASE = 236;
+      let air = false, was = 0, last: Tear | null = null;
       return {
-        tally: book.count,
-        pierce: (w, q) => {
-          const p = w.player, b = q.again ? w.thread.beads.find((o) => o.ent === q.ent) : undefined;
-          if (!b || book.of(b) >= c.lv || (last === q.ent && at === w.ticks)) return;
-          last = q.ent;
-          at = w.ticks;
-          book.set(b, book.of(b) + 1);
-          if (c.matched && !p.refunded) {
-            p.refunded = true;
-            if (p.charges < w.stats.pins) p.charges++;
+        // Longer, and only half as much slower: she moves like it.
+        stats: (s) => {
+          const k = (c.mem['far'] ?? 0) / BASE;
+          s.lungeDist *= 1 + k;
+          s.lungeTime *= 1 + k * 0.5;
+        },
+        lungeEnd: (w) => void (air = w.player.flying),
+        pull: (w, k, th) => void (air && th === w.thread && k.tear?.closes && due.add(k.tear.tear)),
+        tick: () => void (air = false),
+        mend: (w, m) => {
+          if (!due.has(m.tear)) return;
+          if (last !== m.tear) {
+            last = m.tear;
+            was = c.mem['far'] ?? 0;
+            c.mem['far'] = was + (c.matched ? 15 : 10) * c.lv;
+            w.emit({ e: 'patch', id: 'seven-league', x: w.player.x, y: w.player.y });
+            w.emit({ e: 'twang', x: w.player.x, y: w.player.y, r: 60 });
           }
-          w.emit({ e: 'darn', x: b.ent.x, y: b.ent.y, r: b.ent.r + 14 });
-          w.emit({ e: 'sfx', id: 'stitch', x: b.ent.x, y: b.ent.y, power: 0.7 });
-          w.emit({ e: 'patch', id: 'backstitch', x: b.ent.x, y: b.ent.y });
+          // The sheet in use was made before this one: let it out too.
+          const now = c.mem['far'] ?? 0;
+          w.stats.lungeDist *= (BASE + now) / (BASE + was);
+          w.stats.lungeTime *= (BASE + now * 0.5) / (BASE + was * 0.5);
         },
       };
     },

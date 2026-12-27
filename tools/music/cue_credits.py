@@ -1,7 +1,7 @@
 """Curtain call.
 
   Tuning up    The oboe gives an A. Everyone arrives at it. In the corner the trumpet is practising her number. Dame Agnes raps the stand.
-  The Garden   as a polka, D major, getting faster. (Its hook, A | F# E, was two beats long all the time; it only wanted a bar to match.)
+  The Garden   as a polka, D major, getting faster. (Take the skip out of its hook and what is left, A | F# E, is just as long as a polka.)
   The Harbour  as a waltz, G minor, two accordions not quite agreeing. The bridge of Nell's Lullaby goes by underneath, in the cello.
                Where the tune takes a breath, the polka comes back on for another bow.
   The Theatre  as a strut, D minor, muted trumpet. Where she takes a breath, so do the sailors. Then both her numbers at once, and the great

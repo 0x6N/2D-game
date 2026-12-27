@@ -1,6 +1,6 @@
 // The Kitchen, January. What was said, what was not, and supper going cold.
 //
-//   Cross Words            WELL, NO, SO, FINE. Let them finish the sentence, then run it through from the beginning.
+//   Cross Words            WELL, NO, SO, FINE. Interrupt, and they are fluff. Hear them out, and it is worth having.
 //   Drip                   every line you lay is a road to you.
 //   The Kettle             how hot dare you let her get?
 //   Cold Shoulder          plays Grandmother's Footsteps. Look away.
@@ -28,31 +28,56 @@ const rest = (w: World, sec: number): number => sec / (1 + clamp((w.hpScale - 3.
 const inView = (w: World, e: { x: number; y: number }): boolean => Math.abs(e.x - w.player.x) < 460 && Math.abs(e.y - w.player.y) < 236;
 /** A tick of everybody else's time: for a moment after each catch the whole room holds its breath, and so do its warnings. */
 const beat = (w: World): number => (w.hushT > 0 ? w.dt * 0.55 : w.dt);
-/** A full thread hums, and loose things hurry. Not in the middle of a strike they don't: chalk is a promise. */
-const steadied = (w: World, v: number): number => v / (1 + Math.min(0.6, Math.max(0, w.thread.beads.length - 3) * w.stats.hum));
-/** A warning that fills exactly as fast as whoever is giving it, however cold they are. Whoever starts one must rub it out. */
+/**
+ * A warning is a promise, in both directions. It fills exactly as fast as whoever is giving it, however cold they are; and if it
+ * has been rubbed out, because they were strung or knocked off their feet, nobody goes through with it. See `startled`.
+ */
 const LONG = 9;
 const fill = (c: Chalk, k: number): void => void (c.t = c.dur * clamp(k, 0, 0.998));
-/** Stands there and means it. */
-function* warn(e: Enemy, c: Chalk, sec: number): Brain {
+const rubbed = (w: World, c: Chalk): boolean => !w.chalks.includes(c);
+/** Heels in. A tear drawing breath can pull at it all it likes. */
+const plant = (e: Enemy): void => void (e.kx = e.ky = 0);
+/** Stands there and means it. Says whether it got to the end. */
+function* warn(e: Enemy, w: World, c: Chalk, sec: number): Generator<void, boolean, void> {
   const t0 = clock(e);
-  while (clock(e) - t0 < sec && !e.strung) {
+  while (clock(e) - t0 < sec) {
+    if (e.strung || rubbed(w, c)) break;
+    plant(e);
     fill(c, (clock(e) - t0) / sec);
     yield;
   }
+  const ok = !e.strung && !rubbed(w, c);
+  w.dropChalk(e.id);
+  return ok;
 }
-/** `rush`, but it stops where the chalk said it would. */
-const dash = (e: Enemy, w: World, ang: number, v: number, L: number, onStep: () => void): Generator<void, boolean, void> => rush(e, w, ang, v, L, () => {
-  e.vx = Math.cos(ang) * steadied(w, v);
-  e.vy = Math.sin(ang) * steadied(w, v);
-  onStep();
-});
-/** Cold drops, thrown outwards, and always with a gap where she is standing: whoever read the chalk is not hit by the change. */
+/** Knocked off its feet, it forgets what it was going to do. Except the kettle: she has started, and the ring goes where she goes. */
+export const startled = (w: World): void => {
+  for (const c of w.chalks.slice()) {
+    const e = byId(w, c.owner);
+    if (!e) continue;
+    if (e.def.id === 'kettle') {
+      c.x = e.x;
+      c.y = e.y;
+    } else if (e.stun > 0 && !e.strung && !e.boss) w.dropChalk(e.id);
+  }
+};
+/**
+ * Cold drops, thrown outwards, always with a gap where she is standing. They hang in the air a moment before they go: whoever
+ * read the chalk and stepped out of it has time to read these as well.
+ */
 const spray = (w: World, x: number, y: number, n: number, owner: number): void => {
   const a0 = Math.atan2(w.player.y - y, w.player.x - x) + TAU / n / 2;
   for (let i = 0; i < n; i++) {
-    const a = a0 + (i / n) * TAU;
-    w.shoot({ kind: 'drop', x: x + Math.cos(a) * 16, y: y + Math.sin(a) * 16, vx: Math.cos(a) * 152, vy: Math.sin(a) * 152, r: 6.5, life: 1.25, owner });
+    const a = a0 + (i / n) * TAU, cx = Math.cos(a), cy = Math.sin(a);
+    w.shoot({
+      kind: 'drop', x: x + cx * 14, y: y + cy * 14, vx: cx * 30, vy: cy * 30, r: 2, life: 1.6, owner,
+      tick: (s) => {
+        const v = 30 + 145 * smoothstep(0.2, 0.75, s.age);
+        s.r = 2 + 4.5 * smoothstep(0, 0.45, s.age);
+        s.vx = cx * v;
+        s.vy = cy * v;
+      },
+    });
   }
 };
 
@@ -127,28 +152,39 @@ const smallTalk = (w: World): boolean => {
   for (const e of w.enemies) if (num(e, 'leap')) n++;
   return n < w.nerve - 1;
 };
-const endSentence = (w: World, s: Sentence): void => {
+const said = (e: Enemy, w: World): void => {
+  e.n['heard'] = 1;
+  e.n['at0'] = w.t;
+};
+const endSentence = (w: World, s: Sentence, heard = false): void => {
   w.dropChalk(s.mark);
+  // Having said it, there it lies: flat out, and worth twice what it was. Interrupted, it was only noise.
+  if (heard) for (const q of s.words) said(q, w);
   s.words = [];
   talk.set(w, (talk.get(w) ?? []).filter((q) => q !== s));
 };
 
-/** Once it has been said it cannot be taken back. The word stops; what it said peels off it, comes round, and goes on. */
-const echo = (e: Enemy, w: World, dx: number, dy: number): void => {
-  if (e.strung || e.dead || hushed(w, e.x, e.y)) return;
+/**
+ * Once it has been said it cannot be taken back. A moment after the word stops, what it said peels off it, comes round, and goes on.
+ * Unless you have got a needle through it by then.
+ */
+const echo = (e: Enemy, w: World, dx: number, dy: number): void => w.after(0.4, () => {
+  if (e.strung || e.yank || e.dead || w.cleared || !num(e, 'heard') || hushed(w, e.x, e.y)) return;
+  // Never up through the soles of her feet.
+  const p = w.toPlayer(e), back = Math.max(0, 36 - p.d);
   let a = Math.atan2(dy, dx);
   w.shoot({
-    // From behind it, so that nobody who stopped just short is hit by what they were only just missed by.
-    kind: `said-${e.def.id.slice(5)}`, x: e.x - dx * 14, y: e.y - dy * 14, vx: dx * 40, vy: dy * 40, r: 8, life: 2.8, owner: e.id,
+    kind: `said-${e.def.id.slice(5)}`, x: e.x - p.x * back, y: e.y - p.y * back, vx: dx * 40, vy: dy * 40, r: 2, life: 2.8, owner: e.id,
     tick: (s, _w, dt) => {
+      s.r = 2 + 6 * smoothstep(0, 0.45, s.age);
       // Looks about for her, once, and after that it only knows one direction.
-      if (s.age > 0.45 && s.age < 1.35) a += clamp(angleDiff(a, Math.atan2(w.player.y - s.y, w.player.x - s.x)), -3 * dt, 3 * dt);
+      if (s.age > 0.35 && s.age < 1.25) a += clamp(angleDiff(a, Math.atan2(w.player.y - s.y, w.player.x - s.x)), -3 * dt, 3 * dt);
       const v = 40 + 160 * smoothstep(0.25, 1.05, s.age);
       s.vx = Math.cos(a) * v;
       s.vy = Math.sin(a) * v;
     },
   });
-};
+});
 
 /** Finds a sentence with room in it, or somebody to begin one with. */
 const join = (w: World, e: Enemy): Sentence | null => {
@@ -195,9 +231,11 @@ const stepSentence = (w: World, s: Sentence): void => {
   s.t += dt;
   if (s.st === 'form') {
     const ox = s.x - p.x, oy = s.y - p.y, flat = Math.abs(ox) > Math.abs(oy) * 1.15 + s.half * 0.4;
-    const near = flat ? Math.abs(oy) < 80 && Math.abs(ox) > s.half + 70 && Math.abs(ox) < s.half + 300 : Math.abs(ox) < s.half + 70 && Math.abs(oy) > 80 && Math.abs(oy) < 285;
+    // It wants you squarely in front of it. If you will not stand still it settles for roughly.
+    const off = 20 + 34 * clamp(s.t - 1.1, 0, 1.8);
+    const near = flat ? Math.abs(oy) < off && Math.abs(ox) > s.half + 70 && Math.abs(ox) < s.half + 290 : Math.abs(ox) < s.half * 0.55 + off * 0.7 && Math.abs(oy) > 80 && Math.abs(oy) < 270;
     if (!near) {
-      const gx = flat ? p.x + Math.sign(ox) * (s.half + 170) : p.x, gy = flat ? p.y : p.y + (oy < 0 ? -175 : 175), d = dist(s.x, s.y, gx, gy) || 1, v = Math.min(195, d * 4) * dt;
+      const gx = flat ? p.x + Math.sign(ox) * (s.half + 170) : p.x, gy = flat ? p.y : p.y + (oy < 0 ? -175 : 175), d = dist(s.x, s.y, gx, gy) || 1, v = Math.min(225, d * 5) * dt;
       s.x += ((gx - s.x) / d) * v;
       s.y += ((gy - s.y) / d) * v;
     }
@@ -230,7 +268,7 @@ const stepSentence = (w: World, s: Sentence): void => {
     s.y += s.dy * SAY * dt;
     if (s.gone >= s.reach) {
       for (const q of s.words) echo(q, w, s.dx, s.dy);
-      endSentence(w, s);
+      endSentence(w, s, true);
     }
   }
 };
@@ -244,15 +282,16 @@ const follow = (w: World, e: Enemy, s: Sentence): void => {
   const dx = s.x + s.seats[i]! - e.x, dy = s.y - e.y, d = Math.hypot(dx, dy);
   e.n['lx'] = s.dx;
   e.n['ly'] = s.dy;
+  if (s.st !== 'form') plant(e);
   if (s.st === 'said') {
     e.setAnim('said');
-    e.vx = s.dx * steadied(w, SAY);
-    e.vy = s.dy * steadied(w, SAY);
+    e.vx = s.dx * SAY;
+    e.vy = s.dy * SAY;
     if (bumps(e, w)) harm(w, e.x - s.dx * 30, e.y - s.dy * 30);
     return;
   }
   e.setAnim(s.st === 'breath' ? 'breath' : 'walk');
-  const v = Math.min(s.st === 'breath' ? 90 : 265, d * 9);
+  const v = Math.min(s.st === 'breath' ? 90 : 290, d * 9);
   go(e, w, dx, dy, v, 18);
 };
 
@@ -265,24 +304,35 @@ function* mutter(e: Enemy, w: World): Brain {
   e.n['at'] = 0;
   e.n['of'] = LETTERS[e.def.id]!;
   e.setAnim('breath');
-  yield* warn(e, w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 28, LONG), 0.5);
-  w.dropChalk(e.id);
-  if (e.strung || hushed(w, e.x, e.y)) return;
+  const c = w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 28, LONG);
+  if (!(yield* warn(e, w, c, 0.5)) || hushed(w, e.x, e.y)) return;
   e.setAnim('said');
   sfx(w, e, 'swipe', 0.45);
-  yield* dash(e, w, a, 440, L, () => {
+  yield* rush(e, w, a, 440, L, () => {
+    plant(e);
     if (!e.strung && bumps(e, w)) harm(w, e.x, e.y);
   });
+  if (e.strung) return;
+  said(e, w);
   echo(e, w, p.x, p.y);
+  yield* collapse(e, w, 0.85);
+}
+/** Said. All its letters come down in the wrong places, and it has to pick itself up. */
+function* collapse(e: Enemy, w: World, sec: number): Brain {
+  stop(e);
   e.setAnim('after');
-  e.stun = Math.max(e.stun, rest(w, 0.85));
+  e.stun = Math.max(e.stun, rest(w, sec));
+  const end = clock(e) + 0.35;
   yield;
+  while (clock(e) < end && !e.strung) yield;
+  // On to the next thing.
+  if (!e.strung) e.n['heard'] = 0;
 }
 
 function* word(e: Enemy, w: World): Brain {
   let lone = 0;
   e.weight = WORTH;
-  e.n['reads'] = 0;
+  e.n['reads'] = e.n['heard'] = 0;
   e.setAnim('walk');
   yield* wander(e, w, w.rng.range(0, 0.15));
   while (true) {
@@ -292,10 +342,8 @@ function* word(e: Enemy, w: World): Brain {
       yield;
       continue;
     }
-    if (num(e, 'reads')) {
-      e.n['reads'] = 0;
-      e.weight = WORTH;
-    }
+    // Let go of: whatever it said, it has forgotten.
+    e.n['reads'] = e.n['heard'] = 0;
     const s = sentenceOf(w, e) ?? join(w, e);
     if (s) {
       lone = 0;
@@ -304,13 +352,9 @@ function* word(e: Enemy, w: World): Brain {
         follow(w, e, s);
         yield;
       }
-      stop(e);
       if (e.strung) continue;
-      // Said. All its letters come down in the wrong places, and it has to pick itself up.
-      e.setAnim('after');
-      e.stun = Math.max(e.stun, rest(w, w.rng.range(0.95, 1.2)));
-      yield;
-      yield* wait(e, 0.35);
+      yield* collapse(e, w, w.rng.range(0.95, 1.2));
+      if (e.strung) continue;
       e.setAnim('walk');
       yield* wander(e, w, rest(w, w.rng.range(0.15, 0.5)));
       continue;
@@ -329,9 +373,13 @@ function* word(e: Enemy, w: World): Brain {
 }
 
 const WORTH = 4;
-/** Reads the thread through from its far end. A word strung after one that would be said before it counts twice. */
+/**
+ * What the words are worth. One that has had its say counts double. Read the thread through from its far end: one that follows
+ * a word that would be said before it counts double as well. Nearly nobody lets them finish.
+ */
 export const hearOut = (w: World): void => {
-  let n = 0, was = -1;
+  for (const e of w.enemies) if (!e.strung && ORDER.includes(e.def.id)) e.weight = WORTH * (num(e, 'heard') ? 2 : 1);
+  let n = 0, was = -1, last: Enemy | null = null;
   for (const b of w.thread.beads) {
     const at = ORDER.indexOf(b.ent.species);
     if (at < 0) continue;
@@ -342,21 +390,27 @@ export const hearOut = (w: World): void => {
     // Three in a row is a sentence, and you can hear it land.
     if (n > 2 && num(e, 'reads') < 3) sfx(w, e, 'pin_back');
     e.n['reads'] = n;
-    e.weight = n > 1 ? WORTH * 2 : WORTH;
+    e.n['stop'] = 0;
+    if (n === 1 && last && num(last, 'reads') > 2) last.n['stop'] = 1;
+    last = e;
+    e.weight = WORTH * (num(e, 'heard') ? 2 : 1) * (n > 1 ? 2 : 1);
   }
+  if (last && num(last, 'reads') > 2) last.n['stop'] = 1;
 };
 /** Something has been caught, whichever way: whatever it was about to do, it is not doing it now. */
 export const interrupt = (w: World, e: Enemy): void => {
   const s = sentenceOf(w, e);
   if (s && s.words.filter(able).length < 2) endSentence(w, s);
   // Except her. She has started.
-  if (e.def.id !== 'kettle') w.dropChalk(e.id);
+  if (e.def.id === 'kettle') return;
+  w.dropChalk(e.id);
+  e.setAnim(e.def.id === 'drip' ? 'ride' : 'held');
 };
 const cross = (id: string, name: string, r: number, hp: number, about: string): EnemyDef => ({
   id, name, about, kind: 'fluff', hp, r, mass: 0.6, speed: 100, weight: WORTH, contact: 0, cost: 1, loot: 0.6, brain: word,
 });
 export const WORDS: EnemyDef[] = [
-  cross('word-well', '"Well"', 20, 9, 'Starts sentences. Hear it out, then run the lot through.'),
+  cross('word-well', '"Well"', 20, 9, 'Starts sentences. Hear it out and every word counts double.'),
   cross('word-no', '"No"', 15, 8, 'Counts double after a "well". Words like to be in order.'),
   cross('word-so', '"So"', 14, 7, 'Gathers company, then comes straight at you. Step aside.'),
   cross('word-fine', '"Fine"', 18, 9, 'Has the last word. Counts double after any of the others.'),
@@ -423,13 +477,20 @@ const ride = (e: Enemy, w: World): void => {
   e.y = damp(e.y, q.y, 24, w.dt);
   b.u = n['u'];
   if (b.how === 'ringed') b.how = 'snagged';
+  // If the thread ends on it, the end of the thread goes along.
+  for (const z of th.ends) if (z.ent === e) {
+    z.k = b.k;
+    z.u = b.u;
+  }
   th.sort();
   if (b.k === last && n['u'] >= strokeLength(at) - 0.01) {
-    if (!num(e, 'hang')) w.chalkCircle(e.id, q.x, q.y, SPLASH, HANG);
+    const c = w.chalks.find((z) => z.owner === e.id) ?? w.chalkCircle(e.id, q.x, q.y, SPLASH, LONG);
     n['hang'] = num(e, 'hang') + beat(w);
+    fill(c, n['hang'] / HANG);
     if (n['hang'] < HANG) return;
     w.dropChalk(e.id);
     th.beads.splice(th.beads.indexOf(b), 1);
+    th.ends = th.ends.filter((z) => z.ent !== e);
     e.strung = 0;
     n['free'] = w.t + 1.4;
     n['on'] = n['hang'] = 0;
@@ -438,31 +499,39 @@ const ride = (e: Enemy, w: World): void => {
   } else if (num(e, 'hang')) letGo(e, w); // You moved on, and so does it.
 };
 
-/** Squats, and jumps. If it means harm there is chalk where it will come down. */
-function* bound(e: Enemy, w: World, tx: number, ty: number, reach: number, squat: number, c: Chalk | null = null): Brain {
+/** Squats, and jumps. If it means harm there is chalk where it will come down. Says whether it came down there. */
+function* bound(e: Enemy, w: World, tx: number, ty: number, reach: number, squat: number, c: Chalk | null = null): Generator<void, boolean, void> {
   const d = dist(e.x, e.y, tx, ty), k = d > reach ? reach / d : 1, q = w.arena.resolve(e.x + (tx - e.x) * k, e.y + (ty - e.y) * k, e.r), gx = q.x, gy = q.y;
-  const T = 0.4, at = clock(e), all = squat + T;
+  const T = 0.4, at = clock(e), all = squat + T, off = (): boolean => e.strung > 0 || (c !== null && rubbed(w, c));
   stop(e);
   e.face = Math.atan2(ty - e.y, tx - e.x);
   e.setAnim('squat');
-  while (clock(e) - at < squat && !e.strung) {
-    if (c) fill(c, (clock(e) - at) / all);
+  while (clock(e) - at < squat && !off()) {
+    if (c) {
+      plant(e);
+      fill(c, (clock(e) - at) / all);
+    }
     yield;
   }
-  if (e.strung) return;
+  if (off()) return false;
   e.setAnim('air');
   const t0 = clock(e), sx = e.x, sy = e.y;
-  while (clock(e) - t0 < T && !e.strung) {
+  let hx = sx, hy = sy;
+  while (clock(e) - t0 < T && !off()) {
+    // Batted out of the air: comes down wherever that is.
+    if (Math.abs(e.x - hx) + Math.abs(e.y - hy) > 9) break;
     const u = (clock(e) - t0) / T;
     if (c) fill(c, (clock(e) - at) / all);
-    e.x = lerp(sx, gx, u);
-    e.y = lerp(sy, gy, u);
+    plant(e);
+    e.x = hx = lerp(sx, gx, u);
+    e.y = hy = lerp(sy, gy, u);
     e.n['z'] = Math.sin(u * Math.PI) * 28;
     // Over things, while it is in the air.
     e.n['free'] = w.t + 0.03;
     yield;
   }
   e.n['z'] = 0;
+  return !off() && Math.abs(e.x - gx) + Math.abs(e.y - gy) < 14;
 }
 
 export const drip: EnemyDef = {
@@ -491,12 +560,13 @@ export const drip: EnemyDef = {
         // Where it can get to, which is not always quite where she is.
         const q = w.freeSpot(w.player.x, w.player.y, e.r);
         e.n['leap'] = 1;
-        yield* bound(e, w, q.x, q.y, 220, 0.55, w.chalkCircle(e.id, q.x, q.y, SPLASH, LONG));
+        const down = yield* bound(e, w, q.x, q.y, 220, 0.55, w.chalkCircle(e.id, q.x, q.y, SPLASH, LONG));
         e.n['leap'] = 0;
         w.dropChalk(e.id);
         if (e.strung) continue;
-        splash(e, w, e.x, e.y);
+        if (down) splash(e, w, e.x, e.y);
         e.n['flat'] = 1;
+        yield;
         continue;
       }
       yield* bound(e, w, line ? line.x : w.player.x, line ? line.y : w.player.y, line ? 110 : 92, 0.2);
@@ -667,6 +737,7 @@ export const kettle: EnemyDef = {
 const HUG = 90, REACHING = 0.75;
 /** Half the angle you can get a needle in at. The rest is back, and the back is all icicles. */
 const FRONT = 1.95;
+const offFront = (e: Enemy, a: number): number => Math.abs(angleDiff(num(e, 'yaw'), a));
 /** Is the doll looking this way? */
 const watched = (e: Enemy, w: World): boolean => {
   const p = w.player, d = dist(e.x, e.y, p.x, p.y);
@@ -696,7 +767,7 @@ function* embrace(e: Enemy, w: World): Brain {
   e.setAnim('reach');
   const c = w.chalkCircle(e.id, e.x, e.y, HUG, LONG), t0 = clock(e);
   while (clock(e) - t0 < REACHING) {
-    if (e.strung || hushed(w, e.x, e.y)) return w.dropChalk(e.id);
+    if (e.strung || rubbed(w, c) || hushed(w, e.x, e.y)) return w.dropChalk(e.id);
     if (watched(e, w)) return yield* caught(e, w);
     const p = w.toPlayer(e);
     turn(e, w, Math.atan2(p.y, p.x), 3);
@@ -715,7 +786,8 @@ function* embrace(e: Enemy, w: World): Brain {
 
 export const shoulder: EnemyDef = {
   id: 'shoulder', name: 'Cold Shoulder', about: 'Never go at its back. Look away, let it creep up, then turn.', kind: 'fluff', hp: 38, r: 20, mass: 2, speed: 68, weight: 14, contact: 0, cost: 5, loot: 3,
-  guard: (e, _w, dx, dy) => (e.strung || e.stun > 0 || e.emerge > 0 || Math.abs(angleDiff(num(e, 'yaw'), Math.atan2(-dy, -dx))) < FRONT ? 'ok' : 'hurt'),
+  // You have to be behind it, and coming at it from behind. Getting away from one that is breathing down your neck does not count.
+  guard: (e, w, dx, dy) => (e.strung || e.stun > 0 || e.emerge > 0 || Math.min(offFront(e, Math.atan2(-dy, -dx)), offFront(e, Math.atan2(w.player.y - e.y, w.player.x - e.x))) < FRONT ? 'ok' : 'hurt'),
   *brain(e, w) {
     // Comes in looking at nobody in particular. Then it sees who it is.
     e.n['yaw'] ??= 1.3;
@@ -727,7 +799,7 @@ export const shoulder: EnemyDef = {
         yield;
         continue;
       }
-      const p = w.toPlayer(e), to = Math.atan2(p.y, p.x), front = Math.abs(angleDiff(num(e, 'yaw'), to));
+      const p = w.toPlayer(e), to = Math.atan2(p.y, p.x), front = offFront(e, to);
       if (watched(e, w)) {
         if (alone > 0.45 && front < 1.1) yield* caught(e, w);
         alone = 0;
@@ -740,12 +812,12 @@ export const shoulder: EnemyDef = {
         alone += w.dt;
         if (alone > 0.32) {
           // Has a look to see whether you are still there.
-          const left = turn(e, w, to, 5);
-          if (left < 0.7) {
-            e.setAnim('creep');
-            go(e, w, p.x, p.y, e.def.speed * (p.d > 200 ? 2.1 : 1.6));
-          } else stop(e);
-          if (p.d < HUG + 4 && left < 0.7 && !hushed(w, e.x, e.y) && w.mayStrike(e, 1)) yield* embrace(e, w);
+          const left = turn(e, w, to, 5), close = p.d < HUG + 4;
+          // Close enough. If it is not its turn, it stands there on tiptoe until it is.
+          if (left < 0.7) e.setAnim('creep');
+          if (left < 0.7 && p.d > HUG - 22) go(e, w, p.x, p.y, e.def.speed * (p.d > 200 ? 2.1 : 1.6));
+          else stop(e);
+          if (close && left < 0.7 && !hushed(w, e.x, e.y) && w.mayStrike(e, 1)) yield* embrace(e, w);
         } else stop(e);
       }
       yield;
@@ -753,7 +825,7 @@ export const shoulder: EnemyDef = {
   },
   onTick: (e, w) => {
     const p = w.toPlayer(e);
-    e.spiky = !e.strung && Math.abs(angleDiff(num(e, 'yaw'), Math.atan2(p.y, p.x))) > FRONT;
+    e.spiky = !e.strung && offFront(e, Math.atan2(p.y, p.x)) > FRONT;
   },
   // Strung, reeled in, and with both sleeves free at last: it takes hold of everybody.
   onLand: (e, w, _into, power) => {
@@ -804,6 +876,7 @@ const snapBone = (w: World, a: Enemy, b: Enemy): void => {
 const wish = (w: World, e: Enemy): void => {
   const n = (w.n['wishes'] = (w.n['wishes'] ?? 0) + 1);
   sfx(w, e, 'bone', 0.7);
+  sfx(w, e, 'matched');
   w.emit({ e: 'notion', x: e.x, y: e.y });
   if (n === 1 && w.player.hp < w.stats.maxHp) w.dropStuffing(e.x, e.y);
   else w.dropButtons(e.x, e.y, Math.max(1, 6 - n));
@@ -821,7 +894,11 @@ function* stride(e: Enemy, b: Enemy, w: World): Brain {
   S.setAnim('swing');
   const c = stab ? w.chalkCircle(e.id, lx, ly, POINT, LONG) : null;
   while (clock(e) - t0 < T) {
-    if (!steady(P) || !steady(S)) return w.dropChalk(e.id);
+    if (!steady(P) || !steady(S) || (c && rubbed(w, c))) {
+      S.n['z'] = 0;
+      yield;
+      return w.dropChalk(e.id);
+    }
     if (c) fill(c, (clock(e) - t0) / T);
     // A stab hangs in the air until the last moment and comes straight down.
     const k = (clock(e) - t0) / T, u = smoothstep(0, stab ? 0.8 : 1, k), a = lerp(a0, a1, u), r = lerp(r0, reach, u);
@@ -846,7 +923,7 @@ function* pirouette(e: Enemy, b: Enemy, w: World): Brain {
   const c = w.chalkCircle(e.id, P.x, P.y, REACH, LONG), a0 = Math.atan2(S.y - P.y, S.x - P.x), t0 = clock(e);
   while (clock(e) - t0 < 0.74) {
     fill(c, (clock(e) - t0) / 0.74);
-    if (!steady(P) || !steady(S) || hushed(w, P.x, P.y)) {
+    if (!steady(P) || !steady(S) || rubbed(w, c) || hushed(w, P.x, P.y)) {
       w.dropChalk(e.id);
       S.n['z'] = 0;
       yield;
@@ -862,7 +939,7 @@ function* pirouette(e: Enemy, b: Enemy, w: World): Brain {
   // The circle stays on the floor for as long as it is not safe to stand in.
   const t1 = clock(e), T = 0.58;
   while (clock(e) - t1 < T) {
-    if (!steady(P) || !steady(S)) break;
+    if (!steady(P) || !steady(S) || rubbed(w, c)) break;
     fill(c, 1);
     const u = (clock(e) - t1) / T, a = a0 - 0.7 + (1 - (1 - u) ** 1.6) * TAU * 2;
     place(w, S, P.x + Math.cos(a) * STAND, P.y + Math.sin(a) * STAND, 14 * (1 - u * u) + 2);
@@ -908,12 +985,14 @@ function* half(e: Enemy, w: World): Brain {
     if (!o && p.d < 130 && !hushed(w, e.x, e.y) && w.mayStrike(e, 1)) {
       stop(e);
       e.setAnim('crouch');
-      yield* warn(e, w.chalkLine(e.id, e.x, e.y, e.x + p.x * 140, e.y + p.y * 140, 28, LONG), 0.6);
-      w.dropChalk(e.id);
-      if (e.strung) continue;
+      if (!(yield* warn(e, w, w.chalkLine(e.id, e.x, e.y, e.x + p.x * 140, e.y + p.y * 140, 28, LONG), 0.6))) {
+        if (!e.strung) e.setAnim('half');
+        yield;
+        continue;
+      }
       e.setAnim('hop');
       sfx(w, e, 'swipe', 0.45);
-      yield* dash(e, w, Math.atan2(p.y, p.x), 430, 140, () => {
+      yield* rush(e, w, Math.atan2(p.y, p.x), 430, 140, () => {
         if (!e.strung && dist(e.x, e.y, w.player.x, w.player.y) < e.r * 0.85 + w.player.r) harm(w, e.x, e.y);
       });
       e.setAnim('half');

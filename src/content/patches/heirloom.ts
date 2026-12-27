@@ -4,7 +4,7 @@
 // Where each one comes from, in the words the player may have read. Change both or neither.
 //   prince-tights     theatre.tights    'Stand still,' said Nell, to Prince Charming, who was being darned.
 //   second-prize      harbour.regatta   Regatta, under-twelves: second, to a boy with a moustache.
-//   usherettes-torch  theatre.ices      Forty pence a tub in the interval, from Linnet, who also told you how it ended.
+//   torch-pocket      theatre.ices      Linnet did the ices, forty pence a tub, and told you how it ended. The torch went with the job.
 //   fifth-fitting     reel.plum         Mr. Ormerod's dressing-gown. It fitted the first time. (btn.ormerod counts to five.)
 //   fifty-four-loops  btn.bride         A wedding dress. Fifty-four of them down the back, with loops.
 //   nells-pinny       garden.pins       Pins off the workroom floor, a penny a dozen. (She has a mouthful of them in btn.porter.)
@@ -54,24 +54,38 @@ function* spooked(e: Enemy, w: World, inner: Brain): Brain {
 }
 
 export const HEIRLOOM: PatchDef[] = [
-  // Everything runs at a tenth of the pace while she stands there. It only holds its breath when there is something in the room to be
-  // still for, so waiting for the next tear to open takes no longer than it ever did.
+  // Everything runs at a tenth of the pace while she stands there, and is let go again the instant she moves. It only holds its breath
+  // when there is something in the room to be still for, so waiting for the next tear to open takes no longer than it ever did.
   {
     id: 'prince-tights', name: 'The Prince\'s Tights', fabric: 'silk', rarity: 'heirloom',
     text: 'While you stand still, so does everything else.', matched: 'And your pins come back while you do.',
     make: (c) => {
       let held = 0;
-      return { tick: (w) => {
+      const posing = (w: World): boolean => {
         const p = w.player;
-        if (p.state !== 'free' || p.moving || p.landT > 0 || p.sinceLunge < 0.16 || p.hurtT < 0.4 || w.cinches.length || w.cleared || !(w.enemies.some((e) => free(e) && e.emerge <= 0) || w.shots.some((s) => !s.strung))) {
+        return p.state === 'free' && !p.moving && p.landT <= 0 && p.sinceLunge >= 0.16 && p.hurtT >= 0.4 && !w.cinches.length && !w.cleared && (w.enemies.some((e) => free(e) && e.emerge <= 0) || w.shots.some((s) => !s.strung));
+      };
+      return {
+        tick: (w) => {
+          const p = w.player;
+          if (!posing(w)) {
+            held = 0;
+            return;
+          }
+          if (held % 66 === 0) w.emit({ e: 'sfx', id: 'clock', x: p.x, y: p.y, power: 2 });
+          if (held++ === 0) fires(w, 'prince-tights', p.x, p.y);
+          w.slowmo(0.1 / c.lv, DT * 1.2);
+          if (c.matched && p.charges < w.stats.pins) p.regen += ((DT - w.dt) / w.stats.pinRegen) * c.lv;
+        },
+        // A pull made standing still would otherwise be over before anybody saw it: hers goes first, and in its own time.
+        pull: (w, k) => {
+          if (!held) return;
           held = 0;
-          return;
-        }
-        if (held % 66 === 0) w.emit({ e: 'sfx', id: 'clock', x: p.x, y: p.y, power: 2 });
-        if (held++ === 0) fires(w, 'prince-tights', p.x, p.y);
-        w.slowmo(0.1 / c.lv, 0.03);
-        if (c.matched && p.charges < w.stats.pins) p.regen += ((DT - w.dt) / w.stats.pinRegen) * c.lv;
-      } };
+          w.slow = 1;
+          w.slowT = 0;
+          if (k.n >= 7 || (k.tear?.closes && k.n >= 3)) w.slowmo(0.45, 0.12 + Math.min(0.08, k.n * 0.008));
+        },
+      };
     },
   },
   // A rosette is for wearing. Draw one good figure early and every pull after it is that much better, however plain.
@@ -79,7 +93,7 @@ export const HEIRLOOM: PatchDef[] = [
     id: 'second-prize', name: 'Second Prize', fabric: 'cotton', rarity: 'heirloom',
     text: 'Once sewn, your best figure counts on every pull you make for the rest of the square.', matched: 'And you wear it into the next one.',
     make: (c) => {
-      let worn: { id: ShapeId; mult: number } | null = null;
+      let worn: { id: ShapeId; mult: number } | null = null, shown = 0;
       return {
         roomStart: () => {
           if (c.matched && c.mem['mult']) worn = { id: SHAPE_IDS[c.mem['fig']!]!, mult: c.mem['mult'] };
@@ -88,6 +102,8 @@ export const HEIRLOOM: PatchDef[] = [
         tally: (_w, t) => void (worn && t.beads > 0 && (t.mult += worn.mult * c.lv)),
         pull: (w, k, th) => {
           const p = w.player, s = k.tally.shape;
+          if (shown === k.id) return;
+          shown = k.id;
           if (worn) w.emit({ e: 'shape', id: worn.id, x: k.ax, y: k.ay + 40, r: 46, strokes: [] });
           if (!s || th !== w.thread) return;
           if (s.mult > (c.mem['mult'] ?? 0)) {
@@ -103,27 +119,30 @@ export const HEIRLOOM: PatchDef[] = [
       };
     },
   },
-  // The end comes first: lace the tear, then go and fetch whatever you want to throw at it.
+  // The end comes first: light up the tear, then go and fetch whatever you want to throw at it.
   {
-    id: 'usherettes-torch', name: 'The Usherette\'s Torch', fabric: 'velvet', rarity: 'heirloom',
+    id: 'torch-pocket', name: 'Torch Pocket', fabric: 'velvet', rarity: 'heirloom',
     text: 'Once your thread has been through a tear it ends there, whatever you go through afterwards.', matched: 'Things strung after that are worth 3 more each.',
     make: (c) => {
-      const since = new WeakMap<Thread, number>();
+      const lit = new WeakMap<Thread, { tear: Tear; t: number }>();
       return {
         pierce: (w, k) => {
-          const th = w.thread, l = [...th.laces].reverse().find((q) => q.tear.open && !q.tear.dead && !q.tear.mending);
-          if (!l) return;
-          if (!since.has(th)) {
-            since.set(th, w.t);
-            fires(w, 'usherettes-torch', l.tear.x, l.tear.y);
+          const th = w.thread, was = lit.get(th);
+          if (k.ent.etype === 'tear') {
+            const tear = k.ent as Tear;
+            if (!was) fires(w, 'torch-pocket', tear.x, tear.y);
+            lit.set(th, { tear, t: was?.t ?? w.t });
+            return;
           }
-          if (k.ent.etype === 'tear' || th.ends.some((e) => e.ent === l.tear)) return;
+          // The newest eyelet still on the thread. If it has slipped off the far end, the light has gone out.
+          const l = was && !was.tear.dead && !was.tear.mending ? [...th.laces].reverse().find((q) => q.tear === was.tear) : undefined;
+          if (!l || th.ends.some((e) => e.ent === l.tear)) return;
           const q = l.tear.eyeletPos(l.eyelet);
           th.ends.push({ ent: l.tear, k: l.k, u: l.u, ox: q.x - l.tear.x, oy: q.y - l.tear.y });
         },
         tally: (_w, t) => {
-          const from = since.get(t.thread);
-          if (c.matched && from !== undefined) for (const b of t.thread.beads) if (b.t > from && b.ent.etype !== 'shot') t.chips += 3 * c.lv;
+          const l = lit.get(t.thread);
+          if (c.matched && l) for (const b of t.thread.beads) if (b.t > l.t && b.ent.etype !== 'shot') t.chips += 3 * c.lv;
         },
       };
     },
@@ -206,24 +225,31 @@ export const HEIRLOOM: PatchDef[] = [
       },
     }),
   },
+  // Nothing is over the first time. The whole crowd is left lying round the knot with its arms out, waiting to be gone through again.
   {
     id: 'left-on-the-line', name: 'Left Out on the Line', fabric: 'denim', rarity: 'heirloom',
     text: 'The first time a pull would finish something off it freezes stiff instead, and can be strung again.', matched: 'Frozen things are worth half as much again.',
-    make: (c) => ({ damage: (w, d) => {
-      const e = d.ent as unknown as Enemy;
-      if ((d.src !== 'cinch' && d.src !== 'impact' && d.src !== 'knot') || e.tough || (e.n['stiff'] ?? 0) >= c.lv || d.amount - (d.pierce ? 0 : e.armor) < e.hp) return;
-      e.n['stiff'] = (e.n['stiff'] ?? 0) + 1;
-      if (c.matched) e.weight *= 1.5;
-      d.amount = 0;
-      e.hp = 1;
-      e.armor = 0;
-      e.guarding = e.spiky = false;
-      e.invuln = 0.6;
-      e.stun = Math.max(e.stun, 7);
-      e.chill = Math.max(e.chill, 7);
-      w.emit({ e: 'shatter', x: e.x, y: e.y, r: e.r + 14 });
-      fires(w, 'left-on-the-line', e.x, e.y);
-    } }),
+    make: (c) => ({
+      damage: (w, d) => {
+        const e = d.ent as unknown as Enemy, stiff = e.n['stiff'] ?? 0;
+        if ((d.src !== 'cinch' && d.src !== 'impact' && d.src !== 'knot') || e.tough || stiff >= c.lv || d.amount - (d.pierce ? 0 : e.armor) < e.hp) return;
+        e.n['stiff'] = stiff + 1;
+        if (c.matched) e.weight *= 1.5;
+        d.amount = 0;
+        e.hp = 1;
+        e.armor = 0;
+        e.guarding = e.spiky = false;
+        e.invuln = 0.6;
+        e.stun = Math.max(e.stun, 5);
+        e.chill = Math.max(e.chill, 5);
+        w.emit({ e: 'shatter', x: e.x, y: e.y, r: e.r + 14 });
+        fires(w, 'left-on-the-line', e.x, e.y);
+      },
+      // Frost on them until they thaw.
+      tick: (w) => {
+        for (const e of w.enemies) if (e.n['stiff'] && e.chill > 0 && !e.yank) e.flash = Math.max(e.flash, 0.08);
+      },
+    }),
   },
   // She was four inches of it once, and there is plenty more where she came from.
   {
@@ -357,11 +383,12 @@ export const HEIRLOOM: PatchDef[] = [
       };
     },
   },
+  // Addressed to her, and nothing in the house can stop it arriving.
   {
     id: 'coat-came-back', name: 'The Coat Came Back', fabric: 'denim', rarity: 'heirloom',
-    text: 'A thread knocked out of your hand comes after you, with everything still on it.', matched: 'And strings whatever it meets on the way.',
+    text: 'A thread knocked out of your hand comes after you, stringing whatever it meets on the way.', matched: 'Once a square, it brings the stuffing back too.',
     make: (c) => {
-      let on: World['fallen'] = null, tail = newStroke(0, 0);
+      let on: World['fallen'] = null, tail = newStroke(0, 0), owed = c.lv;
       return {
         tick: (w) => {
           const f = w.fallen, p = w.player;
@@ -384,8 +411,8 @@ export const HEIRLOOM: PatchDef[] = [
           f.y += ((p.y - f.y) / d) * s;
           tail.x1 = f.x;
           tail.y1 = f.y;
-          if (c.matched) for (const e of w.enemies) {
-            if (!free(e) || e.boss || e.emerge > 0 || dist(e.x, e.y, f.x, f.y) > e.r + 18) continue;
+          for (const e of w.enemies) {
+            if (!free(e) || e.boss || e.emerge > 0 || dist(e.x, e.y, f.x, f.y) > e.r + 30) continue;
             th.beads.push({ ent: e, how: 'snagged', k, u: strokeLength(tail), hx: e.x, hy: e.y, t: w.t });
             e.strung = 1;
             e.stun = Math.max(e.stun, 0.6);
@@ -402,6 +429,9 @@ export const HEIRLOOM: PatchDef[] = [
           th.born.pop();
           on = null;
           fires(w, 'coat-came-back', p.x, p.y);
+          if (!c.matched || owed <= 0 || p.hp >= w.stats.maxHp) return;
+          owed--;
+          w.heal(1);
         },
       };
     },

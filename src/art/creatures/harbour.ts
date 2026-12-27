@@ -169,8 +169,7 @@ const sprat = (light: Rgb, mid: Rgb): Recipe => (e) => {
 const spratArt: NonNullable<ArtPack['creatures']>[number] = {
   id: 'sprat', colors: [0xdfe6ee, 0x9a98b8, 0x4a4766, 0xb9b2cc], shadow: 0.9,
   recipes: {
-    'sprat/bodyA': sprat(0xe9eef4, 0x9b9abc),
-    'sprat/bodyB': sprat(0xd6d3e2, 0x86809f),
+    'sprat/body': sprat(0xe9eef4, 0x9b9abc),
     // Turned over: not its best side.
     'sprat/belly': (e) => {
       e.fabric(SPRAT, { color: 0xcfc7c4, weave: Weave.Silk, puff: 7, lift: 1.05, gloss: 0.7, shadow: 0.85 });
@@ -221,7 +220,9 @@ const spratArt: NonNullable<ArtPack['creatures']>[number] = {
     } else if (a === 'surf') {
       // In and out of the front of the wave, each a beat behind the next.
       const q = t * 10 + id * 1.3;
-      y -= 8 + Math.max(0, Math.sin(q)) * 15;
+      y -= 8 + Math.max(0, Math.sin(q)) * 17;
+      sx = sy = 1.24;
+      glow = 0.16;
       ang += -Math.cos(q) * 0.55 * (Math.abs(c0) > 0.5 ? Math.sign(c0) : 0);
       flick = Math.sin(t * 34 + id) * 0.5;
     } else if (wet(e, w)) ang += wag(t + id, 15, 0.3);
@@ -232,7 +233,9 @@ const spratArt: NonNullable<ArtPack['creatures']>[number] = {
     g.part('sprat/tail', ...at(-13.4 * sx, 0), ang + yaw + flick, 1, limp ? 0.8 : 1, { glow });
     g.part('sprat/fin', ...at(5, -3.4 * sy), ang + splay + row, 1, 1, { glow });
     g.part('sprat/fin', ...at(5, 3.4 * sy), ang - splay + row, 1, -1, { glow });
-    g.part(limp ? 'sprat/belly' : id % 2 ? 'sprat/bodyA' : 'sprat/bodyB', 0, y, ang + yaw, sx, sy, { glow });
+    // No two quite the same silver.
+    const dull = id % 2 ? 1 : 0.9;
+    g.part(limp ? 'sprat/belly' : 'sprat/body', 0, y, ang + yaw, sx, sy, { glow, r: dull, g: dull, b: dull + (1 - dull) * 0.5 });
   },
 };
 
@@ -280,18 +283,20 @@ const starfishArt: NonNullable<ArtPack['creatures']>[number] = {
       sx = 1 + 0.12 * Math.exp(-f * 9);
     } else if (a === 'surf') {
       rot += t * 9;
-      y -= 9 + Math.max(0, Math.sin(t * 8 + id)) * 11;
+      y -= 9 + Math.max(0, Math.sin(t * 8 + id)) * 13;
+      sx = sy = 1.2;
     } else if (on) {
       // Never been so pleased with itself in its life.
       const k = spring(clamp01((w.t - (e.n['crossT'] ?? 0)) * 4), 2.6);
       sx = sy = 1 + 0.2 * k;
-      rot += Math.sin(t * 3) * 0.16;
+      // Stands up straight for it, all five corners squared off.
+      rot = Math.round(rot / FIFTH) * FIFTH + Math.sin(t * 3) * 0.16;
       y -= 2 + Math.abs(Math.sin(t * 4.4)) * 2.4;
     } else if (held) rot += Math.sin(t * 15 + id) * 0.24;
     else sx = sy = 1 + wag(t + id, 2.1, 0.025);
     if (wet(e, w) && a !== 'surf') rot += t * 5;
     g.part('starfish/body', 0, y, rot, sx, sy, { glow: on ? 0.14 : 0 });
-    if (on) g.part('starfish/gilt', 0, y, rot * 0.25, sx, sy, { glow: 0.3 + 0.12 * Math.sin(t * 7) });
+    if (on) g.part('starfish/gilt', 0, y, Math.sin(t * 3) * 0.16, sx, sy, { glow: 0.3 + 0.12 * Math.sin(t * 7) });
     // It keeps its head, whatever the rest of it is up to.
     else g.part('starfish/eye', 0, y - 0.8, a === 'surf' ? 0 : Math.sin(rot * 2.5) * 0.12, 1, flat ? 0.4 : Math.sin(t * 0.9 + id * 2) > 0.965 ? 0.2 : 1);
   },
@@ -356,9 +361,8 @@ const oysterArt: NonNullable<ArtPack['creatures']>[number] = {
       open = Math.max(0, Math.sin(u * Math.PI * 2)) * 0.26;
       sq = -0.1;
     } else {
-      sq = 0.14 * Math.exp(-k * 9);
-      // Ajar, the least bit, when it thinks you are not looking.
-      open = Math.max(0, Math.sin(t * 0.8 + id * 1.7) - 0.72) * 0.5;
+      // Shut, and holding its breath.
+      sq = 0.14 * Math.exp(-k * 9) + wag(t + id, 2.4, 0.012);
     }
     if (e.stun > 0 && !held) open = Math.max(open, 0.16);
     const by = 1 + y, sx = 1 + sq, sy = 1 - sq, rock = held ? wag(t + id, 14, 0.12) : -back * 0.012;
@@ -368,7 +372,8 @@ const oysterArt: NonNullable<ArtPack['creatures']>[number] = {
       g.part('oyster/lining', hx, hy, lid + rock, sx, sy * clamp01(open * 1.6));
       g.part('oyster/flesh', -back * 1.5 + 1, by - 1 - open * 2.4 + (a === 'gape' ? Math.sin(k * 7.5) * 0.9 : 0), rock, 1, clamp01(open * 2.4) * (e.stun > 0 && !held ? 0.6 : 1));
     }
-    g.part('oyster/upper', hx, hy - 1.4, lid + rock, sx, sy * (1 - open * 0.12));
+    // Shut is shut: rim over rim, and not a glimmer of what is inside.
+    g.part('oyster/upper', hx, hy - 1.4 + (1 - clamp01(open * 5)) * 5.4, lid + rock, sx, sy * (1 - open * 0.12));
   },
 };
 
@@ -733,8 +738,7 @@ const doilyArt: NonNullable<ArtPack['creatures']>[number] = {
     },
     'doily/ribbonA': ribbon(5.4, 4, 0),
     'doily/ribbonB': ribbon(4, 1.6, 1),
-    'doily/threadA': (e) => void e.back(S.curve(S.pts(0, 0, 1.8, 6, -1.6, 12, 0, 17)), 0xe2d9ce, { w: 1.35, len: 2.6 }),
-    'doily/threadB': (e) => {
+    'doily/thread': (e) => {
       e.back(S.curve(S.pts(0, 0, -1.8, 6, 1.6, 12, 0, 17)), 0xd3c8d6, { w: 1.3, len: 2.6 });
       e.bead(0, 18.6, 2, 0xcfe9f5);
       e.bead(-1, 7, 1.2, 0xcfe9f5);
@@ -743,7 +747,7 @@ const doilyArt: NonNullable<ArtPack['creatures']>[number] = {
   rig: (g, e, t, w) => {
     const a = e.anim, k = e.animT, id = e.id * 2.1, boing = w.t - (e.n['boing'] ?? -9), puls = w.t - (e.n['puls'] ?? -9);
     g.flip = 1;
-    const gather = a === 'gather' ? spring(k * 2.2, 1) : 0, sting = a === 'sting' ? Math.exp(-k * 4.5) : 0, limp = a === 'limp' ? smoothstep(0, 0.3, k) * smoothstep(1.6, 1.25, k) : 0;
+    const gather = a === 'gather' ? spring(k * 2.2, 1) : 0, sting = a === 'sting' ? 1 + 0.16 * Math.exp(-k * 22) : a === 'limp' && k < 0.4 ? (1 - k / 0.4) ** 2 : 0, limp = a === 'limp' ? smoothstep(0, 0.3, k) * smoothstep(1.6, 1.25, k) : 0;
     // One squeeze, then open and glide.
     const sq = Math.exp(-puls * 5) * Math.min(1, puls * 14), wob = Math.exp(-boing * 5.5) * Math.cos(boing * 30) * Math.min(1, boing * 40);
     const y = -26 + wag(t + id, 1.9, 3.4) + limp * 14 - gather * 5 - sting * 4, sway = clamp(e.vx * 0.0018, -0.34, 0.34) + wag(t + id, 0.8, 0.05);
@@ -755,21 +759,21 @@ const doilyArt: NonNullable<ArtPack['creatures']>[number] = {
       const hx = x * sx * cs - under * sn, hy = y + under * cs + x * sx * sn + depth;
       let r1 = drag * 0.6 + Math.sin(t * 2.1 + i * 1.15 + id) * 0.16 - x * 0.013, r2 = drag * 1.15 + Math.sin(t * 2.1 + i * 1.15 + id - 1) * 0.36 - x * 0.004, s = 0.96 + up;
       if (gather || sting) {
-        // Up and round her, like an umbrella about to go off.
-        const f = ((i + 0.5) / 7) * TAU + 0.3, out = f - Math.PI / 2;
-        r1 = lerp(r1, out + 0.9 * (gather || 0) + wag(t, 47, 0.05), gather || 1);
-        r2 = lerp(r2, out + 2.5 * (gather || 0) + wag(t, 41, 0.07), gather || 1);
-        s = sting ? 1 + sting * 1.5 : 0.96 - gather * 0.24;
+        // Up and round her, like an umbrella about to go off; and then it goes off, and hangs there.
+        const f = ((i + 0.5) / 7) * TAU + 0.3, out = f - Math.PI / 2, on = gather || Math.min(1, sting * 1.4);
+        r1 = lerp(r1, out + 0.9 * gather + wag(t, 47, 0.05), on);
+        r2 = lerp(r2, out + 2.5 * gather + wag(t, 41, 0.07), on);
+        s = lerp(s, sting ? 1 + sting * 1.5 : 0.72, on);
       }
       const o = { glow: (gather + sting) * 0.4 };
-      g.part(`doily/${kind}A`, hx, hy, r1, 1, s, o);
-      g.part(`doily/${kind}B`, hx - Math.sin(r1) * 16.4 * s, hy + Math.cos(r1) * 16.4 * s, r2, 1, s, o);
+      g.part(kind === 'thread' ? 'doily/thread' : 'doily/ribbonA', hx, hy, r1, 1, s, o);
+      g.part(kind === 'thread' ? 'doily/thread' : 'doily/ribbonB', hx - Math.sin(r1) * 16.4 * s, hy + Math.cos(r1) * 16.4 * s, r2, 1, s, o);
     };
     // Aim at her and she will tell you where you are going. She has nothing to hide; she is all holes.
     const out = glimpse(e, w);
     if (out) inWorld(g, (X, Y) => {
       const c = Math.cos(out.a), n = Math.sin(out.a), m = Math.floor(out.far / 17);
-      for (let i = 1; i <= m; i++) g.part('fx/dash', X(out.x + c * i * 17), Y(out.y + n * i * 17) - 6, out.a, i === m ? 1.5 : 1.15, i === m ? 1.7 : 1.15, { a: 0.9 - (i / m) * 0.25, glow: 0.3 });
+      for (let i = 1; i <= m; i++) g.part('fx/dash', X(out.x + c * i * 17), Y(out.y + n * i * 17) - 6, out.a, i === m ? 1.4 : 1.1, i === m ? 1.5 : 1.1, { a: 0.66 - (i / m) * 0.2, glow: 0.2 });
     });
     ten('thread', -12, 0, 0);
     ten('thread', 12, 1, 0);
@@ -1345,8 +1349,7 @@ const hazards: NonNullable<ArtPack['hazards']> = [
     kind: 'tide',
     recipes: {
       'tide/crest': clam(0x35577f, 0xb9d0dd, true),
-      'tide/swellA': clam(0x2f4d73, 0x9dbbce, false),
-      'tide/swellB': clam(0x3b5e87, 0xb0c9d8, false),
+      'tide/swell': clam(0x2f4d73, 0x9dbbce, false),
       // Thin water, running off: drawn see-through.
       'tide/sheet': (e) => {
         e.fabric(S.rect(-48, -40.5, 48, 81, 0), { color: 0x41668f, weave: Weave.Silk, puff: 0, gloss: 0.9, shadow: 0, pitch: 3 });
@@ -1403,6 +1406,8 @@ const hazards: NonNullable<ArtPack['hazards']> = [
         }
         return a;
       };
+      /** One cloth, washed two different numbers of times. */
+      const wash = (k: number, i: number, a: number): { a: number; r?: number; g?: number; b?: number } => (k === 0 || (k + i) % 2 ? { a } : { a, r: 1.24, g: 1.2, b: 1.16 });
       /** The sea with its front at `f`: rows of shells from the crest back, over the hem on both sides. */
       const sea = (f: number, rows: number, amp: number): void => {
         for (let i = 0; i < n; i++) {
@@ -1421,10 +1426,21 @@ const hazards: NonNullable<ArtPack['hazards']> = [
             const fade = (1 - over ** 2) * (1 - out) * (k >= rows - 2 && rows > 3 ? (rows - k) * 0.36 : 1) * thin(X(at, v), Y(at, v));
             if (fade < 0.02) continue;
             const s = 1 + 0.07 * Math.sin(t * 3.1 + i * 1.9 + k);
-            g.part(k === 0 ? 'tide/crest' : (k + i) % 2 ? 'tide/swellA' : 'tide/swellB', X(at, v), Y(at, v), ang, s * (1 - over * 0.6), s, { a: fade });
+            g.part(k === 0 ? 'tide/crest' : 'tide/swell', X(at, v), Y(at, v), ang, s * (1 - over * 0.6), s, wash(k, i, fade));
           }
         }
       };
+      // Tacked in gold on the cloth: who is coming, and just where they will be put down.
+      const row = HAULS.get(h), soon = h.data < 0 ? clamp01(1 - h.arm / TIDE.warn) : 1;
+      if (row && soon > 0) for (const [i, q] of row.row.entries()) {
+        if (q.off) continue;
+        const x = X(row.drop, q.v), y = Y(row.drop, q.v) - 4, o = { a: smoothstep(0.1, 0.55, soon) * (0.4 + 0.16 * Math.sin(t * 6 - i * 0.8)), r: 1, g: 0.78, b: 0.42, fade: 1, glow: 0.3 };
+        if (row.id === 'starfish') g.part('starfish/body', x, y, 0.2 * i, 0.94, 0.94, o);
+        else {
+          g.part('sprat/tail', x - dx * 13.4, y - dy * 13.4, ang, 1, 1, o);
+          g.part('sprat/body', x, y, ang, 1, 1, o);
+        }
+      }
       if (h.data < 0) {
         const k = clamp01(1 - h.arm / TIDE.warn);
         if (h.arm > TIDE.warn) return;
@@ -1439,15 +1455,15 @@ const hazards: NonNullable<ArtPack['hazards']> = [
         }
         const starts = new Set(lanes.flatMap((l) => l.map(([a]) => a)));
         // Something is coming in on it, just there. They can hardly wait.
-        for (const [i, q] of (HAULS.get(h)?.row ?? []).entries()) {
+        for (const [i, q] of (row?.row ?? []).entries()) {
           const s = (t * 1.5 + i * 0.29) % 1, z = Math.sin(s * Math.PI), u = q.from - 30 + s * 34, x = X(u, q.v), y = Y(u, q.v) - z * 30, a = smoothstep(0.05, 0.3, k) * smoothstep(0, 0.12, s) * smoothstep(1, 0.86, s);
-          if (HAULS.get(h)!.id === 'starfish') {
+          if (row!.id === 'starfish') {
             g.part('starfish/body', x, y, t * 7 + i, 0.92, 0.92, { a });
             g.part('starfish/eye', x, y, 0, 0.92, 0.92, { a });
           } else {
             const r = ang + (dx ? Math.sign(dx) * (s - 0.5) * 2 : 0), c = Math.cos(r), m = Math.sin(r);
             g.part('sprat/tail', x - c * 13.4, y - m * 13.4, r + Math.sin(t * 30 + i) * 0.5, 1, 1, { a });
-            g.part(i % 2 ? 'sprat/bodyA' : 'sprat/bodyB', x, y, r, 1, 1, { a });
+            g.part('sprat/body', x, y, r, 1, 1, { a });
           }
         }
         for (const a of starts) hem(a + reach, a);
@@ -1477,7 +1493,7 @@ const hazards: NonNullable<ArtPack['hazards']> = [
           const v = (i + (k % 2 ? 0 : 0.5)) * STEP - lat / 2;
           if (!lane(clamp(v, -lat / 2 + 2, lat / 2 - 2)).some(([a]) => a === a0)) continue;
           const u = at - k * 21 - SHELL * 0.7 + Math.sin(v * 0.05 + t * 3 - k * 0.6) * 4, fade = (1 - clamp01((a0 - u) / 74)) * (1 - k * 0.2) * life;
-          if (fade > 0.02) g.part(k === 0 ? 'tide/crest' : (k + i) % 2 ? 'tide/swellA' : 'tide/swellB', X(u, v), Y(u, v), ang, 1, 1, { a: fade });
+          if (fade > 0.02) g.part(k === 0 ? 'tide/crest' : 'tide/swell', X(u, v), Y(u, v), ang, 1, 1, wash(k, i, fade));
         }
       }
     },
@@ -1485,12 +1501,12 @@ const hazards: NonNullable<ArtPack['hazards']> = [
   {
     // The Mooring going round for you instead of for himself.
     kind: 'whirl',
-    recipes: { 'whirl/arc': (e) => { for (let i = 0; i < 5; i++) e.run(S.pts(-26 + i * 3, -14 + i * 7, 26 - i * 4, -14 + i * 7), mix(0xf3ead2, C.pewter, i / 5), { w: 2.4, len: 9, gap: 5 }); } },
+    recipes: {},
     draw: (g, h, t) => {
       const a = Math.atan2(h.y2 - h.y, h.x2 - h.x);
       for (let i = 1; i < 9; i++) {
         const b = a - h.data * i * 0.27;
-        g.part('whirl/arc', Math.cos(b) * h.r, Math.sin(b) * h.r, b + (h.data * Math.PI) / 2, 0.9 - i * 0.05, 1 - i * 0.06, { a: (1 - i / 9) * 0.6 });
+        g.part('sprat/dash', Math.cos(b) * h.r, Math.sin(b) * h.r, b + (h.data * Math.PI) / 2, 2.6 - i * 0.12, 2.4 - i * 0.16, { a: (1 - i / 9) * 0.6 });
       }
       void t;
     },
@@ -1499,9 +1515,6 @@ const hazards: NonNullable<ArtPack['hazards']> = [
     // Bird's-eye view, as it were.
     kind: 'opinion',
     recipes: {
-      'gull/drip': (e) => {
-        e.satin(S.blob(S.pts(0, -9, 3.4, -2, 4.6, 3.4, 0, 7, -4.6, 3.4, -3.4, -2), 5), (_x, y, r) => mix(0xf4f8fa, 0xb7cbd8, clamp01((y + 8) / 16) + (r - 0.5) * 0.3), 1.4, { w: 1.5, gloss: 0.8 });
-      },
       'gull/splat': (e) => {
         const p: number[] = [], n = 13;
         for (let i = 0; i < n; i++) {
@@ -1518,7 +1531,7 @@ const hazards: NonNullable<ArtPack['hazards']> = [
     draw: (g, h) => {
       const fall = h.data > 0 ? clamp01((h.t - h.data * 0.42) / (h.data * 0.58)) : 1;
       if (fall < 1) {
-        if (fall > 0) g.part('gull/drip', 0, -150 * (1 - fall * fall), 0, 0.9, 0.9 + fall * 0.5, { glow: 0.4 });
+        if (fall > 0) g.part('shot/seedpearl', 0, -150 * (1 - fall * fall), 0, 0.62, 0.9 + fall * 0.5, { glow: 0.4 });
         return;
       }
       const k = clamp01((h.t - 0.64) * 9), left = h.dur - h.t;

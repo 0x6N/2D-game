@@ -27,8 +27,9 @@ METER = 3
 KEY = 'Dm'
 LUFS = -24.0
 
-# what the letters sound like when she sews them: the harmony this phrase would have, if there were any harmony. Nothing sharp, nothing leading anywhere.
-CHORD_MAP = [[0, [2, 4, 5, 9], 9], [18, [0, 2, 4, 7], 7], [31.5, [2, 4, 5, 9], 9], [35.75, [0, 2, 4, 7], 7], [39.65, [0, 2, 5, 10], 5], [43.75, [2, 4, 7, 9], 4], [54, [2, 4, 5, 9], 9]]
+# what the letters sound like when she sews them: the harmony this phrase would have, if there were any harmony. Nothing sharp, nothing leading
+# anywhere, and no two of them a semitone apart, because a word is several letters and they ring into one another.
+CHORD_MAP = [[0, [0, 2, 5, 9], 9], [18, [0, 2, 4, 7], 7], [31.5, [0, 2, 5, 9], 9], [35.75, [0, 2, 4, 7], 7], [39.65, [0, 2, 5, 10], 5], [43.75, [2, 4, 7, 9], 4], [54, [0, 2, 5, 9], 9]]
 
 # The mellow piano and the ordinary one are the same strings a tone apart; for every key, the string that goes on singing longest, and its touch.
 STRING = {'E2': ('piano', 2.6), 'F2': ('piano', 2.5), 'G2': ('grand', 2.0), 'A2': ('piano', -0.2), 'C3': ('piano', 0.5), 'D3': ('grand', 0.2), 'E3': ('piano', -2.0), 'F3': ('piano', -1.9)}

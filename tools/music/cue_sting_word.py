@@ -8,7 +8,7 @@ BPM = 80            # five stitches three quarters of a second apart
 BEATS = 6.8         # 5.1 s
 METER, KEY = 3, 'Dm'
 TAIL = 1.2
-LUFS = -25.0        # very small
+LUFS = -24.0        # very small
 CHORD_MAP = [[0, [2, 5, 9], 2], [2, [0, 4, 7], 0], [3, [2, 5, 10], 10], [4, [1, 4, 7, 9], 9]]
 
 

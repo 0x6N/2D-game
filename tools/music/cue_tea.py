@@ -19,7 +19,7 @@ LILT = 0.05  # the first 'pah' of oom-pah-pah is always a little too keen
 BARS = 26
 KEY = 'G'
 METER = 3
-LUFS = -18.5
+LUFS = -21.8
 
 CH = ['G', 'B7', 'C', 'Cm', 'G/B', 'Bbo', 'Am7', 'D7',  'Em', 'D', 'C', 'B7', 'C', 'G', 'Am7', 'D7', 'D9',  'G', 'B7/F#', 'C/E', 'F7', 'G', 'A7', 'D7/D', 'Eb', 'Ab7']
 V = {  # bass, chord for the plucked strings (beat 2, beat 3)

@@ -47,6 +47,7 @@ In the morning, somebody unpicks it.
 | **Spool** | 7 strokes. Beyond that the far end slips loose, taking the oldest beads. The game never blocks a lunge. |
 | **Pull** | Everything flies to **whatever your last lunge went through** (a tear first, then the heaviest). A dodge into empty cloth never moves the end. Pulling in mid-lunge goes off on landing: the Flying Knot. |
 | **Tally** | (sum of weights) x (1 + 0.25 per bead after the first + **best figure** + **best set** + patches). Shown live at the needle. Everything on the thread takes it; the **anchor** takes it twice. |
+| **Breath** | From the third row up, a tear swells for a second before it throws out more creatures: a chalk ring, everything small and loose drawn in toward it, then a burst that knocks down whoever is standing there. Go through it, or stay out. |
 | **Tears** | Have **Strain**. A pull that ends on one strikes it for tally x (1 + 0.8 x fraction laced). Every pull loses the first tenth to springing back, and strain creeps back slowly: bring something big. After 25 s the cloth begins to give. Creatures on a pull that shuts it are **sewn in**. |
 | **Getting hit** | Lose 1 stuffing (of 6) and *drop* the thread. It lies there for 1.7 s with everything still on it. Run back and pick it up. |
 | **Humming** | From the fourth bead the thread hums, and loose creatures come faster. Some beads do not hang quietly: scissors cut themselves down. |

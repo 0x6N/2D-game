@@ -106,6 +106,35 @@ class Track:
         return self
 
 
+# How far from true the sampled soloists are, in cents, measured note by note: each figure holds from its note until the next one.
+# The cello, who is Nell, was the worst of them: her F and her E, which are the whole tune, were a fifth of a semitone too close together.
+# A good player listens; so before every note the strings are turned back by as much (`intonate`). Only for people playing one note at a time.
+OUT_OF_TUNE = dict(
+    cello='C2:-5 Eb2:6 F2:10 G2:-6 C3:-5 C#3:3 F3:11 A3:2 C#4:7 D4:12 F4:-10 G4:1 Ab4:-4 Bb4:13 B4:16',  # (her C sharp is allowed to lean a little: it wants to go up)
+    violin='G3:1 D4:-2 F4:-4 G4:-7 Ab4:-1 C5:-7 D5:-9 Eb5:-3 F5:0 F#5:4 A5:-4 Eb6:-3', fiddle='G3:1 D4:-2 F4:-4 G4:-7 Ab4:-1 C5:-7 D5:-9 Eb5:-3 F5:0 F#5:4 A5:-4 Eb6:-3',
+    viola='C3:1 Eb3:-5 F#3:9 A3:1 C4:-3 Eb4:1 F#4:2 A4:0 C5:-9 Eb5:-3', flute='C5:-1 E5:7 G5:4 Bb5:16 C#6:3', bassoon='C2:19 D2:-1 Ab2:-11 A2:-8 B2:-2 F3:2 Ab3:1', oboe='D4:-2 E4:-4 F#4:-1 A4:3 C5:-6 E5:-1 Ab5:-8')
+_tune = {}
+
+
+def intonate(inst, notes, delay=0.0):
+    """Channel fine tuning (RPN 1), set just before each note of a line. Nothing for chords, or for anybody who is already in tune."""
+    if inst not in OUT_OF_TUNE or not notes:
+        return []
+    if inst not in _tune:
+        _tune[inst] = [(n(q.split(':')[0]), float(q.split(':')[1])) for q in OUT_OF_TUNE[inst].split()]
+    ns = sorted(notes)
+    if sum(1 for a, b in zip(ns, ns[1:]) if b[0] - a[0] < 0.03) > 0.15 * len(ns):
+        return []
+    out, last = [], None
+    for t, d, p, v in ns:
+        c = next((x for q, x in reversed(_tune[inst]) if p >= q), 0.0)
+        if c != last:
+            k, w = max(0.0, t + delay), int(round(8192 - c * 81.92))
+            out += [(k, 101, 0), (k, 100, 1), (k, 38, w & 127), (k, 6, w >> 7)]
+            last = c
+    return out
+
+
 def _vlq(v):
     b = [v & 0x7F]
     v >>= 7
@@ -336,21 +365,21 @@ class Cue:
     def seconds(self):
         return self.beats * 60 / self.bpm
 
+    def performance(self, sname, i, tr):
+        """One player's part as MIDI: humanised once, then the very same performance on every pass, so that loops are periodic."""
+        seed = int(hashlib.sha1(f'{self.name}{sname}{i}{self.seed}'.encode()).hexdigest()[:8], 16)
+        rng = np.random.default_rng(seed)
+        base = [(t + (rng.normal(0, tr.human) if tr.human else 0), d, p, int(max(1, min(127, v + (rng.normal(0, tr.vel_human) if tr.vel_human else 0))))) for t, d, p, v in tr.notes]
+        src = Track(tr.inst, tr.gain, tr.pan, tr.send, 0, 0, width=tr.width, delay=tr.delay)
+        src.notes, src.cc = base, list(tr.cc)
+        if self.loop:
+            src.notes = base + [(t + self.beats, d, p, v) for t, d, p, v in base] + [(t + self.beats * 2, d, p, v) for t, d, p, v in base if t < 16]
+            src.cc = tr.cc + [(t + self.beats, c, v) for t, c, v in tr.cc] + [(t + self.beats * 2, c, v) for t, c, v in tr.cc if t < 16]
+        src.cc = src.cc + intonate(tr.inst, src.notes, tr.delay)
+        return _midi(src, self.tempo, seed, self.beats * (2 if self.loop else 1) + 16 + self.tail)
+
     def render(self, workers=4):
-        jobs = []
-        for sname, tracks in self.stems.items():
-            for i, tr in enumerate(tracks):
-                seed = int(hashlib.sha1(f'{self.name}{sname}{i}{self.seed}'.encode()).hexdigest()[:8], 16)
-                # Humanise once, then repeat the very same performance on every pass, so loops are periodic.
-                rng = np.random.default_rng(seed)
-                base = [(t + (rng.normal(0, tr.human) if tr.human else 0), d, p, int(max(1, min(127, v + (rng.normal(0, tr.vel_human) if tr.vel_human else 0))))) for t, d, p, v in tr.notes]
-                src = Track(tr.inst, tr.gain, tr.pan, tr.send, 0, 0, width=tr.width, delay=tr.delay)
-                src.notes, src.cc = base, list(tr.cc)
-                if self.loop:
-                    src.notes = base + [(t + self.beats, d, p, v) for t, d, p, v in base] + [(t + self.beats * 2, d, p, v) for t, d, p, v in base if t < 16]
-                    src.cc = tr.cc + [(t + self.beats, c, v) for t, c, v in tr.cc] + [(t + self.beats * 2, c, v) for t, c, v in tr.cc if t < 16]
-                end = self.beats * (2 if self.loop else 1) + 16 + self.tail
-                jobs.append((sname, tr, _midi(src, self.tempo, seed, end)))
+        jobs = [(sname, tr, self.performance(sname, i, tr)) for sname, tracks in self.stems.items() for i, tr in enumerate(tracks)]
         # Everything goes through the disk cache and is mixed one track at a time, one stem at a time: a long cue
         # held in memory all at once is several gigabytes, and other people are using this machine.
         with ThreadPoolExecutor(workers) as ex:

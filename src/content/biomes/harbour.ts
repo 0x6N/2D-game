@@ -49,6 +49,9 @@ export const moored = (w: World): Ent | null => {
   return null;
 };
 
+/** Nothing to look at: somewhere to pin the sea's own label, the first time it comes in. */
+const sign: PropDef = { id: 'tide', name: 'The Tide', about: 'Takes whatever is loose. Hold on to something that is not.', r: 0, solid: false, fixed: true, weight: 0, mass: 1e6 };
+
 /** Picks the place for a row of five: near her, all on cloth, and clear of the tears. */
 const haul = (w: World, h: Hazard, half: number, rng: Rng, id: string): Haul | null => {
   if (w.enemies.length > 17 || !w.tears.some((t) => !t.dead)) return null;
@@ -84,7 +87,7 @@ const haul = (w: World, h: Hazard, half: number, rng: Rng, id: string): Haul | n
 export const tide = (w: World, rng: Rng, o: { first?: number; brings?: readonly string[] } = {}): Hazard => {
   const a = w.arena, wide = rng.chance(a.w > a.h * 1.3 ? 0.62 : 0.5), s = rng.chance(0.5) ? 1 : -1, brings = o.brings ?? ['sprat', 'sprat', 'starfish'];
   const span = wide ? a.w : a.h, half = span / 2;
-  let tugged = false;
+  let tugged = false, post: Prop | null = null;
   return w.hazard({
     kind: 'tide', x: 0, y: 0, x2: wide ? s : 0, y2: wide ? 0 : s, r: half, dur: Infinity, dmg: 0, arm: o.first ?? rng.range(4.8, 6.4), data: -1,
     tick: (h, ww, dt) => {
@@ -93,8 +96,11 @@ export const tide = (w: World, rng: Rng, o: { first?: number; brings?: readonly 
         h.arm -= dt;
         if (was > TIDE.warn && h.arm <= TIDE.warn) {
           ww.emit({ e: 'sfx', id: 'tide', x: -h.x2 * half, y: -h.y2 * half });
-          const q = haul(ww, h, half, rng, rng.pick(brings));
+          const q = haul(ww, h, half, rng, rng.pick(brings)), p = ww.player, at = ww.freeSpot(p.x - h.x2 * 150, p.y - h.y2 * 120, 20);
           if (q) HAULS.set(h, q);
+          post = ww.addProp(sign, at.x, at.y);
+          // There, but not to be got hold of.
+          post.yank = -1;
         }
         if (h.arm > 0) return;
         h.data = 0;
@@ -115,7 +121,7 @@ export const tide = (w: World, rng: Rng, o: { first?: number; brings?: readonly 
       if (row) for (const r of row.row) {
         if (r.off) continue;
         // On the crest until they are put down, or something stops them.
-        const u = Math.min(h.data - 26, row.drop), x = h.x2 * (u - half) - h.y2 * r.v, y = h.y2 * (u - half) + h.x2 * r.v;
+        const u = Math.min(h.data + 6, row.drop), x = h.x2 * (u - half) - h.y2 * r.v, y = h.y2 * (u - half) + h.x2 * r.v;
         if (!r.e) {
           if (u < r.from) continue;
           r.e = ww.spawn(row.id, x, y);
@@ -169,6 +175,7 @@ export const tide = (w: World, rng: Rng, o: { first?: number; brings?: readonly 
       if (h.data > span + TIDE.depth) {
         // And out again, the other way.
         HAULS.delete(h);
+        if (post) post.dead = true;
         h.data = -1;
         h.arm = rng.range(10, 12) - span / TIDE.speed;
         h.x2 = -h.x2;
@@ -194,7 +201,7 @@ const clang = (p: Prop, w: World, by: Ent, id: string, power = 0.8): void => {
 
 /** Bollard: cast iron. The best thing in the harbour to finish on: whatever is reeled into it takes a third again. */
 export const bollard: PropDef = {
-  id: 'bollard', name: 'Bollard', about: 'Tie on, and the tide cannot shift you. Finish here: it hits back.',
+  id: 'bollard', name: 'Bollard', about: 'Tie on and the tide leaves you be. End here, and it hits harder.',
   kind: 'steel', r: 19, solid: true, fixed: true, weight: 5, mass: 1e6,
   onStruck(p, w, by, power) {
     clang(p, w, by, 'pierce_steel');
@@ -305,7 +312,7 @@ const spill = (p: Prop, w: World, power: number): void => {
 
 /** Net: holds whatever blunders in. Put the needle through it and the whole catch is on your thread. */
 export const net: PropDef = {
-  id: 'net', name: 'Net', about: 'Holds what wanders in. Put a needle through it and have the lot.',
+  id: 'net', name: 'Net', about: 'Holds what wanders in. One needle through it takes everybody.',
   kind: 'fluff', r: 52, solid: false, fixed: true, weight: 2, mass: 1e6,
   onTick(p, w, dt) {
     p.n['shut'] = Math.max(0, (p.n['shut'] ?? 0) - dt);

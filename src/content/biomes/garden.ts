@@ -275,15 +275,18 @@ const knees = (w: World, spec: RoomSpec, rng: Rng, d: number): void => {
     if (q) Object.assign(t, q);
   });
   if (spec.type !== 'patch' || d >= 5) return;
-  for (const t of l) t.eyelets = 3;
-  const at = l.length < 4 ? gap(w, spec, rng, l) : null, k = at ? 1.12 : 1.4;
+  const mean = l.reduce((a, t) => a + t.strain!, 0) / l.length, at = l.length < 4 ? gap(w, spec, rng, l) : null;
   if (at) {
     const like = rng.pick(l);
     l.splice(rng.int(1, l.length), 0, { ...like, ...at, opensAt: 0.25, swatch: null, burst: rng.shuffle(like.burst.filter((id) => !id.startsWith('*'))), brood: rng.shuffle([...(like.brood ?? [])]) });
     w.tearTotal = l.length;
     spec.par += 8;
   }
-  for (const t of l) t.strain = Math.round(t.strain! * k);
+  // The first is hardly a snag, and the last is the one that got caught on the gate.
+  l.forEach((t, i) => {
+    t.eyelets = 3;
+    t.strain = Math.round(mean * (l.length > 3 ? 1.04 : 1.35) * (0.7 + (0.6 * i) / (l.length - 1)) * rng.range(0.94, 1.06));
+  });
 };
 
 const furnish = (w: World, spec: RoomSpec, rng: Rng): void => {

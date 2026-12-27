@@ -17,7 +17,7 @@ BPM = 90
 BARS = 22
 KEY = 'Bb'
 METER = 3
-LUFS = -19.5
+LUFS = -22.3
 
 CH = [(1, 'Bb D F A', 'Bb'), (3, 'Bb Db F Ab', 'Bb'), (5, 'C E G Bb', 'E'), (6, 'B Eb Gb Bb', 'Eb'), (7, 'F Bb C Eb', 'F'), (8, 'Bb D F', 'Bb'),
       (9, 'Bb D F A', 'Bb'), (10, 'F A C D', 'A'), (11, 'G Bb D F', 'G'), (12, 'Bb D F', 'F'), (13, 'Eb G Bb D', 'Eb'), (14, 'Bb D F', 'D'), (15, 'C Eb G Bb', 'C'), (16, 'F A C Eb', 'F'),

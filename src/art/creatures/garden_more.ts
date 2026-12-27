@@ -275,6 +275,25 @@ const dandelionRig = (g: Rig, e: Enemy, t: number, w: World): void => {
 
 // ------------------------------------------------------------------
 
+const STRAW: Record<string, (e: Emb) => void> = {
+  'loosestraw/ball': (e) => {
+    e.fabric(S.ellipse(0, 0, 9.4, 9), { color: 0x5b4d3b, weave: Weave.Burlap, puff: 7, lift: 0.9, shadow: 0.75 });
+    // Bent round and round, with the ends sticking out.
+    for (let i = 0; i < 46; i++) {
+      const a = i * 2.39996, r = 3 + 9.6 * Math.sqrt((i + 0.5) / 46), b = a + 0.7 + e.rnd() * 0.5, q = r * (0.92 + e.rnd() * 0.22);
+      e.line(Math.cos(a) * r, Math.sin(a) * r, Math.cos(b) * q, Math.sin(b) * q, mix(0xdac79a, 0x8d7a55, clamp01(0.3 + (Math.sin(a) * r) / 26 + e.rnd() * 0.35)), { w: 1.7, gloss: 0.35, shadow: 0.45 });
+    }
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.7 + 0.2, c = a + 0.5;
+      e.line(Math.cos(a) * 11, Math.sin(a) * 11, Math.cos(a) * 11 + Math.cos(c) * 6, Math.sin(a) * 11 + Math.sin(c) * 6, mix(0xe2d1a6, 0xa4926a, e.rnd()), { w: 1.4, gloss: 0.4 });
+    }
+  },
+  'loosestraw/eyes': (e) => {
+    eye(e, -4, 0.2, 2);
+    eye(e, 4.4, 0, 2.4);
+  },
+};
+
 const clay = 0xb27a57 as Rgb;
 const WOOD = ramp([[0, 0xc19a68], [0.5, 0x9b7347], [1, 0x6e4d2f]]);
 const leafGreen = (x: number, y: number, r: number): Rgb => shade(mix(0x7f9f5c, 0x54703f, clamp01(0.4 + (x * 0.4 + y * 0.8) / 30)), (r - 0.5) * 0.06);
@@ -537,25 +556,7 @@ export const GARDEN_MORE_ART: ArtPack = {
       shadow: 0.55,
     },
     {
-      id: 'loosestraw', colors: [0xcdb98a, 0xa4926a, 0x8d7f63],
-      recipes: {
-        'loosestraw/ball': (e) => {
-          e.fabric(S.ellipse(0, 0, 9.4, 9), { color: 0x5b4d3b, weave: Weave.Burlap, puff: 7, lift: 0.9, shadow: 0.75 });
-          // Bent round and round, with the ends sticking out.
-          for (let i = 0; i < 46; i++) {
-            const a = i * 2.39996, r = 3 + 9.6 * Math.sqrt((i + 0.5) / 46), b = a + 0.7 + e.rnd() * 0.5, q = r * (0.92 + e.rnd() * 0.22);
-            e.line(Math.cos(a) * r, Math.sin(a) * r, Math.cos(b) * q, Math.sin(b) * q, mix(0xdac79a, 0x8d7a55, clamp01(0.3 + (Math.sin(a) * r) / 26 + e.rnd() * 0.35)), { w: 1.7, gloss: 0.35, shadow: 0.45 });
-          }
-          for (let i = 0; i < 9; i++) {
-            const a = i * 0.7 + 0.2, c = a + 0.5;
-            e.line(Math.cos(a) * 11, Math.sin(a) * 11, Math.cos(a) * 11 + Math.cos(c) * 6, Math.sin(a) * 11 + Math.sin(c) * 6, mix(0xe2d1a6, 0xa4926a, e.rnd()), { w: 1.4, gloss: 0.4 });
-          }
-        },
-        'loosestraw/eyes': (e) => {
-          eye(e, -4, 0.2, 2);
-          eye(e, 4.4, 0, 2.4);
-        },
-      },
+      id: 'loosestraw', colors: [0xcdb98a, 0xa4926a, 0x8d7f63], recipes: STRAW,
       rig: (g, e, t) => {
         g.flip = 1;
         brace(g, e, t);
@@ -680,6 +681,7 @@ export const GARDEN_MORE_ART: ArtPack = {
       // What is left of the scarecrow, and the small brown bird that will not stop.
       id: 'barepole',
       recipes: {
+        ...STRAW,
         'linnet/bird': (e) => {
           e.satin(S.pts(-7, -9, -21, -4.4, -20, -0.6, -6, -4), 0x5f4634, 0.25, { w: 1.4, gloss: 0.3 });
           e.fabric(S.blob(S.pts(-10, -8, -5, -15, 3, -19, 9.6, -23.6, 15.6, -21, 15.4, -14.6, 10.4, -6, 3, -2.2, -5, -3), 5), { color: 0x8a6a4c, weave: Weave.Felt, puff: 7.4, lift: 1, shadow: 0.7 });
@@ -793,6 +795,31 @@ export const GARDEN_MORE_ART: ArtPack = {
           const a = (i / 14) * TAU + t * 1.6, r = 31 + Math.sin(t * 13) * 2;
           g.part('fx/bit', Math.cos(a) * r, Math.sin(a) * r * 0.84, Math.atan2(Math.cos(a) * 0.84, -Math.sin(a)), 1.15, 1.35, { r: GOLD[0], g: GOLD[1], b: GOLD[2], a: 1, glow: 0.9 });
         }
+      },
+    },
+    {
+      // Spinning on its one leg: arms and coat foreshorten as they come round. `data` is how far round it has got.
+      kind: 'scarecrow-twirl',
+      recipes: {},
+      draw: (g, h, _t, w) => {
+        const e = w.enemies.find((q) => q.id === h.owner), a = h.data, o = { flash: ((e?.flash ?? 0) / 0.12) * 0.22 }, c = Math.cos(a), s = Math.sin(a), up = 7;
+        g.b.shadow('blob', g.x + 5, g.y + 24, { sx: 3.1, sy: 2.7 }, 0.42, 1.8);
+        // What it stirs up.
+        for (let i = 0; i < 26; i++) {
+          const b = a * 0.6 + (i / 26) * TAU, r = 96 + ((i * 31) % 66);
+          bit(g, Math.cos(b) * r, 10 + Math.sin(b) * r * 0.74, Math.atan2(Math.cos(b) * 0.74, -Math.sin(b)), 1.3 + (i % 3) * 0.5, 0.8, i % 3 ? [0.86, 0.78, 0.56] : PALE, 0.62);
+        }
+        const arm = (q: number, k: number): void => {
+          const x = Math.cos(q), y = Math.sin(q);
+          g.part('scarecrow/arm', x * 15, -71 - up + y * 4, Math.atan2(y * 0.3, x), 0.35 + 0.65 * Math.abs(x), 1, { ...o, a: k });
+        };
+        g.part('scarecrow/pole', 0, -14, 0, 1, 1, o);
+        // Each arm, and where it was a moment ago.
+        for (const [q, k] of [[a - 0.5, 0.28], [a + Math.PI - 0.5, 0.28], [a, 1], [a + Math.PI, 1]] as const) if (Math.sin(q) < 0) arm(q, k);
+        g.part('scarecrow/coat', 0, -46 - up, c * 0.05, 1.14 - 0.16 * Math.abs(s), 0.97, o);
+        for (const [q, k] of [[a - 0.5, 0.28], [a + Math.PI - 0.5, 0.28], [a, 1], [a + Math.PI, 1]] as const) if (Math.sin(q) >= 0) arm(q, k);
+        g.part('scarecrow/head', s * 5, -96 - up, c * 0.12, 0.45 + 0.55 * Math.abs(s), 1, { ...o, ...(s < 0 ? { r: 0.55, g: 0.52, b: 0.56 } : {}) });
+        g.part('scarecrow/hat', s * 5, -115 - up, c * 0.18, 1, 1, o);
       },
     },
     {

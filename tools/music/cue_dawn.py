@@ -18,7 +18,7 @@ BPM = 60
 BARS = 17
 KEY = 'Dm'
 METER = 3
-LUFS = -20.0  # it should make the room quieter
+LUFS = -22.0  # it should make the room quieter
 
 # beat, chord tones, bass. Bar 8 turns on its last beat.
 CH = [(0, 'D F A', 'D'), (3, 'C E G', 'C'), (6, 'Bb D F A', 'Bb'), (9, 'A C# E G', 'A'),
@@ -74,7 +74,7 @@ def fine(tr, t, **gens):
     """Adjust the instrument itself from beat t (SoundFont generators by NRPN)."""
     for g, val in gens.items():
         d = 8192 + val
-        tr.cc += [(t, 99, 120), (t, 98, dict(skip=0, attack=34, cents=52)[g]), (t, 38, d & 127), (t, 6, d >> 7)]
+        tr.cc += [(t, 99, 120), (t, 98, dict(skip=0, attack=34)[g]), (t, 38, d & 127), (t, 6, d >> 7)]
 
 
 def bow(tr, t, skip, attack):
@@ -106,8 +106,6 @@ def written():
     vc.line(13.5, "E3:3 D3:3 C3:0.5 E3:3.3", legato=1.02)
     vc.line(25.5, "E3:0.5 G3:2.5 D3:0.5 F3:2.5 C3:0.5 E3:4", legato=1.05)
     vc.line(36, "A3:3 F4:1.5 E4:0.5 G3:1 E4:1.5 D4:0.5 F3:1 D4:1.5 C4:0.5 E3:1 C#4:2.6", legato=1.05)
-    for t, d, p, v in sorted(vc.notes):  # this cello is a hair sharp in two places, and here there is nowhere to hide it
-        fine(vc, t + vc.delay - 0.02, cents=-9 if n('F3') <= p <= n('Ab3') else -13 if n('C#4') <= p <= n('E4') else 0)
     sing(vc, [(13, -16), (15, -9), (18, -8), (20, -7.5), (22, -9), (23.4, -17), (25.4, -10), (26.5, -7), (29, -6), (32.5, -5), (35, -8), (36.5, -8), (38.8, -3), (39.1, -4.5), (40.5, -2), (42, -3), (43, -3), (45, -1), (47, -2), (48.3, -2.5), (50, -9), (50.8, -20)], vib=12)
 
     # ------------------------------------------------------------ the hand
@@ -118,9 +116,9 @@ def written():
         lo.note(t, 3.1, f'{b}{o - 1}', 52)
         lo.note(t, 3.1, f'{b}{o}', 40)
         for p in (['A3', 'D4'] if i % 2 == 0 else ['G3', 'E4']):
-            hi.note(t + 1, 2.1, p, 46)
+            hi.note(t + 1, 2.1 if i != 1 else 0.95, p, 46)  # the second breath is let go when the box touches its F
     # 2: first light. The bass turns round and climbs: Bb C D E F# G, the lament walked backwards
-    for t, b, f, v in [(12, 'Bb1', 'F2', ['A3', 'D4']), (15, 'C2', 'G2', ['C4', 'E4']), (18, 'D2', 'A2', ['A3', 'D4'])]:
+    for t, b, f, v in [(12, 'Bb1', 'Bb2', ['A3', 'D4']), (15, 'C2', 'G2', ['G3', 'C4']), (18, 'D2', 'A2', ['A3', 'D4'])]:
         lo.note(t, 3.1, b, 56)
         lo.note(t + 1, 2.1, f, 42)
         for p in v:

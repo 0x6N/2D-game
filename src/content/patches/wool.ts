@@ -1,19 +1,29 @@
 // Wool: keeping hold, and keeping warm. For whoever is careful, and for whoever is clumsy and would rather not be told off about it.
 //
-// Three ways to wear it, and they darn into one another:
-//   the slow way     string a few, walk about, stand still, let it hang: static cling, airing cupboard, knit one, blanket fort
-//   the clumsy way   get hit, and be the better for it: much mended, mittens, dropped stitch, nightcap, thermal vest, duffel coat
-//   the quiet way    nothing near you is altogether awake: eiderdown, cold hands, nightcap
+// The question the whole cloth asks is what takes the hit for you, and what you do in the moment that buys:
+//   padding          Warm Lining, Knit One Purl One, Darned Elbow
+//   something else   Static Cling (lint), Blanket Fort (a loop), Thermal Vest (the thread), Duffel Coat (buttons)
+//   nobody           Cold Hands, Counting Sheep, Hard-Wearing: they were going to, and now they are not
+// and what to do about a thread on the floor: run back for it (Darned Elbow, Visible Mending), or pull it from here (Mittens on a String).
+// For anyone who is never hit: hang on longer (Airing Cupboard), hoover (Static Cling), sew a crowd in (Bolster), and wear it all (Knit One).
 import type { PatchCtx, PatchDef } from '../../run/types.ts';
-import type { Chalk, Ent } from '../../sim/types.ts';
+import type { Chalk, Ent, Pickup } from '../../sim/types.ts';
 import type { Enemy } from '../../sim/ents.ts';
-import type { Bead, Loop, Tally, Thread } from '../../sim/thread.ts';
-import { type World, materialOf } from '../../sim/world.ts';
-import { TAU, dist, pointInPolygon } from '../../core/math.ts';
+import type { Bead, Loop, Thread } from '../../sim/thread.ts';
+import type { World } from '../../sim/world.ts';
+import { type Stroke, pieces, strokeLength } from '../../sim/patterns.ts';
+import { angleDiff, dist, lerp, pointInPolygon, segDist2 } from '../../core/math.ts';
 
-const foe = (e: Ent): Enemy | null => (e.etype === 'enemy' ? (e as Enemy) : null);
+// ------------------------------------------------------------------ tools
+
+const foe = (e: Ent | null): Enemy | null => (e?.etype === 'enemy' ? (e as Enemy) : null);
 const loose = (e: Enemy): boolean => !e.dead && !e.boss && !e.hidden && !e.strung && !e.yank;
 const fire = (w: World, id: string, x = w.player.x, y = w.player.y): void => w.emit({ e: 'patch', id, x, y });
+const warm = (w: World, n: number): void => {
+  w.player.shield += n;
+  w.emit({ e: 'guard', x: w.player.x, y: w.player.y });
+  w.emit({ e: 'darn', x: w.player.x, y: w.player.y, r: 46 });
+};
 
 /** In the middle of a Nine-Patch the same hooks go on twice. Whatever cannot simply happen twice asks how many layers there are. */
 const layers = (c: PatchCtx): { on: () => void; n: () => number } => {
@@ -28,13 +38,6 @@ const halt = (e: Enemy, sec: number): boolean => {
   e.stun = s;
   return true;
 };
-/** Sends something to sleep. */
-const doze = (w: World, e: Enemy, sec: number): boolean => {
-  if (!halt(e, sec)) return false;
-  e.n['bed'] = w.t + e.stun;
-  return true;
-};
-const asleep = (w: World, e: Enemy): boolean => e.stun > 0 && (e.n['bed'] ?? 0) > w.t;
 
 /** Chalk keeps time with whoever drew it, or something frozen or asleep would wake and strike after its mark had gone. */
 const keepTime = (): ((w: World) => void) => {
@@ -59,47 +62,265 @@ const struck = (): ((w: World) => boolean) => {
   };
 };
 
+/**
+ * Who did that? A blow only says where it came from. This has been watching who is about and what they have chalked, and can usually say
+ * whose it was: a creature, a tear, or a shot nobody will own up to. Nobody it could swear to is null, and so is the weather.
+ */
+const witness = (): { look: (w: World) => void; whose: (w: World, x: number, y: number) => Ent | null } => {
+  const met = new Map<number, Enemy>(), marks = new Map<Chalk, number>();
+  const under = (k: Chalk, x: number, y: number): boolean => (k.kind === 'line' ? segDist2(x, y, k.x, k.y, k.x2, k.y2) < (k.w / 2 + 12) ** 2 : dist(x, y, k.x, k.y) < k.r + 12);
+  return {
+    look: (w) => {
+      for (const e of w.enemies) met.set(e.id, e);
+      for (const [k, t] of marks) if (w.t - t > 0.15) marks.delete(k);
+      for (const k of w.chalks) marks.set(k, w.t);
+    },
+    whose: (w, x, y) => {
+      const p = w.player, here = (e: { x: number; y: number }): boolean => Math.abs(e.x - x) + Math.abs(e.y - y) < 0.5;
+      const s = w.shots.find((q) => !q.dead && here({ x: q.x - q.vx * 0.05, y: q.y - q.vy * 0.05 }));
+      if (s) return met.get(s.owner) ?? s;
+      const e = w.enemies.find((q) => !q.dead && here(q)) ?? w.tears.find((q) => !q.dead && here(q));
+      if (e) return e;
+      const h = w.hazards.find((q) => q.dmg > 0 && here(q));
+      if (h) return met.get(h.owner) ?? null;
+      for (const k of marks.keys()) {
+        const o = met.get(k.owner);
+        if (o && !o.dead && !o.strung && under(k, p.x, p.y)) return o;
+      }
+      // Anything a boss does without saying so is the boss.
+      return w.boss ? null : w.nearestEnemy(x, y, 110, (q) => !loose(q) || q.stun > 0);
+    },
+  };
+};
+/** Has been got over. It may bump into her as much as it likes, and stops when it does. */
+const shrugOff = (w: World, e: Enemy): void => {
+  const p = w.player, r = e.r * 0.82 + p.r + 5;
+  if (e.def.contact > 0 && e.stun <= 0 && loose(e) && dist(e.x, e.y, p.x, p.y) < r) e.stun = 0.04;
+};
+
+/** Small enough to pick up on a sleeve. */
+const small = (e: Enemy): boolean => !e.tough && !e.fixed && e.def.cost < 3;
+/** A point so far along a stroke, however it bends. */
+const along = (s: Stroke, u: number): { x: number; y: number } => {
+  let x = s.x0, y = s.y0;
+  pieces(s, (ax, ay, bx, by, at) => {
+    const l = dist(ax, ay, bx, by), k = l > 0 ? Math.min(1, (u - at) / l) : 0;
+    if (k < 0) return;
+    x = lerp(ax, bx, k);
+    y = lerp(ay, by, k);
+  });
+  return { x, y };
+};
+/** Held in passing: off limits to needles while she is in the air. (No pull has a number below nought.) */
+const HELD = -1;
+
 export const WOOL: PatchDef[] = [
-  // ------------------------------------------------------------------ warm
+  // ------------------------------------------------------------------ plain
   {
+    // One mistake, already paid for. Matched, a tidy night has her as wide as she is tall. (COMFORT, GROWTH)
     id: 'lining', name: 'Warm Lining', fabric: 'wool', rarity: 'plain',
-    text: 'Start every square with 1 layer of padding, which soaks up a hit.', matched: 'While any is left, pulls gain +0.6 multiplier.',
+    text: 'Start every square with 1 layer of padding, which soaks up a hit.', matched: 'And wear any that is left into the next one.',
     make: (c) => ({
-      roomStart: (w) => void (w.player.shield += c.lv),
+      roomStart: (w) => {
+        const p = w.player;
+        p.shield += c.lv;
+        if (!c.matched || w.n['lining']) return;
+        // However many linings there are, she only has the one body to have been wearing it on.
+        w.n['lining'] = 1;
+        p.shield += c.mem['left'] ?? 0;
+      },
       hurt: (w, h) => {
         if (h.cancel || w.player.shield < 1) return;
         w.emit({ e: 'guard', x: w.player.x, y: w.player.y });
         fire(w, 'lining');
       },
-      tally: (w, t) => void (c.matched && w.player.shield > 0 && (t.mult += 0.6 * c.lv)),
-    }),
-  },
-  {
-    id: 'darned-elbow', name: 'Darned Elbow', fabric: 'wool', rarity: 'plain',
-    text: 'Shut a tear in a single pull and 1 stuffing comes back.', matched: 'If you are full, it becomes padding.',
-    make: (c) => ({
-      mend: (w, m) => {
-        const p = w.player;
-        if (!m.clean) return;
-        if (p.hp < w.stats.maxHp) w.dropStuffing(m.tear.x, m.tear.y, c.lv);
-        else if (c.matched) {
-          p.shield += c.lv;
-          w.emit({ e: 'guard', x: p.x, y: p.y });
-          w.emit({ e: 'darn', x: p.x, y: p.y, r: 40 });
-        } else return;
-        fire(w, 'darned-elbow', m.tear.x, m.tear.y);
+      clear: (w) => {
+        c.mem['left'] = w.player.shield;
+        if (!c.matched || w.player.shield < 1) return;
+        w.emit({ e: 'darn', x: w.player.x, y: w.player.y, r: 46 });
+        fire(w, 'lining');
       },
     }),
   },
   {
+    // Being hit is not the mistake. Leaving it there is. (DROPPED THREAD, COMFORT)
+    id: 'darned-elbow', name: 'Darned Elbow', fabric: 'wool', rarity: 'plain',
+    text: 'Pick up a thread you have dropped and the stuffing you lost with it comes back.', matched: 'And 1 layer of padding on top.',
+    make: (c) => {
+      let was = 0, fell: World['fallen'] = null, owed = 0;
+      return {
+        tick: (w) => {
+          const p = w.player, f = w.fallen;
+          if (f && f !== fell) owed = Math.max(0, was - p.hp);
+          fell = f;
+          was = p.hp;
+        },
+        regrab: (w) => {
+          // Reinforced, the darn is stronger than the elbow was.
+          const p = w.player, extra = c.lv - (c.matched ? 0 : 1);
+          if (owed <= 0 && extra <= 0) return;
+          w.heal(owed);
+          was = p.hp;
+          owed = 0;
+          if (extra > 0) warm(w, extra);
+          else w.emit({ e: 'darn', x: p.x, y: p.y, r: 46 });
+          fire(w, 'darned-elbow');
+        },
+      };
+    },
+  },
+  {
+    // It is going round. Follow it through the crowd, and mind you do not leave a gap. (QUICK, FIGURES, COMFORT)
+    id: 'cold-hands', name: 'Cold Hands', fabric: 'wool', rarity: 'plain',
+    text: 'Whatever is next to something you lunge through freezes for 1.5 seconds.', matched: 'Things caught cold are worth 2 more.',
+    make: (c) => {
+      const R = 100, cold = new Map<Ent, number>(), time = keepTime(), on = layers(c);
+      let rang = -1;
+      return {
+        roomStart: on.on,
+        tick: time,
+        pierce: (w, q) => {
+          if (q.again || (q.ent.etype !== 'enemy' && q.ent.etype !== 'prop')) return;
+          let n = 0;
+          for (const e of w.enemies) {
+            if (e === q.ent || !loose(e) || dist(e.x, e.y, q.ent.x, q.ent.y) > R + e.r) continue;
+            if (halt(e, 1.5 * on.n())) n++;
+            e.chill = Math.max(e.chill, 1.5 * on.n());
+          }
+          if (!n) return;
+          fire(w, 'cold-hands', q.ent.x, q.ent.y);
+          // One gust to a lunge, however many it goes through.
+          if (w.t - rang < 0.16) return;
+          rang = w.t;
+          w.emit({ e: 'shatter', x: q.ent.x, y: q.ent.y, r: R });
+        },
+        strung: (w, b) => {
+          const e = foe(b.ent);
+          if (!e || e.chill <= 0) return;
+          cold.set(e, b.t);
+          if (c.matched) w.emit({ e: 'sfx', id: 'ice', x: e.x, y: e.y, power: 0.5 });
+        },
+        tally: (_w, t) => {
+          if (c.matched) for (const b of t.thread.beads) if (cold.get(b.ent) === b.t) t.chips += 2 * c.lv;
+        },
+      };
+    },
+  },
+  {
+    // One, two, three. Get to five, and then take your time. (BIG, FIGURES, LACING, COMFORT)
+    id: 'counting-sheep', name: 'Counting Sheep', fabric: 'wool', rarity: 'plain',
+    text: 'The 5th thing on your thread puts the rest of the room to sleep for 3 seconds.', matched: 'So does the 10th.',
+    make: (c) => {
+      const time = keepTime(), on = layers(c), said = new WeakMap<Thread, number>();
+      return {
+        roomStart: on.on,
+        tick: time,
+        strung: (w) => {
+          const th = w.thread, n = said.get(th) ?? 0, p = w.player;
+          if (n > (c.matched ? 1 : 0) || th.beads.length < 5 * (n + 1)) return;
+          said.set(th, n + 1);
+          for (const e of w.enemies) halt(e, 3 * on.n());
+          w.emit({ e: 'darn', x: p.x, y: p.y, r: 360 });
+          w.emit({ e: 'darn', x: p.x, y: p.y, r: 230 });
+          w.emit({ e: 'sfx', id: 'hush', x: p.x, y: p.y, power: 0.9 });
+          fire(w, 'counting-sheep');
+        },
+      };
+    },
+  },
+  {
+    // Straight out of the dryer, and through a crowd of lint, on foot. (SETS, BIG, COMFORT)
+    id: 'static-cling', name: 'Static Cling', fabric: 'wool', rarity: 'plain',
+    text: 'Small things you walk into cling to you, and your next lunge strings them.', matched: 'A hit knocks one of them off, and nothing else.',
+    make: (c) => {
+      const on = new Map<Enemy, number>(), more = layers(c), mine = new WeakSet<Bead>();
+      let at = -1;
+      const drop = (e: Enemy): void => {
+        on.delete(e);
+        e.strung = 0;
+        if (e.yank === HELD) e.yank = 0;
+      };
+      return {
+        roomStart: more.on,
+        tick: (w) => {
+          if (at === w.ticks) return;
+          at = w.ticks;
+          const p = w.player;
+          for (const e of [...on.keys()]) if (e.dead || (e.yank && e.yank !== HELD) || p.state === 'dead' || w.cleared) drop(e);
+          // Knocked out of a lunge, or stopped short by something hard: still on her.
+          if (p.state !== 'lunge') for (const e of on.keys()) e.yank = 0;
+          if (p.state === 'free' && !w.cleared) for (const e of w.enemies) {
+            if (!small(e) || !loose(e) || e.emerge > 0 || e.spiky || dist(e.x, e.y, p.x, p.y) > e.r + p.bodyR + 3) continue;
+            on.set(e, Math.atan2(e.y - p.y, e.x - p.x));
+            e.strung = 1;
+            w.dropChalk(e.id);
+            w.emit({ e: 'arc', x: p.x, y: p.y, x2: e.x, y2: e.y });
+            fire(w, 'static-cling', e.x, e.y);
+          }
+          // They shuffle round until everybody has hold of a bit of jumper. The ones who come late hold on to the ones who came early.
+          const all = [...on];
+          all.forEach(([e, a], i) => {
+            for (let j = 0; j < i; j++) if (i % 7 !== j % 7 || Math.floor(i / 7) === Math.floor(j / 7)) {
+              const d = angleDiff(all[j]![1], a);
+              if (Math.abs(d) < 0.85 && Math.floor(i / 7) === Math.floor(j / 7)) a += (d >= 0 ? 1 : -1) * 0.03;
+            }
+            on.set(e, a);
+            const r = 17 + e.r * 0.45 + Math.floor(i / 7) * 20;
+            e.x = p.x + Math.cos(a) * r;
+            e.y = p.y - 3 + Math.sin(a) * r * 0.86;
+            e.kx = e.ky = e.vx = e.vy = 0;
+            e.stun = Math.max(e.stun, 0.12);
+          });
+        },
+        // In the air they hang on for dear life, and nothing she is wearing can be run through.
+        lunge: () => {
+          for (const e of on.keys()) e.yank = HELD;
+        },
+        lungeEnd: (w) => {
+          const th = w.thread, k = th.strokes.length - 1, s = th.strokes[k];
+          if (!on.size || !s) return;
+          let u = strokeLength(s);
+          for (const e of [...on.keys()]) {
+            drop(e);
+            u = Math.max(0, u - e.r * 1.8);
+            const q = along(s, u), b: Bead = { ent: e, how: 'snagged', k, u, hx: q.x, hy: q.y, t: w.t };
+            w.catch(b);
+            mine.add(b);
+            e.stun = Math.max(e.stun, 0.4);
+            w.emit({ e: 'snag', ent: e, x: q.x, y: q.y, n: th.beads.length });
+          }
+          fire(w, 'static-cling');
+        },
+        tally: (w, t) => {
+          // Reinforced, they come with everything they were holding on to.
+          if (more.n() > 1) for (const b of t.thread.beads) if (mine.has(b)) t.chips += b.ent.weight * w.stats.snagWeight * (c.lv - 1 || 0.5);
+        },
+        hurt: (w, h) => {
+          if (!c.matched || h.cancel || !on.size) return;
+          const p = w.player, from = Math.atan2(h.y - p.y, h.x - p.x), [e, a] = [...on].sort((q, z) => Math.abs(angleDiff(q[1], from)) - Math.abs(angleDiff(z[1], from)))[0]!;
+          h.cancel = true;
+          drop(e);
+          e.kx = Math.cos(a) * 620;
+          e.ky = Math.sin(a) * 620;
+          e.x += Math.cos(a) * 14;
+          e.y += Math.sin(a) * 14;
+          e.stun = Math.max(e.stun, 1.2);
+          w.emit({ e: 'twang', x: p.x, y: p.y, r: 60 });
+          fire(w, 'static-cling', e.x, e.y);
+        },
+      };
+    },
+  },
+  {
+    // The thread is humming, they are all coming, and she has got her needles out. (COMFORT, BIG)
     id: 'knit-one', name: 'Knit One, Purl One', fabric: 'wool', rarity: 'plain',
-    text: 'Stand still for 2 seconds with 4 or more on your thread to knit 1 layer of padding, if you have none.', matched: 'Keep going, up to 3.',
+    text: 'Stand still for 2 seconds with 4 or more on your thread to knit 1 layer of padding, up to 3.', matched: 'Each layer you wear adds +0.4 multiplier to pulls.',
     make: (c) => {
       let t = 0, row = 0;
       return {
         tick: (w, dt) => {
-          const p = w.player, cap = (c.matched ? 3 : 1) * c.lv;
-          if (p.state !== 'free' || p.moving || w.cleared || w.thread.beads.length < 4 || p.shield >= cap) {
+          const p = w.player, most = 3 * c.lv;
+          if (p.state !== 'free' || p.moving || w.cleared || w.thread.beads.length < 4 || p.shield >= most) {
             t = row = 0;
             return;
           }
@@ -108,145 +329,68 @@ export const WOOL: PatchDef[] = [
           if (t > row * 0.33 + 0.3) w.emit({ e: 'sfx', id: 'pin_back', x: p.x, y: p.y, power: 0.5 + row++ * 0.09 });
           if (t < 2) return;
           t = row = 0;
-          p.shield = Math.min(cap, p.shield + c.lv);
-          w.emit({ e: 'guard', x: p.x, y: p.y });
-          w.emit({ e: 'darn', x: p.x, y: p.y, r: 46 });
+          warm(w, Math.min(c.lv, most - p.shield));
           fire(w, 'knit-one');
         },
-      };
-    },
-  },
-  // ------------------------------------------------------------------ quiet
-  {
-    id: 'cold-hands', name: 'Cold Hands', fabric: 'wool', rarity: 'plain',
-    text: 'Every pull freezes whatever is near you for 2 seconds.', matched: 'Things caught cold are worth 2 more.',
-    make: (c) => {
-      const R = 190, cold = new Set<number>(), time = keepTime(), on = layers(c);
-      return {
-        roomStart: on.on,
-        tick: time,
-        pull: (w, _c, th) => {
-          // Only the thread in her hand: shadows of old ones have no hands to speak of.
-          if (th !== w.thread) return;
-          const p = w.player, s = 2 * on.n();
-          let n = 0;
-          for (const e of w.enemies) {
-            if (e.dead || e.boss || e.hidden || dist(e.x, e.y, p.x, p.y) > R + e.r) continue;
-            if (halt(e, s)) n++;
-            e.chill = Math.max(e.chill, s);
-          }
-          if (!n) return;
-          w.emit({ e: 'shatter', x: p.x, y: p.y, r: R });
-          fire(w, 'cold-hands');
-        },
-        strung: (_w, b) => {
-          const e = foe(b.ent);
-          if (e && e.chill > 0) cold.add(e.id);
-          else cold.delete(b.ent.id);
-        },
-        tally: (_w, t) => {
-          if (c.matched) for (const b of t.thread.beads) if (cold.has(b.ent.id)) t.chips += 2 * c.lv;
-        },
+        tally: (w, q) => void (c.matched && (q.mult += w.player.shield * 0.4 * c.lv)),
       };
     },
   },
   {
-    id: 'eiderdown', name: 'Eiderdown', fabric: 'wool', rarity: 'plain',
-    text: 'New arrivals land asleep, and stay asleep for 2 seconds.', matched: 'Things caught asleep are worth 1 more.',
+    // Find out about the scissors once, and then walk straight at them. (COMFORT, living dangerously, GROWTH)
+    id: 'hard-wearing', name: 'Hard-Wearing', fabric: 'wool', rarity: 'plain',
+    text: 'Once a kind of thing has hurt you, nothing else of its kind can for the rest of the square.', matched: 'Until morning.',
     make: (c) => {
-      const caught = new Set<number>(), time = keepTime(), on = layers(c);
+      const worn = new Set<string>(), eyes = witness(), hit = struck(), on = layers(c);
+      const over = (e: Ent): boolean => worn.has(e.species) || (c.matched && c.mem[`by ${e.species}`] === 1);
+      let by: Ent | null = null;
       return {
         roomStart: on.on,
+        hurt: (w, h) => {
+          if (h.cancel) return;
+          const e = eyes.whose(w, h.x, h.y);
+          by = e && !foe(e)?.boss ? e : null;
+          if (!by || !over(by)) return;
+          h.cancel = true;
+          fire(w, 'hard-wearing', by.x, by.y);
+          by = null;
+        },
         tick: (w) => {
-          time(w);
-          let n = 0, x = 0, y = 0;
-          for (const e of w.enemies) {
-            if (!e.toss || e.n['tucked']) continue;
-            e.n['tucked'] = 1;
-            if (!doze(w, e, 2 * on.n())) continue;
-            // Sleep does not start to run out until it has landed.
-            e.n['bed']! += e.emerge;
-            n++;
-            x += e.toss.x1;
-            y += e.toss.y1;
-          }
-          if (n) fire(w, 'eiderdown', x / n, y / n);
-        },
-        strung: (w, b) => {
-          const e = foe(b.ent);
-          if (e && asleep(w, e)) caught.add(e.id);
-        },
-        tally: (_w, t) => {
-          if (c.matched) for (const b of t.thread.beads) if (caught.has(b.ent.id)) t.chips += c.lv;
+          eyes.look(w);
+          for (const e of w.enemies) if (over(e)) shrugOff(w, e);
+          if (!hit(w) || !by) return;
+          const e = by, p = w.player;
+          by = null;
+          worn.add(e.species);
+          c.mem[`by ${e.species}`] = 1;
+          // Everybody it applies to is marked, so that she knows whom she need not mind.
+          for (const q of [...w.enemies, ...w.tears]) if (!q.dead && q.species === e.species) w.emit({ e: 'darn', x: q.x, y: q.y, r: q.r + 18 });
+          w.emit({ e: 'sfx', id: 'ui.ok', x: p.x, y: p.y, power: 1.5 });
+          if (on.n() > 1) warm(w, on.n() - 1);
+          fire(w, 'hard-wearing');
         },
       };
     },
   },
   {
-    id: 'nightcap', name: 'Nightcap', fabric: 'wool', rarity: 'plain',
-    text: 'When you are hurt, everything else in the room nods off for 3 seconds.', matched: 'And all your pins come back.',
-    make: (c) => {
-      const hit = struck(), time = keepTime(), on = layers(c);
-      return {
-        roomStart: on.on,
-        tick: (w) => {
-          time(w);
-          const p = w.player;
-          if (!hit(w) || p.state === 'dead') return;
-          for (const e of w.enemies) doze(w, e, 3 * on.n());
-          w.emit({ e: 'darn', x: p.x, y: p.y, r: 380 });
-          fire(w, 'nightcap');
-          if (!c.matched) return;
-          p.charges = w.stats.pins;
-          w.emit({ e: 'charge', n: p.charges });
-        },
-      };
-    },
+    // A good deal of what goes into a tear is perfectly good stuffing. (BIG, COMFORT)
+    id: 'bolster', name: 'Bolster', fabric: 'wool', rarity: 'plain',
+    text: 'Sew 7 or more things into a tear in one pull and 1 stuffing comes back.', matched: 'If you are full, it becomes padding.',
+    make: (c) => ({
+      mend: (w, m) => {
+        const p = w.player;
+        if (m.sewn < 7) return;
+        if (p.hp < w.stats.maxHp) w.dropStuffing(m.tear.x, m.tear.y, c.lv);
+        else if (c.matched) warm(w, c.lv);
+        else return;
+        w.emit({ e: 'darn', x: m.tear.x, y: m.tear.y, r: 70 });
+        fire(w, 'bolster', m.tear.x, m.tear.y);
+      },
+    }),
   },
-  // ------------------------------------------------------------------ slow
+  // ------------------------------------------------------------------ fine
   {
-    id: 'static-cling', name: 'Static Cling', fabric: 'wool', rarity: 'plain',
-    text: 'Walk for 3 seconds and the next thing you go through brings the 2 nearest of its kind with it.', matched: 'The 4 nearest.',
-    make: (c) => {
-      let walked = 0, spit = 0;
-      return {
-        tick: (w, dt) => {
-          const p = w.player;
-          if (walked < 3) {
-            if (p.moving && p.state === 'free') walked += dt;
-            if (walked < 3) return;
-            fire(w, 'static-cling');
-            spit = 0;
-          }
-          // Charged: she crackles until she touches something.
-          spit -= dt;
-          if (spit > 0) return;
-          spit = 1.1;
-          const a = w.rng.angle();
-          w.emit({ e: 'arc', x: p.x + Math.cos(a) * 20, y: p.y + Math.sin(a) * 14, x2: p.x - Math.cos(a) * 20, y2: p.y - Math.sin(a) * 14 });
-        },
-        pierce: (w, q) => {
-          const m = walked < 3 || q.again ? null : materialOf(q.ent), th = w.thread, at = th.beads.find((b) => b.ent === q.ent);
-          if (!m || !at) return;
-          const far = (e: Enemy): number => dist(e.x, e.y, q.ent.x, q.ent.y);
-          const near = w.enemies.filter((e) => e !== q.ent && loose(e) && materialOf(e) === m && far(e) < 280).sort((a, b) => far(a) - far(b)).slice(0, (c.matched ? 4 : 2) * c.lv);
-          if (!near.length) return;
-          walked = 0;
-          for (const e of near) {
-            // They fly across and stick to it.
-            const a = Math.atan2(e.y - q.ent.y, e.x - q.ent.x), r = q.ent.r + e.r * 0.8;
-            w.emit({ e: 'arc', x: q.ent.x, y: q.ent.y, x2: e.x, y2: e.y });
-            w.catch({ ent: e, how: 'snagged', k: at.k, u: at.u, hx: q.ent.x + Math.cos(a) * r, hy: q.ent.y + Math.sin(a) * r, t: w.t });
-            e.toss = null;
-            e.stun = Math.max(e.stun, 0.4);
-            w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
-          }
-          fire(w, 'static-cling', q.ent.x, q.ent.y);
-        },
-      };
-    },
-  },
-  {
+    // Hang on. No, hang on. (BIG, living dangerously)
     id: 'airing-cupboard', name: 'Airing Cupboard', fabric: 'wool', rarity: 'fine',
     text: 'Whatever has hung on your thread for 3 seconds is worth double.', matched: '2 seconds is enough.',
     make: (c) => {
@@ -268,18 +412,44 @@ export const WOOL: PatchDef[] = [
     },
   },
   {
+    // Knocked out of her hand, and still up her sleeve. (DROPPED THREAD, BIG, living dangerously)
+    id: 'mitten-string', name: 'Mittens on a String', fabric: 'wool', rarity: 'fine',
+    text: 'A thread knocked out of your hand can still be pulled from wherever you are, for twice as much.', matched: 'Left alone, it pulls itself.',
+    make: (c) => {
+      let floor: Thread | null = null;
+      return {
+        tick: (w, dt) => {
+          const f = w.fallen, p = w.player;
+          // Pull was pressed this very tick; or nobody pressed anything and this is the last tick it has.
+          if (!f || !f.th.beads.length || w.cleared || p.state === 'dead' || !(p.pullT === 0 || (c.matched && f.t <= dt))) return;
+          w.fallen = null;
+          floor = f.th;
+          w.emit({ e: 'twang', x: f.x, y: f.y, r: 70 });
+          w.emit({ e: 'spill', x: p.x, y: p.y, x2: f.x, y2: f.y });
+          fire(w, 'mitten-string', f.x, f.y);
+          w.pullThread(f.th);
+          floor = null;
+        },
+        tally: (_w, t) => void (t.thread === floor && (t.final *= 1 + c.lv)),
+      };
+    },
+  },
+  {
+    // Draw the ring first and the crowd second, and do your sewing from indoors. (LOOPS, COMFORT)
     id: 'blanket-fort', name: 'Blanket Fort', fabric: 'wool', rarity: 'fine',
     text: 'Stand inside a loop of your own thread and a hit undoes the loop instead of you.', matched: 'And whatever did it is caught.',
     make: (c) => {
-      const worn = new WeakMap<Loop, number>(), on = layers(c), round = (w: World): Loop | undefined => w.thread.loops.find((l) => pointInPolygon(w.player.x, w.player.y, l.poly));
+      const worn = new WeakMap<Loop, number>(), on = layers(c), eyes = witness(), round = (w: World): Loop | undefined => w.thread.loops.find((l) => pointInPolygon(w.player.x, w.player.y, l.poly));
       let home = false, bell = 0;
       return {
         roomStart: on.on,
         tick: (w) => {
+          eyes.look(w);
           const p = w.player, now = p.state === 'free' && round(w) !== undefined;
           if (now && !home && w.t > bell) {
             bell = w.t + 1;
             w.emit({ e: 'darn', x: p.x, y: p.y, r: 38 });
+            fire(w, 'blanket-fort');
           }
           home = now;
         },
@@ -291,82 +461,41 @@ export const WOOL: PatchDef[] = [
           if (n >= on.n()) th.loops = th.loops.filter((q) => q !== l);
           w.emit({ e: 'twang', x: p.x, y: p.y, r: 90 });
           fire(w, 'blanket-fort');
-          if (!c.matched) return;
-          const far = (e: Enemy): number => dist(e.x, e.y, h.x, h.y);
-          const e = w.enemies.filter((q) => loose(q) && dist(q.x, q.y, p.x, p.y) < 130 + q.r).sort((a, b) => far(a) - far(b))[0];
-          if (!e) return;
+          const e = c.matched ? foe(eyes.whose(w, h.x, h.y)) : null;
+          if (!e || !loose(e)) return;
           w.catch({ ent: e, how: 'ringed', k: th.strokes.length - 1, u: th.drawn, hx: e.x, hy: e.y, t: w.t });
+          e.toss = null;
           e.stun = Math.max(e.stun, 0.6);
+          w.emit({ e: 'arc', x: p.x, y: p.y, x2: e.x, y2: e.y });
           w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length });
         },
       };
     },
   },
-  // ------------------------------------------------------------------ clumsy
   {
-    id: 'much-mended', name: 'Much Mended', fabric: 'wool', rarity: 'plain',
-    text: 'Every stuffing knocked out of you tonight adds +0.1 multiplier to your pulls until morning.', matched: '+0.2.',
+    // Nobody ever threw out a jumper for having been mended. (GROWTH, DROPPED THREAD)
+    id: 'visible-mending', name: 'Visible Mending', fabric: 'wool', rarity: 'fine',
+    text: 'Every dropped thread you pick back up adds +0.1 multiplier to your pulls until morning.', matched: '+0.2 each.',
     make: (c) => {
-      let hp = -1;
+      let at = -1;
       return {
-        tick: (w) => {
-          const p = w.player;
-          if (hp >= 0 && p.hp < hp && p.state !== 'dead') {
-            c.mem['lost'] = (c.mem['lost'] ?? 0) + hp - p.hp;
-            w.emit({ e: 'darn', x: p.x, y: p.y, r: 46 });
-            fire(w, 'much-mended');
-          }
-          hp = p.hp;
-        },
-        tally: (_w, t) => void (t.mult += (c.mem['lost'] ?? 0) * (c.matched ? 0.2 : 0.1) * c.lv),
-      };
-    },
-  },
-  {
-    id: 'mitten-string', name: 'Mittens on a String', fabric: 'wool', rarity: 'fine',
-    text: 'A thread knocked out of your hand can still be pulled from wherever you are, for half as much again.', matched: 'Left alone, it pulls itself.',
-    make: (c) => {
-      let floor: Thread | null = null;
-      return {
-        tick: (w, dt) => {
-          const f = w.fallen, p = w.player;
-          // Pull was pressed this very tick; or nobody pressed anything and this is the last tick it has.
-          if (!f || !f.th.beads.length || w.cleared || p.state === 'dead' || !(p.pullT === 0 || (c.matched && f.t <= dt))) return;
-          w.fallen = null;
-          floor = f.th;
-          w.emit({ e: 'twang', x: f.x, y: f.y, r: 70 });
-          fire(w, 'mitten-string', f.x, f.y);
-          w.pullThread(f.th);
-          floor = null;
-        },
-        tally: (_w, t) => void (t.thread === floor && (t.final *= 1 + 0.5 * c.lv)),
-      };
-    },
-  },
-  {
-    id: 'dropped-stitch', name: 'Dropped Stitch', fabric: 'wool', rarity: 'fine',
-    text: 'Pick up a thread you dropped and its pull is worth double.', matched: 'Treble.',
-    make: (c) => {
-      const on = layers(c);
-      let held: Thread | null = null, last: Tally | null = null;
-      return {
-        roomStart: on.on,
         regrab: (w) => {
-          held = w.thread;
-          fire(w, 'dropped-stitch');
+          if (at === w.ticks) return;
+          at = w.ticks;
+          const p = w.player;
+          c.mem['n'] = (c.mem['n'] ?? 0) + 1;
+          w.emit({ e: 'notion', x: p.x, y: p.y });
+          w.emit({ e: 'sfx', id: 'matched', x: p.x, y: p.y, power: 0.8 });
+          fire(w, 'visible-mending');
         },
-        tally: (_w, t) => {
-          // Once a count, or two layers would square it.
-          if (t.thread !== held || t === last) return;
-          last = t;
-          t.final *= 1 + (c.matched ? 2 : 1) * on.n();
-        },
+        tally: (_w, t) => void (t.mult += (c.mem['n'] ?? 0) * (c.matched ? 0.2 : 0.1) * c.lv),
       };
     },
   },
   {
+    // One stuffing left and never empty-handed. It is the moment after a pull that wants watching. (living dangerously, DROPPED THREAD)
     id: 'thermal-vest', name: 'Thermal Vest', fabric: 'wool', rarity: 'fine',
-    text: 'A hit that would finish you takes your thread instead, if 3 or more things are on it.', matched: 'Even 1 will do.',
+    text: 'While 3 or more things are on your thread, no hit can finish you.', matched: '1 is enough.',
     make: (c) => {
       const on = layers(c);
       return {
@@ -374,20 +503,21 @@ export const WOOL: PatchDef[] = [
         hurt: (w, h) => {
           const p = w.player;
           if (h.cancel || p.hp + p.shield > h.amount || w.thread.beads.length < (c.matched ? 1 : 3 / on.n())) return;
-          h.amount = 0;
-          h.keepThread = false;
+          h.amount = Math.max(0, p.hp + p.shield - 1);
           w.emit({ e: 'twang', x: p.x, y: p.y, r: 110 });
+          w.emit({ e: 'sfx', id: 'low', x: p.x, y: p.y, power: 1.2 });
           fire(w, 'thermal-vest');
         },
       };
     },
   },
   {
+    // Big pockets, badly sewn. (BUTTONS, COMFORT)
     id: 'duffel-coat', name: 'Duffel Coat', fabric: 'wool', rarity: 'fine',
-    text: 'A hit knocks 10 buttons off you instead of 1 stuffing, and 10 more every time after that.', matched: 'Only 5 more every time.',
+    text: 'If you have 30 buttons, a hit sends them flying instead of 1 stuffing. Grab what you can.', matched: 'It only takes 15.',
     make: (c) => {
-      const hit = struck(), on = layers(c), price = (): number => Math.ceil((10 + (c.mem['paid'] ?? 0) * (c.matched ? 5 : 10)) / on.n());
-      let owed = 0;
+      const hit = struck(), on = layers(c), price = (): number => Math.ceil((c.matched ? 15 : 30) / on.n());
+      let owed = 0, flung: { k: Pickup; end: number }[] = [];
       return {
         roomStart: on.on,
         hurt: (w, h) => {
@@ -395,19 +525,29 @@ export const WOOL: PatchDef[] = [
           h.amount -= 1;
           owed = price();
         },
-        // Paid once the hit is known to have landed.
         tick: (w) => {
-          const p = w.player, n = owed;
+          const p = w.player;
+          // What is not picked up rolls under something. When the square is done there is time to look.
+          if (w.cleared) flung = [];
+          flung = flung.filter((q) => {
+            if (q.end - w.t < 0.2) q.k.t = Math.max(0, q.end - w.t) * 0.8;
+            if (w.t >= q.end) q.k.dead = true;
+            return !q.k.dead;
+          });
+          // Paid once the hit is known to have landed.
+          let n = owed;
           owed = 0;
           if (!hit(w) || !n) return;
-          c.mem['paid'] = (c.mem['paid'] ?? 0) + 1;
           w.n['buttons'] = (w.n['buttons'] ?? 0) - n;
-          // A few of them only roll into a corner.
-          for (let i = Math.min(8, Math.floor(n / 5)); i > 0; i--) {
-            const a = w.rng.range(0, TAU), s = w.rng.range(280, 620);
-            w.pickups.push({ id: w.id(), kind: 'button', x: p.x, y: p.y, px: p.x, py: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, value: 1, seed: w.rng.next(), dead: false });
+          for (let i = 0; n > 0; i++) {
+            const v = n > 20 && i % 4 === 3 ? 5 : 1, a = i * 2.4 + w.rng.spread(0.3), s = w.rng.range(480, 1150);
+            n -= v;
+            const k: Pickup = { id: w.id(), kind: 'button', x: p.x, y: p.y, px: p.x, py: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, value: v, seed: w.rng.next(), dead: false };
+            w.pickups.push(k);
+            flung.push({ k, end: w.t + 3.5 + w.rng.next() });
           }
-          w.emit({ e: 'sfx', id: 'button5', x: p.x, y: p.y, power: 1.2 });
+          w.emit({ e: 'sfx', id: 'button5', x: p.x, y: p.y, power: 1.3 });
+          w.emit({ e: 'notion', x: p.x, y: p.y });
           fire(w, 'duffel-coat');
         },
       };

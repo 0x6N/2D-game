@@ -131,22 +131,23 @@ const mitten = (e: Emb, x: number, y: number): void => {
 
 export const KITCHEN_FLOOR: FloorPalette = {
   ground: [
+    // Nothing paler than a tea towel that has been used: white chalk has to show on all of it.
     // the good tea towel
-    { color: 0xd8cdb2, print: Print.Gingham, color2: 0x86a5bd, scale: 30 },
+    { color: 0xc6b793, print: Print.Gingham, color2: 0x6c93b6, scale: 30 },
     // lino, laid in the year of the flood
-    { color: 0xa6b698, weave: Weave.Felt, print: Print.Checks, color2: 0xcfc8ab, scale: 40 },
+    { color: 0x8aa383, weave: Weave.Felt, print: Print.Checks, color2: 0xb7b08a, scale: 40 },
     // glass-cloth stripe
-    { color: 0xd6ccb4, print: Print.Stripes, color2: 0xcac0a6, color3: 0x6d90b2, scale: 54 },
+    { color: 0xc4b691, print: Print.Stripes, color2: 0xb7a984, color3: 0x567fa9, scale: 54 },
     // oilcloth with a sprig on it
-    { color: 0xd3b875, weave: Weave.Leather, print: Print.Florets, color2: 0x6f92b0, color3: 0xefe4c4, scale: 36 },
+    { color: 0xc9a456, weave: Weave.Leather, print: Print.Florets, color2: 0x5c84a6, color3: 0xe8dab0, scale: 36 },
     // washed so often it has forgotten what colour it was
-    { color: 0x94b0b1 },
+    { color: 0x7c9ea4 },
   ],
   accent: [
-    { color: 0x6f94ad, print: Print.Dots, color2: 0xd8ddd2, scale: 15 },
-    { color: 0xcfa755, print: Print.Gingham, color2: 0xe6d29c, scale: 16 },
-    { color: 0xc9ad97, print: Print.Stripes, color2: 0xdcc9b4, color3: 0xa3826e, scale: 18 },
-    { color: 0x86a184, print: Print.Plaid, color2: 0xb3c3a6, color3: 0xdcc88f, scale: 22 },
+    { color: 0x5a84a4, print: Print.Dots, color2: 0xccd3c6, scale: 15 },
+    { color: 0xc3933c, print: Print.Gingham, color2: 0xdabd7a, scale: 16 },
+    { color: 0xb8937a, print: Print.Stripes, color2: 0xcab49a, color3: 0x8d6a56, scale: 18 },
+    { color: 0x728e70, print: Print.Plaid, color2: 0xa1b390, color3: 0xcbb372, scale: 22 },
   ],
   binding: { color: 0x44648a, weave: Weave.Silk },
   quilting: 0xfaf5e8,

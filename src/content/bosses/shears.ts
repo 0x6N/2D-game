@@ -28,11 +28,13 @@ const REACH = 96, POINT = 74;
 /** How much of the bar is left when they unscrew, when they start answering in contrary motion, and when they stop talking. */
 const PART = 0.74, CONTRARY = 0.52, HUSH = 0.28;
 /** What sewing up one of its cuts takes off it. */
-const MEND = 0.03;
+const MEND = 0.024;
 /** How many cuts may lie open before the cloth closes over the oldest by itself: with the pair, and with the two of them. */
 const OPEN = 4, OPEN2 = 6;
-/** How wide a cut is: the pair of them running open, one blade, and the last act, when there is all the time in the world. */
-const WIDE = 78, SLIM = 62, GRAND = 82;
+/** How wide a cut is: the pair of them, running open; the first blade, which only scores the line, and the second, which opens it; and the last act, when there is all the time in the world. */
+const WIDE = 78, SCORE = 48, BROAD = 84, GRAND = 82;
+/** Nobody can keep that up. After so many phrases they start having to stop for breath, longer each time. */
+const PUFF = 9;
 /** The band plays this one at 168. So do they. */
 const BEAT = 60 / 168;
 
@@ -161,9 +163,9 @@ const closeOld = (w: World, s: Act, cap: number): void => {
   for (let i = 0; i < live.length - cap; i++) if (cap <= 0 || w.thread.lacedOf(live[i]!) === 0) live[i]!.dead = true;
 };
 
-const openSeam = (w: World, s: Act, x0: number, y0: number, x1: number, y1: number, most: number, cap: number): Tear => {
+const openSeam = (w: World, s: Act, x0: number, y0: number, x1: number, y1: number, most: number, cap: number, k = 1): Tear => {
   const n = clamp(Math.floor((dist(x0, y0, x1, y1) - 30) / EYELET_GAP), 2, most);
-  const t = w.addTear({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, ang: Math.atan2(y1 - y0, x1 - x0), eyelets: n, strain: Math.round(strainAt(s.d) * (0.05 + 0.018 * n)), opensAt: 0.01, cap: 0 });
+  const t = w.addTear({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, ang: Math.atan2(y1 - y0, x1 - x0), eyelets: n, strain: Math.round(strainAt(s.d) * (0.05 + 0.018 * n) * k), opensAt: 0.01, cap: 0 });
   s.seams.push(t);
   closeOld(w, s, cap);
   return t;
@@ -222,10 +224,13 @@ const caught = (w: World, s: Act, e: Enemy, px: number, py: number, tx: number, 
 
 // ------------------------------------------------------------------ cutting
 
-/** Scissors go for thread. Failing that, or for a change, for whoever is holding it. */
+/**
+ * Scissors go for thread; failing that, or for a change, for whoever is holding it. If they can have the thread somewhere that
+ * the line runs on through her as well, that is where they will have it. So it matters where you stand, against your own work.
+ */
 const quarry = (w: World, e: Enemy, her = false): { x: number; y: number } => {
-  const th = w.thread, p = w.player, n = her ? 0 : th.strokes.length - (th.drawing ? 1 : 0);
-  let best = 0.6, bx = p.x + p.vx * 0.22, by = p.y + p.vy * 0.22;
+  const th = w.thread, p = w.player, n = her ? 0 : th.strokes.length - (th.drawing ? 1 : 0), px = p.x + p.vx * 0.22, py = p.y + p.vy * 0.22;
+  let best = 0.6, bx = px, by = py;
   for (let k = 0; k < n; k++) {
     const q = th.strokes[k]!, mx = (q.x0 + q.x1) / 2, my = (q.y0 + q.y1) / 2;
     if (dist(mx, my, e.x, e.y) < 70) continue;
@@ -234,8 +239,13 @@ const quarry = (w: World, e: Enemy, her = false): { x: number; y: number } => {
     for (const l of th.laces) if (l.k === k) v += 0.7;
     // It wants to go across, not along.
     v *= Math.abs(Math.sin(angleDiff(Math.atan2(q.y1 - q.y0, q.x1 - q.x0), Math.atan2(my - e.y, mx - e.x))));
-    if (v > best) {
-      best = v;
+    if (v <= best) continue;
+    best = v;
+    const dx = px - e.x, dy = py - e.y, a = (q.x0 - e.x) * dy - (q.y0 - e.y) * dx, b = (q.x1 - q.x0) * dy - (q.y1 - q.y0) * dx, u = Math.abs(b) > 1 ? clamp(-a / b, 0.16, 0.84) : 0.5;
+    bx = lerp(q.x0, q.x1, u);
+    by = lerp(q.y0, q.y1, u);
+    // She is the other side of it. Never mind her.
+    if ((bx - e.x) * dx + (by - e.y) * dy < 0) {
       bx = mx;
       by = my;
     }
@@ -536,13 +546,15 @@ export const shears: EnemyDef = {
     if (!e.n['met']) {
       e.n['met'] = 1;
       e.setAnim('wake');
-      yield* rest(e, 1.5);
+      yield* rest(e, 0.86);
+      sfx(w, 'snip', e, 0.8);
+      yield* rest(e, 0.64);
       yield* browse(e, w);
     }
     while (true) {
       const n = (e.n['go'] = (e.n['go'] ?? -1) + 1);
       e.setAnim('stand');
-      yield* rest(e, 0.4);
+      yield* rest(e, 0.3 + clamp((n - 6) * 0.3, 0, 1.5));
       yield* stalk(e, w, 225, n ? 3 : 0);
       if (n % 2 === 0) {
         // There, and back. And, once it has lost its temper, there.
@@ -551,7 +563,7 @@ export const shears: EnemyDef = {
           e.setAnim('shut');
           yield* rest(e, 0.11);
         }
-        yield* rest(e, 0.8);
+        yield* rest(e, 0.6);
       } else if (w.toPlayer(e).d < 185) yield* compass(e, w);
       else yield* snips(e, w, 3);
     }
@@ -646,8 +658,8 @@ function* first(e: Enemy, w: World): Brain {
   yield* rest(e, e.n['woke'] ? 0.5 : 1);
   e.n['woke'] = 1;
   while (true) {
-    // The first time through it is short, and slow enough to follow.
-    const once = s.phrase === 0, fierce = !once && s.hp < s.max * CONTRARY, flip = fierce && s.phrase % 2 === 1, n = once ? 2 : fierce ? 6 : 5;
+    // The first time through it is short, and slow enough to follow. After that every other phrase is answered alongside; and later on, in the mirror.
+    const once = s.phrase === 0, fierce = !once && s.hp < s.max * CONTRARY, odd = s.phrase % 2 === 1, flip = fierce && odd, aside = !once && !odd, n = once ? 2 : fierce ? 6 : 5;
     s.phrase++;
     s.beat = once ? BEAT * 1.5 : BEAT;
     if (flip) {
@@ -670,12 +682,12 @@ function* first(e: Enemy, w: World): Brain {
         c = { x1: e.x + Math.cos(a) * L, y1: e.y + Math.sin(a) * L, L };
       }
       const m = flip ? -1 : 1, x0 = e.x, y0 = e.y;
-      s.notes.push({ kind: spin ? 'spin' : 'cut', x0: x0 * m, y0, x1: c.x1 * m, y1: c.y1, at: w.t, last, opens: i % 2 === 0 || last, aside: fierce && !flip && !last });
+      s.notes.push({ kind: spin ? 'spin' : 'cut', x0: x0 * m, y0, x1: c.x1 * m, y1: c.y1, at: w.t, last, opens: i % 2 === 0 || last, aside: aside && !last });
       if (spin) {
         yield* pirouette(e, w, x0, y0);
         continue;
       }
-      const ok = yield* cutAlong(e, w, { x0, y0, x1: c.x1, y1: c.y1, w: SLIM, warn: s.beat * 1.4, time: s.beat * 0.6, reach: POINT });
+      const ok = yield* cutAlong(e, w, { x0, y0, x1: c.x1, y1: c.y1, w: SCORE, warn: s.beat * 1.4, time: s.beat * 0.6, reach: POINT });
       if (!ok) {
         // The other one has already been told about this line, and will be along.
         daze(w, s, e, 1, 'jam');
@@ -684,7 +696,7 @@ function* first(e: Enemy, w: World): Brain {
       w.hazard({ kind: 'shears.score', x: x0, y: y0, x2: c.x1, y2: c.y1, dur: 2.4, dmg: 0, r: 0 });
     }
     e.setAnim('stand');
-    yield* rest(e, s.beat * 2);
+    yield* rest(e, s.beat * 1.5 + clamp((s.phrase - PUFF) * 0.22, 0, 2.2));
   }
 }
 
@@ -724,7 +736,7 @@ function* echo(e: Enemy, w: World): Brain {
     }
     if (q.aside) sidestep(w, q);
     const ok = yield* cutAlong(e, w, {
-      x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1, w: SLIM, warn: s.beat * 1.4, time: s.beat * 0.6, reach: POINT, short: q.last ? 50 : 0,
+      x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1, w: BROAD, warn: s.beat * 1.4, time: s.beat * 0.6, reach: POINT, short: q.last ? 50 : 0,
       passing: () => {
         if (!q.opens) return;
         const o = openSeam(w, s, lerp(q.x0, q.x1, 0.1), lerp(q.y0, q.y1, 0.1), q.x1, q.y1, 6, OPEN2);
@@ -800,10 +812,24 @@ function* unscrew(e: Enemy, w: World): Brain {
 /** Has this thread been through the hole in each of them? */
 const threaded = (th: Thread, s: Act): boolean => s.lead !== null && s.second !== null && th.touched.has(s.lead.id) && th.touched.has(s.second.id);
 
+/** Knocked together where they stand, more or less. */
+const draw = (w: World, s: Act, a: Enemy, b: Enemy): void => {
+  const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+  for (const e of [a, b]) {
+    rub(w, s, e);
+    e.stun = 0;
+    e.brain = drawn(e, w, x, y);
+  }
+};
 /** One thread through both holes, and pulled: that is all a screw ever did. */
 const hookPull = (w: World, s: Act, c: Cinch, th: Thread): void => {
   const a = s.lead, b = s.second, at = c.anchor.ent;
-  if (!a || !b || a.dead || b.dead || !at || s.ph !== 1 || !threaded(th, s) || !(at === a || at === b || at === s.screw)) return;
+  if (!a || !b || a.dead || b.dead || a.yank || b.yank || s.ph !== 1 || !threaded(th, s)) return;
+  if (at !== a && at !== b && (at === null || at !== s.screw)) {
+    // It ends somewhere else. It still goes through the pair of them on the way.
+    if (a.anim !== 'stuck') draw(w, s, a, b);
+    return;
+  }
   let last = c.flights.reduce((m, f) => Math.max(m, f.at), 0);
   for (const e of [a, b]) {
     if (e === at) continue;
@@ -827,11 +853,7 @@ const hookTick = (w: World, s: Act): void => {
   const [a, b] = [s.lead!, s.second!];
   if (a.dead || b.dead || a.yank || b.yank || a.anim === 'stuck') return;
   sfx(w, 'taut', w.player, 0.7);
-  for (const e of [a, b]) {
-    rub(w, s, e);
-    e.stun = 0;
-    e.brain = drawn(e, w, (a.x + b.x) / 2, (a.y + b.y) / 2);
-  }
+  draw(w, s, a, b);
 };
 
 /** The thread runs from the place that was mended to whoever cut it. */
@@ -885,6 +907,8 @@ export const HALF: readonly (readonly [x0: number, y0: number, x1: number, y1: n
 export const SEAMS: readonly number[] = HALF.flatMap((q, i) => (q[4] ? [i] : [])), FRONT = HALF.length - 1;
 /** One cut every this many seconds, and the chalk for it is down this long before. */
 const PACE = 1.36, AHEAD = 1.7, STROKE = 0.84;
+/** Cut on purpose, these take more closing than the ones they made in a temper. */
+const FIRM = 2.2;
 
 /** On the fold: whatever is done on this side is done on that side too. It was always going to work both ways. */
 const folded = (w: World, s: Act, t: Tear): void => {
@@ -993,7 +1017,7 @@ function* tailor(e: Enemy, w: World): Brain {
           const f = s.coat.find((o) => o.i === i);
           for (const [n, m] of [1, -1].entries()) {
             if (!f) break;
-            const o = (f.t[n] ??= openSeam(w, s, q[0] * m, q[1], q[2] * m, q[3], q[4], 99));
+            const o = (f.t[n] ??= openSeam(w, s, q[0] * m, q[1], q[2] * m, q[3], q[4], 99, FIRM));
             if (s.slack) o.strain = Math.max(1, o.strain - s.slack);
             for (let h = 0; h < (round ? 1 : 2); h++) clipping(w, o.x, o.y, o.ang + (m * Math.PI) / 2 + (h - 0.5) * 0.9, 74, h);
           }
@@ -1038,6 +1062,7 @@ function* rejoin(w: World, s: Act): Generator<void, void, void> {
   s.hushed = true;
   // For whoever is playing the band.
   w.n['hush'] = 1;
+  sfx(w, 'hush', { x: 0, y: 0 });
   // A clean piece of cloth.
   closeOld(w, s, 0);
   for (const h of s.darns) h.dur = Math.min(h.dur, h.t + 1);
@@ -1252,7 +1277,7 @@ export const SHEARS: BossDef | null = {
   setup: (w, d) => {
     const s = act(w), e = w.spawn('shears', 0, -110);
     s.d = d;
-    s.max = s.hp = e.maxHp = e.hp = Math.round(strainAt(d) * 38);
+    s.max = s.hp = e.maxHp = e.hp = Math.round(strainAt(d) * 64);
     s.whole = e;
     w.hooks.push(hooks(s));
     w.boss = { name: 'Then go', hp: s.hp, max: s.max, phase: 0 };

@@ -19,9 +19,9 @@ BPM = 112
 BARS = 22
 KEY = 'Dm'
 METER = 4
-LUFS = -19.0
+LUFS = -22.0
 
-CH = [(1, 'D F A B', 'D'), (3, 'C E G A', 'C'), (5, 'G B D F', 'B'), (6, 'A C E', 'A'), (7, 'Bb D F A', 'Bb'), (8, 'A C# E G', 'A'),
+CH = [(1, 'D F A B', 'D'), (3, 'C E G A', 'C'), (5, 'G B D F', 'B'), (6, 'A C E', 'A'), (7, 'Bb D E A', 'Bb'), (8, 'A C# E G', 'A'),
       (9, 'D F A C', 'D'), (10, 'G B D F', 'G'), (11, 'C E G B', 'C'), (12, 'F A C E', 'F'), (13, 'B D F A', 'B'), (14, 'E G# B D', 'E'), (15, 'A C E G', 'A'), (16, 'A C# E G', 'A'),
       (17, 'D F A B', 'D'), (18, 'C E G A', 'C'), (19, 'G B D F', 'B'), (20, 'A C E', 'A'), (21, 'G Bb D E', 'Bb'), (22, 'A C# E G', 'A')]
 pc = lambda s: n(s + '4') % 12

@@ -118,16 +118,24 @@ export const COTTON_ICONS: Record<string, Icon> = {
     p.bead(-17, 2.6, 2.1, 0xffffff).bead(-11.6, 2.6, 2.1, 0xffffff);
     p.line(S.curve(S.pts(-17, -2, -20, -7, -23, -8)), INK, 1.7).line(S.curve(S.pts(-12.5, -2.5, -13, -8, -15.5, -11)), INK, 1.7);
   }),
-  // Round and round. This is where it comes from.
-  'tumble-dryer': icon((p) => {
-    const box = S.rect(-19, -22, 38, 44, 5), door = S.ellipse(0, 5, 14, 14), glass = S.ellipse(0, 5, 10.6, 10.6);
-    p.under(box).body(box, IVORY, 6);
-    p.line(S.pts(-17, -12.6, 17, -12.6), SHADE, 1.6);
-    p.button(-12, -17, 3, HONEY, 2, null).line(S.pts(-4, -17.2, 13, -17.2), DEEP, 2.6);
-    p.satin(door, (_x, y, r) => shade(DUCK, r * 0.08 - y * 0.001), 0.5, 1.8);
-    p.satin(glass, 0x2f3d52, 0.2, 1.8);
-    p.fluff(-2.6, 8, 5.4, 0.4).fluff(5, 1, 3.4);
-    p.line(S.arc(0, 5, 9, 9, 3.5, 4.5), 0xffffff, 1.5, 0);
+  // Mind your eyes.
+  'carpet-beater': icon((p) => {
+    const T = (q: S.Shape): S.Shape => S.xf(q, { rot: 0.7, x: 3, y: 2 });
+    // One length of cane in a trefoil: six arcs, under and over by turns.
+    const arc = (k: number): S.Shape => {
+      const out: number[] = [];
+      for (let i = -1; i <= 13; i++) {
+        const t = ((k + i / 12) * Math.PI) / 3;
+        out.push((Math.sin(t) + 2 * Math.sin(2 * t)) * 5, (Math.cos(t) - 2 * Math.cos(2 * t)) * 5 - 9);
+      }
+      return out;
+    };
+    p.cord(T(S.pts(0, 0, 0, 28)), 4.6, WOOD, 3);
+    for (const k of [0, 2, 4]) p.cord(T(arc(k)), 3.5, HONEY, 2.8);
+    for (const k of [1, 3, 5]) p.cord(T(arc(k)), 3.5, HONEY, 2.8);
+    for (const y of [2.6, 5.8, 9]) p.line(T(S.pts(-2.8, y + 0.7, 2.8, y - 0.7)), IVORY, 1.8, 0);
+    p.fluff(-15.6, -11.4, 6.2, 0.4);
+    p.bead(-7.4, -19.6, 1.4, 0xe9e2f0).bead(-19.6, -1.4, 1.3, 0xe9e2f0).bead(-13.4, 2.4, 1, 0xe9e2f0);
   }),
   // The long hand is a needle, and threaded.
   'stitch-in-time': icon((p) => {
@@ -186,26 +194,27 @@ export const COTTON_ICONS: Record<string, Icon> = {
     p.e.run(p.at(S.pts(-13.5, 3.5, -13.5, 10.5, 0, 19, 13.5, 10.5, 13.5, 3.5)), IVORY, { w: 1.7, len: 4.4, gap: 2.8, shadow: 0.2 });
     p.line(S.pts(-15, -3, 15, -3), IVORY, 1.5, 0);
   }),
-  // Goes everywhere with you, and catches on every door handle.
-  'dressing-gown-cord': icon((p) => {
-    const gown = S.pts(-6, -22, 6, -22, 11, -18.6, 13.6, -4, 16, 22, -16, 22, -13.6, -4, -11, -18.6), arm = S.blob(S.pts(9, -19.6, 14.4, -17.4, 21, -2, 21.6, 6, 15.4, 7.4, 11, -3), 3), cuff = S.pts(14.2, 2.6, 22, 1, 23, 7, 15, 9);
-    p.under(arm).under(S.mirrorX(arm)).under(gown).under(cuff, 1.6).under(S.mirrorX(cuff), 1.6);
-    p.body(arm, DEEP, 4).body(S.mirrorX(arm), DEEP, 4).body(gown, DEEP, 6);
-    p.body(cuff, IVORY, 2).body(S.mirrorX(cuff), IVORY, 2);
-    // A shawl collar, one side over the other.
-    p.under(S.pts(6, -22.4, 1.6, -22.4, -4, 2, 1, 2), 0.9).body(S.blob(S.pts(7.4, -22, 2, -22.6, -1.4, -10, -4, 2, 1.6, 2, 5.4, -8), 4), IVORY, 2.5);
-    p.under(S.blob(S.pts(-7.4, -22, -2, -22.6, 1.4, -10, 4.4, 2, -1.2, 2, -5, -8), 4), 0.9).body(S.blob(S.pts(-7.4, -22, -2, -22.6, 1.4, -10, 4.4, 2, -1.2, 2, -5, -8), 4), IVORY, 2.5);
-    p.line(S.pts(1.8, 6, 2.2, 21), INK, 1.5, 0);
-    p.cord(S.pts(-13, 3.6, 13, 3.6), 5, HONEY, 2.8);
-    const end = (pts: S.Shape, x: number, y: number): void => {
-      p.cord(pts, 3.8, HONEY, 2.8);
-      for (let i = -2; i <= 2; i++) p.line(S.pts(x, y, x + i * 1.8, y + 6.6), INK, 3.4, 0.2);
-      for (let i = -2; i <= 2; i++) p.line(S.pts(x, y, x + i * 1.7, y + 6.2), i % 2 ? HONEY : 0xf9dc9c, 2, 0);
-      p.bead(x, y, 2.8, 0xf6cf78);
+  // Nobody has been up there since the spring.
+  cobwebs: icon((p) => {
+    const n = 7, spin = -1.42, at = (i: number, r: number): [number, number] => [Math.cos(spin + (i / n) * Math.PI * 2) * r, Math.sin(spin + (i / n) * Math.PI * 2) * r];
+    const ring = (r: number): S.Shape => {
+      const out: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const [x0, y0] = at(i, r), [x1, y1] = at(i + 1, r);
+        // Each strand sags in toward the middle.
+        for (let j = 0; j < 6; j++) {
+          const u = j / 6, k = 1 - Math.sin(u * Math.PI) * 0.15;
+          out.push((x0 + (x1 - x0) * u) * k, (y0 + (y1 - y0) * u) * k);
+        }
+      }
+      return [...out, out[0]!, out[1]!];
     };
-    end(S.curve(S.pts(-1, 4, -5, 8, -6.4, 13.4)), -6.4, 14);
-    end(S.curve(S.pts(0, 4, 4.4, 7.4, 6.4, 11)), 6.6, 11.6);
-    p.bead(-0.4, 4, 4.4, HONEY);
+    for (const pass of [0, 1]) {
+      for (let i = 0; i < n; i++) p.line(S.pts(0, 0, ...at(i, 23.4)), pass ? IVORY : INK, pass ? 1.9 : 4.4, pass ? 0.1 : 0.3);
+      for (const r of [7.4, 13.6, 20]) p.line(ring(r), pass ? IVORY : INK, pass ? 1.7 : 4, pass ? 0.1 : 0.3);
+    }
+    p.fluff(7.6, 7.4, 6.6, -0.4);
+    p.bead(-9.4, -13, 1.2, 0xffffff).bead(11.6, -9.6, 1, 0xffffff);
   }),
   // For their own safety.
   playpen: icon((p) => {
@@ -231,19 +240,22 @@ export const COTTON_ICONS: Record<string, Icon> = {
     }
     p.fluff(-1.6, 8.6, 9.6);
   }),
-  // Bought with a thumb's width at the toe, and something has got on with it.
-  'room-to-grow': icon((p) => {
-    const shoe = S.blob(S.pts(-19, -5, -14, -6.6, -10, 2, 0, 3.4, 5, -1.6, 13, 0.6, 21, 6, 22, 14, 0, 15, -20, 14, -21.4, 5), 5), sole = S.rect(-22, 13, 45, 6.6, 3), in_ = S.ellipse(-6.4, -0.6, 9.6, 4.4, 0.12);
-    p.under(in_, 2.4).under(shoe).under(sole);
-    p.satin(in_, 0x24141c, 0.1);
-    p.cord(S.curve(S.pts(-6, 1, -7.4, -6, -4, -13)), 2.4, LEAF, 2.4);
-    for (const [x, y, a, l] of [[-4.6, -11, -0.42, 17], [-5, -10.4, -2.62, 15]] as const) {
-      const q = S.leaf(x, y, l, 10.4, a, 0.55);
-      p.under(q, 1.6).satin(q, (_x, _y, r) => mix(LEAF, 0xd4e3a0, r * 0.7), a + 0.6, 1.8);
-    }
-    p.body(shoe, DEEP, 7).body(sole, IVORY, 2);
-    p.cord(S.curve(S.pts(-16.6, 4, -6, 1.4, 4.4, 5)), 4, DUCK, 2);
-    p.button(5.4, 5.2, 3.8, HONEY, 2, null);
-    p.line(S.curve(S.pts(12, 4.4, 17.4, 6.6, 19.4, 10.6)), 0x9fd0ca, 1.8, 0);
+  // There was only the one when you went to bed.
+  'dust-bunnies': icon((p) => {
+    const bunny = (x: number, y: number, r: number, lean: number, flop: number): void => {
+      for (const k of [-1, 1]) {
+        const a = -Math.PI / 2 + lean + k * 0.3, q = S.leaf(x + k * r * 0.42, y - r * 0.55, r * 1.75, r * 0.66, a, 0.6);
+        p.under(q, 1.7).satin(q, (_x, _y, v) => mix(FLUFF, 0xffffff, v * 0.7), a + 0.5, 1.8);
+        p.satin(S.leaf(x + k * r * 0.46, y - r * 0.85, r * 1.18, r * 0.27, a, 0.6), ROSE, a, 1.5);
+      }
+      if (flop) {
+        const tip = S.leaf(x + r * 0.95, y - r * 1.85, r * 0.95, r * 0.56, 0.9, 0.5);
+        p.under(tip, 1.5).satin(tip, (_x, _y, v) => mix(FLUFF, 0xffffff, v * 0.6), 1.4, 1.8);
+      }
+      p.fluff(x, y, r);
+      p.bead(x, y + r * 0.24, Math.max(1, r * 0.11), 0xd98d88);
+    };
+    bunny(13.4, 13, 7, 0.24, 0);
+    bunny(-5.4, 8.6, 12, -0.08, 0);
   }),
 };

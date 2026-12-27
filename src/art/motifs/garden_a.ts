@@ -15,10 +15,12 @@ const bird: Recipe = (e) => {
   e.run(S.curve(S.pts(-71, 57, -56, 60, -40, 58)), C.sky, { w: 1.6, len: 3.4, gap: 2.2 });
   for (const [x, y] of [[-70, 12], [-41, 14]] as const) put(e, { x, y, s: 0.9 }, peg);
   put(e, { x: 14, y: 14, s: 0.96 }, (q) => linnet(q));
-  ink(e, S.curve(S.pts(-46, -78, -62, -88, -80, -82, -84, -64, -70, -56, -62, -68, -76, -80)), C.honey, { w: 2 });
+  // the song: round, and round again, and off over the fence
+  ink(e, S.curve(S.pts(-47, -73, -60, -84, -78, -84, -86, -70, -78, -57, -65, -61, -64, -75, -50, -86, -28, -89, -6, -86, 6, -76, 2, -66, -8, -71, -4, -84, 16, -89, 40, -84, 52, -72, 47, -62, 37, -67, 42, -80, 60, -83, 78, -74, 90, -56), 9), C.honey, { w: 2.1, even: 0.6 });
 };
 
-const doll: Recipe = (e) => put(e, { y: 52 }, (q) => pocket(q, { eyes: 1 }));
+/** The place for the other one has been marked. */
+const doll: Recipe = (e) => put(e, { y: 51 }, (q) => pocket(q, { eyes: 1 }));
 
 /** One shoe, and how it was got from here to there: chair, table, door, gate. She gets surer of it as she goes, and smaller. */
 const steps: Recipe = (e) => {
@@ -26,7 +28,7 @@ const steps: Recipe = (e) => {
   seat(e, -8, 74, 128, 0x6f7f52, { h: 8, n: 3 });
   put(e, { x: -12, y: 76 }, (q) => shoe(q));
   // strides: short and all over the place to begin with
-  const way = S.resample(S.curve(S.pts(58, 70, 72, 74, 82, 64, 74, 54, 86, 42, 72, 26, 80, 12, 50, 14, 20, 10, 2, -8, -34, 2, -72, -6, -80, -30, -56, -44, -16, -46, 22, -52, 58, -60, 88, -76)), 0.5);
+  const way = S.resample(S.curve(S.pts(58, 70, 72, 74, 82, 64, 74, 54, 86, 42, 72, 26, 80, 12, 50, 14, 20, 10, 2, -8, -34, 2, -72, -6, -80, -30, -56, -44, -16, -46, 14, -48, 34, -45, 60, -44, 90, -58)), 0.5);
   for (let d = 0; d < way.length - 4; ) {
     const u = d / way.length, l = Math.round(lerp(6, 15, u)), p = way[d]!, q = way[Math.min(way.length - 1, d + l)]!;
     e.line(p.x, p.y, q.x, q.y, C.bark, { w: lerp(2.7, 2.1, u), shadow: 0.35 });
@@ -55,10 +57,18 @@ const steps: Recipe = (e) => {
     e.bead(-1, -16.6, 1.9, 0xe0b04c);
   });
   // gate, wide open
-  put(e, { x: 44, y: -62 }, () => {
-    for (let i = 0; i < 5; i++) bar(-14 + i * 5.4, -19 - i * 0.5, -14 + i * 5.4, 0 + i * 0.6, 3, C.cream);
-    bar(-15, -14, 9, -15.4, 2.4, C.cream);
-    bar(-15, -5, 9, -4, 2.4, C.cream);
+  put(e, { x: 45, y: -58 }, () => {
+    const pale: Rgb = 0xf7eeda, lee: Rgb = 0x6e6a86;
+    bar(-20, -25, -20, 4, 5);
+    for (let i = 0; i < 5; i++) {
+      const x = -13 + i * 6.6, t = -23 - i * 0.7, b = 1 + i * 0.7;
+      e.line(x + 2.7, t + 3, x + 2.7, b + 0.6, lee, { w: 1.7, shadow: 0 });
+      e.satin([x - 2.2, b, x - 2.2, t + 2, x, t - 2.4, x + 2.2, t + 2, x + 2.2, b], (_x, _y, r) => shade(pale, (r - 0.5) * 0.05), 1.571, { w: 1.9, len: 40, shadow: 0.5 });
+    }
+    for (const [y0, y1] of [[-17, -18.2], [-5, -4]] as const) {
+      e.line(-18, y0 + 2.4, 16, y1 + 2.4, lee, { w: 1.6, shadow: 0 });
+      bar(-19, y0, 16, y1, 3.2, pale);
+    }
   });
 };
 

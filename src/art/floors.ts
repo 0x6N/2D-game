@@ -112,22 +112,23 @@ export const quiltFloor = (a: Arena, pal: FloorPalette, seed: number): Emb => {
 };
 
 export const GARDEN_FLOOR: FloorPalette = {
+  // High summer, not spring: white chalk, white dust and dandelion clocks all have to show on it.
   ground: [
-    { color: 0x9db57f, print: Print.Florets, color2: 0xe9e0bd, color3: 0xd98a86, scale: 34 },
-    { color: 0xb7c491, print: Print.None },
-    { color: 0xa9bd86, print: Print.Gingham, color2: 0x8fa870, scale: 26 },
-    { color: 0xd8d2a6, print: Print.Florets, color2: 0x7fa06a, color3: 0xc97b6b, scale: 38 },
-    { color: 0x8fae83, print: Print.Dots, color2: 0xa8c199, scale: 24 },
+    { color: 0x7f9f60, print: Print.Florets, color2: 0xe6ddb6, color3: 0xdba6b8, scale: 34 },
+    { color: 0x859d60, print: Print.None },
+    { color: 0x86a363, print: Print.Gingham, color2: 0x729052, scale: 26 },
+    { color: 0xa79663, print: Print.Florets, color2: 0x64854a, color3: 0xe3cfe0, scale: 38 },
+    { color: 0x6f9670, print: Print.Dots, color2: 0x88ab84, scale: 24 },
     // the lawn, mown this morning
-    { color: 0xa6bd82, print: Print.Stripes, color2: 0x98b174, color3: 0xa6bd82, scale: 46 },
+    { color: 0x88a662, print: Print.Stripes, color2: 0x799855, color3: 0x88a662, scale: 46 },
   ],
   accent: [
-    { color: 0xe3b98a, print: Print.Dots, color2: 0xf1dcb8, scale: 18 },
-    { color: 0xdca39a, print: Print.Gingham, color2: 0xeec9bf, scale: 18 },
-    { color: 0xe8dcb4, print: Print.None },
-    { color: 0x7fa6a0, print: Print.Stripes, color2: 0x99bab3, color3: 0xe8dcb4, scale: 16 },
+    { color: 0xcb9c66, print: Print.Dots, color2: 0xe6cb9c, scale: 18 },
+    { color: 0xc58a92, print: Print.Gingham, color2: 0xdcaeb2, scale: 18 },
+    { color: 0xc2b27e, print: Print.None },
+    { color: 0x5f8d8b, print: Print.Stripes, color2: 0x7ba5a0, color3: 0xcfc292, scale: 16 },
     // corduroy, for the beds: it comes ready furrowed
-    { color: 0xad9070, weave: Weave.Corduroy },
+    { color: 0x957856, weave: Weave.Corduroy },
   ],
   binding: { color: 0x5f7f56, weave: Weave.Silk },
   quilting: 0xf6eed6,
@@ -141,12 +142,12 @@ export const GARDEN_FLOOR: FloorPalette = {
       for (let i = 0; i < n; i++) {
         const px = x + r.spread(20), py = y + r.spread(16), s = r.range(5, 8.5);
         stem(px + r.spread(4), py + s * 2.6, px, py);
-        e.flower(px, py, s, r.pick([0xe9a7a0, 0xf3ead0, 0xe8c26a, 0xb9a3c9, 0xd98a6a]), 0xe8b84a, r.int(5, 6), calm);
+        e.flower(px, py, s, r.pick([0xe5aabb, 0xf3ead0, 0xe8c26a, 0xb9a3c9, 0x9db4d8]), 0xe8b84a, r.int(5, 6), calm);
       }
     } else if (k < 0.48) {
       const a = r.angle();
       e.sprig(S.curve(S.pts(x, y, x + Math.cos(a) * 16, y + Math.sin(a) * 16, x + Math.cos(a + 0.35) * 34, y + Math.sin(a + 0.35) * 34)), STEM, LEAF, { leafLen: 9, every: 8, w: 1.6, ...calm });
-    } else if (k < 0.57) for (let i = 0; i < 5; i++) e.knot(x + r.spread(22), y + r.spread(18), 2, r.pick([0xf3ead0, 0xe8c26a, 0xe9a7a0]));
+    } else if (k < 0.57) for (let i = 0; i < 5; i++) e.knot(x + r.spread(22), y + r.spread(18), 2, r.pick([0xf3ead0, 0xe8c26a, 0xe5aabb]));
     else if (k < 0.68) {
       // Lavender, along the path.
       for (let i = 0; i < 3; i++) {
