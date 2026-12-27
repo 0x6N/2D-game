@@ -352,7 +352,7 @@ export class WorldView {
         this.toasts = this.toasts.filter((q) => !q.small);
         lines.forEach((l, i) => this.toasts.push({ ...l, x: px, y: py - i * 30, t: -i * 0.09, life: 1.25, small: false }));
         // And underneath, the sum: what it was all worth, times what. It adds up while the thread winds in.
-        if (this.sums && e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / Math.max(1, e.sum.chips) };
+        if (this.sums && e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / (e.sum.tear?.wanted?.felt ?? 1) / Math.max(1, e.sum.chips), cut: e.sum.tear?.wanted?.felt ?? 1 };
         break;
       }
       case 'cross':
@@ -609,7 +609,7 @@ export class WorldView {
   /** Whether sums are any use to anybody yet. */
   sums = false;
   /** What the last pull came to: so many, times so much. */
-  private adding: { x: number; y: number; t: number; dur: number; chips: number; mult: number } | null = null;
+  private adding: { x: number; y: number; t: number; dur: number; chips: number; mult: number; /** How much of it a tear took that wanted something else. */ cut: number } | null = null;
   private drawSum(b: Renderer['batch'], dt: number, down: number): void {
     const q = this.adding;
     if (!q) return;
@@ -620,12 +620,18 @@ export class WorldView {
     }
     const on = this.shown(), k = clamp01(q.t / q.dur), a = Math.min(1, q.t / 0.06) * clamp01((1.45 - q.t) / 0.3), pop = Math.max(0, 1 - Math.abs(q.t - q.dur) / 0.1), s = 0.56 * (1 + 0.24 * pop);
     const c = String(Math.round(q.chips * (1 - (1 - k) ** 2))), m = times(1 + (q.mult - 1) * clamp01((k - 0.25) / 0.75) ** 1.4), x = '×';
-    const cw = textWidth(String(Math.round(q.chips)), s), mw = textWidth(times(q.mult), s), xw = textWidth(x, s * 1.45) + 16 * s, half = (cw + mw + xw) / 2;
-    const px = clamp(q.x, on.x0 + half + 6, Math.max(on.x0 + half + 6, on.x1 - half - 6)), y = q.y - Math.min(q.t, 1.25) * 16 + down, mid = px + (cw - mw) / 2;
+    // On a tear that wanted another figure, and hardly felt this one, that is the last thing it is multiplied by.
+    const cut = q.cut < 1 ? String(q.cut) : '', xw = textWidth(x, s * 1.45) + 16 * s, tw = cut ? textWidth(cut, s) + xw : 0;
+    const cw = textWidth(String(Math.round(q.chips)), s), mw = textWidth(times(q.mult), s), half = (cw + mw + xw + tw) / 2;
+    const px = clamp(q.x, on.x0 + half + 6, Math.max(on.x0 + half + 6, on.x1 - half - 6)), y = q.y - Math.min(q.t, 1.25) * 16 + down, mid = px - half + cw + xw / 2;
     this.backing(b, px, y, half * 2, s, 0.42 * a);
     drawText(b, c, mid - xw / 2 - textWidth(c, s) / 2, y, s, 0xfff1d6, a, 0, 0.1 + pop * 0.6);
     drawText(b, x, mid, y + 5 * s, s * 1.45, 0xfff1d6, a, 0, 0.1);
     drawText(b, m, mid + xw / 2 + textWidth(m, s) / 2, y, s, 0xffc46a, a, 0, 0.25 + pop * 0.8);
+    if (cut && k > 0.6) {
+      drawText(b, x, mid + xw + mw, y + 5 * s, s * 1.45, 0xff7a62, a, 0, 0.1);
+      drawText(b, cut, mid + xw * 1.5 + mw + textWidth(cut, s) / 2, y, s, 0xff7a62, a, 0, 0.3 + pop * 0.6);
+    }
   }
   private blanks: { x0: number; y0: number; x1: number; y1: number; t: number }[] = [];
   /** What to call out: "Matched Star ×7", and WHIPSTITCH on a line of its own. */

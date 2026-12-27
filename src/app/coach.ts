@@ -21,6 +21,9 @@ interface Lesson {
   said?: true;
 }
 
+/** Nobody can be told about something they cannot see. */
+const inSight = (w: World, q: { x: number; y: number }): boolean => Math.abs(q.x - w.player.x) < 460 && Math.abs(q.y - w.player.y) < 250;
+
 export const LESSONS: Lesson[] = [
   { id: 'move', from: 0, when: () => true, text: (k) => (k('up') === 'stick' ? '[[Left stick]] to walk' : k('up') === 'thumb' ? '**Left thumb** to walk' : `[[${k('up')}]] [[${k('left')}]] [[${k('down')}]] [[${k('right')}]] to walk`), done: (_e, _w, c) => c.walked > 150, max: 9 },
   { id: 'string', from: 0, when: (w) => w.enemies.some((e) => e.emerge <= 0) && w.thread.beads.length < 2, text: (k) => `${k('lunge')} to lunge. Go *through* things to string them`, done: (e) => e.e === 'pierce' && e.n >= 2 },
@@ -36,7 +39,8 @@ export const LESSONS: Lesson[] = [
   { id: 'breath', from: 1, when: (w) => w.tears.some((t) => t.swell > 0), text: () => 'It is drawing breath. Go *through* it, or keep out of the ring', done: () => false, max: 5 },
   { id: 'chalk', from: 1, when: (w) => w.chalks.length > 0, text: () => 'Tailor\'s chalk marks where something is about to land', done: () => false, max: 5 },
   { id: 'cross', from: 2, when: (w) => w.thread.strokes.length >= 2 && w.thread.beads.length >= 2 && w.thread.shape === null, text: () => 'The *shape* of your thread counts. Cross two lunges and see', done: (e) => e.e === 'shape' && e.id !== 'running', max: 10 },
-  { id: 'order', from: 0, now: true, when: (w) => w.tears.some((t) => t.open && !t.dead && t.stubborn < 1 && t.swatch !== null && t.gape > 0.5), text: () => 'A tear hemmed in red hardly feels anything but the figure pinned to it. Anything else is worth half, or less', done: (e) => e.e === 'mend' && e.swatch === true, max: 7 },
+  { id: 'order', from: 0, now: true, when: (w) => w.tears.some((t) => t.open && !t.dead && t.stubborn < 1 && t.swatch !== null && t.gape > 0.5 && inSight(w, t)), text: () => 'A tear hemmed in red hardly feels anything but the figure pinned to it. Anything else is worth half, or less', done: (e) => e.e === 'mend' && e.swatch === true, max: 7 },
+  { id: 'warden', from: 0, when: (w) => w.tears.some((t) => t.open && !t.dead && t.warden !== null && !t.warden.dead && !t.warden.strung && t.warden.emerge <= 0 && inSight(w, t) && inSight(w, t.warden)), text: () => 'The *knotted* one holds that tear open. String it as well, and finish across the tear: they go in together', done: () => false, max: 7.5 },
   { id: 'swatch', from: 2, when: (w) => w.tears.some((t) => t.open && !t.dead && t.swatch !== null), text: () => 'A tear with a pattern pinned to it wants *that* figure: half as much again', done: (e) => e.e === 'mend' && e.swatch === true, max: 9 },
   { id: 'loop', from: 3, when: (w, c) => c.knows('cross') && w.enemies.length >= 5, text: () => 'Close a loop around things and they are caught, all of them', done: (e) => e.e === 'loop' && e.n >= 2, max: 10 },
   { id: 'spool', from: 0, now: true, when: (w) => w.thread.strokes.length >= w.stats.spool && w.thread.beads.length > 0, text: (k) => `Your thread is only **seven lunges** long. After that the far end slips loose, and whatever is on it. ${k('pull')}`, done: (e) => e.e === 'pull' && e.n >= 1, max: 6 },
