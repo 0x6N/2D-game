@@ -472,7 +472,7 @@ export const SILK: PatchDef[] = [
   },
   {
     // WITH NOTHING ON IT. FIGURES, BIG. Fill the thread first and draw on it afterwards: pins become ink.
-    // Weight: Bots do not draw with nothing on the needle, so it weighs 0. A Star on a full thread is +7.
+    // Weight: Bots do not draw with nothing on the needle, so it weighs 0. A Star on a full thread is +9.
     id: 'blind-stitch', name: 'Blind Stitch', fabric: 'silk', rarity: 'fine',
     text: 'Lunges that catch nothing still count towards figures{|, and the first 5 use up no thread}.', matched: 'And the first {5|10} use up no thread{|, and 2 no pins}.',
     make: (c) => {

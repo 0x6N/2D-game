@@ -67,6 +67,8 @@ export interface Hooks {
   strung?(w: World, b: Bead): void;
   /** Must be free of side effects: it also runs every tick for the live preview. */
   tally?(w: World, t: Tally): void;
+  /** When its tally has its say, if that has to wait until everybody else has had theirs: 1 what one thing is worth by itself, 2 what a pull is worth at the very least, 3 what was kept from before. */
+  turn?: 1 | 2 | 3;
   /** The thread is still intact here: copy its strokes if you want to keep the shape. */
   pull?(w: World, c: Cinch, th: Thread): void;
   land?(w: World, c: Cinch, f: Flight): void;

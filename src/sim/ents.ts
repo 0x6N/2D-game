@@ -37,6 +37,8 @@ export interface EnemyDef {
   fixed?: boolean;
   /** Has begun to watch the needle: from the middle of the quilt up it hops out of the way of it, once. See World.startle. False: never does, whatever else is going on. */
   wary?: boolean;
+  /** Has never hurt anybody, whatever it costs to put in a square. */
+  harmless?: boolean;
   /** Flat reduction of every hit. Running Stitch ignores it. */
   armor?: number;
   /**

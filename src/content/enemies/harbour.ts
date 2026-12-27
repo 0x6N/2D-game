@@ -1553,7 +1553,7 @@ export const conger: EnemyDef = {
 
 /** A loop of conger. Not somebody you meet: part of somebody you have met. */
 export const hump: EnemyDef = {
-  id: 'conger-hump', name: '', species: 'conger', kind: 'fluff', hp: 8, r: 13, mass: 0.9, speed: 0, weight: 4, contact: 0, cost: 99, wary: false, loot: 0.4,
+  id: 'conger-hump', name: '', species: 'conger', kind: 'fluff', hp: 8, r: 13, mass: 0.9, speed: 0, weight: 4, contact: 0, cost: 99, harmless: true, loot: 0.4,
   *brain() {
     while (true) yield;
   },
@@ -1680,7 +1680,7 @@ export const shell: PropDef = { id: 'shell', name: 'Empty Reel', about: 'Throw i
 /** What was inside. It would like you to look the other way. */
 export const bare: EnemyDef = {
   id: 'hermit-bare', name: 'Hermit, Evicted', about: 'It wants its reel back. You could be using it by then.',
-  kind: 'fluff', hp: 6, r: 11, mass: 0.6, speed: 150, weight: 4, contact: 0, cost: 9, loot: 0.6,
+  kind: 'fluff', hp: 6, r: 11, mass: 0.6, speed: 150, weight: 4, contact: 0, cost: 9, harmless: true, loot: 0.6,
   *brain(e, w) {
     let head = w.rng.angle(), next = 0;
     while (true) {

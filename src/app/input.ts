@@ -260,8 +260,8 @@ export class Input {
         if (this.onPad) return this.onPad(i);
         for (const a of Object.keys(this.padBinds) as Action[]) if (this.padBinds[a].includes(i)) this.pressed.add(a);
         if (this.padBinds.lunge.includes(i)) this.lungeAt = performance.now();
-        const ui: Record<number, UiAction> = { 0: 'ok', 1: 'back', 2: 'alt', 3: 'alt', 4: 'tabL', 5: 'tabR', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
-        if (ui[i]) this.onUi?.(ui[i]);
+        const ui: Record<number, UiAction> = { 0: 'ok', 1: 'back', 2: 'alt', 3: 'alt', 4: 'tabL', 5: 'tabR', 12: 'up', 13: 'down', 14: 'left', 15: 'right' }, say = this.padBinds.pause.includes(i) ? 'pause' : ui[i];
+        if (say) this.onUi?.(say);
       }
     });
     this.padPrev = now;

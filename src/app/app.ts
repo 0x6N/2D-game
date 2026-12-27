@@ -21,6 +21,8 @@ export interface Scene {
   pause?(away?: boolean): void;
   /** Where the knob for the menu goes, for thumbs: in a fight under the buttons, otherwise in the left-hand corner. Null: nowhere. */
   readonly menuAt?: 'left' | 'right' | null;
+  /** What is on it. Where there is nothing to stop, only something to leave, that is a cross. */
+  readonly menuIs?: string;
   /** In the thick of something: not the moment to slide things in front of it. */
   readonly tense?: boolean;
 }
@@ -74,7 +76,8 @@ export class App {
         if (a === 'ok') this.input.answered = true;
         return;
       }
-      if (a === 'back' || a === 'pause') this.scene?.pause?.();
+      // (B on a pad is for putting cards away. With none on the table it is for pulling the thread.)
+      if (a === 'pause' || (a === 'back' && this.input.device !== 'pad')) this.scene?.pause?.();
     };
     for (const t of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(t, () => this.audio.unlock());
     this.audio.prime('title');
@@ -239,6 +242,7 @@ export class App {
     const s = this.scene, at = this.input.device !== 'touch' || !s?.pause || s.menuAt === null || this.ui.modal || this.busy ? null : s.menuAt ?? 'left';
     if (at === this.knobAt) return;
     this.knobAt = at;
+    this.knob.firstElementChild!.textContent = s?.menuIs ?? 'II';
     this.knob.style.display = at ? '' : 'none';
     this.knob.classList.toggle('left', at === 'left');
   }

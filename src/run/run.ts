@@ -76,7 +76,7 @@ export const mendSquare = (run: RunState, q: Square, quick: boolean): { lost: Sq
   run.clock += quick ? QUICK_COST : SQUARE_COST;
   run.quick = quick;
   const fray = spreadFray(run, turnRng(run, 'fray'), run.looseThreads >= 4 ? 2 : 1);
-  if (run.clock >= nightOf(run) && run.seams < BANDS && run.mode !== 'sleepless') run.over = 'dawn';
+  if (!run.over && run.clock >= nightOf(run) && run.seams < BANDS && run.mode !== 'sleepless') run.over = 'dawn';
   return { ...fray, four: fourPatch(run, q) };
 };
 

@@ -484,7 +484,8 @@ const twins = rule('twins', 'Twins', 'Two tears share one strain. Shut one, and 
       if (v > bs) {
         bs = v;
         const strain = Math.round(((proto.strain ?? 100) + (mate.strain ?? 100)) / 2 * 0.8);
-        best = [{ ...proto, x: x + nx, y: y + ny, ang: a, eyelets, strain, swatch: spec.type === 'snarl' && k === 0 ? proto.swatch : null }, { ...mate, x: x - nx, y: y - ny, ang: a, eyelets, strain, swatch: null, opensAt: 0 }];
+        const ask = spec.type === 'snarl' && k === 0;
+        best = [{ ...proto, x: x + nx, y: y + ny, ang: a, eyelets, strain, swatch: ask ? proto.swatch : null, stubborn: ask ? proto.stubborn : undefined }, { ...mate, x: x - nx, y: y - ny, ang: a, eyelets, strain, swatch: null, stubborn: undefined, opensAt: 0 }];
       }
     }
     if (!best) break;

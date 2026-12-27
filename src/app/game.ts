@@ -88,7 +88,8 @@ export class Game {
       void notice(this.app, 'A dropped stitch', 'Something has come apart that is not supposed to. Everything up to the last square you mended is safe, and so is the box.');
     };
     store.onWrite = () => this.shelf.touch();
-    document.addEventListener('visibilitychange', () => document.hidden && this.shelf.touch(true));
+    document.addEventListener('visibilitychange', () => (document.hidden ? this.shelf.touch(true) : void this.shelf.look()));
+    this.shelf.onNews = () => void this.reachUp(true);
     Object.assign(COUNTS, { buttons: BUTTON_LIST.length, memories: MEMORY_LIST.length, trials: PUZZLES.length });
   }
 
@@ -129,20 +130,24 @@ export class Game {
       look();
     });
   }
-  /** Is there a box of theirs on the other shelf, and is it further on than this one? Asked once, while the title is up. */
-  private async reachUp(): Promise<void> {
-    if (this.asked) return;
+  /** Is there a box of theirs on the other shelf, and is it further on than this one? Asked once, while the title is up; and again if it turns out that somebody has been at it since. */
+  private async reachUp(news = false): Promise<void> {
+    if (this.asked && !news) return;
     this.asked = true;
     // It can take its time answering. What counts is how things stood when the page was opened: a first evening begun in the meantime does not make this the newer box.
-    const at = store.at(), had = this.anything(), nights = this.meta.nights, f = await this.shelf.open();
+    const at = store.at(), had = this.anything(), seed = this.meta.seed, f = await this.shelf.open();
     if (!this.shelf.ready) return this.nowhere();
     const mine = (soon = false): void => {
       this.shelf.held = false;
       if (this.anything()) this.shelf.touch(soon);
     };
-    // (Written in later, but with fewer nights behind it: then it is another box, and the question was put off the last time.)
-    if (!f || f.text === packed() || (had && at >= f.at && nights >= f.nights)) return mine();
-    if (this.anything() || !(this.app.scene instanceof TitleScene)) {
+    // The same box, and nothing has happened to that copy of it since the two were level: then this is the one to go by. (If it is another one, or both have been
+    // played on, then somebody has to be asked, however new this one is.)
+    const level = Shelf.level();
+    if (!f || f.text === packed() || (!news && had && f.seed === seed && f.at === level)) return mine();
+    // Nothing has happened to this copy since: that is only fetching it.
+    const same = had && f.seed === seed && at === level && store.at() === at;
+    if ((this.anything() && !same) || !(this.app.scene instanceof TitleScene)) {
       await this.lull();
       const day = new Date(f.at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }), n = (k: number, w: string): string => `${k} ${w}${k === 1 ? '' : 's'}`;
       const i = await choose(this.app, {
@@ -156,6 +161,7 @@ export class Game {
     this.app.ui.clear();
     takeIn(unpack(f.text)!);
     store.set('at', String(f.at));
+    store.set('level', String(f.at));
     this.shelf.held = false;
     this.app.settings = loadSettings();
     this.app.apply();
@@ -457,7 +463,8 @@ export class Game {
 
   private dawn(run: RunState): void {
     this.app.go(() => new DawnScene(this.app, {
-      run, patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), last: sewLast(this.meta.words, ANSWERS, LAST_Y),
+      // (Its own copy: in there the quilt fades with the daylight, and what is kept is the quilt as it was.)
+      run: structuredClone(run), patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), last: sewLast(this.meta.words, ANSWERS, LAST_Y),
       onPause: () => this.pause(), onDone: () => this.morning(run, ''),
     }), 0.5);
   }

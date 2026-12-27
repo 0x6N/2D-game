@@ -951,6 +951,7 @@ export const horsefront: EnemyDef = {
   *brain(e, w) {
     stageOf(w);
     e.setAnim('dizzy');
+    e.n['went'] = 1;
     yield* wait(e, 1.15);
     while (true) {
       if (e.strung) yield* tangled(e);
@@ -1018,7 +1019,7 @@ export const horsefront: EnemyDef = {
 
 /** Has not. Follows its nose, which is in the other half. Harmless, and rather low about it. */
 export const horseback: EnemyDef = {
-  id: 'horseback', name: 'Back Half', about: 'Harmless. Goes on the same thread as a front half, if you can.', species: 'horse', kind: 'fluff', hp: 26, r: 15, mass: 1.4, speed: 76, weight: 7, contact: 0, cost: 3, wary: false, loot: 1.5,
+  id: 'horseback', name: 'Back Half', about: 'Harmless. Goes on the same thread as a front half, if you can.', species: 'horse', kind: 'fluff', hp: 26, r: 15, mass: 1.4, speed: 76, weight: 7, contact: 0, cost: 3, harmless: true, loot: 1.5,
   *brain(e, w) {
     stageOf(w);
     e.setAnim('dizzy');
@@ -1476,6 +1477,8 @@ const opinion = (h: Hazard, w: World, c: Cinch): void => {
   h.dead = true;
   for (const p of w.props) if (p.def === gaze && dist(p.x, p.y, h.x, h.y) < 2) p.dead = true;
   e.n['moved'] = w.t + 2.6;
+  // Speechless. Nobody in that state sees a needle coming.
+  e.n['went'] = 1;
   w.dropButtons(e.x, e.y, fresh);
   sfx(w, 'ui.ok', e.x, e.y, 1.3);
 };

@@ -165,9 +165,9 @@ export class RoomScene implements Scene {
   /** Badges wait until she is out of here. */
   readonly tense = true;
 
-  pause(): void {
-    // The square is mended and only the caption is up: go on to the map, where everything has been put away, and stop there.
-    if (this.endT >= 0) this.hurry = true;
+  pause(away = false): void {
+    // The square is mended and only the caption is up: go on to the map, where everything has been put away, and stop there. (Unless they have only looked away: then it can be read to its end.)
+    if (this.endT >= 0) this.hurry ||= !away;
     else if (!this.done && this.world.player.state !== 'dead') this.o.onPause();
   }
 
@@ -190,6 +190,7 @@ export class RoomScene implements Scene {
       this.view.aimReach = this.inp.reach;
       this.pad.update();
       this.asked = this.inp.notion;
+      this.pressed = this.inp.lunge;
       this.acc += dt * app.settings.speed * (0.22 + 0.78 * this.back * this.back);
       let n = 0;
       while (this.acc >= DT && n++ < 12) {
@@ -281,6 +282,8 @@ export class RoomScene implements Scene {
   }
 
   private asked = false;
+  /** The lunge, as it was at the start of this frame: by the time the caption hears of it the fight has used it up. */
+  private pressed = false;
   private tip: HTMLElement | null = null;
   private tipFor = '';
   /** What there is to say about a still life: its name, what is left of the thread, and after a while, a hint. */
@@ -367,7 +370,7 @@ export class RoomScene implements Scene {
       }
       // Long enough to read it: the first time for certain, and after that until she has had enough.
       const text = this.o.caption?.length ?? 0, read = text ? 0.7 + Math.max(3.2, 1.2 + text * 0.056) : 1.8, sure = text && this.o.fresh ? 0.7 + (read - 0.7) * 0.55 : 1.5;
-      const skip = this.hurry || (this.endT > sure && (this.inp.lunge || this.app.input.take('interact'))), w = this.world;
+      const skip = this.hurry || (this.endT > sure && (this.pressed || this.app.input.take('interact'))), w = this.world;
       if (!this.done && (this.endT > read || skip) && (!w.pickups.length || this.hurry)) {
         this.done = true;
         // Nothing is left on the floor for being in a hurry.

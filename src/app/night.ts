@@ -531,7 +531,8 @@ export class Night {
     return new Promise((there) => this.app.go(() => {
       const s = make();
       s.onPause = () => this.onPause();
-      void s.ready.then(() => there(s));
+      // (She can have been called away while she was still walking in. Then nobody asks her anything.)
+      void s.ready.then(() => !this.gone && there(s));
       return s;
     }));
   }

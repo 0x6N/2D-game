@@ -31,6 +31,8 @@ const unzip = async (s: string): Promise<string> => new Response(new Blob([Uint8
 /** A box that was found there. */
 export interface Found {
   at: number;
+  /** Which box it is. Every one has a number of its own, from the first evening on. */
+  seed: number;
   nights: number;
   words: number;
   text: string;
@@ -39,12 +41,16 @@ export interface Found {
 export class Shelf {
   private ref: Ref | null = null;
   private put = '';
+  /** The time on it, when we last looked or put something there. If it says anything else, somebody has been at it from another machine. */
+  private at = 0;
   private busy = false;
   private due = 0;
   /** Things put here will still be here tomorrow. */
   ready = false;
   /** Until it is settled whose box is whose, nothing is taken across. */
   held = true;
+  /** It is not as we left it. */
+  onNews: (() => void) | null = null;
 
   /** Looks for it, and at what is on it. Null: nothing there, or no such shelf. */
   async open(): Promise<Found | null> {
@@ -61,34 +67,65 @@ export class Shelf {
     if (!d || (!d.exists && d.metadata.fromCache)) return null;
     this.ready = true;
     const v = d.exists ? d.data() : undefined;
+    this.at = Number(v?.['at']) || 0;
     if (!v || typeof v['zip'] !== 'string') return null;
     try {
-      const text = await unzip(v['zip']), m = unpack(text)?.['meta'] as { nights?: number; words?: unknown[] } | undefined;
+      const text = await unzip(v['zip']), m = unpack(text)?.['meta'] as { seed?: number; nights?: number; words?: unknown[] } | undefined;
       if (!m) return null;
       this.put = text;
-      return { at: Number(v['at']) || 0, nights: m.nights ?? 0, words: m.words?.length ?? 0, text };
+      return { at: this.at, seed: m.seed ?? 0, nights: m.nights ?? 0, words: m.words?.length ?? 0, text };
     } catch {
       return null;
     }
+  }
+
+  /** Has anybody been at it since? A page can be left open for days, and the same box gone on with in bed, on a telephone. Then this one waits for somebody to say. */
+  private async moved(): Promise<'yes' | 'no' | 'no answer'> {
+    const d = await within(8000, this.ref!.get());
+    if (!d || d.metadata.fromCache) return 'no answer';
+    if (!d.exists || (Number(d.data()?.['at']) || 0) === this.at) return 'no';
+    this.held = true;
+    this.onNews?.();
+    return 'yes';
+  }
+  /** Looked at again, for instance because somebody has come back to this page. */
+  async look(): Promise<void> {
+    if (this.ref && this.ready && !this.held && !this.busy && !store.frozen) await this.moved();
+  }
+
+  /** The time on both of them when they last said the same. */
+  static level(): number {
+    return Number(store.get('level') ?? 0) || -1;
   }
 
   /** Something has been written down here. It is taken across in a little while, or at once if everybody is leaving. */
   touch(soon = false): void {
     if (!this.ready || this.held || store.frozen) return;
     clearTimeout(this.due);
-    if (soon) void this.carry();
+    if (soon) void this.carry(true);
     else this.due = window.setTimeout(() => void this.carry(), 4000);
   }
 
-  private async carry(): Promise<void> {
+  /** `now`: somebody has just said so, or is on the way out of the door. No time to look first. */
+  private async carry(now = false): Promise<void> {
     if (!this.ref || this.held || store.frozen) return;
     if (this.busy) return this.touch();
     const text = packed();
     if (text === this.put) return;
     this.busy = true;
+    const at = store.at();
+    const news = now ? 'no' : await this.moved();
+    if (news !== 'no') {
+      this.busy = false;
+      // Nobody there to ask: then nothing is written over, and it is tried again.
+      if (news === 'no answer') this.due = window.setTimeout(() => void this.carry(), 30000);
+      return;
+    }
     try {
-      await this.ref.set({ v: 1, at: store.at(), zip: await zip(text) });
+      await this.ref.set({ v: 1, at, zip: await zip(text) });
       this.put = text;
+      this.at = at;
+      store.set('level', String(at));
     } catch (e) {
       // Not one of the people who may write here: then this is not a shelf after all.
       if ((e as { code?: string }).code === 'invalid_argument') this.ready = false;

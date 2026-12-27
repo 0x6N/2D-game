@@ -1276,7 +1276,7 @@ export const silence: EnemyDef = {
 
 const COOL = 12, SIT = 1;
 export const supper: EnemyDef = {
-  id: 'supper', name: 'The Plate Kept Warm', about: 'Has never hurt anybody. Eat it, or string it while it is hot.', kind: 'button', hp: 14, r: 17, mass: 1.6, speed: 48, weight: 22, contact: 0, cost: 4, wary: false, loot: 2,
+  id: 'supper', name: 'The Plate Kept Warm', about: 'Has never hurt anybody. Eat it, or string it while it is hot.', kind: 'button', hp: 14, r: 17, mass: 1.6, speed: 48, weight: 22, contact: 0, cost: 4, harmless: true, loot: 2,
   *brain(e, w) {
     e.n['warm'] ??= 1;
     while (true) {

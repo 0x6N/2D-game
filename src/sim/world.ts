@@ -692,7 +692,7 @@ export class World {
   /** Would this one hop, if a needle came at it now? (And there were room.) */
   dodges(e: Enemy): boolean {
     // (Not if it is fixed where it is, or is not the hopping sort; nor when it has already drawn where its own blow is going to land. What a boss brings along has its eye on the boss.)
-    if (!this.wary || e.def.wary === false || e.fixed || e.def.fixed || this.chalks.some((c) => c.owner === e.id)) return false;
+    if (!this.wary || e.def.wary === false || e.def.harmless || e.fixed || e.def.fixed || this.chalks.some((c) => c.owner === e.id)) return false;
     return (e.def.wary === true || e.elite || (this.wary === 'all' && !this.boss && e.def.cost >= 3 && !e.def.guard)) && !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss && e.emerge <= 0 && e.stun <= 0 && !e.n['hopped'] && !e.n['went'];
   }
 
@@ -1208,8 +1208,8 @@ export class World {
       t.mult += q.mult;
       each?.({ by: q.id, chips: 0, mult: q.mult, times: 1 });
     }
-    for (const h of this.hooks) {
-      if (!h.tally) continue;
+    for (let turn = 0; turn < 4; turn++) for (const h of this.hooks) {
+      if (!h.tally || (h.turn ?? 0) !== turn) continue;
       const { chips: c, mult: m, final: f } = t;
       h.tally(this, t);
       each?.({ by: h.by ?? '', chips: t.chips - c, mult: t.mult - m, times: f ? t.final / f : 1 });

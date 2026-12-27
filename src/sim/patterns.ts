@@ -4,7 +4,7 @@
 // The rules of reading, which the player can check by eye:
 //  - A stroke is one lunge, start to end, however it bends. The thread between lunges runs under the
 //    cloth: it does not cross, cannot be cut and never scores.
-//  - Only a LOADED stroke draws: one that went through at least one new thing.
+//  - Only a LOADED stroke draws: one that went through something, whatever it is and however often it has been gone through.
 //  - Two loaded strokes cross cleanly when they meet well inside both of them, at a decent angle.
 //  - A shape is a figure made of clean crossings, read when a lunge ends, and it stays yours until one
 //    of its strokes slips off the spool.
@@ -279,7 +279,16 @@ export const restOfStar = (strokes: readonly Stroke[], from: { x: number; y: num
       const zx = (n * qx - (sx * px + sy * py)) / det, zy = (n * qy - (sx * py - sy * px)) / det, r = Math.hypot(zx, zy);
       const at = (k: number): [number, number] => { const c = Math.cos((sd * k * 4 * Math.PI) / 5), i = Math.sin((sd * k * 4 * Math.PI) / 5); return [cx + zx * c - zy * i, cy + zx * i + zy * c]; };
       const off = Math.sqrt(P.reduce((a, [x, y], k) => { const q = at(k); return a + (q[0] - x) ** 2 + (q[1] - y) ** 2; }, 0) / n) / r;
-      if (!(off < 0.24) || r < 44) continue;
+      if (!(off < (m === 4 ? 0.5 : 0.24)) || r < 44) continue;
+      if (m === 4) {
+        // One to go, and she may have come out a long way past somebody: the nearest thing to that corner that still makes a star of it.
+        const [ex, ey] = at(5), a0 = Math.atan2(ey - from.y, ex - from.x), d0 = Math.hypot(ex - from.x, ey - from.y);
+        for (const da of [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36]) for (const k of [1, 1.2, 0.85]) {
+          const d = Math.min(reach, d0 * k), x1 = from.x + Math.cos(a0 + da) * d, y1 = from.y + Math.sin(a0 + da) * d;
+          if (readShape([...s, { ...newStroke(from.x, from.y), x1, y1, hits: 1, loaded: true }]).shape?.id === 'star') return [[x1, y1]];
+        }
+        continue;
+      }
       const rest = Array.from({ length: 5 - m }, (_, k) => at(m + 1 + k)), all = [...s];
       let x = from.x, y = from.y;
       for (const [x1, y1] of rest) {

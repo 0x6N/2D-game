@@ -76,6 +76,14 @@ export default async (page, api) => {
       await ff(2);
       ok((await scene()) === 'MapScene' && (await page.evaluate(() => window.app.run.stats.mended)) === n + 1, 'stopping while the caption is up keeps the square', [await scene(), await page.evaluate(() => window.app.run?.stats.mended), n]);
       ok(await page.evaluate((k) => JSON.parse(localStorage.getItem('whipstitch.run')).stats.mended === k, n + 1), 'and it is saved');
+      // Looking away is not having had enough of it, and a click is.
+      await jump('map', 1); await page.evaluate(() => window.square('patch')); await ff(2.2);
+      await page.evaluate(() => { const w = window.app.scene.world; w.script = null; for (const t of w.tears) t.dead = true; w.pickups.length = 0; w.clear(); window.app.scene.o.caption = 'x'.repeat(180); window.app.scene.o.fresh = false; });
+      const over = () => page.evaluate(() => { const s = window.app.scene; return s.constructor.name !== 'RoomScene' || s.done; });
+      await ff(1.7); await page.evaluate(() => window.app.scene.pause(true)); await ff(0.3);
+      ok(!(await over()), 'looking away does not put the caption away');
+      await page.mouse.click(300, 200); await ff(0.15);
+      ok(await over(), 'a click does, once it has been up for a moment');
     },
     async giveup() {
       await fresh(); await jump('map', 1); const n = await page.evaluate(() => window.game.meta.nights);
@@ -130,7 +138,7 @@ export default async (page, api) => {
         if (!host.on) { host.on = true; await page.addInitScript(() => {
           if (sessionStorage.getItem('refuse')) Storage.prototype.setItem = function (k, v) { if (this === window.localStorage) throw new DOMException('no', 'QuotaExceededError'); Object.getPrototypeOf(this); };
           if (!sessionStorage.getItem('host')) return;
-          const ref = { get: async () => { const late = Number(sessionStorage.getItem('late') ?? 0); if (late) await new Promise((r) => setTimeout(r, late)); const s = sessionStorage.getItem('doc'); return { exists: !!s, data: () => (s ? JSON.parse(s) : undefined), metadata: { fromCache: false } }; }, set: async (d) => sessionStorage.setItem('doc', JSON.stringify(d)) };
+          const ref = { get: async () => { if (sessionStorage.getItem('late')) await new Promise((r) => { window.answer = r; }); const s = sessionStorage.getItem('doc'); return { exists: !!s, data: () => (s ? JSON.parse(s) : undefined), metadata: { fromCache: false } }; }, set: async (d) => sessionStorage.setItem('doc', JSON.stringify(d)) };
           window.claude = { use: async (n) => (n === 'db' ? { doc: (p) => (p === 'data/users/u_test/box' ? ref : null) } : n === 'user' ? { id: async () => 'u_test' } : null) };
         }); }
       };
@@ -147,13 +155,30 @@ export default async (page, api) => {
       ok((await layers()).includes('You have another box'), 'two boxes: somebody is asked', await layers());
       await click('Open that one'); await ff(2);
       ok((await nights()) === 3, 'and gets the one they said', await nights());
+      const seed = await page.evaluate(() => window.game.meta.seed);
       await page.evaluate((d) => sessionStorage.setItem('doc', d), kept.replace(/"at":\d+/, '"at":7'));
-      await fresh({ meta: JSON.stringify({ v: 1, nights: 9 }), at: '4102444800000' }); await wait(900);
-      ok((await layers()).length === 0 && (await nights()) === 9, 'an older one is not mentioned', [await layers(), await nights()]);
+      await fresh({ meta: JSON.stringify({ v: 1, seed, nights: 9 }), at: '4102444800000', level: '7' }); await wait(900);
+      ok((await layers()).length === 0 && (await nights()) === 9, 'the same box as it was when they were last level is not mentioned', [await layers(), await nights()]);
+      // Both of them have been gone on with since: then it is not for the game to say.
+      await page.evaluate((d) => sessionStorage.setItem('doc', d), kept.replace(/"at":\d+/, '"at":7'));
+      await fresh({ meta: JSON.stringify({ v: 1, seed, nights: 9 }), at: '4102444800000', level: '5' }); await wait(900);
+      ok((await layers()).includes('You have another box'), 'one box, gone on with in two places: somebody is asked', await layers());
+      // Gone on with on another machine, with nothing done here since it was last in step: that is only fetching it.
+      const later = kept.replace(/"at":\d+/, '"at":4102444800000');
+      await page.evaluate((d) => sessionStorage.setItem('doc', d), later);
+      await fresh({ meta: JSON.stringify({ v: 1, seed, nights: 1 }), at: '5', level: '5' }); await wait(900); await ff(2);
+      ok((await layers()).length === 0 && (await nights()) === 3, 'gone on with somewhere else: it is fetched, and nobody is asked', [await layers(), await nights()]);
+      // This page was left open, and the box gone on with in the meantime; then somebody comes back here and does something.
+      await page.evaluate((d) => sessionStorage.setItem('doc', d), kept.replace(/"at":\d+/, '"at":4102444800999'));
+      await page.evaluate(() => { window.game.meta.nights = 4; window.game.save(); }); await wait(5200); await ff(0.5); await wait(600);
+      ok((await layers()).includes('You have another box'), 'a page left open does not write over what was done since', await layers());
+      await click('Keep this one'); await ff(1); await wait(500);
+      ok(!(await doc()).includes('4102444800999') && (await nights()) === 4, 'unless somebody says so', await nights());
       // It can take its time. A first evening begun while it does is not the newer box, and hiding the page while the question is up answers nothing.
       const far = kept.replace(/"at":\d+/, '"at":4102444800000');
-      await page.evaluate((d) => { sessionStorage.setItem('doc', d); sessionStorage.setItem('late', '2500'); }, far);
-      await fresh(); await page.evaluate(() => window.game.setOut(true)); await ff(2.6); await wait(3300); await ff(0.5); await wait(900);
+      await page.evaluate((d) => { sessionStorage.setItem('doc', d); sessionStorage.setItem('late', '1'); }, far);
+      await fresh(); await page.waitForFunction(() => window.answer, null, { timeout: 20000 }); await page.evaluate(() => window.game.setOut(true)); await ff(2.6);
+      await page.evaluate(() => { sessionStorage.removeItem('late'); window.answer(); }); await wait(500); await ff(0.5); await wait(900);
       ok((await doc()) === far, 'a night begun before the shelf has answered writes nothing over it');
       ok((await layers()).includes('You have another box'), 'and somebody is asked, once she is out of the fight', await layers());
       await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); await wait(300);
@@ -161,7 +186,7 @@ export default async (page, api) => {
       await click('Open that one'); await ff(2);
       ok((await nights()) === 3 && (await scene()) === 'TitleScene' && (await layers()).length === 0, 'then it is that one, and the evening that was begun is gone', [await nights(), await scene(), await layers()]);
       // The question was up, the page was closed on it, and the other one was played on: it is asked again, not answered for them.
-      await page.evaluate((d) => { sessionStorage.setItem('doc', d.replace(/"at":\d+/, '"at":7')); sessionStorage.removeItem('late'); }, far);
+      await page.evaluate((d) => { sessionStorage.setItem('doc', d.replace(/"at":\d+/, '"at":7')); }, far);
       await fresh({ meta: JSON.stringify({ v: 1, nights: 1 }), at: '4102444800000' }); await wait(900);
       ok((await layers()).includes('You have another box'), 'a younger box with more nights in it is another box', await layers());
       await click('Keep this one'); await ff(1); await wait(500);
@@ -185,10 +210,29 @@ export default async (page, api) => {
       ok((await layers()).join() === 'Paused', 'pausing on the way in to the tea stops the way in', await layers());
       await key('Escape'); await card(); await key('Enter', 60); await ff(0.3); await key('Escape'); await click('Save and stop'); await ff(2);
       ok((await scene()) === 'TitleScene', 'and she can be left with her chin in the cup', await scene());
+      // Called away while she is still walking in, at every sort of moment: nobody asks the front door whether it would like a biscuit.
+      for (const at of [0.75, 0.9, 1.05]) {
+        await jump('map', 1); await page.evaluate(() => window.square('tea')); await ff(at); await key('Escape', 120);
+        if ((await layers()).includes('Paused')) await click('Save and stop'); await ff(2); await wait(150); await ff(0.5);
+        ok((await scene()) !== 'TitleScene' || (await layers()).length === 0, `nothing is asked over the title (left after ${at} s)`, await layers());
+        if ((await layers()).length) await page.evaluate(() => window.app.ui.clear());
+      }
+      await fresh(); await jump('map', 1); await page.evaluate(() => { window.game.night.run.hp = 3; }); await page.evaluate(() => window.square('tea')); await card(); await key('Enter', 60); await ff(0.3); await key('Escape'); await click('Save and stop'); await ff(2);
       await click('Pick up'); await ff(2.6); await wait(200);
       const now = await night();
       ok(now.hp > was.hp && now.mended === was.mended + 1, 'the tea was had, once, and the square is mended', [was, now]);
       ok((await scene()) === 'MapScene', 'and it is the map that comes up', await scene());
+    },
+    // The first whole quilt: she walks off the top of it, somebody comes in the morning, and all of it is on the wall afterwards.
+    async whole() {
+      await fresh(); await jump('map', 3);
+      await page.evaluate(() => { const g = window.game, m = g.meta, n = g.night; m.full = 0; m.words = []; m.done = false; m.gallery = []; m.nights = 6; n.run.seams = 4; n.run.over = 'finished'; n.save(); n.map(); }); await ff(3);
+      const sewn = await page.evaluate(() => window.game.night.run.squares.filter((q) => q.state === 'mended').length);
+      for (let i = 0; i < 40 && (await scene()) === 'LastSquare'; i++) { await page.evaluate(() => { window.app.scene.walked = 999; window.app.input.press('KeyE'); }); await ff(2); }
+      ok((await scene()) === 'DawnScene', 'past the last square it gets light', await scene());
+      for (let i = 0; i < 60 && (await scene()) === 'DawnScene' && !(await layers()).length; i++) await ff(3);
+      const q = await page.evaluate(() => { const g = window.game.meta.gallery[0]; return g ? { n: g.squares.length, end: g.end } : null; });
+      ok(q?.n === sewn && q.end === 'finished', 'and the quilt that is kept is the quilt that was sewn', [q, sewn, await layers()]);
     },
     async pad() {
       await fresh();
@@ -332,6 +376,13 @@ export default async (page, api) => {
       await set(0, false); await ff(0.1); await set(0, true); await ff(0.1);
       ok((await at())[2] < was[2], 'and the next one does', [was, await at()]);
       await set(0, false);
+      // B puts cards away. With none on the table it pulls the thread, and what stops the clock is whatever has been told to.
+      await page.evaluate(() => { const w = window.app.scene.world, step = w.step; w.step = (i) => { if (i.pull) window.tugged = true; return step.call(w, i); }; });
+      await set(1, true); await ff(0.1); await set(1, false); await ff(0.1);
+      ok((await page.evaluate(() => window.tugged === true)) && !(await layers()).length, 'B pulls the thread and stops nothing', await layers());
+      await page.evaluate(() => { window.app.input.padBinds = { ...window.app.input.padBinds, pause: [3], notion: [4] }; });
+      await set(3, true); await ff(0.1); await set(3, false); await ff(0.1); await wait(400);
+      ok((await layers()).includes('Paused'), 'and Pause goes where it has been put', await layers());
     },
     async hammering() {
       await fresh(); await jump('map', 1);

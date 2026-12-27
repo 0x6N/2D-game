@@ -147,7 +147,7 @@ const and = (l: readonly string[]): string => (l.length < 2 ? l.join('') : `${l.
 /** What was in the best pull of all. */
 const handOf = (q: QuiltRecord): string => {
   if (!q.hand) return '';
-  const by = q.hand.by.map((k) => PATTERNS[k as PatternId]?.name ?? PATCHES.get(k.slice(6))?.name ?? NEEDLES.find((n) => `needle.${n.id}` === k)?.name ?? THREADS.find((n) => `thread.${n.id}` === k)?.name ?? '').filter(Boolean);
+  const by = q.hand.by.map((k) => PATTERNS[k as PatternId]?.name ?? PATCHES.get(k.slice(6))?.name ?? NEEDLES.find((n) => `needle.${n.id}` === k)?.name ?? THREADS.find((n) => `thread.${n.id}` === k)?.name ?? (k.startsWith('strip.') ? bindingById(k.slice(6))?.name : undefined) ?? PIN_DEFS.find((n) => `pin.${n.id}` === k)?.name ?? '').filter(Boolean);
   return `: ${q.hand.n} thing${q.hand.n === 1 ? '' : 's'}${by.length ? `, ${and(by)}` : ''}`;
 };
 

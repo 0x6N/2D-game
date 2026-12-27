@@ -70,6 +70,7 @@ const WITH: [Exclude<Speaker, 'narr'>, string][] = [
 ];
 
 export class CreditsScene extends Tableau {
+  readonly menuIs = '×';
   private readonly el: HTMLElement;
   private y = 0;
   private done = false;
