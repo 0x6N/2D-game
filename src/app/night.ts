@@ -574,7 +574,7 @@ export class Night {
     const run = this.run, rng = new Rng(q.seed), u = this.app.ui, ask = (base: number): number => stallPrice(base, bandOf(q.r));
     this.app.audio.play('tea');
     this.app.audio.mix({ lift: 1 });
-    const goods: { label: string; note: string; price: number; on: Goods; icon?: HTMLElement; /** Why not, if not. */ not?: () => string; buy: () => Promise<boolean> | boolean }[] = [];
+    const goods: { label: string; note: string; price: number; on: Omit<Goods, 'price'>; icon?: HTMLElement; /** Why not, if not. */ not?: () => string; buy: () => Promise<boolean> | boolean }[] = [];
     for (const n of rng.shuffle([...NOTIONS]).slice(0, 2)) goods.push({ on: { kind: 'notion', id: n.id }, label: n.name, note: `For your pocket, once: ${n.text.charAt(0).toLowerCase()}${n.text.slice(1)}`, price: ask(n.price * STALL.notion), icon: u.icon(`notion.${n.id}`, n.icon), not: () => (run.notions.length >= POCKETS ? 'Your pockets are full.' : ''), buy: () => run.notions.length < POCKETS && !!run.notions.push(n.id) });
     const pat = rng.pick(PATTERN_IDS);
     goods.push({ on: { kind: 'slip', id: pat }, label: `Pattern Slip: ${PATTERNS[pat].name}`, note: `${PATTERNS[pat].how} Worth half as much again, tonight.`, price: ask(STALL.slip), buy: () => !!this.slip(rng, pat) });
@@ -590,7 +590,7 @@ export class Night {
       const t = rng.pick(THREADS.filter((x) => x.id !== run.thread));
       goods.push({ on: { kind: 'thread', id: t.id }, label: t.name, note: `Instead of your ${threadById(run.thread).name}, tonight. ${t.how}`, price: ask(STALL.thread), buy: () => !!(run.thread = t.id) });
     }
-    const sold = new Set<number>(), place = await this.visit(() => new StallScene(this.app, goods.map((g) => g.on), BAND_ORDER[bandOf(q.r)]!, q.seed));
+    const sold = new Set<number>(), place = await this.visit(() => new StallScene(this.app, goods.map((g) => ({ ...g.on, price: g.price })), BAND_ORDER[bandOf(q.r)]!, q.seed));
     while (true) {
       const opts: ChoiceOpt[] = goods.map((g, i) => ({ label: g.label, note: `${sold.has(i) ? 'Sold.' : `**${g.price}** buttons. ${g.not?.() || g.note}`}`, disabled: sold.has(i) || run.buttons < g.price || !!g.not?.(), icon: g.icon ? (g.icon.cloneNode(true) as HTMLElement) : null }));
       goods.forEach((g, i) => {

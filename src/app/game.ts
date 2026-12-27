@@ -134,13 +134,14 @@ export class Game {
     if (this.asked) return;
     this.asked = true;
     // It can take its time answering. What counts is how things stood when the page was opened: a first evening begun in the meantime does not make this the newer box.
-    const at = store.at(), had = this.anything(), f = await this.shelf.open();
+    const at = store.at(), had = this.anything(), nights = this.meta.nights, f = await this.shelf.open();
     if (!this.shelf.ready) return this.nowhere();
     const mine = (soon = false): void => {
       this.shelf.held = false;
       if (this.anything()) this.shelf.touch(soon);
     };
-    if (!f || f.text === packed() || (had && at >= f.at)) return mine();
+    // (Written in later, but with fewer nights behind it: then it is another box, and the question was put off the last time.)
+    if (!f || f.text === packed() || (had && at >= f.at && nights >= f.nights)) return mine();
     if (this.anything() || !(this.app.scene instanceof TitleScene)) {
       await this.lull();
       const day = new Date(f.at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }), n = (k: number, w: string): string => `${k} ${w}${k === 1 ? '' : 's'}`;
@@ -190,6 +191,8 @@ export class Game {
         this.app.apply();
         this.app.resize();
         this.meta = this.lift();
+        // Another box, or none any more: that goes for the other shelf as well, and at once.
+        this.shelf.touch(true);
         this.title();
       }),
       onCredits: () => this.credits(false),

@@ -90,7 +90,7 @@ export const store = {
     try {
       localStorage.removeItem(`whipstitch.${k}`);
     } catch { /* same */ }
-    if (had && k === 'run') store.wrote();
+    if (had && (k === 'run' || k === 'meta')) store.wrote();
   },
   /** Will anything put here stay? Found out by trying. */
   probe(): void {

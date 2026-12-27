@@ -81,7 +81,7 @@ const tin = (e: Emb, p: TeaPlace, age: number, at: readonly [x: number, y: numbe
   for (const [k, dx, up, r] of [['rich', -56, 82, -0.2], ['custard', -22, 87, -0.06], ['bourbon', 52, 80, 0.12]] as const) put(e, { x: x + dx * s, y: y - up * s, rot: r, s: s * 0.78 }, BISCUITS[k]);
 };
 /** Where it stands, and how big: the near side of it is a sprite, so that there can be a biscuit in between. */
-export const TIN_AT: Record<TeaPlace, readonly [x: number, y: number, s: number]> = { garden: [-208, 60, 0.9], harbour: [-208, 60, 0.9], theatre: [-208, 60, 0.9], kitchen: [-206, 80, 0.9] };
+export const TIN_AT: Record<TeaPlace, readonly [x: number, y: number, s: number]> = { garden: [-184, 34, 0.9], harbour: [-184, 34, 0.9], theatre: [-184, 34, 0.9], kitchen: [-184, 40, 0.9] };
 
 // ------------------------------------------------------------------------------------------------ the garden, about a quarter to nine
 
@@ -158,25 +158,38 @@ const garden = (e: Emb, seed: number): void => {
     if (i + 1 < chain.length) e.stem(S.curve(S.pts(q.x, q.y, (q.x + chain[i + 1]!.x) / 2, (q.y + chain[i + 1]!.y) / 2 + 4, chain[i + 1]!.x, chain[i + 1]!.y)), 0x7b8d5c, { w: 2.2, shadow: 0.4 });
     picked(e, q.x, q.y, 11.5);
   });
-  tin(e, 'garden', 0, [-212, 34, -0.06]);
+  tin(e, 'garden', 0, [-196, 8, -0.09]);
 };
 
 // ------------------------------------------------------------------------------------------------ the harbour, not long after five
 
-/** Tartan, once round a flask. */
+/** Tartan, once round a flask: every line of it goes round the back and has to be drawn going. */
 const flask = (e: Emb): void => {
-  const w = 58, top = -292, bot = 34, line = (u: number, c: Rgb, t: number): void => { const x = Math.sin(u) * (w - 1); e.back([x, top + 82, x, bot - 16 + 14 * Math.cos(u)], (_x, _y, r) => shade(c, (r - 0.5) * 0.05), { w: t, len: 44, shadow: 0, gloss: 0.9 }); };
-  e.fabric([-w, top + 74, ...S.arc(0, bot, w, 17, Math.PI, 0, 16), w, top + 74], { color: 0x2f5f56, weave: Weave.Linen, puff: 30, lift: 1.15, shadow: 1, print: Print.Plaid, color2: 0x24465c, color3: 0xe6cf8c, scale: 44, pitch: 1.5 });
-  // a long shine down the side the sun is on, and the far side going away
-  for (const [u, t] of [[-0.62, 2.2], [-0.55, 2.8], [-0.48, 2.8], [-0.41, 2]] as const) line(u, 0xcfe0bf, t);
-  for (const u of [1.06, 1.17, 1.3]) line(u, 0x1b3440, 2.8);
-  line(1.46, 0x7fa79a, 2.4);
+  const w = 58, top = -210, bot = 18, ground: Rgb = 0x2f5f56, blue: Rgb = 0x29475f, line: Rgb = 0xd6c083;
+  // what the light makes of it: a long shine down the side the sun is on, and the far side going away
+  const lit = (c: Rgb, x: number, r: number): Rgb => {
+    const u = Math.asin(Math.max(-1, Math.min(1, x / w)));
+    return shade(mix(mix(c, 0xf2e6bc, 0.5 * Math.exp(-(((u + 0.62) / 0.2) ** 2))), 0x152b38, 0.72 * smoothstep(0.1, 1.35, u) + 0.34 * smoothstep(-1.05, -1.5, u)), (r - 0.5) * 0.05);
+  };
+  const belt = (y: number, t: number, c: Rgb): void => {
+    const n = t > 9 ? 54 : 46;
+    for (let i = 0; i <= n; i++) { const u = (i / n - 0.5) * Math.PI * 0.985, x = Math.sin(u) * (w - 1.6), d = 13 * Math.cos(u); if (t > 9) e.line(x, y + d - t / 2, x, y + d + t / 2, lit(c, x, e.rnd()), { w: 2.8 * Math.max(0.6, Math.cos(u) ** 0.5), shadow: 0.05, gloss: 0.8 }); else if (i < n) { const u1 = ((i + 1) / n - 0.5) * Math.PI * 0.985; e.line(x, y + d, Math.sin(u1) * (w - 1.6), y + 13 * Math.cos(u1), lit(c, x, e.rnd()), { w: t, shadow: 0, gloss: 0.8 }); } }
+  };
+  const post = (u: number, t: number, c: Rgb): void => { const x = Math.sin(u) * (w - 2), d = 13 * Math.cos(u); e.back([x, top + d, x, bot - 4 + d], (_x, _y, r) => lit(c, x, r), { w: Math.max(1.4, t * Math.cos(u)), len: 40, shadow: 0, gloss: 0.8 }); };
+  tube(e, [-w, top, ...S.arc(0, bot, w, 15, Math.PI, 0, 16), w, top], () => ground, { w: 3, len: 60, shadow: 0.1, across: (x) => (x + w) / (2 * w) });
+  e.satin([-w, top, ...S.arc(0, bot, w, 15, Math.PI, 0, 16), w, top], (x, _y, r) => lit(ground, x, r), 1.571, { w: 3, len: 80, shadow: 0.08, gloss: 0.8 });
+  for (let y = top + 24; y < bot; y += 48) belt(y, 21, blue);
+  for (const u0 of [-1.12, -0.38, 0.36, 1.1]) for (let i = -3; i <= 3; i++) post(u0 + i * 0.052, 3.1, blue);
+  for (let y = top + 24; y < bot; y += 48) { belt(y, 2.4, line); belt(y + 24, 2, shade(line, -0.12)); }
+  for (const u of [-1.12, -0.38, 0.36, 1.1]) post(u, 2.6, line);
+  for (const u of [-0.75, -0.01, 0.73]) post(u, 2, shade(line, -0.12));
   const teal = rounded(0x5f9c8d, 1.15);
-  tube(e, [-w - 2, bot - 14, ...S.arc(0, bot + 2, w + 2, 18, Math.PI, 0, 16), w + 2, bot - 14, ...S.arc(0, bot - 14, w + 2, 17, 0, Math.PI, 16)], teal, { w: 2.8, len: 30, shadow: 0.6 });
-  tube(e, [-w - 1, top + 78, -40, top + 44, 40, top + 44, w + 1, top + 78, ...S.arc(0, top + 78, w + 1, 11, 0, Math.PI, 12)], teal, { w: 2.8, len: 34, shadow: 0.6 });
-  tube(e, S.pts(-36, top + 18, 36, top + 18, 38, top + 48, -38, top + 48), metal('steel'), { w: 2.6, shadow: 0.7 });
-  for (const y of [28, 35, 42]) e.back(S.arc(0, top + y - 4, 37, 6, 0.1, Math.PI - 0.1, 12), 0x5e6a74, { w: 1.8, shadow: 0 });
-  tube(e, S.pts(-27, top - 6, 27, top - 6, 31, top + 20, -31, top + 20), rounded(0xc79a68, 1), { w: 2.6, shadow: 0.7, gloss: 0.2 });
+  tube(e, [-w - 2, bot + 2, ...S.arc(0, bot + 16, w + 2, 17, Math.PI, 0, 16), w + 2, bot + 2, ...S.arc(0, bot + 2, w + 2, 16, 0, Math.PI, 16)], teal, { w: 2.8, len: 30, shadow: 0.6 });
+  tube(e, [-w - 1, top - 2, -44, top - 34, -36, top - 40, 36, top - 40, 44, top - 34, w + 1, top - 2, ...S.arc(0, top - 2, w + 1, 14, 0, Math.PI, 16)], teal, { w: 2.8, len: 34, shadow: 0.6 });
+  tube(e, S.pts(-36, top - 64, 36, top - 64, 38, top - 34, -38, top - 34), metal('steel'), { w: 2.6, shadow: 0.7 });
+  for (const y of [-54, -47, -40]) e.back(S.arc(0, top + y - 4, 37, 7, 0.1, Math.PI - 0.1, 12), 0x5e6a74, { w: 1.8, shadow: 0 });
+  tube(e, S.pts(-27, top - 88, 27, top - 88, 31, top - 60, -31, top - 60), rounded(0xc79a68, 1), { w: 2.6, shadow: 0.7, gloss: 0.2 });
+  e.satin(S.ellipse(0, top - 88, 27, 6, 0, 18), (x, _y, r) => shade(0xd9b084, (r - 0.5) * 0.08 - x * 0.002), 0, { w: 2.4, shadow: 0.2, gloss: 0.2 });
 };
 /** Half a scallop, hollow side up. It does for a saucer. */
 const shell = (e: Emb): void => {
@@ -193,7 +206,7 @@ const shell = (e: Emb): void => {
   }
 };
 /** Where the sun is, over the water. */
-export const SUN = [-98, -212] as const;
+export const SUN = [66, -208] as const;
 const harbour = (e: Emb): void => {
   const H = -178, BACK = -88, air = ramp([[0, 0x86aab0], [0.4, 0xa6c0ba], [0.72, 0xdcd3b0], [0.9, 0xf4d99e], [1, 0xfbdf9c]]), deep = ramp([[0, 0xb4b993], [0.16, 0x74a098], [0.55, 0x47858a], [1, 0x2f6a74]]), [SX, SY] = SUN;
   const sky: Tone = (x, y, r) => shade(mix(air(clamp01((y + 440) / (H + 440) + (r - 0.5) * 0.04)), 0xfff4cc, 0.85 * Math.exp(-(((x - SX) / 120) ** 2) - ((y - SY) / 64) ** 2)), (r - 0.5) * 0.02);
@@ -206,12 +219,12 @@ const harbour = (e: Emb): void => {
   felt(e, head, 0x7d968c, { puff: 9, shadow: 0 });
   for (let j = 0; j < 9; j++) for (let x = 60 + j * 18; x < X1; ) { const l = 50 + e.rnd() * 60, i = Math.min(hill.length / 2 - 1, Math.round(((x - 66) / (X1 - 66)) * (hill.length / 2 - 1))), y = lerp(hill[Math.max(0, i) * 2 + 1]! + 3, H - 1, j / 9); if (y < H - 1) e.line(x, y, Math.min(X1, x + l), y - 1.5, shade(mix(0x8fa594, 0x67837c, j / 9), (e.rnd() - 0.5) * 0.05), { w: 5, shadow: 0, gloss: 0.12 }); x += l; }
   tube(e, S.pts(135, H - 20, 139, H - 60, 151, H - 60, 155, H - 20), rounded(0xefe2c8, 0.8), { w: 2.2, shadow: 0.2 });
-  for (const y of [28, 44]) e.satinPath(S.pts(136.6, H - y, 153.4, H - y), 7, 0xb9786a, { w: 2, shadow: 0 });
+  for (const y of [28, 44]) e.satinPath(S.pts(136.6, H - y, 153.4, H - y), 7, 0x5b6e80, { w: 2, shadow: 0 });
   tube(e, S.rect(139.6, H - 70, 11, 10), rounded(0xffe7a0, 0.4), { w: 2, shadow: 0.2 });
   e.satin(S.pts(137, H - 70, 145, H - 79, 153, H - 70), 0x5d706e, 0, { w: 2, shadow: 0.1 });
   // the sea, with the sun going across it
   level(e, X0, X1, H, BACK + 12, (x, y, r) => shade(deep(clamp01((y - H) / (BACK - H) + (r - 0.5) * 0.16)), (r - 0.5) * 0.05), { w: 3.6, len: 58, gloss: 0.9 });
-  for (let i = 0; i < 260; i++) { const k = e.rnd() ** 0.8, y = lerp(H + 2, BACK + 8, k), x = SX + 14 * k + (e.rnd() + e.rnd() + e.rnd() - 1.5) * (34 + 110 * k), l = 6 + 22 * k * e.rnd(); e.line(x - l / 2, y, x + l / 2, y, mix(0xfffbe2, 0xffdf98, e.rnd() * 0.8), { w: 2.2 + k * 1.6, gloss: 1, shadow: 0 }); }
+  for (let i = 0; i < 210; i++) { const k = e.rnd() ** 0.8, y = lerp(H + 2, BACK + 8, k), x = SX + 14 * k + (e.rnd() + e.rnd() + e.rnd() - 1.5) * (30 + 120 * k), l = 6 + 24 * k * e.rnd(); e.line(x - l / 2, y, x + l / 2, y, mix(mix(0xfff0c4, 0xe9bd7c, e.rnd()), 0x7fa89c, 0.35 * k * e.rnd()), { w: 2 + k * 1.5, gloss: 0.8, shadow: 0 }); }
   // the top of a crate that used to have rope in it
   const plank = 118, tone = (i: number): Rgb => [0x9c8b72, 0x8f7f6a, 0xa8967b, 0x8a7b66][((i % 4) + 4) % 4]!;
   e.fabric([X0, BACK, X1, BACK, X1, Y1, X0, Y1], { color: 0x5b4c40, weave: Weave.Felt, puff: 0, shadow: 0.9 });
@@ -234,7 +247,7 @@ const harbour = (e: Emb): void => {
   for (const a of [-70, 88]) ink(e, along(a, -198, a + 3, 254), 0xbca97c, { w: 2.6, even: 0.9, shadow: 0 });
   put(e, { x: 176, y: 174, rot: -0.1, s: 0.98 }, shell);
   put(e, { x: 226, y: 14, s: 0.84 }, flask);
-  tin(e, 'harbour', 1, [-212, 34, -0.06]);
+  tin(e, 'harbour', 1, [-196, 8, -0.09]);
 };
 
 // ------------------------------------------------------------------------------------------------ the theatre, the half
@@ -245,18 +258,43 @@ const theatre = (e: Emb): void => {
   const BACK = -92, deepest: Rgb = 0x2b1d36;
   // the mirror: a room with nobody in it, and a rail of other people's clothes
   level(e, X0, X1, Y0, BACK, (x, y, r) => shade(mix(deepest, 0x4b2f4c, clamp01(0.2 + 0.7 * Math.exp(-(((x - 10) / 230) ** 2)) * smoothstep(-440, -100, y) + (r - 0.5) * 0.1)), (r - 0.5) * 0.03), { w: 4.4, len: 90, gloss: 0.7 });
-  const rail = -262;
-  ink(e, S.pts(-210, rail, 246, rail - 5), 0x7a6a72, { w: 3.4, even: 0.8, shadow: 0 });
-  for (const [x, w, c, l, kind] of [[-178, 40, 0x5b3a55, 128, 1], [-132, 36, 0x8b8296, 116, 2], [-92, 38, 0x6b4a40, 132, 0], [-50, 30, 0x4a4468, 112, 1], [92, 36, 0x59405e, 122, 0], [130, 32, 0x6d5642, 126, 1], [170, 40, 0x3a4c5c, 134, 3], [214, 34, 0x643f48, 116, 0]] as const) {
-    const y = rail + 6, p = S.blob(S.pts(x - w * 0.12, y, x + w * 0.12, y, x + w * 0.5, y + 13, x + w * 0.5, y + l * 0.5, x + w * 0.64, y + l, x, y + l + 6, x - w * 0.64, y + l, x - w * 0.5, y + l * 0.5, x - w * 0.5, y + 13), 4);
-    ink(e, S.curve(S.pts(x - 4, y - 8, x + 1, y - 13, x + 4, y - 8, x, y)), 0x8d7c80, { w: 2, even: 0.8, shadow: 0 });
-    felt(e, p, c, { puff: 10, shadow: 0.3 });
-    e.satin(p, (px, _py, r) => shade(c, 0.05 * Math.sin((px - x) * 0.42) + (r - 0.5) * 0.05), 1.571, { w: 3.4, len: 60, gloss: 0.5, shadow: 0.04 });
-    // KINGS (3), GHOSTS (VARIOUS), POLICEMEN (SMALL)
-    if (kind === 1) e.satinPath(S.curve(S.pts(x - 12, y + 5, x, y + 11, x + 12, y + 5)), 9, (_x, _y, r) => shade(0xa79a9c, (r - 0.5) * 0.12), { w: 3, slant: 0.4, shadow: 0.2 });
-    if (kind === 2) for (const s of [-1, 1]) e.satin(S.ellipse(x + s * 6.5, y + 30, 3.6, 5.4, 0, 14), 0x2f2438, 0, { w: 2, shadow: 0 });
-    if (kind === 3) for (let i = 0; i < 4; i++) e.knot(x, y + 26 + i * 17, 2.6, 0xa99467, { shadow: 0.1 });
-  }
+  const rail = -266, brass: Rgb = 0x6e5a5c;
+  ink(e, S.pts(-226, rail, 240, rail - 3), 0x6a5a66, { w: 3.6, even: 0.8, shadow: 0 });
+  // KINGS (3), GHOSTS (VARIOUS), POLICEMEN (SMALL). Hung by the shoulders, and seen in a mirror, across a dark room.
+  const hang = (x: number, p: S.Shape, c: Rgb, folds: number, o: { sleeves?: Rgb; over?: () => void } = {}): void => {
+    const y = rail + 5;
+    ink(e, S.curve(S.pts(x - 4, y - 7, x + 1, y - 12, x + 4, y - 7, x, y + 2)), brass, { w: 2, even: 0.8, shadow: 0 });
+    if (o.sleeves !== undefined) for (const s of [-1, 1]) {
+      const q = S.curve(S.pts(x + s * 13, y + 12, x + s * 24, y + 40, x + s * 23, y + 74));
+      felt(e, band(q, (t) => 15 + 3 * t, 8), shade(o.sleeves, -0.03), { puff: 6, shadow: 0.3 });
+      e.satinPath(q, (t) => 14 + 3 * t, (_x, _y, r) => shade(o.sleeves!, s * 0.02 + (r - 0.5) * 0.05), { w: 3.2, slant: 0.1, shadow: 0.05, gloss: 0.4 });
+    }
+    const b = p.map((v, i) => v + (i & 1 ? y : x));
+    felt(e, b, c, { puff: 11, shadow: 0.4 });
+    e.satin(b, (px, py, r) => shade(c, 0.06 * Math.sin(((px - x) / folds) * (1 - 0.0022 * (py - y))) - 0.05 * smoothstep(60, 150, py - y) + (r - 0.5) * 0.05), 1.571, { w: 3.4, len: 60, gloss: 0.5, shadow: 0.04 });
+    o.over?.();
+  };
+  const coat = (w: number, l: number): S.Shape => S.blob(S.pts(-5, 0, 5, 0, w * 0.62, 9, w * 0.6, l * 0.42, w * 0.82, l, 0, l + 5, -w * 0.82, l, -w * 0.6, l * 0.42, -w * 0.62, 9), 4);
+  // a king, or most of one
+  hang(-186, coat(24, 138), 0x54304a, 3.4, { sleeves: 0x54304a, over: () => {
+    e.satinPath(S.curve(S.pts(-202, rail + 14, -194, rail + 24, -186, rail + 27, -178, rail + 24, -170, rail + 14)), 13, (_x, _y, r) => shade(r > 0.9 ? 0x4a3a48 : 0xa8999a, (r - 0.5) * 0.1), { w: 3, slant: 0.3, shadow: 0.3 });
+    for (const s of [-1, 1]) e.satinPath(S.pts(-186 + s * 3.4, rail + 30, -186 + s * 5, rail + 142), 6, (_x, _y, r) => shade(r > 0.88 ? 0x4a3a48 : 0x9c8d90, (r - 0.5) * 0.1), { w: 2.8, slant: 0.2, shadow: 0.1 });
+  } });
+  // a ghost. It is a sheet, and it is somebody's good one
+  hang(-124, S.blob(S.pts(-13, 6, 0, 0, 13, 6, 17, 40, 22, 92, 25, 122, 12, 116, 3, 126, -8, 117, -17, 125, -25, 118, -21, 88, -17, 40), 4), 0x8d86a0, 5, { over: () => {
+    for (const s of [-1, 1]) e.satin(S.ellipse(-124 + s * 6.4, rail + 31, 3.8, 5.8, s * 0.1, 14), 0x2a2034, 0, { w: 2, shadow: 0 });
+    e.satin(S.ellipse(-124, rail + 46, 4, 5, 0, 12), 0x2a2034, 0, { w: 2, shadow: 0 });
+  } });
+  // and a crinoline, which takes up the room of three
+  hang(-52, S.blob(S.pts(-7, 2, 7, 2, 11, 18, 7, 40, 20, 62, 35, 104, 39, 134, 14, 141, -14, 141, -39, 134, -35, 104, -20, 62, -7, 40, -11, 18), 4), 0x4a4470, 4.6, { over: () => {
+    for (const [y, w] of [[88, 28], [116, 37]] as const) for (let i = 0; i < 9; i++) { const u = i / 8 - 0.5, x = -52 + u * 2 * w; ink(e, S.curve(S.pts(x - w / 9, rail + y + 5 * (1 - 4 * u * u), x, rail + y + 6 + 5 * (1 - 4 * u * u), x + w / 9, rail + y + 5 * (1 - 4 * u * u))), 0x8f86a8, { w: 2.6, even: 0.9, shadow: 0.1 }); }
+    e.satinPath(S.pts(-60, rail + 44, -44, rail + 44), 5, 0x8f86a8, { w: 2.4, slant: 0, shadow: 0.2 });
+  } });
+  // a policeman, small, and his helmet, which has been put where he would want it
+  hang(210, coat(21, 116), 0x2c3a50, 40, { sleeves: 0x2c3a50, over: () => {
+    for (let i = 0; i < 5; i++) e.knot(210, rail + 24 + i * 17, 2.5, 0x9a865c, { shadow: 0.1 });
+    e.satinPath(S.pts(193, rail + 74, 227, rail + 74), 6, 0x1d2536, { w: 2.6, slant: 0, shadow: 0.2 });
+  } });
   // the frame of it, painted cream by somebody in a hurry in about 1950
   for (const [a, b] of [[-292, -232], [247, 307]] as const) {
     tube(e, S.rect(a, Y0, b - a, BACK - Y0 + 4), rounded(0xbfa88e, 0.9), { w: 3.6, len: 70, shadow: 0.6, gloss: 0.5 });
@@ -297,29 +335,44 @@ const theatre = (e: Emb): void => {
     e.satin(nib, (_x, py, r) => shade(c, 0.08 - (py + w) * 0.009 + (r - 0.5) * 0.06), 0.1, { w: 2.2, len: 20, gloss: 1, shadow: 0.1 });
     hand(e, n, l * 0.44, 8, 18, 0x5a3b34, { w: 3.2, align: 'center' });
   });
-  tin(e, 'theatre', 2, [-212, 34, -0.06]);
+  tin(e, 'theatre', 2, [-196, 8, -0.09]);
 };
 
 // ------------------------------------------------------------------------------------------------ the kitchen, ten past two
 
+/** On a cork mat, off the stove, and still thinking about it. (0,0) is under the middle of it, and its lip is at `SPOUT`. */
 const kettle = (e: Emb): void => {
-  const cream: Rgb = 0xdccba6, brown: Rgb = 0x6b4032, half = (y: number): number => lerp(62, 78, clamp01((y + 230) / 220)), tone = rounded(cream, 1.1);
-  const grip = S.curve(S.pts(48, -214, 92, -222, 118, -200, 122, -150, 116, -96, 92, -64, 60, -60), 10);
-  felt(e, band(grip, 24, 6), brown, { puff: 9, shadow: 1 });
-  e.satinPath(grip, 24, (x, y, r) => shade(brown, 0.06 - (y + 200) * 0.0006 + (r - 0.5) * 0.05 - (x - 60) * 0.0006), { w: 3, slant: 0.05, gloss: 0.9, shadow: 0.2 });
-  const body: S.Shape = [-104, -246, -66, -238, 0, -236, 62, -236];
-  for (let i = 0; i <= 8; i++) { const y = lerp(-230, -16, i / 8); body.push(half(y), y); }
-  body.push(...S.arc(0, -10, half(-10), 13, 0, Math.PI, 14));
-  for (let i = 8; i >= 1; i--) { const y = lerp(-200, -16, i / 8); body.push(-half(y), y); }
-  felt(e, body, cream, { puff: 30, lift: 1, shadow: 1 });
-  e.satin(body, (x, y, r) => shade(tone(clamp01(0.5 + x / (2.05 * half(y)) + (r - 0.5) * 0.05)), (r - 0.5) * 0.02), 1.571, { w: 3.4, len: 84, gloss: 0.8, shadow: 0.08 });
-  tube(e, [...S.arc(0, -14, 81, 13, Math.PI, 0, 16), ...S.arc(0, 0, 83, 13, 0, Math.PI, 16)], rounded(brown, 1.1), { w: 3.2, shadow: 0.8 });
-  // everything had three ears of wheat
-  for (const [x, y, a, k] of [[8, -86, -0.24, 0.86], [34, -80, 0.32, 0.82], [21, -100, 0.03, 1]] as const) put(e, { x, y, rot: a, s: k * 1.7 }, () => {
-    e.stem(S.curve(S.pts(0, 26, 1, 8, 0, -6)), 0xa9793c, { w: 1.6, shadow: 0 });
-    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) e.satin(S.leaf(0, 4 - i * 5, 9, 4.4, -Math.PI / 2 + s * 0.6, 0.5), i % 2 ? 0xb98a48 : 0xa9793c, 0.4 * s, { w: 1.5, shadow: 0.15 });
-  });
+  const enamel: Rgb = 0x46637c, rim: Rgb = 0xe6d8bc;
+  const tone = (u: number, r: number): Rgb => shade(mix(mix(enamel, 0xb9cbd0, 0.75 * Math.exp(-(((u - 0.34) / 0.13) ** 2))), 0x1d2a3c, 0.7 * smoothstep(0.52, 0.98, u) + 0.35 * smoothstep(0.16, 0, u)), (r - 0.5) * 0.05);
+  const half = (y: number): number => 80 * Math.sqrt(Math.max(0.05, 1 - ((y + 44) / 88) ** 2)) * (y > -44 ? 1 + 0.16 * smoothstep(-44, 0, y) : 1);
+  // the handle: a wire over the top, with a grip on it that has been boiled dry on at least once
+  const arch = S.curve(S.pts(-56, -104, -66, -150, -44, -194, 0, -210, 44, -194, 66, -150, 56, -104), 9);
+  e.satinPath(arch, 8, (x, y, r) => shade(mix(0x8b8f94, 0x3f4450, clamp01(0.5 + x / 130 + (y + 160) / 300)), (r - 0.5) * 0.08), { w: 2.6, slant: 0.1, gloss: 1, shadow: 0.7 });
+  const grip = S.curve(S.pts(-34, -201, -16, -209, 0, -211, 16, -209, 34, -201), 8);
+  felt(e, band(grip, 19, 5), 0x5b3a2a, { puff: 8, shadow: 0.9 });
+  e.satinPath(grip, 18, (_x, y, r) => shade(mix(0xa9744a, 0x55352a, clamp01((y + 220) / 26)), (r - 0.5) * 0.07), { w: 2.8, slant: 0.05, gloss: 0.7, shadow: 0.1 });
+  // the spout, which points at you wherever you sit
+  const sp = S.curve(S.pts(48, -40, 78, -52, 88, -88, 112, -122), 9);
+  felt(e, band(sp, (t) => 40 - 25 * t ** 0.7, 5), 0x2c3f52, { puff: 9, shadow: 0.9 });
+  e.satinPath(sp, (t) => 38 - 24 * t ** 0.7, (x, y, r) => shade(mix(0x86a0ad, 0x2a3c50, clamp01(0.12 + (x * 0.7 + y * 0.8 + 32) / 62)), (r - 0.5) * 0.05), { w: 2.8, slant: 0.02, gloss: 1, shadow: 0.08 });
+  e.satinPath(S.pts(104, -127, 119, -117), 5, rim, { w: 2.2, slant: 0, gloss: 1, shadow: 0.4 });
+  const body: S.Shape = [];
+  for (let i = 0; i <= 10; i++) { const y = lerp(-114, -6, i / 10); body.push(half(y), y); }
+  body.push(...S.arc(0, -6, half(-6), 12, 0, Math.PI, 16));
+  for (let i = 10; i >= 0; i--) { const y = lerp(-114, -6, i / 10); body.push(-half(y), y); }
+  body.push(...S.arc(0, -114, half(-114), 9, Math.PI, TAU, 12));
+  felt(e, body, enamel, { puff: 34, shadow: 1, weave: Weave.Silk });
+  e.satin(body, (x, y, r) => tone(clamp01(0.5 + x / (2 * half(y))), r), 1.571, { w: 3.2, len: 62, gloss: 1, shadow: 0.08 });
+  for (let i = 0; i < 46; i++) { const y = -112 + e.rnd() * 104, x = (e.rnd() * 2 - 1) * half(y) * 0.92; e.knot(x, y, 0.9 + e.rnd() * 0.8, shade(0xcfd6d4, (e.rnd() - 0.7) * 0.2), { shadow: 0, gloss: 0.4 }); }
+  // The knob came off, and there was a button that did, off a small coat that nobody was wearing any more. (She has one just like it.)
+  const cap = [...S.arc(0, -112, 46, 27, Math.PI, TAU, 18), ...S.arc(0, -112, 46, 9, 0, Math.PI, 14)];
+  felt(e, cap, enamel, { puff: 14, shadow: 0.8, weave: Weave.Silk });
+  e.satin(cap, (x, _y, r) => tone(clamp01(0.5 + x / 92), r), 1.571, { w: 3, len: 40, gloss: 1, shadow: 0.08 });
+  e.satinPath(S.arc(0, -112, 46, 9, 0, Math.PI, 22), 4.6, (x, _y, r) => shade(rim, -0.0016 * x + (r - 0.5) * 0.06), { w: 2.4, slant: 0.05, gloss: 1, shadow: 0.5 });
+  e.button(0, -144, 10, 0x3d6ea3, 4, 0.3, 0xf3e6cf, { shadow: 0.9 });
 };
+/** Where the steam comes out of it. */
+export const SPOUT = [-120, -122] as const;
 /** The other cup, from when there was somebody else to give one to: upside down on its saucer, to keep the dust out. */
 const putAway = (e: Emb): void => {
   const dish = (y: number, c: Rgb): void => void e.satin(S.ellipse(0, y, 100, 36, 0, 40), (x, py, r) => shade(c, -0.05 * smoothstep(0.2, 1, x / 100) - 0.05 * ((py - y) / 36) + (r - 0.5) * 0.03), 0, { w: 2.8, len: 36, gloss: 0.9, shadow: 0.1 });
@@ -356,7 +409,7 @@ const kitchen = (e: Emb): void => {
     ink(e, flat(a, b, r, from, from + 4.2 + k * 1.7), (_x, _y, q) => mix(0xc9b48c, 0x8d5c34, clamp01(k * (0.45 + q * 0.7))), { w: 3.4 + k * 2.4, even: 0.35, shadow: 0, gloss: 0.4 });
   }
   put(e, { x: 222, y: -14, s: 0.66 }, putAway);
-  put(e, { x: -240, y: 22, s: 0.84 }, kettle);
+  put(e, { x: -222, y: -14, s: 0.9 }, kettle);
   // a stamp, and nothing else, on the front of an envelope
   const at = (u: number, v: number): [number, number] => lay(172 + u * 104 + v * 20, -152 - u * 24 + v * 92), env = [...at(0, 0), ...at(1, 0), ...at(1, 1), ...at(0, 1)], st = [...at(0.76, 0.6), ...at(0.95, 0.6), ...at(0.95, 0.9), ...at(0.76, 0.9)];
   e.fabric(env, { color: 0xe9e0ca, weave: Weave.Felt, puff: 4, lift: 0.6, shadow: 1, pitch: 1.4 });
@@ -383,7 +436,7 @@ export const NEAR: Record<TeaPlace, (e: Emb) => void> = {
     for (const [y, k] of [[0, 1], [-34, 0.94], [-66, 0.86]] as const) {
       const p = S.blob(S.pts(-60, y - 34, 90 * k, y - 38, 176 * k, y - 30, 190 * k, y - 8, 172 * k, y + 8, 60, y + 10, -60, y + 10), 5);
       felt(e, p, 0xefe3cb, { puff: 20, shadow: 1 });
-      e.satin(p, (x, py, r) => { const u = ((x + 60) % 62) / 62, c = u < 0.16 ? 0xbe694f : u > 0.24 && u < 0.31 ? C.navy : 0xefe3cb; return shade(c, -0.004 * (py - y + 14) + (r - 0.5) * 0.06); }, 1.5, { w: 5, len: 26, gloss: 0.1, shadow: 0.1 });
+      e.satin(p, (x, py, r) => { const u = ((x + 60) % 62) / 62, c = u < 0.16 ? 0x5d7f86 : u > 0.24 && u < 0.31 ? C.navy : 0xefe3cb; return shade(c, -0.004 * (py - y + 14) + (r - 0.5) * 0.06); }, 1.5, { w: 5, len: 26, gloss: 0.1, shadow: 0.1 });
     }
   },
   theatre: (e) => {

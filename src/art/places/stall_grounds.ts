@@ -20,8 +20,8 @@ export interface Ground {
   floor: Recipe;
   /** Of the sprites below, the ones that belong here. */
   uses: readonly string[];
-  /** What is alive behind the stall, and what only hangs there and turns. `settled`: 1 once everybody has stopped arriving. */
-  live: (b: Batch, t: number, settled: number) => void;
+  /** What is alive behind the stall, and what only hangs there and turns. `settled`: 1 once everybody has stopped arriving. `jolt`: up to 1 when Mr. Pomfret has just been paid. */
+  live: (b: Batch, t: number, settled: number, jolt: number) => void;
   /** Nearer than anybody, and out of focus: sprite, place, size, how much of the breeze it gets, and whether it keeps to the bottom of the picture however tall that is. */
   near: readonly (readonly [name: string, x: number, y: number, s: number, sway: number, low: boolean])[];
   /** The colour of the dark, where it catches the far side of her. */
@@ -52,7 +52,7 @@ const pool = (x: number, y: number): number => {
 };
 /** A colour of the ground, as it is at (x, y): warm in the light, and out of it the colour things go when nobody is looking. */
 const lay = (c: Rgb, x: number, y: number, dim = 0.5): Rgb => {
-  const k = pool(x, y), l = lerp(dim, 1.1, k);
+  const under = 1 - smoothstep(0.3, 1, Math.hypot((x - 96) / 190, (y - 214) / 34)), k = pool(x, y) * (1 - under * 0.6), l = lerp(dim, 1.1, k);
   return rgb(r8(c) * l * lerp(0.9, 1.1, k), g8(c) * l, b8(c) * l * lerp(1.12, 0.84, k));
 };
 /** The middle of it. */
@@ -79,7 +79,13 @@ const garden: Recipe = (e) => {
   const hedge = (y: number, c: Rgb, bump: number, seed: number): void => {
     const p: S.Shape = [], n = 58;
     for (let i = 0; i <= n; i++) { const x = lerp(X0, X1, i / n); p.push(x, y - Math.abs(Math.sin(i * 1.13 + seed)) * bump - hash1(i * 7 + seed) * bump * 0.5); }
-    e.fabric([...S.curve(p, 2), X1, 160, X0, 160], { color: c, weave: Weave.Felt, puff: 20, lift: 0.6, shadow: 0.8, pitch: 2 });
+    const top = S.curve(p, 2);
+    e.fabric([...top, X1, 160, X0, 160], { color: c, weave: Weave.Felt, puff: 20, lift: 0.6, shadow: 0.8, pitch: 2 });
+    // leaves, where there is any light to see leaves by: the moon along the top, the lamp for a little way round itself
+    for (const q of S.resample(top, 5.4)) if (q.x < 420) for (let k = 0; k < 2; k++) {
+      const d = 2 + (k + e.rnd()) * 9, a = 2.2 + (e.rnd() - 0.5) * 1.7, l = 5 + e.rnd() * 4;
+      e.line(q.x + (e.rnd() - 0.5) * 6, q.y + d, q.x + Math.cos(a) * l, q.y + d + Math.sin(a) * l, mix(shade(c, 0.12 - k * 0.05 - e.rnd() * 0.05), 0xb79a5c, clamp01(1 - Math.hypot(q.x + 118, q.y + 20) / 170) * 0.55), { w: 2.2, shadow: 0.3, gloss: 0.4 });
+    }
   };
   hedge(4, 0x24384a, 26, 3);
   hedge(36, 0x25443f, 24, 11);
@@ -96,10 +102,17 @@ const garden: Recipe = (e) => {
     const near = (y - HY) / 200, h = 6 + near * 13, gap = 5 + near * 8.5;
     for (let x = X0 - 6; x < X1; x += gap * (0.6 + e.rnd() * 0.9)) {
       if (x > 330 && e.rnd() < 0.45) continue;
-      const c = shade(blade(clamp01(pool(x, y) + (e.rnd() - 0.5) * 0.26)), (e.rnd() - 0.5) * 0.05), l = h * (0.6 + e.rnd() * 0.8), a = -Math.PI / 2 + (e.rnd() - 0.5) * 1.1;
+      const c = shade(blade(clamp01(pool(x, y) * (1 - 0.7 * (1 - smoothstep(0.3, 1, Math.hypot((x - 96) / 190, (y - 214) / 34)))) + (e.rnd() - 0.5) * 0.26)), (e.rnd() - 0.5) * 0.05), l = h * (0.6 + e.rnd() * 0.8), a = -Math.PI / 2 + (e.rnd() - 0.5) * 1.1;
       e.line(x, y, x + Math.cos(a) * l, y + Math.sin(a) * l, c, { w: 1.7 + near * 0.9, shadow: 0.35, gloss: 0.5 });
     }
     y += 5.5 + near * 9;
+  }
+  // and in the light itself, all of it
+  for (let i = 0; i < 1500; i++) {
+    const x = -400 + e.rnd() * 660, y = 150 + e.rnd() * 200, k = pool(x, y), u = (y - HY) / 200;
+    if (e.rnd() * 0.9 > k || k < 0.24) continue;
+    const a = -Math.PI / 2 + (e.rnd() - 0.5) * 1.3, l = (5 + u * 11) * (0.7 + e.rnd() * 0.6);
+    e.line(x, y, x + Math.cos(a) * l, y + Math.sin(a) * l, shade(blade(clamp01(k * 0.95 - e.rnd() * 0.3)), (e.rnd() - 0.5) * 0.06), { w: 1.8 + u * 0.7, shadow: 0.4, gloss: 0.6 });
   }
   for (let i = 0; i < 160; i++) {
     const x = lerp(X0, X1, e.rnd()), y = 430 + e.rnd() * 620, a = -1.57 + (e.rnd() - 0.5) * 1.2, l = 18 + e.rnd() * 14;
@@ -411,7 +424,7 @@ const eye: Recipe = (e) => void e.bead(0, 0, 2.4, 0xe9d9a8, { shadow: 0 });
 
 const nearGrass: Recipe = (e) => {
   for (const [x, h, lean, w] of [[-70, 62, -22, 7], [-54, 104, -30, 9], [-40, 78, 6, 8], [-26, 128, -12, 10], [-10, 92, 26, 9], [4, 140, 14, 10], [18, 84, -14, 8], [30, 112, 34, 9], [46, 70, 18, 8], [62, 88, 40, 8]] as const)
-    e.satinPath(S.curve(S.pts(x * 1.1, 84, x, 8, x + lean * 0.3, -h * 0.55, x + lean, -h)), (t) => w * (1 - t * 0.92), (_x, y, r) => mix(0x1d3428, 0x4d6e43, clamp01(-y / 150 + (r - 0.5) * 0.2)), { w: 5.4, slant: 1.1, shadow: 0.4 });
+    e.satinPath(S.curve(S.pts(x * 1.1, 84, x, 8, x + lean * 0.3, -h * 0.55, x + lean, -h)), (t) => w * (1 - t * 0.92), (_x, y, r) => mix(0x1d3428, 0x4d6e43, clamp01(-y / 150 + (r - 0.5) * 0.2)), { w: 7.4, slant: 1.1, shadow: 0.4 });
 };
 const nearRope: Recipe = (e) => {
   for (let k = 0; k < 4; k++) twine(e, S.ellipse(k % 2 ? 3 : -2, -10 - k * 13, 84 - k * 5, 24 - k * 1.4, 0, 40), 15, shade(0x6f6048, -0.05 + k * 0.035), { shadow: 0.8 });
@@ -448,21 +461,21 @@ const LINO: Mood = { ...NIGHT, ambient: 0x8395b4, ambientK: 0.4, key: 0xaab6cc, 
 export const GROUNDS: Record<BiomeId, Ground> = {
   garden: {
     mood: NIGHT, floor: garden, rim: 0x8b9ade, uses: ['daisy', 'nearGrass'],
-    live: (b, t) => b.draw('stall/daisy', -352, 160, { rot: Math.sin(t * 0.7) * 0.018 + Math.sin(t * 1.9) * 0.006 }),
+    live: (b, t, _s, j) => b.draw('stall/daisy', -352, 160, { rot: Math.sin(t * 0.7) * 0.018 + Math.sin(t * 1.9) * 0.006 - j * 0.02 }),
     near: [['nearGrass', -312, 322, 1.1, 1, true], ['nearGrass', 292, 330, -1.25, 0.8, true]],
   },
   harbour: {
     mood: SALT, floor: harbour, rim: 0x86a9c6, uses: ['gull', 'nearRope'],
     // (one breath to about four of anybody else's)
-    live: (b, t) => { const k = Math.sin(t * 1.05); b.draw('stall/gull', PERCH.x + 3, PERCH.y - 63, { sx: 0.84 + k * 0.012, sy: 0.84 + k * 0.03, rot: k * 0.006 }); },
+    live: (b, t, _s, j) => { const k = Math.sin(t * 1.05); b.draw('stall/gull', PERCH.x + 3, PERCH.y - 63 - j * 5, { sx: 0.84 + k * 0.012 + j * 0.05, sy: 0.84 + k * 0.03 + j * 0.07, rot: k * 0.006 - j * 0.05 }); },
     near: [['nearRope', -352, 330, 1, 0, true]],
     lights: (r, t) => { for (let i = 0; i < 9; i++) { const x = [-312, -296, -246, -232, -204, 262, 284, 300, 330][i]!, k = Math.sin(t * (1.1 + (i % 4) * 0.23) + i * 2.1); r.glow(Glow.Streak, x + k * 2, 26 + ((i * 17) % 34) + Math.sin(t * 0.7 + i) * 3, 13 + k * 4, 2.4, 0, 0xf2b25c, 0.34 + 0.24 * k); } },
   },
   theatre: {
     mood: WINGS, floor: theatre, rim: 0xb9aaf0, uses: ['moon', 'star', 'string', 'nearTabs'],
-    live: (b, t) => {
-      STARS.forEach(([x, y, s, loose], i) => { if (loose) hung(b, 'stall/star', x, y, s, t, i); });
-      hung(b, 'stall/moon', -262, -176, 1, t, 9, 5, -36);
+    live: (b, t, _s, j) => {
+      STARS.forEach(([x, y, s, loose], i) => { if (loose) hung(b, 'stall/star', x, y - j * 5, s, t, i); });
+      hung(b, 'stall/moon', -262, -176 - j * 4, 1, t, 9, 5, -36);
     },
     near: [['nearTabs', -326, 334, 1, 0.2, false]],
     // what spills through the gap, off a night that is lit from the front
@@ -474,10 +487,10 @@ export const GROUNDS: Record<BiomeId, Ground> = {
   },
   kitchen: {
     mood: LINO, floor: kitchen, rim: 0x9fb2d6, uses: ['eye', 'nearLeg'],
-    live: (b, t, settled) => {
+    live: (b, t, settled, j) => {
       // Somebody looks out when there is business, and not when there is a customer standing next to it.
       const k = Math.floor(t / 5.2), u = t - k * 5.2, shy = settled < 1 ? 0 : u < 0.4 ? u / 0.4 : u > 4.2 ? Math.max(0, 1 - (u - 4.2) * 5) : 1, wink = (u > 1.6 && u < 1.74) || (u > 2.9 && u < 3.02) ? 0.12 : 1, look = Math.sin(t * 0.8) * 1.6;
-      if (shy > 0.03) for (const s of [-1, 1]) b.draw('stall/eye', HOLE.x + 5 + s * 5.4 + look, HOLE.y - 17 - shy * 3, { sx: 1.1, sy: 1.1 * wink, a: shy, glow: 0.55 });
+      if (shy > 0.03) for (const s of [-1, 1]) b.draw('stall/eye', HOLE.x + 5 + s * (5.4 + j) + look, HOLE.y - 17 - shy * 3, { sx: 1.1 + j * 0.5, sy: (1.1 + j * 0.5) * wink, a: shy, glow: 0.55 });
     },
     near: [['nearLeg', -336, 338, 1, 0, false]],
   },

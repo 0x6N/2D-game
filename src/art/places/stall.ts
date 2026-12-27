@@ -10,7 +10,7 @@ import type { Fabric } from '../../run/types.ts';
 import { C, LIT, felt, hand, hoop, ink, metal, pencil, put, rounded, tube, turn } from '../motifs/kit.ts';
 import { HOUSEHOLD } from '../box.ts';
 import { FABRIC } from '../fabrics.ts';
-import { figure } from '../figures.ts';
+import { figure, figureLines } from '../figures.ts';
 import { DOLL } from '../doll.ts';
 import { GROUND_PARTS } from './stall_grounds.ts';
 
@@ -20,7 +20,7 @@ const TEAL: Rgb = 0x3f8c84, CREAM: Rgb = 0xefdfc0, BRASS = metal('brass');
 // ------------------------------------------------------------------ the parasol
 
 /** Measured from its crown. The front of the rim is nearer than we are to the ground, so it rides up; the back of it hangs lower, and between the two you can see inside. */
-export const BROLLY = { r: 264, drop: 146, rise: 48, back: 32, gores: 7, flaps: 14 } as const;
+export const BROLLY = { r: 260, drop: 146, rise: 48, back: 32, gores: 7, flaps: 14 } as const;
 const { r: R, drop: DROP, rise: RISE, back: BACK, gores: GORES } = BROLLY;
 /** Round the rim: 0 is the right hand end, PI the left. */
 export const rim = (f: number): [number, number] => [Math.cos(f) * R, DROP - Math.sin(f) * RISE];
@@ -32,7 +32,7 @@ const rib = (f: number, u: number): [number, number] => {
 };
 const goreAt = (i: number): number => Math.PI * (1 - i / GORES);
 /** Night on the outside of it, lamplight on the inside: how much comes through, from none at all to as near the flame as cloth ought to be. */
-const teal = ramp([[0, 0x16303f], [0.3, 0x1d4a55], [0.6, 0x2f7f79], [0.82, 0x5fb79d], [1, 0xb5e2b4]]), cream = ramp([[0, 0x4f4d68], [0.3, 0x7a7080], [0.58, 0xbf9f78], [0.8, 0xf3cf8d], [1, 0xfff0bf]]);
+const teal = ramp([[0, 0x16303f], [0.3, 0x1d4a55], [0.6, 0x2f7f79], [0.82, 0x5fb79d], [1, 0xb5e2b4]]), cream = ramp([[0, 0x5d5862], [0.3, 0x8b7f74], [0.58, 0xcbab7c], [0.8, 0xf6d28e], [1, 0xfff0bf]]);
 /** Where the lamp hangs, as seen from the crown. */
 export const HOOK = Math.PI * (1 - 2 / 7);
 const FLAME: readonly [number, number] = [Math.cos(HOOK) * R + 8, DROP - Math.sin(HOOK) * RISE + 34];
@@ -45,7 +45,7 @@ const dome: Recipe = (e) => {
     for (let k = 0; k <= 12; k++) p.push(...rib(f0, k / 12));
     for (let k = 1; k <= 7; k++) p.push(...rib(lerp(f0, f1, k / 8), 1));
     for (let k = 12; k >= 1; k--) p.push(...rib(f1, k / 12));
-    e.fabric(p, { color: odd ? 0x1f4d56 : 0x857a80, weave: Weave.Silk, puff: 17, lift: 0.75, shadow: 0.5, pitch: 2.2, gloss: 0.5, angle: Math.PI / 2 - (lerp(f0, f1, 0.5) - Math.PI / 2) * 0.6 });
+    e.fabric(p, { color: odd ? 0x1f4d56 : 0x8b8078, weave: Weave.Silk, puff: 17, lift: 0.75, shadow: 0.5, pitch: 2.2, gloss: 0.5, angle: Math.PI / 2 - (lerp(f0, f1, 0.5) - Math.PI / 2) * 0.6 });
     // the light is underneath: it comes through the cloth, less and less toward the top
     const wide = Math.abs(rim(f0)[0] - rim(f1)[0]), n = Math.max(3, Math.round(wide / 5.6));
     for (let j = 1; j < n; j++) {
@@ -94,10 +94,10 @@ const under: Recipe = (e) => {
     for (let k = 0; k <= 6; k++) p.push(...farRim(lerp(f0, f1, k / 6)));
     for (let k = 6; k >= 0; k--) { const q = out(lerp(f0, f1, k / 6)); p.push(q[0], q[1] - 3); }
     e.fabric(p, { color: odd ? 0x2c6c69 : 0xc9a973, weave: Weave.Silk, puff: 9, lift: 0.5, shadow: 0, pitch: 2.2, gloss: 0.4, angle: 1.57 });
-    const n = Math.max(3, Math.round(Math.abs(farRim(f0)[0] - farRim(f1)[0]) / 8));
+    const n = Math.max(3, Math.round(Math.abs(farRim(f0)[0] - farRim(f1)[0]) / 9.6));
     for (let j = 1; j < n; j++) {
       const f = lerp(f0, f1, j / n), a = out(f), b = farRim(f);
-      for (const [u, v] of [[0.02, 0.46], [0.5, 0.97]] as const) if (e.rnd() < 0.86) e.line(lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[0], b[0], v), lerp(a[1], b[1], v), shade(odd ? 0x3a827b : 0xe6cb95, (e.rnd() - 0.5) * 0.06 - (u ? 0 : 0.07)), { w: 2.4, gloss: 0.6, shadow: 0.1, twist: 0.3 });
+      for (const [u, v] of [[0.02, 0.46], [0.5, 0.97]] as const) if (e.rnd() < 0.86) e.line(lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[0], b[0], v), lerp(a[1], b[1], v), shade(odd ? 0x3a827b : 0xe6cb95, (e.rnd() - 0.5) * 0.06 - (u ? 0 : 0.07)), { w: 2.9, gloss: 0.6, shadow: 0.1, twist: 0.3 });
     }
   }
   for (let i = 1; i < GORES; i++) {
@@ -134,33 +134,48 @@ const cap = (e: Emb, x: number, y: number, sx: number, sy: number): void => {
   for (const [a, b] of [[5.5, 5.5], [15, 5], [5, 15]] as const) e.bead(x + a * sx, y + b * sy, 1.7, 0xcaa15a);
 };
 
+/** Whatever of a shape is inside a box. */
+const within = (p: S.Shape, x0: number, y0: number, x1: number, y1: number): S.Shape => {
+  let q = p;
+  for (const [ax, lim, sg] of [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]] as const) {
+    const out: S.Shape = [], n = q.length / 2;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, a = (q[i * 2 + ax]! - lim) * sg, c = (q[j * 2 + ax]! - lim) * sg;
+      if (a >= 0) out.push(q[i * 2]!, q[i * 2 + 1]!);
+      if (a * c < 0) { const u = a / (a - c); out.push(lerp(q[i * 2]!, q[j * 2]!, u), lerp(q[i * 2 + 1]!, q[j * 2 + 1]!, u)); }
+    }
+    q = out;
+  }
+  return q;
+};
 const lid: Recipe = (e) => {
   const H = CASE.lid, w = CASE.back / 2;
   leather(e, S.rect(-w - 3, -H, w * 2 + 6, H + 4, 26), HIDE, 11);
   e.run(S.rect(-w + 2.6, -H + 5.6, w * 2 - 5.2, H + 8, 21), WAX, { w: 1.6, len: 4.8, gap: 3.4, closed: true, shadow: 0.2 });
   const inn = S.rect(-w + 9, -H + 12, w * 2 - 18, H - 8, 15);
-  e.fabric(inn, { color: LINING, weave: Weave.Silk, puff: 15, lift: 0.62, shadow: 0.9, gloss: 0.7, pitch: 2.6 });
-  // Quilted, and buttoned down: an old eiderdown, very likely.
-  const step = 47, y0 = -H + 12, x0 = -w + 9, x1 = w - 9, y1 = 0;
-  for (const s of [-1, 1]) for (let c = -12; c <= 12; c++) {
-    // lines of slope s through the grid
-    const pts: S.Shape = [];
-    for (let k = 0; k <= 22; k++) {
-      const y = lerp(y0, y1, k / 22), x = c * step + s * (y - y0) * 1.02 + step * 0.35;
-      // (nobody sews what nobody will see: he is in the way, whichever way he leans)
-      if (x > x0 + 2 && x < x1 - 2 && Math.hypot((x - 12) / 54, (y + 26) / 48) > 1) pts.push(x, y);
-      else if (pts.length > 5) { e.back(pts, shade(LINING, -0.13), { w: 1.8, len: 11, shadow: 0.1, gloss: 0.3 }); pts.length = 0; }
-      else pts.length = 0;
+  e.fabric(inn, { color: shade(LINING, -0.16), weave: Weave.Velvet, puff: 6, lift: 0.5, shadow: 0.9 });
+  // Buttoned down, and every diamond of it stuffed by itself: an old eiderdown, very likely.
+  const x0 = -w + 11, x1 = w - 11, y0 = -H + 14, y1 = 4, sx = 23.6, sy = 22.4, at = (i: number, j: number): readonly [number, number] => [i * sx + 4, y0 - 4 + j * sy];
+  /** He is in the way of these, whichever way he leans. */
+  const his = (x: number, y: number): boolean => Math.hypot((x - 14) / 56, (y + 24) / 46) < 1;
+  for (let j = 0; j < 9; j++) for (let i = -8; i <= 8; i++) if ((i + j) & 1) {
+    const [x, y] = at(i, j), p = within(S.pts(x - sx + 1, y, x, y - sy + 1, x + sx - 1, y, x, y + sy - 1), x0, y0, x1, y1);
+    if (p.length < 6) continue;
+    const near = clamp01(1.05 - Math.hypot(x + 196, (y + 150) * 0.8) / 380);
+    e.fabric(p, { color: shade(mix(0x9a764a, 0xd2aa66, near), (e.rnd() - 0.5) * 0.03), weave: Weave.Silk, puff: 13, lift: 0.5, shadow: 0.3, gloss: 0.35, pitch: 3.8, angle: 1.2 + (e.rnd() - 0.5) * 0.5 });
+    if (his(x, y)) continue;
+    // where it is pulled in: a few threads out of each corner that has a button at it
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+      const cx = x + dx * sx, cy = y + dy * sy;
+      if (cx < x0 + 4 || cx > x1 - 4 || cy < y0 + 4 || cy > y1 - 8) continue;
+      e.line(cx - dx * 3, cy - dy * 3, cx - dx * (9 + e.rnd() * 3), cy - dy * (9 + e.rnd() * 3), shade(LINING, -0.12), { w: 1.7, shadow: 0, gloss: 0.6 });
     }
-    if (pts.length > 5) e.back(pts, shade(LINING, -0.13), { w: 1.8, len: 11, shadow: 0.1, gloss: 0.3 });
   }
-  for (let j = 0; j * step * 0.49 < H; j++) for (let i = -5; i <= 5; i++) {
-    const x = (i + (j % 2) * 0.5) * step + step * 0.35, y = y0 + j * step * 0.49;
-    if (x < x0 + 8 || x > x1 - 8 || y < y0 + 6 || y > -8 || Math.hypot((x - 12) / 54, (y + 26) / 48) < 1) continue;
-    for (const a of [0.5, 2.1, 3.7, 5.3]) e.line(x + Math.cos(a) * 3, y + Math.sin(a) * 3, x + Math.cos(a) * 9, y + Math.sin(a) * 8, shade(LINING, -0.17), { w: 1.7, shadow: 0 });
-    e.button(x, y, 3.6, 0x8a6a3a, 2, i + j, null, { shadow: 0.8, gloss: 0.4 });
+  for (let j = 0; j < 9; j++) for (let i = -8; i <= 8; i++) if (!((i + j) & 1)) {
+    const [x, y] = at(i, j);
+    if (x > x0 + 4 && x < x1 - 4 && y > y0 + 4 && y < y1 - 8 && !his(x, y)) e.button(x, y, 3.8, 0x8a6a3a, 2, i + j, null, { shadow: 1, gloss: 0.5 });
   }
-  ink(e, inn, BIND, { closed: true, w: 2.6, even: 0.8 });
+  e.stem(inn, (_x, _y, r) => shade(BIND, 0.07 + (r - 0.5) * 0.07), { w: 4.4, len: 13, closed: true, gloss: 0.6, shadow: 0.7 });
 };
 
 const tray: Recipe = (e) => {
@@ -181,8 +196,11 @@ const tray: Recipe = (e) => {
   tube(e, S.rect(-w, -4.4, w * 2, 8), ramp([[0, 0x8a5a36], [0.3, 0xd3a06c], [0.55, 0xa06a42], [1, 0x5f3a25]]), { axis: 0, w: 1.8, len: 30, shadow: 0.5, gloss: 0.8 });
 };
 
-/** Shade with no edge to it, for putting under things. Six across, and half as much again of nothing much. */
-const soft: Recipe = (e) => void e.fabric(S.ellipse(0, 0, 6, 6, 0, 24), { color: 0x000000, weave: Weave.Felt, puff: 0, shadow: 1 });
+/** Shade with no edge to it, for putting under things: a small dark piece in the middle of a good deal of nothing. */
+const soft: Recipe = (e) => {
+  for (const s of [-1, 1]) e.line(s * 17, s * 17, s * 17, s * 17 + 0.01, 0x000000, { w: 0.02, shadow: 0 });
+  e.fabric(S.ellipse(0, 0, 6, 6, 0, 24), { color: 0x000000, weave: Weave.Felt, puff: 0, shadow: 1 });
+};
 
 /** What it is carried by, when it is being a suitcase. */
 const handle: Recipe = (e) => {
@@ -286,12 +304,14 @@ const step: Recipe = (e) => {
 
 // ------------------------------------------------------------------ what is on the counter
 
+/** Blue pencil. The red on this counter is all hers. */
+const PENCIL: Rgb = 0x4d63a6;
 /** The bigger price is what he charges the public. There has not been any public. */
 const ticket = (price: number): Recipe => (e) => {
   const big = Math.round((price * 2.4) / 5) * 5 + 4;
   card(e);
   hand(e, String(big), -3, -4.6, 8.4, 0x8a7a72, { align: 'center', w: 1.15 });
-  e.line(-14, -8, 8.4, -9.6, C.madder, { w: 1.7, shadow: 0.1 });
+  e.line(-14, -8, 8.4, -9.6, PENCIL, { w: 1.8, shadow: 0.1 });
   hand(e, String(price), -3.4, 11.4, 13, C.ink, { align: 'center', w: 2 });
   e.button(14, 5.6, 4, 0x7a5a48, 2, 0.5, null, { shadow: 0.6 });
 };
@@ -301,8 +321,8 @@ const card = (e: Emb): void => {
 };
 const sold: Recipe = (e) => {
   card(e);
-  hand(e, 'SOLD', 0, 5.8, 11, C.madder, { align: 'center', w: 1.9, slope: 0.12, shake: 1.4 });
-  e.stem(S.curve(S.pts(-15, 9.4, -4, 8, 6, 10, 15, 8.4)), C.madder, { w: 1.3, shadow: 0 });
+  hand(e, 'SOLD', 0, 5.8, 11, PENCIL, { align: 'center', w: 1.9, slope: 0.12, shake: 1.4 });
+  e.stem(S.curve(S.pts(-15, 9.4, -4, 8, 6, 10, 15, 8.4)), PENCIL, { w: 1.3, shadow: 0 });
 };
 
 /** Darning mushroom, standing on (0,0). Beech, and an example of the work. */
@@ -379,16 +399,34 @@ const slip = (id: PatternId): Recipe => (e) => {
   e.run(S.xf(S.curve(S.pts(-19, 13, -13, 2, -16, -9, -6, -14, 8, -15, 18, -8)), { rot: -0.03 }), 0x7f6a55, { w: 1.1, len: 3.4, gap: 2.2, shadow: 0 });
   put(e, { x: 1.4, y: 1, rot: -0.03 }, (q) => diagram(q, id, 10.6, 2.3));
 };
-/** Opened out. */
+/** How the thread goes on an opened slip, a straight piece at a time, in the order it is sewn. */
+export const stitching = (id: PatternId): readonly (readonly number[])[] => {
+  const r = OPEN_R;
+  if (id === 'whipstitch') return [-3, -2, -1, 0, 1, 2, 3].map((k) => [(k * 0.32 - 0.14) * r, r * 0.42, (k * 0.32 + 0.14) * r, r * -0.42]);
+  if (id === 'matched' || id === 'sampler') return FOUR[id].slice(1).map(([x, y], i) => { const [px, py] = FOUR[id][i]!; return [px * r, py * r, x * r, y * r]; });
+  return figureLines(id, r);
+};
+const OPEN_R = 25;
+/** Where the four things are, on the two slips that are about four things. */
+const FOUR: Record<'matched' | 'sampler', readonly (readonly [number, number])[]> = { matched: [[-1, -0.55], [-0.33, 0.4], [0.33, -0.4], [1, 0.55]], sampler: [[-1, -0.4], [-0.33, 0.35], [0.36, -0.35], [1, 0.4]] };
+/** Opened out. The figure is only pencilled in: somebody has still to sew it. */
 const slipOpen = (id: PatternId): Recipe => (e) => {
-  const p = S.pts(-52, -41, -17, -42.4, 18, -41, 52, -42, 53, -1, 51.6, 41, 17, 42.4, -18, 41, -52.4, 42, -53, 0);
+  const p = S.pts(-52, -41, -17, -42.4, 18, -41, 52, -42, 53, -1, 51.6, 41, 17, 42.4, -18, 41, -52.4, 42, -53, 0), r = OPEN_R;
   e.fabric(p, { color: TISSUE, weave: Weave.Linen, puff: 2.4, lift: 0.7, shadow: 1, pitch: 0.9 });
   for (const x of [-17.6, 17.6]) for (const [d, l] of [[0, -0.1], [1.7, 0.06]] as const) e.back(S.pts(x + d, -40, x + d * 0.6, 40), shade(TISSUE, l), { w: 1.3, len: 9, shadow: 0 });
   for (const [d, l] of [[0, -0.1], [1.7, 0.06]] as const) e.back(S.pts(-50, d, 50, d * 0.6), shade(TISSUE, l), { w: 1.3, len: 9, shadow: 0 });
   // cut on the line, not beside it
-  e.run(S.curve(S.pts(-46, 34, -40, 6, -45, -20, -32, -34, -12, -30, 0, -35, 14, -30, 34, -34, 45, -18, 40, 8, 46, 34, 0, 37, -46, 34)), 0x7f6a55, { w: 1.4, len: 5, gap: 3.2, shadow: 0 });
+  e.run(S.curve(S.pts(-46, 34, -40, 6, -45, -20, -32, -34, -12, -32, 0, -36, 14, -32, 34, -34, 45, -18, 40, 8, 46, 34, 0, 37, -46, 34)), 0x7f6a55, { w: 1.4, len: 5, gap: 3.2, shadow: 0 });
   for (const [x, y, s] of [[-42, 6, 1], [42, 8, -1]] as const) e.satin(S.pts(x, y - 4, x + s * 6, y, x, y + 4), 0x7f6a55, 0, { w: 1.4, shadow: 0 });
-  diagram(e, id, 23, 3.6);
+  if (id === 'whipstitch') e.line(-r * 1.1, 0, r * 1.1, 0, 0x6d5a4a, { w: 2.4 });
+  for (const [ax, ay, bx, by] of stitching(id) as [number, number, number, number][]) e.run(S.pts(ax, ay, bx, by), 0x9b8468, { w: 1.8, len: 3.6, gap: 2.8, shadow: 0 });
+  if (id === 'matched') for (const [x, y] of FOUR.matched) e.button(x * r, y * r, r * 0.27, 0x5f8aa8, 4, 0.5, C.cream);
+  if (id === 'sampler') {
+    e.knot(-r, -r * 0.4, r * 0.25, 0xb9aecb);
+    e.satin(S.xf(S.pts(0, -1, 0.8, 0, 0, 1, -0.8, 0), { s: r * 0.3, x: -r * 0.33, y: r * 0.35 }), 0xaab4c0, 0.4, { w: 1.6, gloss: 1 });
+    e.satin(S.xf(S.pts(-1, 0.8, 0, -1, 1, 0.8), { s: r * 0.3, x: r * 0.36, y: -r * 0.35 }), 0xd8b678, 0.2, { w: 1.6 });
+    e.button(r, r * 0.4, r * 0.26, 0x5f8aa8, 2, 0.5, C.cream);
+  }
 };
 
 // ------------------------------------------------------------------ and company
@@ -414,11 +452,11 @@ const duck: Recipe = (e) => {
   e.bead(24.6, -7.6, 1.3, 0x2b2126, { shadow: 0 });
 };
 /** On the flag pin. At home it says FULL. */
-const open: Recipe = (e) => {
+const plate = (says: string, size: number): Recipe => (e) => {
   for (const x of [-10, 10]) e.stem(S.pts(0, 0, x, 9), 0x6b5038, { w: 1, shadow: 0.4 });
   e.fabric(S.rect(-18, 8, 36, 16, 1.6), { color: 0xf1e5cb, weave: Weave.Linen, puff: 2.4, lift: 0.8, shadow: 0.9, pitch: 0.9 });
   e.back(S.rect(-16.2, 9.8, 32.4, 12.4, 1), 0xa8875a, { w: 0.8, len: 2.2, closed: true, shadow: 0.1 });
-  hand(e, 'OPEN', 0, 20, 8, 0x3a2530, { align: 'center', w: 1.35, shake: 0.4 });
+  hand(e, says, 0, 20, size, 0x3a2530, { align: 'center', w: 1.35, shake: 0.4 });
 };
 /** A square of darning on whoever has just had it done. */
 const darn: Recipe = (e) => {
@@ -462,6 +500,8 @@ const HEAD: Record<string, Recipe> = {
   cheek: (e) => e.satin(S.ellipse(0, 0, 3.1, 2.2), DOLL.cheek, 0.35, { w: 1.1, shadow: 0.15 }),
   black: (e) => e.button(0, 0, 3.9, 0x231a1c, 2, 0.5, null, { shadow: 0.8, gloss: 0.3 }),
   blue: (e) => e.button(0, 0, 4.4, 0x3d6ea3, 4, 0.3, 0xf3e6cf, { shadow: 0.8 }),
+  /** For when something lands on her head. */
+  oh: (e) => e.knot(0, 0.4, 1.9, 0x7c2f2c, { shadow: 0.2 }),
   mouth: (e) => e.back(S.curve(S.pts(-3, -0.4, 0, 1, 3.2, -0.6)), 0x9a3b34, { w: 1.2, len: 2 }),
 };
 
@@ -470,7 +510,7 @@ const PARTS: Record<string, readonly [Recipe, number?]> = {
   dome: [dome], under: [under], flapC: [flap(CREAM, 0x3f8c84), 1.2], flapT: [flap(TEAL, CREAM), 1.2], pole: [pole], crook: [crook],
   soft: [soft, 1.6], lid: [lid], tray: [tray, 1.1], handle: [handle, 1.4], latch: [latch, 1.4], trestle: [trestle, 1.3], step: [step, 1.3],
   lamp: [lamp, 1.5], glass: [glass, 1.5], flame: [flame, 1.5], tillBack: [tillBack, 1.4], tillFront: [tillFront, 1.4],
-  mushroom: [mushroom, 2.2], ring: [ring, 1.6], mitt: [mitt, 3], lint: [lint], stuffing: [stuffing, 1.4], 'him.pin-plum': [plumPin, 1.7], sold: [sold, 1.8], mothWing: [mothWing, 1.6], mothBody: [mothBody, 1.6], duck: [duck, 1.4], open: [open, 2.2], darn: [darn, 3],
+  mushroom: [mushroom, 2.2], ring: [ring, 1.6], mitt: [mitt, 3], lint: [lint], stuffing: [stuffing, 1.4], 'him.pin-plum': [plumPin, 1.7], sold: [sold, 1.8], mothWing: [mothWing, 1.6], mothBody: [mothBody, 1.6], duck: [duck, 1.4], open: [plate('OPEN', 8), 2.2], closed: [plate('CLOSED', 6.6), 2.2], darn: [darn, 3],
 };
 export const defineStall = (a: Atlas): void => {
   for (const [k, [r, s]] of Object.entries({ ...PARTS, ...GROUND_PARTS })) a.define(`stall/${k}`, r, s ?? 1);

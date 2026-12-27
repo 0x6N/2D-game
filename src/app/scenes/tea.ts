@@ -1,8 +1,9 @@
 // A cup of tea the size of a bath, and somebody in it.
 //
 // The same evening four times: see src/art/places/tea.ts for whose cups they are and src/art/places/tea_tables.ts for what they stand on.
-// Everything she can do here is one of three things, and each can be seen coming: she sinks a little and the steam leans in; she has the patch off
-// the side of the cup and holds it up; she is half out on the tin's side, and the biscuit has come up to meet her.
+// Her head is at one end of it and her heels are over the other, and one arm has been let hang down the front. Everything else she can do here is
+// one of three things, and each can be seen coming: she sinks a little and blows on it; she sits up, has the patch off the side of the cup and holds
+// it out; she reaches for the tin, as far as can be done lying down, and the biscuit comes up to meet her. However it ends, she lies back again.
 import type { App } from '../app.ts';
 import { DEFAULT_MOOD, Glow, type Mood } from '../../gfx/renderer.ts';
 import type { Batch, DrawOpts } from '../../gfx/batch.ts';
@@ -12,8 +13,8 @@ import { type Beat, easeOut } from './directed.ts';
 import type { BiomeId } from '../../content/biomes/types.ts';
 import { PlaceScene } from './place.ts';
 import type { Emb } from '../../art/emb.ts';
-import { type Biscuit, FULL, SEAT, type TeaPlace, WARE, type Ware, on } from '../../art/places/tea.ts';
-import { BULBS, FOOT, HOOK, SHADE, SHEET, SUN, TABLES, TIN_AT } from '../../art/places/tea_tables.ts';
+import { type Biscuit, CAST, FULL, SEAT, type TeaPlace, WARE, type Ware, on } from '../../art/places/tea.ts';
+import { BULBS, FOOT, HOOK, SHADE, SHEET, SPOUT, SUN, TABLES, TIN_AT } from '../../art/places/tea_tables.ts';
 import type { Fabric } from '../../run/types.ts';
 import { patchFace } from '../tonight.ts';
 import { type Rgb, b8, g8, r8, shade } from '../../core/color.ts';
@@ -23,6 +24,8 @@ import { Rng } from '../../core/rng.ts';
 /** How big she is, beside the sizes she is sewn at. */
 const K = 2.95;
 const RED: Rgb = 0xd2332e;
+/** What `tea` is played at. */
+const TEMPO = 96;
 
 interface Setting {
   mood: Mood;
@@ -33,8 +36,6 @@ interface Setting {
   /** Where the coat hangs, from the middle of the cup's mouth. */
   coat: readonly [x: number, y: number];
   boots: readonly [x: number, y: number];
-  /** Which way shadows lie on the table, for every unit a thing is tall; and how dark. */
-  cast: readonly [x: number, y: number, dark: number];
   /** How much of the steam there is light to see by. */
   steam: number;
   /** Ten buttons, wherever there was room: from the cup across, and down the picture. Right to left, as they will be picked up. */
@@ -45,19 +46,19 @@ const DISH = [126, 168, 107, 180, 95, 164, 85, 189, 74, 173, 62, 186, 51, 174, 4
 const SETTINGS: Record<TeaPlace, Setting> = {
   garden: {
     mood: M({ ambient: 0x5a68c8, ambientK: 0.23, key: 0xe6c6d6, keyK: 0.06, keyDir: [0.3, -0.72, 0.6], void0: 0x23233a, void1: 0x34324a, lift: [0.004, 0, 0.014], gain: [1.04, 1, 0.96], sat: 1.08, contrast: 1.07, vignette: 0.48, bloom: 0.42 }),
-    cup: 26, age: 0, cast: [1.05, 0.2, 0.34], steam: 1, coat: [184, 12], boots: [-128, 146], dish: DISH,
+    cup: 26, age: 0, steam: 1, coat: [184, 12], boots: [-128, 146], dish: DISH,
   },
   harbour: {
-    mood: M({ ambient: 0x9aa6bc, ambientK: 0.48, key: 0xffe2bc, keyK: 0.74, keyDir: [-0.3, -0.8, 0.5], void0: 0x2b3936, void1: 0x40504c, lift: [0.002, 0.002, 0.008], gain: [1.04, 1, 0.95], sat: 1.08, contrast: 1.09, vignette: 0.42, bloom: 0.42 }),
-    cup: 14, age: 1, cast: [0.34, 0.36, 0.5], steam: 1, coat: [166, 38], boots: [-150, 176], dish: [196, 164, 183, 183, 172, 165, 166, 186, 154, 170, 146, 187, 137, 171, 129, 184, 119, 170, 160, 154],
+    mood: M({ ambient: 0x7c9cd8, ambientK: 0.42, key: 0xffbd80, keyK: 0.6, keyDir: [0.12, -0.93, 0.26], void0: 0x2b3936, void1: 0x40504c, lift: [0.002, 0.002, 0.01], gain: [1.05, 1.01, 0.97], sat: 1.12, contrast: 1.07, vignette: 0.52, bloom: 0.42 }),
+    cup: 14, age: 1, steam: 1, coat: [166, 38], boots: [-150, 176], dish: [196, 164, 183, 183, 172, 165, 166, 186, 154, 170, 146, 187, 137, 171, 129, 184, 119, 170, 160, 154],
   },
   theatre: {
-    mood: M({ ambient: 0x7d6cac, ambientK: 0.4, key: 0xffc684, keyK: 0.6, keyDir: [-0.2, -0.75, 0.6], void0: 0x1a1020, void1: 0x2c1a30, vignette: 0.5, bloom: 0.42 }),
-    cup: 18, age: 2, cast: [-0.1, 0.42, 0.3], steam: 1, coat: [168, 38], boots: [-120, 158], dish: DISH.map((v, i) => v + (i & 1 ? 2 : -4)),
+    mood: M({ ambient: 0x6656b0, ambientK: 0.3, key: 0xffc684, keyK: 0.24, keyDir: [0, -0.8, 0.5], void0: 0x1a1020, void1: 0x2c1a30, sat: 1.08, contrast: 1.07, vignette: 0.52, bloom: 0.42 }),
+    cup: 18, age: 2, steam: 1, coat: [168, 38], boots: [-170, 168], dish: DISH.map((v, i) => v + (i & 1 ? 2 : -4)),
   },
   kitchen: {
-    mood: M({ ambient: 0x6f6ca0, ambientK: 0.34, key: 0xffc27c, keyK: 0.3, keyDir: [-0.3, -0.72, 0.6], void0: 0x140f16, void1: 0x241a20, vignette: 0.56, bloom: 0.4 }),
-    cup: 24, age: 3, cast: [0.72, 0.34, 0.42], steam: 1, coat: [184, 22], boots: [-128, 146], dish: DISH,
+    mood: M({ ambient: 0x5c64b0, ambientK: 0.27, key: 0xffc27c, keyK: 0.09, keyDir: [-0.3, -0.72, 0.6], void0: 0x140f16, void1: 0x241a20, vignette: 0.55, bloom: 0.4 }),
+    cup: 24, age: 3, steam: 1, coat: [184, 22], boots: [-150, 130], dish: DISH,
   },
 };
 /** Where the light is that a moth would want: how far off it goes round; and somewhere to sit down. Not by the sea, not at five in the afternoon. */
@@ -87,12 +88,12 @@ class Spring {
 const enum Bit { Drop, Tuft, Crumb, Lint, Leaf }
 const BIT = ['tea/drop', 'tea/tuft', 'fx/bit', 'fx/curl', 'tea/leaf'] as const;
 /** Something small on its way somewhere. A handful, used again and again. */
-interface Loose { t: number; life: number; kind: Bit; x: number; y: number; vx: number; vy: number; tx: number; ty: number; rot: number; vr: number; s: number; c: Rgb }
+interface Loose { t: number; life: number; kind: Bit; x: number; y: number; vx: number; vy: number; tx: number; ty: number; rot: number; vr: number; s: number; c: Rgb; /** Makes a small splash where it stops. */ ends?: boolean }
 
 /** Where the steam comes off: how far across, how far back, how tall, how wide. The even ones are behind her, and none of them is in front of her face. */
 const PLUMES = [[-0.16, -24, 236, 19], [0.2, 10, 178, 13], [0.3, -30, 268, 23], [0.5, 4, 132, 10], [-0.7, -18, 176, 15], [-0.02, 18, 120, 9], [0.66, -20, 190, 16]] as const, LONG = 13;
 /** A wisp is a length of organza: a wide soft one, with a closer one in the middle of it, and then a thread you can see. */
-const VEIL = [[1.7, 0.26], [0.85, 0.24], [0.36, 0.2]] as const;
+const VEIL = [[1.9, 0.26], [1, 0.24], [0.45, 0.2]] as const;
 /** One end of a wisp of steam, from the thick of it outwards. */
 const half = new Float32Array(LONG * 2);
 /** Any other thread that is about. */
@@ -105,6 +106,8 @@ export class TeaScene extends PlaceScene {
   private readonly here: TeaPlace;
   private readonly dice: Rng;
   private readonly biscuit: Biscuit;
+  /** Which way shadows go here, for every unit a thing is tall; and how dark. */
+  private readonly lee: readonly [x: number, y: number, dark: number];
   /** The middle of the cup's mouth. */
   private readonly cx: number;
   private readonly cy: number;
@@ -137,8 +140,9 @@ export class TeaScene extends PlaceScene {
   /** How high her neck is, when it is not up to the water: from the middle of the cup's mouth. */
   private stood = 0;
   private arms = 1;
-  /** How much of her legs is out over the end. */
-  private toes = 0;
+  /** How much of her legs is out over the end; and how much there ought to be, unless the tea is going down and they are going with it. */
+  private readonly shins = new Spring(0, 130, 13);
+  private kick: 0 | 1 | null = 0;
   private puff = 1;
   private suck = 0;
   /** The needle's way round the patch, 0 to 1, and how thick the patch is after. */
@@ -146,7 +150,7 @@ export class TeaScene extends PlaceScene {
   private thick = 0;
   private sewing = false;
   /** What everything here is called in the atlas. */
-  private readonly its: { saucer: string; ear: string; in: string; tea: string; near: string; out: string; by: string; tin: string; biscuit: string };
+  private readonly its: { saucer: string; ear: string; in: string; tea: string; near: string; out: string; cast: string; by: string; tin: string; biscuit: string };
   /** Where the patch hangs, from the middle of the cup's mouth. */
   private readonly peg: readonly [x: number, y: number];
   private readonly at0 = { x: 0, y: 0 };
@@ -154,6 +158,8 @@ export class TeaScene extends PlaceScene {
   private cast = 0;
   private haul = -1;
   private got = false;
+  /** Whether it is still being looked over, or has been brought down where a person can enjoy it: 0 to 1. */
+  private lap = 0;
   private readonly rings: { t: number; x: number; y: number; k: number }[] = Array.from({ length: 6 }, () => ({ t: 9, x: 0, y: 0, k: 1 }));
   private readonly bits: Loose[] = Array.from({ length: 44 }, () => ({ t: 1, life: 0, kind: Bit.Drop, x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, rot: 0, vr: 0, s: 1, c: 0xffffff }));
   private was = -1;
@@ -162,6 +168,11 @@ export class TeaScene extends PlaceScene {
   private blow = 0;
   private breath = 0;
   private hiccup = 0;
+  /** The chord that is sounding; and where we are in the verse, in beats. */
+  private sung: unknown = null;
+  private beat = 0;
+  /** What is about to fall off the ends of her fingers. */
+  private drip = 0;
 
   /** `place`: whose part of the quilt it is in. `seed`: there may be four of these in a quilt, and they need not all be the same cup. */
   constructor(app: App, readonly place: BiomeId, readonly seed: number) {
@@ -170,11 +181,12 @@ export class TeaScene extends PlaceScene {
     this.here = p;
     this.set = SETTINGS[p];
     this.w = WARE[p];
+    this.lee = CAST[p];
     this.cx = this.set.cup;
     this.cy = FOOT - this.w.h;
     this.dice = new Rng((seed ^ 0x7ea) + p.length);
     this.biscuit = this.dice.pick([...BISCUITS]);
-    this.its = { saucer: `tea/${p}/saucer`, ear: `tea/${p}/ear`, in: `tea/${p}/in`, tea: `tea/${p}/tea`, near: `tea/${p}/near`, out: `tea/${p}/out`, by: `tea/${p}/by`, tin: `tea/tinF${this.set.age}`, biscuit: `tea/bis/${this.biscuit}` };
+    this.its = { saucer: `tea/${p}/saucer`, ear: `tea/${p}/ear`, in: `tea/${p}/in`, tea: `tea/${p}/tea`, near: `tea/${p}/near`, out: `tea/${p}/out`, cast: `tea/${p}/cast`, by: `tea/${p}/by`, tin: `tea/tinF${this.set.age}`, biscuit: `tea/bis/${this.biscuit}` };
     this.peg = on(this.w, 0.52, 0);
     const a = app.r.atlas, mine = app.run?.squares.filter((s) => s.state === 'mended' && s.patch) ?? [];
     this.old = new Set(mine.filter((s) => s.level > 1));
@@ -189,8 +201,8 @@ export class TeaScene extends PlaceScene {
     const c = this.cam, to = { ...c }, r = app.r, half = (v: number): number => v / 2 / c.zoom, let0 = (from: number, edge: number, v: number): number => lerp(from, Math.min(from, Math.max(-14, edge + 10 + half(v))), this.loose.x);
     Object.defineProperties(c, {
       // (Not on a window held upright: there it is already as wide as it can be.)
-      zoom: { get: () => to.zoom * (1 + (r.width < r.height ? 0 : 0.07) * this.loose.x), set: (v: number) => void (to.zoom = v) },
-      x: { get: () => let0(to.x, SHEET[0], r.viewW), set: (v: number) => void (to.x = v) },
+      zoom: { get: () => Math.max(to.zoom * (1 + (r.width < r.height ? 0 : 0.07) * this.loose.x), r.viewW / (SHEET[2] - 24)), set: (v: number) => void (to.zoom = v) },
+      x: { get: () => clamp(let0(to.x, SHEET[0], r.viewW), SHEET[0] + 12 + half(r.viewW), Math.max(SHEET[0] + 12 + half(r.viewW), SHEET[0] + SHEET[2] - 12 - half(r.viewW))), set: (v: number) => void (to.x = v) },
       y: { get: () => let0(to.y, SHEET[1], r.viewH), set: (v: number) => void (to.y = v) },
     });
   }
@@ -223,7 +235,7 @@ export class TeaScene extends PlaceScene {
 
   /** Asked for fewer bounces: then the cup stays put, and so does the camera. */
   private readonly calm = this.app.settings.calm;
-  /** Alongside whatever else is happening. (What comes of a choice is itself run by also(), which forgets anything it is given from the inside.) */
+  /** Alongside whatever else is happening, until something overtakes it. (See react.) */
   private readonly beside: Beat[] = [];
   private meanwhile(b: Beat): void {
     this.beside.push(b);
@@ -246,7 +258,9 @@ export class TeaScene extends PlaceScene {
       this.breath = c;
       this.suck += ((on ? (c < 0.42 ? 0.24 : c < 0.8 ? -0.5 : 0) : 0) - this.suck) * Math.min(1, dt * 5);
       this.fidget(dt, at);
+      this.idly(dt);
     }
+    if (this.kick !== null) this.shins.to(this.kick, dt);
     this.loose.to(this.acting && this.was >= 0 && !this.calm ? 1 : 0, dt);
     if (this.calm) this.rock.set(0);
     else this.rock.to(0, dt);
@@ -284,6 +298,22 @@ export class TeaScene extends PlaceScene {
     else this.wiggle = 0.9;
   }
 
+  /** And what goes on by itself. One foot is keeping time; and there is a drop on the end of the hand that is hanging out, and then there is not. */
+  private idly(dt: number): void {
+    // Chords change on the beat, and the chord is all that anybody is told. (With nothing playing, she keeps her own.)
+    const a = this.app.audio, c = a.current ? a.chord() : null;
+    if (c !== this.sung) {
+      this.sung = c;
+      this.beat = Math.round(this.beat) % 16;
+    }
+    this.beat = (this.beat + (dt * TEMPO) / 60) % 16;
+    if (this.lie.x < 0.7 || this.dip.x > 0.6) return void (this.drip = 0);
+    this.drip += dt * 0.3;
+    if (this.drip < 1) return;
+    this.drip = -0.4 - this.dice.next();
+    this.toss(Bit.Drop, this.handX, this.handY + 14, 0, 30, 0.52, 0.8, this.w.tea[0]).ends = true;
+  }
+
   private ripple(x: number, y: number, k: number): void {
     let r = this.rings[0]!;
     for (const q of this.rings) if (q.t > r.t) r = q;
@@ -311,6 +341,7 @@ export class TeaScene extends PlaceScene {
     q.vr = d.spread(9);
     q.s = s;
     q.c = c;
+    q.ends = false;
     return q;
   }
   private bubble(): void {
@@ -330,6 +361,7 @@ export class TeaScene extends PlaceScene {
     for (const q of this.bits) {
       if (q.t >= q.life) continue;
       q.t += dt;
+      if (q.ends && q.t >= q.life) for (const s of SIDES) this.toss(Bit.Drop, q.x, q.y - 2, s * (18 + this.dice.next() * 22), -34, 0.16, 0.45, q.c);
       q.rot += q.vr * dt;
       if (q.kind === Bit.Tuft) continue;
       q.vy += (q.kind === Bit.Drop ? 760 : q.kind === Bit.Lint ? 160 : q.kind === Bit.Leaf ? 240 : 520) * dt * (q.life < 0.5 && q.kind === Bit.Drop ? 0 : 1);
@@ -355,6 +387,8 @@ export class TeaScene extends PlaceScene {
   private readonly o: DrawOpts = {};
   /** What is being drawn belongs to the cup, and goes over with it. */
   private onCup = false;
+  /** How far out of focus whatever is being drawn is. */
+  private blur = 0;
   private put(b: Batch, name: string, x: number, y: number, s = 1, rot = 0, sy = s, a = 1, glow = 0): void {
     const o = this.o;
     if (this.onCup && Math.abs(this.rock.x) > 1e-4) {
@@ -368,11 +402,13 @@ export class TeaScene extends PlaceScene {
     o.rot = rot;
     o.a = a;
     o.glow = glow;
-    b.draw(name, x, y, o);
+    if (this.blur <= 0) return b.draw(name, x, y, o);
+    const c = Math.cos(rot), n = Math.sin(rot);
+    b.put(b.atlas.get(name), x, y, c * s, n * s, -n * sy, c * sy, o, 0, this.blur);
   }
   /** The shadow of something that stands up, laid down along the table. `foot`: how far below its own middle it touches the ground. */
   private lies(b: Batch, name: string, x: number, y: number, s: number, foot: number, blur = 3, k = 1): void {
-    const [dx, dy, dark] = this.set.cast, q = this.gloom;
+    const [dx, dy, dark] = this.lee, q = this.gloom;
     q.a = dark * k;
     b.put(b.atlas.get(name), x + foot * s * dx, y + foot * s * dy, s, 0, -s * dx, -s * dy, q, 1, blur);
   }
@@ -412,7 +448,7 @@ export class TeaScene extends PlaceScene {
     return this.cx - 4 + this.lean.x * 13 - this.lie.x * this.w.rx * 0.37;
   }
   private get neck(): number {
-    return this.out ? this.cy + this.stood : this.water - 27 + 61 * this.dip.x + Math.sin(this.t * 1.7) * 1.2;
+    return this.out ? this.cy + this.stood : this.water - 27 + 61 * this.dip.x + Math.sin(this.t * 1.5) * 1.8;
   }
 
   protected paint(b: Batch, rb: Ribbons, cv: CamVec): void {
@@ -424,17 +460,20 @@ export class TeaScene extends PlaceScene {
       const k = this.offer.x;
       this.put(b, this.its.biscuit, tx + 14, ty0 - 84 - k * 30 - (k > 0.3 ? Math.sin(t * 3) * 2 : 0), 0.84, 0.08 - k * 0.14);
     }
+    this.under(b, 'tea/spot', tx + 34 * this.lee[0], ty0 + 26 * this.lee[1], 2.1, 0.62, 0, 0.62, 2.4);
+    this.under(b, this.its.tin, tx + 2, ty0 + 6, ts * 1.02, ts * 0.98, 0, 0.62, 2);
     this.put(b, this.its.tin, tx, ty0, ts);
     if (p !== 'harbour') {
-      this.under(b, this.its.saucer, cx + 8 + 14 * s.cast[0], FOOT + 10 + 16 * s.cast[1], 1.02, 1.02, 0, 0.55, 4);
+      this.under(b, this.its.saucer, cx + 8 + 14 * this.lee[0], FOOT + 10 + 16 * this.lee[1], 1.02, 1.02, 0, 0.55, 4);
       this.put(b, this.its.saucer, cx, FOOT);
     }
     // Everything that stands on it, lying down across it; and her, head and all.
-    this.lies(b, this.its.out, cx, FOOT, 1, w.h, 3.4);
+    this.under(b, this.its.cast, cx, FOOT, 1, 1, 0, this.lee[2], 2.6);
     const hn = this.neck - 12 * K, hx0 = this.mid;
     if (this.out || this.dip.x < 1.5) this.lies(b, 'dollL/head', hx0, FOOT, K, (FOOT - hn) / K, 4.6, 0.9);
     this.lies(b, 'dollL/knot', hx0, FOOT, K, (FOOT - hn) / K + 15, 4.6, 0.8);
-    this.under(b, this.its.out, cx + 6, cy + 24, 0.78, 0.96, 0, 0.5, 4);
+    // (Closest and darkest where it stands.)
+    this.under(b, 'tea/spot', cx + 4, FOOT + w.half(1) * 0.2, (w.half(1) * 2.3) / 100, (w.half(1) * 1.06) / 100, 0, 0.6, 1.6);
     this.onCup = true;
     this.put(b, this.its.ear, cx + w.rx * 0.98, cy);
     this.put(b, this.its.in, cx, cy);
@@ -446,12 +485,17 @@ export class TeaScene extends PlaceScene {
     const n = this.neck;
     this.hands(n);
     this.bather(b, n, false);
-    if (this.toes > 0) this.legs(b);
+    if (this.shins.x > 0) this.legs(b);
     if (wet) {
       this.put(b, this.its.near, cx, ty, k, 0, k, 0.94);
       this.surface(b, ty, k);
     }
     if (this.got && this.haul >= 1) this.share(b, n);
+    if (wet) {
+      b.flush(cv);
+      this.mist(rb, ty, k);
+      rb.flush(cv);
+    }
     this.put(b, this.its.out, cx, cy);
     this.bather(b, n, true);
     this.mending(b);
@@ -465,10 +509,11 @@ export class TeaScene extends PlaceScene {
       this.lies(b, 'tea/strawberry', cx - 166, FOOT + 12, 1.15, 9, 3);
       this.put(b, 'tea/strawberry', cx - 166, FOOT + 4, 1.15, -0.5);
     }
+    // Boots. One of them has gone over, and has been left.
     this.lies(b, 'tea/bootA', cx + s.boots[0], s.boots[1] + 7, K, 3, 2.4, 0.7);
-    this.lies(b, 'tea/bootB', cx + s.boots[0] + 25, s.boots[1] + 14, K, 3, 2.4, 0.7);
+    this.under(b, 'tea/bootB', cx + s.boots[0] + 38, s.boots[1] + 15, K, K * 0.9, 1.72, 0.5, 2.4);
     this.put(b, 'tea/bootA', cx + s.boots[0], s.boots[1], K, -0.05);
-    this.put(b, 'tea/bootB', cx + s.boots[0] + 25, s.boots[1] + 7, K, 0.04);
+    this.put(b, 'tea/bootB', cx + s.boots[0] + 34, s.boots[1] + 11, K, 1.72);
     this.buttons(b);
     if (this.got && this.haul < 1) {
       this.bead(10, clamp01(this.haul));
@@ -510,8 +555,8 @@ export class TeaScene extends PlaceScene {
   private standing(b: Batch): void {
     if (this.here === 'harbour') {
       // Out past the headland; and out past that, somebody who said she was coming in.
-      const t = this.t, y = -150 + Math.sin(t * 1.1) * 1.6, sx = 66 + 5 * Math.sin(t * 0.21), sy = -139 + Math.sin(t * 1.1 + 1) * 1.4, up = clamp01(Math.sin(t * 0.55) * 4 - 2.4);
-      this.put(b, 'tea/buoy', 104, y, 0.95, 0.12 * Math.sin(t * 0.9));
+      const t = this.t, y = -150 + Math.sin(t * 1.1) * 1.6, sx = 92 + 5 * Math.sin(t * 0.21), sy = -139 + Math.sin(t * 1.1 + 1) * 1.4, up = clamp01(Math.sin(t * 0.55) * 4 - 2.4);
+      this.put(b, 'tea/buoy', 146, y, 0.95, 0.12 * Math.sin(t * 0.9));
       if (up > 0) this.put(b, 'tea/wave', sx + 4, sy - 2, 1.2 * up, 0.35 * Math.sin(t * 7));
       this.put(b, 'tea/swimmer', sx, sy, 1.2);
       const g = (t * 0.055 + 0.62) % 1.4, beat = Math.sin(t * 5) * smoothstep(0.2, 0.9, Math.sin(t * 0.8));
@@ -537,16 +582,25 @@ export class TeaScene extends PlaceScene {
     this.put(b, 'tea/moth', x, y, 0.82, a);
   }
 
-  /** In the mirror: the back of the cup, and the back of her head. She has never thought about it. */
+  /** In the mirror: the same cup from the other side, and the back of somebody's head. She has never thought about it. */
   private glass(b: Batch): void {
-    const k = 0.56, x = this.cx + 92, y = -128, o = this.o, l = this.lean.x, n = this.neck - this.cy, s = K * k;
-    o.fade = 0.25;
-    this.dye(0x7a6482);
-    if (!this.out && this.dip.x < 0.9) this.put(b, 'tea/torso', x + l * 7, y + (n + 9 * K) * k, s);
-    const hy = y + (n - 12 * K) * k;
-    if (hy < -116) this.put(b, 'dollL/headB', x + l * 9, hy, s * this.plump.x, l * 0.13, s);
-    if (hy - 15 * s < -106) this.put(b, 'dollL/knot', x + l * 9 + l * 0.13 * 15 * s, hy - 15 * s, s, l * 0.2, s);
+    const k = 0.5, x = this.cx + 98, y = -152, s = K * k, l = this.lean.x, w = this.w, o = this.o, bx = x + (this.mid - this.cx) * k, n = (this.neck - this.cy) * k, back = this.lie.x, tilt = l * 0.13 - 0.24 * back, d = this.drop * k, wet = this.level > 0.02;
+    // (Two feet of old glass, and a good way off: everything in it is a little brown, and a little soft.)
+    o.fade = 0.12;
+    this.dye(0xa88a92);
+    this.blur = 0.8;
+    this.put(b, this.its.ear, x + w.rx * 0.98 * k, y, k);
+    this.put(b, this.its.in, x, y, k);
+    if (wet) this.put(b, this.its.tea, x, y + (FULL * k + d), k * this.broad);
+    if (this.shins.x > 0.1 && !this.out) for (let i = 0; i < 2; i++) this.put(b, i ? 'tea/footA' : 'tea/footB', x + w.rx * k * (i ? 0.78 : 0.9), y - w.ry * k * (i ? 0.3 : 0.05) - 5 + (1 - this.shins.x) * 40, s * 0.9, (i ? 0.1 : 0.34) + 0.04 * Math.sin(this.t * 0.8 + i * 2));
+    if (this.dip.x < 1.4 || this.out) {
+      const hx = bx + Math.sin(tilt) * 12 * s, hy = y + n - Math.cos(tilt) * 12 * s + 5;
+      this.put(b, 'tea/torso', bx + 9 * s * Math.sin(back * 0.5), y + n + 9 * s + 4, s, -back * 0.5);
+      this.put(b, 'dollL/headB', hx, hy, s * this.plump.x, tilt, s);
+      this.put(b, 'dollL/knot', hx + Math.sin(tilt) * 15 * s, hy - Math.cos(tilt) * 15 * s, s, tilt * 1.6 + this.knot.x);
+    }
     this.put(b, 'tea/theatre/ghost', x, y, -k, 0, k);
+    this.blur = 0;
     this.plain();
     o.fade = 0;
     this.put(b, 'tea/theatre/rail', x, -100);
@@ -564,7 +618,7 @@ export class TeaScene extends PlaceScene {
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1, sx = x + s * (7.6 + (i ? 4.4 : 1) * back) * wd * c + 3.4 * K * n, sy = neck - s * 7.6 * K * n * (i ? -0.1 : 1) + (3.4 + 2.4 * back) * K * c;
       // Sat up, they are out along the far side. Lying back, one is over the end, and the other has been let hang down the front.
-      let hx = lerp(this.cx + s * reach, i ? this.cx - w.rx * 0.02 : this.cx - w.rx * 0.965, back), hy = lerp(rim + 1, i ? this.cy + w.ry + 13 : this.cy - w.ry * 0.26, back);
+      let hx = lerp(this.cx + s * reach, i ? this.cx - w.rx * 0.02 + 2.4 * Math.sin(this.t * 1.1) : this.cx - w.rx * 0.965, back), hy = lerp(rim + 1, i ? this.cy + w.ry + 13 : this.cy - w.ry * 0.26, back);
       if (this.out) {
         // elbows on the side
         hx = this.cx + s * 58;
@@ -584,8 +638,8 @@ export class TeaScene extends PlaceScene {
         hy = lerp(hy, this.cy + this.armY, this.armK);
       }
       if (this.haul >= 1) {
-        hx = x + s * 46;
-        hy = neck - 14;
+        hx = x + 8 * this.lap + s * 46;
+        hy = neck - 14 + 22 * this.lap;
       }
       if (i) {
         this.handX = hx;
@@ -611,20 +665,34 @@ export class TeaScene extends PlaceScene {
     this.put(b, 'tea/mitt', this.hx[i]!, this.hy[i]!, K, r - 1.4 * s, K, a);
   }
 
+  /** The drop, while it is making up its mind. */
+  private drop1(b: Batch): void {
+    const k = clamp01(this.drip);
+    if (k < 0.3 || this.acting) return;
+    this.dye(this.w.tea[0]);
+    this.put(b, 'tea/drop', this.hx[1]! + 1, this.hy[1]! + 10 + 3 * k, 0.8 * k, 0, 0.8 * k * (1 + 0.5 * k * k));
+    this.plain();
+  }
+
   /** Her, from wherever the water comes to on her upwards. `over`: the parts of her that are this side of the cup. */
   private bather(b: Batch, neck: number, over: boolean): void {
     const w = this.w, l = this.lean.x, wd = K * this.plump.x, x = this.mid, deep = this.dip.x, back = this.lie.x, a = back * 0.5, tl = 1 - 0.5 * (this.plump.x - 1);
     neck -= Math.sin(Math.min(1, this.hiccup) * Math.PI) * 9;
     const about = deep < 1.35 || this.out;
     if (!over && about && neck + 26 * K < this.cy + w.h + 4) this.put(b, 'tea/torso', x + 9 * K * Math.sin(a), neck + 9 * K * Math.cos(a), wd, -a, K);
-    if (over && about && !this.perched) this.arm(b, 1, this.arms * (1 - smoothstep(0.62, 0.84, deep)));
+    // The near arm is only this side of everything while its hand is.
+    const fore = (this.hy[1]! > this.cy - 4 || this.armK > 0.4) && !this.perched && !(this.got && this.haul >= 1);
+    if (over && about && fore) {
+      this.arm(b, 1, this.arms * (1 - smoothstep(0.62, 0.84, deep)));
+      this.drop1(b);
+    }
     if (over !== this.perched) return;
     if (about) {
       this.arm(b, 0, this.arms);
-      if (this.perched) this.arm(b, 1, this.arms);
+      if (!fore) this.arm(b, 1, this.arms);
     }
     // Looking at whatever it is.
-    const turn = Math.exp(-(((l + 0.6) / 0.14) ** 2)), tilt = l * 0.13 - 0.24 * back * (1 - 0.6 * Math.abs(l)) + 0.03 * Math.sin(this.t * 0.9), hx = x + l * 3 + Math.sin(tilt) * 12 * K, hy = neck - Math.cos(tilt) * 12 * K;
+    const turn = Math.exp(-(((l + 0.6) / 0.14) ** 2)), tilt = l * 0.13 - 0.24 * back * (1 - 0.6 * Math.abs(l)) + 0.03 * Math.sin(this.t * 0.9) + 0.03 * back * Math.sin(this.t * 0.37), hx = x + l * 3 + Math.sin(tilt) * 12 * K, hy = neck - Math.cos(tilt) * 12 * K;
     this.put(b, 'dollL/knot', hx + Math.sin(tilt) * 15 * K, hy - Math.cos(tilt) * 15 * K * tl, wd, tilt * 1.6 + this.knot.x, K);
     // (Right under, there is only the knot of it to be seen.)
     if (deep > 1.5 && !this.out) return;
@@ -634,14 +702,17 @@ export class TeaScene extends PlaceScene {
 
   /** Out over the far end, one on top of the other. It is all one piece with her head: when that goes down they come up. */
   private legs(b: Batch): void {
-    const w = this.w, q = K * 0.94, up = smoothstep(0.75, 1.6, this.dip.x), y0 = this.water, lift = clamp(this.dip.x, -0.3, 0.8) * -7, k = this.toes, wig = this.wiggle;
+    const w = this.w, q = K * 0.94, up = smoothstep(0.75, 1.6, this.dip.x), y0 = this.water, lift = clamp(this.dip.x, -0.3, 0.8) * -7, k = this.shins.x, wig = this.wiggle;
     for (let i = 0; i < 2; i++) {
       // the far one, and then the one that is on top of it
       const restX = this.cx + w.rx * (i ? 0.8 : 0.9), restY = this.cy - w.ry * (i ? 0.86 : 0.62) + lift + Math.sin(this.t * 1.1 + i) * 0.8, rest = i ? -0.52 : -0.4;
-      const ax = lerp(this.cx + 30, lerp(restX, this.cx + (i ? 38 : 62), up), k), ay = lerp(y0 + 40, lerp(restY, y0 - (i ? 66 : 58), up), k), a = lerp(rest, i ? -1.72 : -1.36, up);
-      const beat = wig > 0 ? Math.sin((0.9 - wig) * 21 + i * 0.8) * Math.sin((wig / 0.9) * Math.PI) : 0;
-      this.put(b, 'tea/shin', ax, ay, q, a);
-      this.put(b, i ? 'tea/footA' : 'tea/footB', ax, ay, q, a + lerp(i ? 0.5 : 0.62, 0.95, up) + beat * 0.3 + 0.04 * Math.sin(this.t * 0.8 + i * 2));
+      const ax = lerp(this.cx + 30, lerp(restX, this.cx + (i ? 38 : 62), up), k), ay = Math.min(FOOT - 16, lerp(y0 + 40, lerp(restY, y0 - (i ? 66 : 58), up), k)), a = lerp(rest, i ? -1.72 : -1.36, up);
+      const beat = wig > 0 ? Math.sin((0.9 - wig) * 21 + i * 0.8) * Math.sin((wig / 0.9) * Math.PI) : 0, seen = clamp01(k * 5);
+      // (The one on top is conducting. It does half a verse, and has a rest.)
+      const u = this.beat % 1, time = i && this.beat < 10 ? 0.22 * (u < 0.14 ? u / 0.14 : Math.exp(-(u - 0.14) * 4.6)) * (1 - up) : 0;
+      // (There is a bottom to the cup, and her knees stop at it.)
+      this.put(b, 'tea/shin', ax, ay, q * clamp((FOOT - 4 - ay) / (-31 * q * Math.sin(a)), 0.2, 1), a, q, seen);
+      this.put(b, i ? 'tea/footA' : 'tea/footB', ax, ay, q, a + lerp(i ? 0.5 : 0.62, 0.95, up) + beat * 0.3 + time + 0.04 * Math.sin(this.t * 0.8 + i * 2), q, seen);
     }
   }
 
@@ -652,7 +723,7 @@ export class TeaScene extends PlaceScene {
       this.put(b, 'tea/ring', x, ty + (SEAT + 6) * k + r.y, Math.min(room, 0.5 + q * 1.3 * r.k), 0, Math.min(1.25, 0.5 + q * 1.1 * r.k), 0.75 * (1 - q) ** 1.2);
     }
     if (this.dip.x < 1.6 && !this.out) this.put(b, 'tea/collar', this.mid, ty + SEAT * k + 1, 1 + 0.03 * Math.sin(this.t * 1.7), 0, 1, 0.75);
-    if (this.toes > 0.6 && this.dip.x < 0.9) this.put(b, 'tea/collar', this.cx + this.w.rx * 0.36, ty + SEAT * k + 1, 0.6 + 0.02 * Math.sin(this.t * 1.3), 0, 0.6, 0.6);
+    if (this.shins.x > 0.6 && this.dip.x < 0.9) this.put(b, 'tea/collar', this.cx + this.w.rx * 0.36, ty + SEAT * k + 1, 0.6 + 0.02 * Math.sin(this.t * 1.3), 0, 0.6, 0.6);
     this.plain();
   }
 
@@ -664,16 +735,22 @@ export class TeaScene extends PlaceScene {
     return a;
   }
   private patchSize(): number {
-    return lerp(1.2, 2.05, clamp(this.held.x, -0.1, 1.15)) * (1 + 0.1 * this.thick * Math.exp(-this.sinceThick * 6) * Math.cos(this.sinceThick * 22));
+    return lerp(1.2, 2.05, clamp(this.held.x, -0.1, 1.15)) * (1 + this.knock * this.thick * Math.exp(-this.sinceThick * 7) * Math.cos(this.sinceThick * 24));
   }
   private flip = 1;
   private sinceThick = 9;
+  /** Which way it jumped, and how far; and how near her hand is to it. */
+  private knock = 0.13;
+  private pat = 0;
   private mending(b: Batch): void {
     const q = this.patchAt(), k = clamp01(this.held.x), z = this.patchSize(), r = lerp(-0.15, -0.03 + 0.03 * Math.sin(this.t * 1.3), k) + (this.sewing ? Math.sin(this.sewn * 40) * 0.02 : 0);
     this.under(b, this.patch, q.x + 6 + k * 5, q.y + 7 + k * 9, z * this.flip, z, r, 0.42, 2 + k);
     if (this.thick > 0) this.put(b, 'tea/under', q.x + 5 * this.thick * z * 0.6, q.y + 7.5 * this.thick * z * 0.6, z * this.flip, r, z, clamp01(this.thick * 3));
     this.put(b, this.patch, q.x, q.y, z * this.flip, r, z);
-    if (k > 0.5 && !this.out) for (const s of SIDES) this.put(b, 'tea/mitt', q.x + s * 25.5 * z, q.y - 24 * z - s * r * 26, K, 0, K, smoothstep(0.5, 0.8, k));
+    if (k > 0.5 && !this.out) for (const s of SIDES) {
+      const p = s > 0 ? this.pat : 0;
+      this.put(b, 'tea/mitt', q.x + s * 25.5 * z * (1 - 0.8 * p), q.y - 24 * z - s * r * 26 + p * 26 * z - Math.sin(p * Math.PI) * 26, K * (1 + 0.16 * Math.sin(p * Math.PI)), -0.5 * p, undefined, smoothstep(0.5, 0.8, k));
+    }
   }
   /** Whipstitch, all the way round. It is the only one she was ever shown. */
   private stitches(rb: Ribbons): void {
@@ -686,7 +763,7 @@ export class TeaScene extends PlaceScene {
       yarn[1] = q.y + ny + this.eny * l + ty * 3.4;
       yarn[2] = q.x + (nx - (this.enx * l * 1.1 + tx * 3.4)) * c;
       yarn[3] = q.y + ny - this.eny * l * 1.1 - ty * 3.4;
-      rb.strand(yarn, 2, 1.9, RED, 1, 0.02);
+      rb.strand(yarn, 2, 0.95 * z, RED, 1, 0.02);
     }
   }
   private ex = 0;
@@ -831,9 +908,9 @@ export class TeaScene extends PlaceScene {
 
   /** The biscuit, once it is hers. It is bigger than her face, and she is behind it. */
   private share(b: Batch, neck: number): void {
-    const x = this.mid, y = neck + 12;
-    this.put(b, this.its.biscuit, x, y, 0.9, 0.04 * Math.sin(this.t * 2.1));
-    for (const s of SIDES) this.put(b, 'tea/mitt', x + s * 38, y - 30, K);
+    const x = this.mid + 8 * this.lap, y = neck + 12 + 22 * this.lap;
+    this.put(b, this.its.biscuit, x, y, 0.9, 0.04 * Math.sin(this.t * 2.1) - 0.13 * this.lap);
+    for (const s of SIDES) this.put(b, 'tea/mitt', x + s * 38 - 4 * this.lap, y - 30 - s * 5 * this.lap, K);
   }
 
   private scraps(b: Batch): void {
@@ -855,26 +932,49 @@ export class TeaScene extends PlaceScene {
 
   /** Steam, a wisp at a time: thick in the middle and thinning to nothing both ways, with a wave going up it. */
   private steam(rb: Ribbons, near: number): void {
-    const t = this.t, pull = this.suck, ox = this.mid, oy = this.water + 4, hot = 0.25 + 0.75 * this.level;
+    const t = this.t, pull = this.suck, hot = 0.25 + 0.75 * this.level;
+    if (!near && this.here === 'kitchen') this.wisp(rb, 7, SPOUT[0], SPOUT[1], 92 + 14 * Math.sin(t * 0.4), 9, 0.7, 0);
     if (this.level < 0.03) return;
     for (let i = near; i < PLUMES.length; i += 2) {
-      const [u, up, big, wide] = PLUMES[i]!, x0 = this.cx + u * this.w.rx * this.broad, y0 = this.cy + FULL + this.drop + up;
-      const tall = big * (0.84 + 0.16 * Math.sin(t * 0.31 + i * 2)) * hot, a = (0.72 + 0.28 * Math.sin(t * 0.43 + i * 1.3)) * hot * (1 - clamp01(pull - 0.7) * 3) * this.set.steam;
-      if (a < 0.02) continue;
-      for (const dir of SIDES) {
-        for (let j = 0; j < LONG; j++) {
-          const k = j / (LONG - 1), s = dir > 0 ? 0.42 + 0.58 * k : 0.42 * (1 - k), amp = 3 + 24 * s;
-          let x = x0 + amp * Math.sin(s * 4.6 - t * 0.85 + i * 1.9) + 9 * s * Math.sin(s * 9 - t * 1.3 + i), y = y0 - s * tall;
+      const [u, up, big, wide] = PLUMES[i]!, a = (0.72 + 0.28 * Math.sin(t * 0.43 + i * 1.3)) * hot * (1 - clamp01(pull - 0.7) * 3) * this.set.steam;
+      if (a > 0.02) this.wisp(rb, i, this.cx + u * this.w.rx * this.broad, this.cy + FULL + this.drop + up, big * (0.84 + 0.16 * Math.sin(t * 0.31 + i * 2)) * hot, wide * (0.7 + 0.3 * hot), a, pull);
+    }
+  }
+  /** One of them. `i`: which, so that they do not all go the same way. `pull`: how hard she is breathing in; or, under nothing, out. */
+  private wisp(rb: Ribbons, i: number, x0: number, y0: number, tall: number, wide: number, a: number, pull: number): void {
+    const t = this.t, ox = this.mid, oy = this.water + 4;
+    for (const dir of SIDES) {
+      for (let j = 0; j < LONG; j++) {
+        const k = j / (LONG - 1), s = dir > 0 ? 0.42 + 0.58 * k : 0.42 * (1 - k), amp = (3 + 24 * s) * Math.min(1, tall / 150);
+        let x = x0 + amp * (Math.sin(s * 4.6 - t * 0.85 + i * 1.9) - Math.sin(i * 1.9 - t * 0.85)) + 9 * s * Math.sin(s * 9 - t * 1.3 + i), y = y0 - s * tall;
+        if (pull) {
           // Breathed in: the top of it bends over, and then all of it goes.
           const q = clamp01(pull * 1.5 * (0.25 + s) - 0.1);
           x = lerp(x, ox, q);
           y = lerp(y, oy, q * q);
           if (pull < 0) x += (x0 < ox ? -1 : 1) * -pull * 62 * Math.sin(Math.min(1, s * 1.6) * 1.57);
-          half[j * 2] = x;
-          half[j * 2 + 1] = y;
         }
-        for (const [w, al] of VEIL) rb.strand(half, LONG, wide * w * (0.7 + 0.3 * hot), 0xfff0dc, al * a, 0.51, 0.96);
-        rb.strand(half, LONG, 1, 0xfffaf0, 0.22 * a, 0.04, 0.96);
+        half[j * 2] = x;
+        half[j * 2 + 1] = y;
+      }
+      for (const [w, al] of VEIL) rb.strand(half, LONG, wide * w, 0xfff0dc, al * a, 0.51, 0.96);
+      rb.strand(half, LONG, 1, 0xfffaf0, 0.12 * a, 0.04, 0.96);
+    }
+  }
+
+  /** What lies on top of it, being too hot to go anywhere yet. (It also hides where she goes in.) */
+  private mist(rb: Ribbons, ty: number, k: number): void {
+    const t = this.t, hot = this.level * (1 - clamp01(this.suck)) * this.set.steam, w = this.w.rx * 0.9 * k;
+    if (hot < 0.05) return;
+    for (let i = 0; i < 3; i++) {
+      const c = this.cx + w * (0.34 * Math.sin(t * 0.17 + i * 2.3) + 0.1), l = w * (0.62 - 0.12 * i), y = ty + SEAT * k - 5 + i * 8;
+      for (const dir of SIDES) {
+        for (let j = 0; j < LONG; j++) {
+          const u = j / (LONG - 1), x = c + dir * l * u;
+          half[j * 2] = clamp(x, this.cx - w, this.cx + w);
+          half[j * 2 + 1] = y + 2.4 * Math.sin(u * 5 + t * 0.7 + i * 2);
+        }
+        rb.strand(half, LONG, 15 - i * 2, 0xfff0dc, 0.2 * hot, 0.51, 0.96);
       }
     }
   }
@@ -884,32 +984,36 @@ export class TeaScene extends PlaceScene {
     if (this.here === 'garden') {
       const f = this.flick, x = HOOK[0] + 6 + Math.sin(this.swing) * 60, y = HOOK[1] + 58;
       // The pool of it is on the cloth, a good way below the lamp; and everything outside that has gone blue.
-      r.light(x + 104, y + 190, 150, 510, 0xffb464, 1.95 * f);
+      r.light(x + 112, y + 200, 176, 520, 0xffb464, 1.72 * f);
       r.light(x, y + 10, 40, 170, 0xffc070, 0.45 * f);
       r.light(260, -230, 46, 560, 0xa0a8ff, 0.7);
       r.glow(Glow.Disc, x, y, 190, 190, 0, 0xff9c40, 0.2 * f);
       r.glow(Glow.Disc, 232, -179, 34, 34, 0, 0xffb860, 0.22);
     } else if (this.here === 'harbour') {
-      r.light(SUN[0], SUN[1] + 60, 70, 640, 0xffdca8, 0.8);
-      r.glow(Glow.Disc, SUN[0], SUN[1], 170, 150, 0, 0xffc766, 0.2);
-      r.glow(Glow.Disc, SUN[0], SUN[1], 46, 46, 0, 0xffe6a6, 0.5);
+      // Low, and behind her: it is all edges and long shadows, and the steam has the best of it.
+      r.light(SUN[0] + 14, SUN[1] + 150, 60, 560, 0xffbc7c, 1.7);
+      r.light(-46, 56, 210, 370, 0xffe4d0, 0.4);
+      r.glow(Glow.Disc, SUN[0], SUN[1], 210, 180, 0, 0xffb648, 0.2);
+      r.glow(Glow.Disc, SUN[0], SUN[1], 54, 54, 0, 0xffe6a6, 0.6);
       // where the sun has caught a wave
       for (let i = 0; i < 7; i++) {
         const p = t * (0.5 + 0.07 * i) + i * 2.6, n = Math.floor(p), u = p - n, h = (n * 0.618 + i * 0.37) % 1, k = (n * 0.382 + i * 0.71) % 1;
-        r.glow(Glow.Glint, SUN[0] + 14 * k + (h - 0.5) * (90 + 190 * k), -172 + 78 * k, 9 + 8 * k, 6 + 4 * k, 0, 0xffeeb8, Math.sin(u * Math.PI) ** 2 * 0.9 * this.app.settings.flash);
+        r.glow(Glow.Glint, SUN[0] + 14 * k + (h - 0.5) * (90 + 190 * k), -172 + 78 * k, 9 + 8 * k, 6 + 4 * k, 0, 0xffeeb8, Math.sin(u * Math.PI) ** 2 * 0.55 * this.app.settings.flash);
       }
     } else if (this.here === 'theatre') for (const [x, y, , lit] of BULBS) {
       if (!lit) continue;
-      r.light(x, y + 30, 120, 640, 0xffbe72, 0.62 * lit);
+      // From both sides at once, so that you can see what you are doing to your face.
+      r.light(x * 0.8, y + 90, 80, 500, 0xffb868, 0.9 * lit);
       r.glow(Glow.Disc, x, y, 150, 150, 0, 0xffa850, 0.17 * lit);
       r.glow(Glow.Disc, x, y, 40, 40, 0, 0xffe4a8, 0.5 * lit);
+      if (x < 0 && lit === 1) r.light(-6, 34, 190, 410, 0xffd2a0, 0.72);
     } else {
       const x = SHADE[0] + Math.sin(this.swing) * 90;
-      r.light(x + 40, SHADE[1] + 250, 230, 640, 0xffb866, 1.25);
-      r.light(x, SHADE[1] + 26, 60, 210, 0xffc880, 0.8);
-      r.glow(Glow.Disc, x, SHADE[1] + 6, 170, 90, 0, 0xffa850, 0.16);
-      // it has boiled, and it is thinking about it again
-      r.glow(Glow.Disc, -170, -150, 15, 15, 0, 0xff8a30, 0.55 + 0.1 * Math.sin(t * 2));
+      // Enough to see a cup by. The rest of the house has gone to bed.
+      r.light(x + 48, SHADE[1] + 252, 184, 500, 0xffb45c, 1.76);
+      r.light(x, SHADE[1] + 26, 60, 245, 0xffc880, 0.95);
+      r.light(300, -200, 48, 610, 0x8a96e8, 0.42);
+      r.glow(Glow.Disc, x, SHADE[1] + 6, 200, 120, 0, 0xffa850, 0.21);
     }
   }
 
@@ -926,16 +1030,18 @@ export class TeaScene extends PlaceScene {
     this.splash(7, 190);
     this.dip.v = 2;
     this.acting = false;
-    this.meanwhile((function* (s: TeaScene): Beat {
-      yield* s.wait(0.12);
-      yield* s.tween(0.34, (k) => (s.toes = k), back);
-      s.wiggle = 0.9;
-    })(this));
-    yield* this.wait(0.2);
+    yield* this.wait(0.1);
+    this.kick = 1;
+    this.wiggle = 0.9;
+    yield* this.wait(0.1);
   }
 
   protected *react(i: number): Beat {
     this.acting = true;
+    // Whatever was going on alongside has been overtaken.
+    this.beside.length = 0;
+    this.flip = 1;
+    this.kick = 1;
     this.blow = 0;
     this.at = i;
     this.was = Math.max(0, i);
@@ -963,6 +1069,7 @@ export class TeaScene extends PlaceScene {
     this.arms = 0;
     this.meanwhile(this.tween(0.9, (k) => (this.suck = k), (k) => k));
     const from = this.level, gulps = 4;
+    this.kick = null;
     for (let i = 0; i < gulps; i++) {
       const l1 = lerp(from, 0, (i + 1) / gulps), was = this.level;
       a.sfx('sewn', { gain: 0.26, rate: 1.25 + i * 0.13, jitter: 0.02 });
@@ -978,12 +1085,12 @@ export class TeaScene extends PlaceScene {
       }
       yield* this.tween(0.13, (k) => {
         this.level = lerp(was, l1, k);
-        this.toes = i > 1 ? Math.min(this.toes, 1 - (i - 2 + k) / 2) : 1;
+        if (i > 1) this.shins.set(Math.min(this.shins.x, 1 - (i - 2 + k) / 2));
       }, easeOut);
       yield* this.wait(0.05);
     }
     this.level = 0;
-    this.toes = 0;
+    this.shins.set(0);
     // Nothing. For about as long as it is funny.
     yield* this.wait(0.12);
     this.out = true;
@@ -1054,8 +1161,9 @@ export class TeaScene extends PlaceScene {
     }, (k) => k * (1.35 - 0.35 * k));
     this.sewing = false;
     // Drawn up tight; and then twice as thick as it was.
-    yield* this.tween(0.1, (k) => (this.flip = 1 - 0.09 * k), easeOut);
+    yield* this.tween(0.1, (k) => (this.flip = 1 - 0.12 * k), easeOut);
     this.sinceThick = 0;
+    this.knock = 0.13;
     this.meanwhile((function* (s: TeaScene): Beat {
       while (s.sinceThick < 3) {
         s.sinceThick += s.dt;
@@ -1065,8 +1173,16 @@ export class TeaScene extends PlaceScene {
     a.sfx('knot_s', { gain: 0.32, rate: 1.15 });
     a.note(4, 0.5);
     for (let i = 0; i < 8; i++) this.toss(Bit.Lint, this.at0.x + this.dice.spread(46), this.at0.y + this.dice.spread(46), this.dice.spread(150), -60 - this.dice.next() * 120, 0.7, 0.9, i % 3 ? 0xf3e6cf : RED);
-    yield* this.tween(0.12, (k) => (this.flip = lerp(0.91, 1, k)), back);
-    yield* this.wait(0.26);
+    yield* this.tween(0.12, (k) => (this.flip = lerp(0.88, 1, k)), back);
+    // Pat; pat. Anybody who has ever finished anything does this.
+    for (let i = 0; i < 2; i++) {
+      yield* this.tween(0.075, (k) => (this.pat = k), (k) => k * k);
+      this.sinceThick = 0;
+      this.knock = -0.075;
+      a.sfx('land', { gain: 0.15 - i * 0.04, rate: 1.5 + i * 0.12 });
+      this.toss(Bit.Lint, this.at0.x + this.dice.spread(26), this.at0.y + 20, this.dice.spread(90), -50, 0.6, 0.8, 0xf3e6cf);
+      yield* this.tween(0.075, (k) => (this.pat = 1 - k * (i ? 1 : 0.7)));
+    }
     // Back over the side, where it can be seen to be heavier.
     yield* this.tween(0.24, (k) => {
       this.held.set(1 - k);
@@ -1137,23 +1253,30 @@ export class TeaScene extends PlaceScene {
     this.splash(12, 260);
     this.rock.v -= 0.9;
     this.coat.v += 2.4;
-    this.toes = 1;
     yield* this.tween(0.1, (k) => this.dip.set(lerp(-0.1, 1.15, k)), easeOut);
     this.meanwhile(this.tween(0.3, (k) => this.lean.set(lerp(0.3, 0, k))));
     yield* this.wait(0.14);
     this.wiggle = 0.9;
     yield* this.tween(0.3, (k) => this.dip.set(lerp(1.15, 0.06, k)), back);
     a.note(5, 0.4);
-    for (let i = 0; i < 4; i++) this.toss(Bit.Crumb, this.cx + d.spread(40), this.neck + 40, d.spread(60), -40, 0.6, 0.6, CRUMB[this.biscuit]);
-    yield* this.wait(0.2);
+    for (let i = 0; i < 4; i++) this.toss(Bit.Crumb, this.mid + d.spread(40), this.neck + 40, d.spread(60), -40, 0.6, 0.6, CRUMB[this.biscuit]);
+    yield* this.wait(0.14);
     // It has been in the tea, and there are limits.
-    if (d.chance(0.5)) {
-      for (let i = 0; i < 3; i++) this.toss(Bit.Crumb, this.cx + 22 + i * 5, this.neck + 44, 6, -20, 0.5, 1.5 - i * 0.3, CRUMB[this.biscuit]);
-      yield* this.wait(0.12);
+    const soft = d.chance(0.5);
+    if (soft) for (let i = 0; i < 3; i++) this.toss(Bit.Crumb, this.mid + 22 + i * 5, this.neck + 44, 6, -20, 0.5, 1.5 - i * 0.3, CRUMB[this.biscuit]);
+    // And back, with it, as before; only with a biscuit.
+    this.wiggle = 0.9;
+    let plop = !soft;
+    const l1 = this.lie.x, d1 = this.dip.x;
+    yield* this.tween(0.44, (k) => {
+      this.lie.set(lerp(l1, 1, k));
+      this.dip.set(lerp(d1, 0.1, k));
+      this.lap = k;
+      if (plop || k < 0.4) return;
+      plop = true;
       a.sfx('puff', { gain: 0.16, rate: 1.7 });
-      this.ripple(26, 18, 0.9);
-      yield* this.tween(0.16, (k) => this.lean.set(0.3 * k));
-    }
-    yield* this.wait(0.24);
+      this.ripple(40, 18, 0.9);
+    }, back);
+    yield* this.wait(0.12);
   }
 }

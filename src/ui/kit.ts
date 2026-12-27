@@ -158,11 +158,11 @@ export class UI {
   /** The last layer has gone. */
   onClear: (() => void) | null = null;
 
-  /** Shows a layer and gives it keyboard/pad focus until closed. */
   /** Everything off the table. */
   clear(): void {
     for (const n of this.nav.splice(0)) n.el.remove();
   }
+  /** Shows a layer and gives it keyboard/pad focus until closed. */
   push(el: HTMLElement, back: (() => void) | null = null, focus?: HTMLElement, calm = 260): () => void {
     // In front of the curtain, whatever is going on behind it. Cards make a noise when they are put down, unless whatever brought this one already did.
     if (performance.now() - this.heard > 90) this.onSound('ui.page');

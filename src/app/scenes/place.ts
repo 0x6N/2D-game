@@ -7,6 +7,7 @@ import type { App } from '../app.ts';
 import type { Emb } from '../../art/emb.ts';
 import type { Mood } from '../../gfx/renderer.ts';
 import type { Batch } from '../../gfx/batch.ts';
+import { clamp, damp } from '../../core/math.ts';
 import { type DollPose, drawDoll } from '../../view/rigs.ts';
 import { dress } from '../../art/coats.ts';
 import type { Beat } from './directed.ts';
@@ -46,11 +47,10 @@ export abstract class PlaceScene extends Tableau {
 
   /** Plays react(i) to its end. */
   show(i: number): Promise<void> {
-    this.busy = true;
+    this.busy++;
     return new Promise((done) => {
       const then = this.react(i), over = (): void => {
-        this.busy = false;
-        this.rush = 1;
+        if (!--this.busy) this.rush = 1;
         done();
       };
       this.also((function* (): Beat {
@@ -59,7 +59,8 @@ export abstract class PlaceScene extends Tableau {
       })());
     });
   }
-  private busy = false;
+  /** How many answers are being shown. Somebody in a hurry can have bought two things. */
+  private busy = 0;
   private rush = 1;
 
   /** Anybody who has seen it before may hurry it along. */
@@ -69,15 +70,28 @@ export abstract class PlaceScene extends Tableau {
     super.update(dt * this.rush);
   }
 
+  /**
+   * The part of the window that is hers: of its width, or of its height when it is held upright. A card is as wide as its letters want it to be, so now and
+   * then somebody looks where it has really got to. With no card up there is no hurry to be anywhere else.
+   */
+  private free = 0;
+  private freeTo = 0;
+  private asked = 0;
   /** Puts (0,0) in the middle of whatever the card leaves free. */
-  private look(): void {
-    const r = this.app.r, up = r.width < r.height, [w, h] = this.see, fw = up ? 1 : 0.62, fh = up ? 0.54 : 1;
-    const z = (this.cam.zoom = Math.min((r.viewW * fw) / w, (r.viewH * fh) / h));
+  private look(dt = 0): void {
+    const r = this.app.r, up = r.width < r.height, usual = up ? 0.54 : 0.62, [w, h] = this.see;
+    if ((this.asked -= dt) <= 0) {
+      this.asked = 0.25;
+      const b = this.app.ui.aside ? document.querySelector('.panel.aside')?.getBoundingClientRect() : undefined;
+      if (b && b.width > 0) this.freeTo = clamp((up ? b.top / window.innerHeight : b.left / window.innerWidth) - 0.012, 0.4, usual);
+    }
+    this.free = this.free ? damp(this.free, this.freeTo || usual, 9, dt) : usual;
+    const fw = up ? 1 : this.free, fh = up ? this.free : 1, z = (this.cam.zoom = Math.min((r.viewW * fw) / w, (r.viewH * fh) / h));
     this.cam.x = up ? 0 : ((0.5 - fw / 2) * r.viewW) / z;
     this.cam.y = up ? ((0.5 - fh / 2) * r.viewH) / z : 0;
   }
   protected override draw(dt: number): void {
-    this.look();
+    this.look(dt);
     super.draw(dt);
   }
 

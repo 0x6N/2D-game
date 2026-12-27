@@ -106,8 +106,12 @@ export class App {
       if (this.lost) return;
       this.lost = true;
       this.lostAt = this.input.presses;
-      host.append(h('div', { id: 'boot' }, h('div', null, h('p', null, 'The lamp went out. It does that.'), h('button', { style: { 'font-size': '1.2em', 'text-decoration': 'underline' }, onclick: () => location.reload() }, 'Light it again'), h('p', { style: { opacity: '.7' } }, 'Your night is safe as far as the last square you mended.'))));
+      this.board('The lamp went out. It does that.', 'Light it again', 'Your night is safe as far as the last square you mended.');
     });
+  }
+  /** Words on the dark, when there is nothing left to draw them on. */
+  private board(what: string, again: string, but: string): void {
+    this.host.append(h('div', { id: 'boot' }, h('div', null, h('p', null, what), h('button', { style: { 'font-size': '1.2em', 'text-decoration': 'underline' }, onclick: () => location.reload() }, again), h('p', { style: { opacity: '.7' } }, but))));
   }
   private lost = false;
   private lostAt = 0;
@@ -213,12 +217,18 @@ export class App {
   private steady = 0;
   private stuck(e: unknown): void {
     console.error(e);
-    // Not even the front door.
-    if (++this.falls > 2 || !this.onStuck) throw e;
     this.scene?.dispose();
     this.scene = null;
     this.trips = 0;
-    this.onStuck();
+    // Whatever it had hung up before it fell.
+    this.ui.clear();
+    for (const e of [...this.ui.root.children]) if (e !== this.curtain && e !== this.knob) e.remove();
+    if (++this.falls <= 2 && this.onStuck) return this.onStuck();
+    // Not even the front door.
+    if (this.lost) return;
+    this.lost = true;
+    this.lostAt = this.input.presses;
+    this.board('This is not supposed to happen.', 'Start again', 'Everything up to the last square you mended is safe.');
   }
   /** Frames in a row that have gone wrong. One is a hiccup. */
   private trips = 0;

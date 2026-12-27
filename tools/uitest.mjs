@@ -160,6 +160,16 @@ export default async (page, api) => {
       ok((await doc()) === far, 'looking away is not an answer');
       await click('Open that one'); await ff(2);
       ok((await nights()) === 3 && (await scene()) === 'TitleScene' && (await layers()).length === 0, 'then it is that one, and the evening that was begun is gone', [await nights(), await scene(), await layers()]);
+      // The question was up, the page was closed on it, and the other one was played on: it is asked again, not answered for them.
+      await page.evaluate((d) => { sessionStorage.setItem('doc', d.replace(/"at":\d+/, '"at":7')); sessionStorage.removeItem('late'); }, far);
+      await fresh({ meta: JSON.stringify({ v: 1, nights: 1 }), at: '4102444800000' }); await wait(900);
+      ok((await layers()).includes('You have another box'), 'a younger box with more nights in it is another box', await layers());
+      await click('Keep this one'); await ff(1); await wait(500);
+      ok((await doc()) !== far && (await nights()) === 1, 'and can be thrown away, but only by somebody who said so', await nights());
+      // Unpicked here is unpicked there.
+      await click('Settings'); await click('Save', true); await click('Unpick it all'); await wait(500); await page.evaluate(() => [...document.querySelectorAll('.panel button')].filter((b) => /Unpick|All of it/.test(b.textContent)).at(-1).click()); await ff(1); await wait(700);
+      await fresh(); await wait(700); await ff(1);
+      ok((await nights()) === 0 && (await layers()).length === 0, 'a box that was unpicked does not come back from the other shelf', [await nights(), await layers()]);
       await page.evaluate(() => { sessionStorage.clear(); sessionStorage.setItem('refuse', '1'); });
       await page.reload(); await page.waitForFunction(() => window.app?.scene, null, { timeout: 60000 }); await api.manual(); await ff(1.2); await wait(400);
       ok((await layers()).includes('Nowhere to put things'), 'where nothing can be kept, somebody says so', await layers());
