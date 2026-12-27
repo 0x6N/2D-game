@@ -4,7 +4,7 @@ import type { Batch, DrawOpts } from '../gfx/batch.ts';
 import type { Emb } from '../art/emb.ts';
 import { letter, layout, measure } from '../art/lettering.ts';
 import * as S from '../art/shape.ts';
-import { FONT } from './numbers.ts';
+import { FONT, smallGlass } from './numbers.ts';
 import { mix } from '../core/color.ts';
 
 /** Size the letters are drawn at in the last square itself. */
@@ -50,10 +50,12 @@ export const defineWords = (a: Atlas): void => {
 
 /** Needle holes, a little stretched, where something has been sewn and unpicked many times. */
 const pricked = (e: Emb, shapes: S.Shape[]): void => {
+  // (They have to be found again on a telephone, at arm's length.)
+  const far = smallGlass(), r = far ? 1.75 : 1.1, dark = far ? 0x51464f : 0x776b68;
   for (const s of shapes) for (const p of S.resample(s, 7.5, true)) {
     const x = p.x + (e.rnd() - 0.5) * 1.6, y = p.y + (e.rnd() - 0.5) * 1.6;
-    e.knot(x, y, 1.5, 0xfffaf0, { shadow: 0.2, lift: 0.4 });
-    e.knot(x, y, 0.95, 0x8a7f78, { shadow: 0, lift: 0.1 });
+    e.knot(x, y, r + 0.55, 0xfffaf0, { shadow: 0.2, lift: 0.4 });
+    e.knot(x, y, r, dark, { shadow: 0, lift: 0.1 });
   }
 };
 
