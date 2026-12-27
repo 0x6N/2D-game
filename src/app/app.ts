@@ -35,7 +35,6 @@ export class App {
   private fadeTo = 1;
   private fadeNow = 1;
   private onFaded: (() => void) | null = null;
-  private slowFrames = 0;
   private autoScale = 1;
   /** Test hook: when set, the loop is driven from outside. */
   manual = false;
@@ -111,9 +110,8 @@ export class App {
   resize(): void {
     this.letters();
     const q = this.settings.quality;
-    const cap = q === 'low' ? 0.75 : q === 'medium' ? 1 : q === 'high' ? 2 : 1.5 * this.autoScale;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2) * (q === 'auto' ? 1 : 1);
-    const k = Math.min(this.dpr, cap);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const k = q === 'auto' ? Math.min(this.dpr, 1.5) * this.autoScale : Math.min(this.dpr, q === 'low' ? 0.75 : q === 'medium' ? 1 : 2);
     const w = Math.max(320, Math.round(window.innerWidth * k)), h = Math.max(180, Math.round(window.innerHeight * k));
     this.canvas.width = w;
     this.canvas.height = h;
@@ -179,22 +177,54 @@ export class App {
     const tick = (t: number): void => {
       requestAnimationFrame(tick);
       if (this.manual || this.lost) return;
-      const dt = Math.min(0.05, (t - this.last) / 1000 || 0.016);
+      const real = (t - this.last) / 1000 || 0.016;
       this.last = t;
-      this.govern(dt);
-      this.frame(dt);
+      this.govern(real);
+      this.frame(Math.min(0.05, real));
     };
     requestAnimationFrame(tick);
   }
 
-  /** Quietly lowers resolution if the machine cannot keep up. */
+  private readonly pace = { n: 0, sum: 0, was: 0, vain: 0, from: 1, done: false, good: 0, rises: 0 };
+  /**
+   * Quietly lowers the resolution if the machine cannot keep up, a second at a time, and sees whether that helped.
+   * If it never does, then the picture was not the trouble (a screen that only does thirty, a laptop saving its battery), and it is put back as it was.
+   */
   private govern(dt: number): void {
-    if (this.settings.quality !== 'auto' || document.hidden) return;
-    if (dt > 0.024) this.slowFrames++;
-    else this.slowFrames = Math.max(0, this.slowFrames - 0.5);
-    if (this.slowFrames > 45 && this.autoScale > 0.45) {
+    const g = this.pace;
+    if (this.settings.quality !== 'auto' || document.hidden || g.done) return;
+    // Something was being fetched or sewn: not a fair sample.
+    if (dt > 0.2 || this.busy) {
+      g.n = g.sum = 0;
+      return;
+    }
+    g.sum += dt;
+    if (++g.n < 60) return;
+    const mean = g.sum / g.n;
+    g.n = g.sum = 0;
+    if (g.was) {
+      if (mean < g.was * 0.93) {
+        g.vain = 0;
+        g.from = this.autoScale;
+      } else if (++g.vain >= 3) {
+        g.done = true;
+        this.autoScale = g.from;
+        return this.resize();
+      }
+      g.was = 0;
+    }
+    if (mean > 0.0222) {
+      g.good = 0;
+      if (this.autoScale < 0.46) return;
+      g.was = mean;
       this.autoScale *= 0.8;
-      this.slowFrames = 0;
+      this.resize();
+    } else if (mean < 0.0175 && this.autoScale < 1 && ++g.good >= 20 && g.rises < 2) {
+      // Twenty quiet seconds: perhaps it was only a bad patch.
+      g.good = g.vain = 0;
+      g.rises++;
+      this.autoScale = Math.min(1, this.autoScale * 1.25);
+      g.from = this.autoScale;
       this.resize();
     }
   }
