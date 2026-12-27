@@ -199,20 +199,20 @@ export default async (page, api) => {
     if (s.kind === 'MapScene') {
       if (rnd() < RELOAD) { resumed++; await reload(); continue; }
       await run(0.5);
-      const went = await page.evaluate((r) => {
+      const went = await page.evaluate(([r, HASTE, POWER]) => {
         const sc = window.app.scene, v = sc.view, run = window.app.run;
         if (!v || sc.gone) return 'wait';
         const band = Math.min(run.seams, 3), here = run.squares.filter((q) => q.state === 'mended' && Math.floor(q.r / 3) === band).length;
         const seam = { kind: 'seam', band };
-        if (v.canGo(seam) && (here >= 3 || r < 0.2)) return sc.go(seam), 'seam';
+        if (v.canGo(seam) && (here >= HASTE || r < 0.2)) return sc.go(seam), 'seam';
         const can = run.squares.filter((q) => v.canGo({ kind: 'square', q }));
         // Towards the top, more or less.
         can.sort((a, b) => b.r - a.r);
-        const q = can[Math.floor(r * r * r * r * can.length)];
+        const q = can[Math.floor(Math.pow(r, POWER) * can.length)];
         if (!q) return v.canGo(seam) ? (sc.go(seam), 'seam') : 'NOWHERE TO GO';
         sc.go({ kind: 'square', q });
         return q.type;
-      }, rnd());
+      }, [rnd(), process.env.STOP ? 1 : 3, process.env.STOP ? 12 : 4]);
       if (went === 'NOWHERE TO GO') { fault('nowhere to go on the map'); break; }
       await run(1);
       continue;

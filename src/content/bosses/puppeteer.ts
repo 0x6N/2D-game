@@ -228,14 +228,19 @@ interface Duet {
   gap: number;
   off: boolean;
 }
-/** A row of finger puppets going across, arms linked. */
+/** A row of finger puppets going across, arms linked. With you in front of it, it counts itself in and kicks. */
 interface Row {
   x: number;
   y: number;
   dir: 1 | -1;
   t: number;
   turns: number;
+  /** Seconds until it can kick again, and the world time it was last counted in. */
+  cool: number;
+  cue: number;
 }
+/** How far a row goes when it kicks, how fast, how long it takes to count itself in, and how long it stands there panting. */
+const KICK = { far: 230, v: 430, tell: 0.7, puff: 0.75 };
 
 const STAGES = new WeakMap<World, Stage>();
 export const stageOf = (w: World): Stage | undefined => STAGES.get(w);
@@ -299,7 +304,6 @@ export class Stage {
   bravoT = 5;
   duetT = 6;
   strollT = 4;
-  rowT = 9;
   cueT = 0.5;
   bowT = 1;
   private quick = false;
@@ -411,7 +415,7 @@ export class Stage {
     r.cut = 0;
     r.at = at;
     this.oldRopes.push(r);
-    this.nooseT = 12;
+    this.nooseT = 9;
   }
 
   // ---------------------------------------------------------------- every tick, straight after she moves
@@ -978,11 +982,12 @@ function* slam(e: Enemy, w: World, st: Stage, n: number): Brain {
     const last = i === n - 1;
     yield* blow(e, w, st, i ? [0.6, 0.56, 0.52][act]! : [0.74, 0.68, 0.62][act]!, last);
     if (last) {
-      chord(w, st, e, 11 + act * 2, 158 + act * 16);
+      chord(w, st, e, 9 + act * 2, 158 + act * 16);
       shed(e, w, st, act ? 4 : 3);
+      break;
     }
-    else if (st.strung(e)) break;
-    else yield* wait(e, 0.1);
+    if (st.strung(e)) break;
+    yield* wait(e, 0.1);
   }
   busy(e, 1.5);
   yield* wait(e, 0.16);
@@ -1465,7 +1470,7 @@ function* clapped(e: Enemy, w: World, st: Stage): Brain {
 function* noose(e: Enemy, w: World, st: Stage, sure = false): Brain {
   const p = w.player, s = sideOf(e), R = 62;
   busy(e, 2);
-  st.nooseT = 14;
+  st.nooseT = 12;
   e.setAnim('twirl');
   w.emit({ e: 'sfx', id: 'swipe', x: e.x, y: e.y, power: 0.5 });
   const over = (x: number, y: number, rate: number): void => {
@@ -1566,61 +1571,47 @@ function* lead(e: Enemy, w: World, st: Stage): Brain {
   yield* rise(e, w);
 }
 
-/** Third act. He would like some applause, and you are where his hands meet. */
+/** Third act. He would like some applause, and you are where his hands meet. Twice: applause is not one clap. */
 function* bravo(e: Enemy, w: World, st: Stage, j: Applause): Brain {
-  const s = sideOf(e), p = w.player, REACH = 285, tell = 0.95, H = 66;
+  const s = sideOf(e), p = w.player, REACH = 285, H = 66;
   busy(e, 2);
-  e.setAnim('part');
-  yield* glide(e, w, j.x + s * REACH, j.y, 96, trip(e, j.x + s * REACH, j.y, 800) + 0.1);
-  j.ready++;
-  for (let g = 0; j.ready < 2 && !j.off && g < 90; g++) yield;
-  if (!j.off) {
-    if (s < 0) w.chalkLine(e.id, j.x - REACH + 60, j.y, j.x + REACH - 60, j.y, H * 2, tell);
-    e.setAnim('wide');
-    for (const end = clock(e) + tell; clock(e) < end && !j.off; ) yield;
+  for (let k = 0; k < 2; k++) {
+    const tell = k ? 0.8 : 0.95;
+    if (k && s < 0) {
+      j.x = clamp(p.x + p.vx * 0.2, -330, 330);
+      j.y = clamp(p.y + p.vy * 0.4, -290, 320);
+    }
+    e.setAnim('part');
+    yield* glide(e, w, j.x + s * REACH, j.y, 96, k ? 0.3 : trip(e, j.x + s * REACH, j.y, 800) + 0.1);
+    j.ready++;
+    for (let g = 0; j.ready < k * 2 + 2 && !j.off && g < 90; g++) yield;
+    if (!j.off) {
+      if (s < 0) w.chalkLine(e.id, j.x - REACH + 60, j.y, j.x + REACH - 60, j.y, H * 2, tell);
+      e.setAnim('wide');
+      for (const end = clock(e) + tell; clock(e) < end && !j.off; ) yield;
+    }
+    if (j.off || st.strung(e) || st.strung(st.other(e))) {
+      j.off = true;
+      if (st.bravo === j) st.bravo = null;
+      w.dropChalk(e.id);
+      return void (yield* rise(e, w));
+    }
+    e.setAnim('smack');
+    w.emit({ e: 'sfx', id: 'swipe', x: e.x, y: e.y });
+    yield* glide(e, w, j.x + s * 38, j.y, 0, 0.17, (u) => u * u);
+    if (s < 0) {
+      w.emit({ e: 'strike', x: j.x, y: j.y, kind: 'slam', r: 130 });
+      if (Math.abs(p.y - j.y) < H && Math.abs(p.x - j.x) < REACH - 60) w.hurt(1, j.x, j.y + (p.y > j.y ? -10 : 10));
+    }
+    pinned(e, w, st);
+    e.setAnim('pressed');
+    yield* wait(e, 0.12);
+    if (st.strung(e) || st.strung(st.other(e))) break;
   }
-  if (j.off || st.strung(e) || st.strung(st.other(e))) {
-    j.off = true;
-    if (st.bravo === j) st.bravo = null;
-    w.dropChalk(e.id);
-    return void (yield* rise(e, w));
-  }
-  e.setAnim('smack');
-  w.emit({ e: 'sfx', id: 'swipe', x: e.x, y: e.y });
-  yield* glide(e, w, j.x + s * 38, j.y, 0, 0.17, (k) => k * k);
-  if (s < 0) {
-    w.emit({ e: 'strike', x: j.x, y: j.y, kind: 'slam', r: 130 });
-    if (Math.abs(p.y - j.y) < H && Math.abs(p.x - j.x) < REACH - 60) w.hurt(1, j.x, j.y + (p.y > j.y ? -10 : 10));
-  }
-  pinned(e, w, st);
   if (st.bravo === j) st.bravo = null;
-  e.setAnim('pressed');
   busy(e, 1.5);
   yield* rest(e, w, st, 1.75);
   yield* rise(e, w);
-}
-
-/** Wiggles its fingers in the wings, and off they hop. */
-function* chorus(e: Enemy, w: World, st: Stage): Brain {
-  busy(e, 1);
-  st.rowT = 15;
-  const s: 1 | -1 = w.player.x > 0 ? -1 : 1, y = clamp(w.player.y + w.rng.spread(80), -170, 210), x = s * 560;
-  e.setAnim('reach');
-  yield* glide(e, w, x, y, 150, trip(e, x, y));
-  e.setAnim('wiggle');
-  const row: Row = { x: x - s * 46, y, dir: -s as 1 | -1, t: 0, turns: 0 }, n = 5;
-  st.rows.push(row);
-  const k = st.rows.length - 1;
-  for (let i = 0; i < n; i++) {
-    yield* wait(e, 0.1);
-    const q = w.spawn('pup-finger', x + (i - (n - 1) / 2) * 14, y - 60, { emerge: 0.45 });
-    q.toss = { x0: q.x, y0: q.y, x1: x - s * 10, y1: clamp(y + (i - (n - 1) / 2) * 43, -370, 370), dur: 0.45 };
-    q.n['row'] = k;
-    q.n['at'] = i - (n - 1) / 2;
-    q.n['v'] = i;
-    w.emit({ e: 'sfx', id: 'pluck.c5', x, y, power: 0.3 });
-  }
-  yield* wait(e, 0.2);
 }
 
 /** Up at the back, hands together, for the benefit of the gallery. */
@@ -1636,7 +1627,8 @@ function* flourish(e: Enemy, w: World, st: Stage): Brain {
 const pick = (e: Enemy, w: World, st: Stage): Brain => {
   const o = st.other(e), g = st.girl, act = st.act, p = w.player;
   const job = (s: string, b: Brain): Brain => (st.task(e, s), b);
-  if (g.state === 'loose' && g.t > 0.35) return job('fetch', fetch(e, w, st, g));
+  // To begin with they both drop everything. Later one goes, and the other wants a word with you about it.
+  if (g.state === 'loose' && g.t > 0.35 && (act === 0 || st.doing[o.id] !== 'fetch')) return job('fetch', fetch(e, w, st, g));
   const fallen = st.pups.find((q) => q.state === 'down' && !q.tended && q.t > [1.5, 1.2, 1][act]!);
   if (fallen) return job('mend', mendPup(e, w, st, fallen));
   const partner = (o.n['busy'] ?? 0) < 1.2 && !st.needs(o) && !o.yank;
@@ -1658,7 +1650,7 @@ const pick = (e: Enemy, w: World, st: Stage): Brain => {
     return job('noose', noose(e, w, st, true));
   }
   if (act >= 1 && st.duetT <= 0 && partner && !st.ropes.length) {
-    st.duetT = 10;
+    st.duetT = 8;
     const d: Duet = { t0: w.t + 1.05, n: act === 1 ? 5 : 7, gap: act === 1 ? 0.46 : 0.41, off: false };
     st.order(o, scales(o, w, st, d, 1));
     st.task(o, 'scales');
@@ -1667,7 +1659,6 @@ const pick = (e: Enemy, w: World, st: Stage): Brain => {
     return job('scales', scales(e, w, st, d, 0));
   }
   const free = (k: PupKind): Pup | undefined => st.pups.find((q) => q.kind === k && q.state === 'up' && q.t > 0.9 && !q.by && !!q.e && !q.held);
-  if (st.rowT <= 0) return job('chorus', chorus(e, w, st));
   // Anyone waiting in the flies is brought on.
   const idle = (k: PupKind): Pup | undefined => (free(k)?.aloft ? free(k) : undefined);
   const tenor = idle('tenor'), horse = act >= 1 ? idle('horse') : undefined, girl = st.bowT <= 0 ? free('girl') : undefined;
@@ -1675,7 +1666,7 @@ const pick = (e: Enemy, w: World, st: Stage): Brain => {
   // One hand on the boards, one hand for the company. He has only the two; but after a while he stops being fair about it.
   if ((act > 0 || o.n['floor'] !== 1) && !st.needs(o)) {
     if (st.strollT <= 0) opts.push({ v: 3, f: () => job('stroll', stroll(e, w, st)) });
-    opts.push({ v: 3, f: () => job('slam', slam(e, w, st, [2, 3, 3][act]! + (w.rng.chance(0.35) ? 1 : 0))) });
+    opts.push({ v: 3 + act * 2, f: () => job('slam', slam(e, w, st, 2 + act + (w.rng.chance(0.35) ? 1 : 0))) });
   }
   if (tenor) opts.push({ v: 5, f: () => job('bring', bring(e, w, st, tenor)) });
   if (horse) opts.push({ v: 5, f: () => job('bring', bring(e, w, st, horse)) });
@@ -1695,7 +1686,7 @@ export const glove: EnemyDef = {
         continue;
       }
       if (heightOf(e) < HIGH - 40) yield* rise(e, w, 0.4);
-      yield* hover(e, w, [0.4, 0.26, 0.18][st.act]!);
+      yield* hover(e, w, [0.36, 0.2, 0.12][st.act]!);
       yield* pick(e, w, st);
     }
   },
@@ -1757,11 +1748,25 @@ export const finger: EnemyDef = {
     const wob = w.rng.angle();
     let cool = clock(e) + w.rng.range(0.8, 1.6);
     while (true) {
-      const p = w.toPlayer(e);
-      // Close to, the arms come unlinked.
-      if (p.d < 210) e.n['row'] = -1;
-      const row = stageOf(w)?.rows[e.n['row'] ?? -1];
-      if (clock(e) > cool && p.d < 185 && !e.strung && w.mayStrike(e, 0.9)) {
+      const p = w.toPlayer(e), row = stageOf(w)?.rows[e.n['row'] ?? -1];
+      if (row && row.cue > (e.n['cued'] ?? 0) && !e.strung) {
+        // Five, six, seven, eight. All of them, straight ahead: a wall, for whoever does not sew it up first.
+        const a = row.dir > 0 ? 0 : Math.PI;
+        e.n['cued'] = row.cue;
+        stop(e);
+        e.face = a;
+        e.setAnim('ready');
+        if (!(yield* windUp(e, w, w.chalkLine(e.id, e.x, e.y, e.x + row.dir * KICK.far, e.y, 28, KICK.tell), KICK.tell))) continue;
+        e.setAnim('leap');
+        yield* rush(e, w, a, KICK.v, KICK.far);
+        e.setAnim('dizzy');
+        stop(e);
+        yield* wait(e, KICK.puff);
+        continue;
+      }
+      // Come up behind them, or leave too few of them to hold hands, and it is every one for itself.
+      if (row && (row.turns < 0 || (p.d < 150 && p.x * row.dir < 0))) e.n['row'] = -1;
+      if (!row && clock(e) > cool && p.d < 185 && !e.strung && w.mayStrike(e, 0.9)) {
         // It goes exactly where the chalk says, and not one step after you.
         const a = Math.atan2(p.y, p.x);
         stop(e);
@@ -1774,7 +1779,7 @@ export const finger: EnemyDef = {
         e.setAnim('dizzy');
         stop(e);
         yield* wait(e, 0.55);
-        cool = clock(e) + w.rng.range(0.2, 1);
+        cool = clock(e) + w.rng.range(0.6, 1.8);
         continue;
       }
       if (row) {
@@ -1844,7 +1849,7 @@ const hooksFor = (st: Stage): Hooks => ({
 /** On they come from one side or the other, arms linked. */
 const enterRow = (w: World, st: Stage, n: number): void => {
   const p = w.player, s: 1 | -1 = p.x > 220 ? -1 : p.x < -220 ? 1 : w.rng.chance(0.5) ? 1 : -1, y = clamp(p.y + w.rng.spread(150), -210, 260), x = s * 500;
-  st.rows.push({ x, y, dir: -s as 1 | -1, t: 0, turns: 0 });
+  st.rows.push({ x, y, dir: -s as 1 | -1, t: 0, turns: 0, cool: 0.6, cue: 0 });
   for (let i = 0; i < n; i++) {
     const at = i - (n - 1) / 2, q = w.spawn('pup-finger', s * 690, clamp(y + at * 30, -370, 370), { emerge: 0.5 + i * 0.04 });
     q.toss = { x0: q.x, y0: q.y, x1: x, y1: clamp(y + at * 43, -370, 370), dur: 0.5 + i * 0.04 };
@@ -1867,7 +1872,6 @@ const manage = (w: World, st: Stage, dt: number): void => {
   st.bravoT -= dt;
   st.duetT -= dt;
   st.strollT -= dt;
-  st.rowT -= dt;
   st.bowT -= dt;
   for (const q of st.pups) {
     if (q.state !== 'gone' || (q.kind === 'horse' && st.act < 1)) continue;
@@ -1888,15 +1892,35 @@ const manage = (w: World, st: Stage, dt: number): void => {
     q.bar.y = clamp(p0.y - 60, -200, 280);
     q.act(q.kind === 'horse' ? 'rear' : 'breath');
   }
-  for (const r of st.rows) {
+  st.rows.forEach((r, i) => {
     r.t += dt;
-    if (r.t < 1) continue;
+    r.cool -= dt;
+    if (r.t < 1 || r.turns < 0) return;
+    const line = w.enemies.filter((e) => !e.dead && !e.strung && !e.yank && e.def.id === 'pup-finger' && e.n['row'] === i), lead = line[0];
+    if (!lead || line.length < 3) {
+      r.turns = -1;
+      return;
+    }
+    const since = w.t - r.cue, far = (p0.x - r.x) * r.dir;
+    if (r.cue && since < KICK.tell + KICK.far / KICK.v + KICK.puff) {
+      if (since > KICK.tell && since - dt <= KICK.tell) {
+        r.x += r.dir * KICK.far;
+        w.emit({ e: 'sfx', id: 'swipe', x: r.x, y: r.y, power: 0.7 });
+      }
+      return;
+    }
+    if (r.cool <= 0 && far > 20 && far < KICK.far + 20 && Math.abs(p0.y - r.y) < 110 && Math.abs(r.x + r.dir * KICK.far) < 690 && w.mayStrike(lead, 1.3)) {
+      r.cue = w.t;
+      r.cool = 3;
+      w.emit({ e: 'sfx', id: 'drum', x: r.x, y: r.y, power: 0.8 });
+      return;
+    }
     r.x += r.dir * 112 * dt;
     if (Math.abs(r.x) > 610 && Math.sign(r.x) === r.dir) {
       r.dir = -r.dir as 1 | -1;
       r.turns++;
     }
-  }
+  });
   // Never leave her with nothing to throw: they are queueing in the wings.
   let loose = 0;
   for (const e of w.enemies) if (!e.dead && !e.strung && !e.yank && e.def.id === 'pup-finger') loose++;
@@ -1990,7 +2014,7 @@ export const PUPPETEER: BossDef | null = {
     w.hazard({ kind: 'pup-boards', x: 0, y: 0, dur: Infinity, dmg: 0 });
     for (let i = -3; i <= 3; i++) place(w, FOOTLIGHT, i * 176, 398);
     const L = w.spawn('puppeteer', -170, -60), R = w.spawn('puppeteer', 170, -60);
-    const hp = Math.round(strainAt(d) * 14);
+    const hp = Math.round(strainAt(d) * 18);
     for (const [e, s] of [[L, -1], [R, 1]] as const) {
       e.maxHp = e.hp = hp;
       e.n['side'] = s;
@@ -1998,8 +2022,6 @@ export const PUPPETEER: BossDef | null = {
       e.setAnim('grip');
     }
     w.boss = { name: 'After all I\'ve done for you', hp, max: hp, phase: 0 };
-    // A company this size does not wait its turn.
-    w.nerve += 3;
     const st = new Stage(w, L, R), cam = w.spawn('pup-dolly', 0, 0);
     cam.hidden = true;
     cam.yank = -1;

@@ -191,8 +191,8 @@ def build():
     c = Cue('smother', BPM, BARS * 3, space='attic', seed=9)
     end = BARS * 3
     # ============================================================================================ tune
-    oo = c.track('tune', 'oohs', gain=1.0, pan=0.0, send=0.07, human=0.012)         # no room round it at all
-    wh = c.track('tune', 'choir', gain=-10, pan=0.0, send=0.07, human=0.02)         # and a breath underneath
+    oo = c.track('tune', 'oohs', gain=3.4, pan=0.0, send=0.07, human=0.012)         # no room round it at all, and nobody else's voice either: she is over everything, scissors included
+    wh = c.track('tune', 'choir', gain=-8.5, pan=0.0, send=0.07, human=0.02)         # and a breath underneath
     vc = c.track('tune', 'cello', gain=-2, pan=0.28, send=0.3, human=0.012)
     fg = c.track('tune', 'bassoon', gain=-4.5, pan=0.12, send=0.25, human=0.010)
     cl = c.track('tune', 'clarinet', gain=-4.5, pan=-0.3, send=0.3, human=0.010)
@@ -218,7 +218,7 @@ def build():
     sing(fg, b(21), BURST, [(0, 96), (30, 102)], legato=0.94)
     sing(cl, b(26), THRASH + CLAW, [(0, 90), (54, 104)], legato=0.94)
     siren = "r:2 G5 Ab5! G5:2 "                                                       # there, there - turned inside out
-    sing(oo, b(21), siren * 4 + "r:2 F#5 G5! F#5:2 " + up(siren, 4) * 4 + "r:2 A#5 B5! A#5:2 " + SCREAM, [(0, 64), (30, 69), (59, 74), (60, 94), (84, 106)], legato=0.96, vib=24)
+    sing(oo, b(21), siren * 4 + "r:2 F#5 G5! F#5:2 " + up(siren, 4) * 4 + "r:2 A#5 B5! A#5:2 " + SCREAM, [(0, 55), (30, 59), (59, 64), (60, 84), (84, 94)], legato=0.96, vib=24)
     for bar in range(21, 35):
         for p in H[CH[bar - 1]][0]:
             vt.note(b(bar), 3.02 if bar < 34 else 1.9, n(p) + (12 if bar < 26 else 0), 80)

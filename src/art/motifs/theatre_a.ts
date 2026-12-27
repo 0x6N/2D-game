@@ -1,7 +1,6 @@
 import type { Recipe } from '../../gfx/atlas.ts';
 import { mix, ramp, shade, type Rgb } from '../../core/color.ts';
 import { clamp01, lerp, pointInPolygon, smoothstep } from '../../core/math.ts';
-import { hash1 } from '../../core/rng.ts';
 import { FONT } from '../../view/numbers.ts';
 import { type Emb, type Paint, Print, Weave } from '../emb.ts';
 import { type LetterOpts, letter, measure } from '../lettering.ts';
@@ -367,12 +366,19 @@ const coconut: Recipe = (e) => {
   // the understudy
   const nut = S.blob(S.pts(X, Y - 46, X + 32, Y - 35, X + 46, Y + 1, X + 33, Y + 34, X, Y + 46, X - 33, Y + 34, X - 47, Y, X - 33, Y - 35), 6);
   felt(e, nut, 0x5a3829, { puff: 40, lift: 1, shadow: 1 });
-  pelt(e, S.offset(nut, -1), (x, y, r) => {
-    const l = clamp01(0.6 - ((x - X) * 0.55 + (y - Y) * 0.8) / 80 + (r - 0.5) * 0.62) * 3;
+  const coir = (x: number, y: number, r: number): Rgb => {
+    const l = clamp01(0.6 - ((x - X) * 0.6 + (y - Y) * 0.75) / 68 + (r - 0.5) * 0.46) * 3;
     return l < 1 ? mix(husk[0], husk[1], l) : l < 2 ? mix(husk[1], husk[2], l - 1) : mix(husk[2], husk[3], l - 2);
-  }, (x, y) => Math.atan2(y - py, x - px), { w: 3.3, len: 14.4, lie: 1.1, jitter: 0.5 });
-  // what is left of his hair
-  for (let i = 0; i < 12; i++) { const a = -2.15 + i * 0.1, l = 5 + 8 * hash1(i * 7 + 3); ink(e, S.curve(S.pts(X + Math.cos(a) * 41, Y + Math.sin(a) * 41, X + Math.cos(a) * 46 + 2, Y + Math.sin(a) * (43 + l * 0.4), X + Math.cos(a) * 44 + l * 1.2, Y + Math.sin(a) * (42 + l * 0.6))), i % 3 ? 0xa87a4d : 0xcaa06c, { w: 2.1, even: 0.5, len: 7 }); }
+  };
+  // the fibres run from pole to pole, as they do: along the shell at the sides, and out in a tuft at either end
+  const tilt = -0.2, ct = Math.cos(tilt), sn = Math.sin(tilt);
+  const comb = (x: number, y: number): number => {
+    const u = (x - X) * ct + (y - Y) * sn, v = (y - Y) * ct - (x - X) * sn, h = Math.sqrt(Math.max(140, 49 * 49 - v * v));
+    return Math.atan2(1, (-Math.max(-1, Math.min(1, u / h)) * v) / h) + tilt;
+  };
+  pelt(e, S.offset(nut, -1.6), coir, comb, { w: 2.9, len: 15, lie: 1.571 + tilt, jitter: 0.2 });
+  // the ones that have come adrift
+  for (const [a, k, l] of [[-2.55, 0.5, 9], [-2.1, 0.35, 12], [-1.75, 0.5, 14], [-1.5, 0.7, 11], [-1.2, 0.6, 14], [-0.85, 0.8, 9], [2.8, -0.6, 8], [-0.3, 0.7, 7]] as const) { const x = X + Math.cos(a) * 43, y = Y + Math.sin(a) * 43; ink(e, S.curve(S.pts(x - Math.cos(a) * 9, y - Math.sin(a) * 9, x, y, x + Math.cos(a + k) * l * 0.7, y + Math.sin(a + k) * l * 0.7, x + Math.cos(a + k * 2) * l, y + Math.sin(a + k * 2) * l)), 0xc49a66, { w: 2.1, even: 0.5, len: 7, shadow: 0.4 }); }
   // the thumb comes round to the front
   const th = S.curve(S.pts(-30, 42, -36, 22, -31, 4, -18, -10), 9), tn = th.length, tg = Math.atan2(th[tn - 1]! - th[tn - 5]!, th[tn - 2]! - th[tn - 6]!);
   ink(e, th.map((v, i) => v + (i & 1 ? 4 : 7.4)), 0x4a2a24, { w: 3.4, even: 0.8, shadow: 0 });
@@ -664,7 +670,7 @@ const vest: Recipe = (e) => {
   for (const s of [-1, 1]) { const x0 = s < 0 ? 26.6 : 67.4; ink(e, S.curve(S.pts(x0, 16, x0 + s, 30, x0 + s * 3.6, 41, x0 + s * 7.4, 47)), C.milk, { w: 2.6, even: 0.8, len: 8.6 }); }
   for (const s of [-1, 1]) { e.satin(S.leaf(47, 36, 10, 6.4, s < 0 ? 3.4 : -0.26, 0.66), 0xd4867f, s * 0.2 + 1.2, { w: 1.7, shadow: 0.6 }); ink(e, S.curve(S.pts(47, 36, 47 + s * 3, 41, 47 + s * 5, 47)), 0xd4867f, { w: 2, even: 0.8, len: 4 }); }
   e.knot(47, 36, 2.4, 0xd4867f);
-  steam(e, 50, 5, 58, { n: 3, spread: 17, w: 3.1 });
+  steam(e, 53, 5, 58, { n: 3, spread: 20, w: 3.1 });
 };
 
 /** A hand with a needle in it, coming from the right: the point is at (0,0). Thimble on the middle finger, cardigan, no ring. */

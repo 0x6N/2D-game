@@ -508,4 +508,7 @@ def encode(x, path, kbps=112):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     pcm = (np.clip(x, -1, 1) * 32767).astype('<i2').tobytes()
     codec = ['-c:a', 'libmp3lame', '-b:a', f'{kbps}k', '-joint_stereo', '1'] if path.endswith('.mp3') else (['-c:a', 'libvorbis', '-q:a', '4'] if path.endswith('.ogg') else [])
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(SR), '-ac', '2', '-i', '-', *codec, path], input=pcm, check=True)
+    root, ext = os.path.splitext(path)
+    new = f'{root}.new{ext}'  # (all or nothing: half a file would be worse than an old one)
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(SR), '-ac', '2', '-i', '-', *codec, new], input=pcm, check=True)
+    os.replace(new, path)

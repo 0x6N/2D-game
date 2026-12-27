@@ -2,8 +2,8 @@
 //
 // Each rule is one sentence on the map card and one change to how you think about the thread. They are twists, not taxes:
 // every one of them hands you something as well (a crowd ready-pegged, a net to fill, a second needle) and pays for the
-// trouble. A rule hangs everything on the world in `start`, before the fight begins; `pay` is honoured here, through
-// Stats.buttonGain, so nobody else has to remember it. What a rule is up to is kept in RULE_STATE for the art to read.
+// trouble. A rule hangs everything on the world in `start`, before the fight begins. What it pays (`pay`) is on the map card
+// and is given to World.pay by whoever opens the door. What a rule is up to is kept in RULE_STATE for the art to read.
 import type { RuleDef } from './biomes/types.ts';
 import type { World } from '../sim/world.ts';
 import type { RoomSpec, TearSpec } from '../run/rooms.ts';
@@ -18,8 +18,10 @@ import { moth } from './enemies/garden.ts';
 
 // ------------------------------------------------------------------ what the art needs to know
 
-export interface Twin { a: Tear | null; b: Tear | null; held: Tear | null; until: number; total: number }
-export interface Broom { on: boolean; t: number; /** 0 leaning in, 1 sweeping, 2 lifting */ phase: number; ang: number; x: number; y: number; half: number }
+export interface Twin { a: Tear | null; b: Tear | null; held: Tear | null; until: number; total: number; tick: number }
+export interface Broom { on: boolean; t: number; /** 0 leaning in, 1 sweeping, 2 lifting */ phase: number; /** How long it leans before it starts. */ lead: number; ang: number; x: number; y: number; half: number }
+/** What a creature in the dark thinks it knows about where you are. */
+export interface Mind { x: number; y: number; until: number; /** 0 feeling about, 1 heard something, 2 can see you */ sure: 0 | 1 | 2; heard: number }
 export interface Sleeper { x: number; y: number; flip: number; limit: number; /** 0 fast asleep .. 1 wide awake */ awake: number; ear: number; paws: { x: number; y: number; t: number; lead: number; hit: boolean }[] }
 export interface Glass { ax: 'x' | 'turn'; th: Thread; x: number; y: number; aim: number; lunge: number }
 export interface RuleState {
@@ -36,27 +38,22 @@ export interface RuleState {
   sleeper?: Sleeper;
   glass?: Glass;
   plates?: Prop[];
-  heard?: { x: number; y: number; t: number } | null;
+  minds?: Map<Enemy, Mind>;
 }
 export const RULE_STATE = new WeakMap<World, RuleState>();
 
 // ------------------------------------------------------------------ tools
 
 const loose = (e: Enemy): boolean => !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss && e.emerge <= 0;
+/** Winding up, or on its way: chalk is a promise, so nothing a rule does may shift it. */
+const committed = (w: World, e: Enemy): boolean => e.vx * e.vx + e.vy * e.vy > (e.def.speed * 1.5) ** 2 || w.chalks.some((c) => c.owner === e.id);
 
 const rule = (id: string, name: string, text: string, bands: number[], weight: number, pay: number, make: (w: World, spec: RoomSpec, st: RuleState, rng: Rng) => Hooks): RuleDef => ({
   id, name, text, bands, weight, pay,
   start: (w, spec) => {
     const st: RuleState = { id };
     RULE_STATE.set(w, st);
-    const h = make(w, spec, st, new Rng(spec.seed).fork(`rule.${id}`));
-    w.hooks.push({
-      ...h,
-      stats: (s) => {
-        s.buttonGain *= pay;
-        h.stats?.(s);
-      },
-    });
+    w.hooks.push(make(w, spec, st, new Rng(spec.seed).fork(`rule.${id}`)));
     w.applyStats();
   },
 });
@@ -114,7 +111,7 @@ const lunged = (w: World, x0: number, y0: number, x1: number, y1: number): { x: 
 
 /** Lazy daisy, worked in white, with a number beside it. */
 export const daisy: PropDef = {
-  id: 'daisy', kind: 'fluff', r: 14, solid: false, fixed: false, weight: 2, mass: 0.5,
+  id: 'daisy', name: 'Daisy', about: 'Numbered. String them in order, all on the one thread.', kind: 'fluff', r: 14, solid: false, fixed: false, weight: 2, mass: 0.5,
   onLand: (p, w) => {
     p.dead = true;
     sfx(w, 'puff', p.x, p.y);
@@ -174,7 +171,7 @@ const dotToDot = rule('dot-to-dot', 'Dot to Dot', 'The daisies are numbered. Thr
   };
   /** The tear most in need of it. */
   const worst = (): Tear | null => w.tears.filter((t) => t.open && !t.dead && !t.mending).sort((a, b) => b.strain - a.strain)[0] ?? null;
-  let rest = 1.1;
+  let rest = 0.3;
   st.dots = null;
   w.hazard({ kind: 'dots', x: 0, y: 0, dur: Infinity, dmg: 0 });
   let body: Prop | null = null;
@@ -323,14 +320,15 @@ const dotToDot = rule('dot-to-dot', 'Dot to Dot', 'The daisies are numbered. Thr
 
 // ------------------------------------------------------------------ heavy weather
 
-export const windsock: PropDef = { id: 'windsock', kind: 'fluff', r: 14, solid: false, fixed: true, weight: 1, mass: 1e6 };
+export const windsock: PropDef = { id: 'windsock', name: 'Windsock', about: 'Stands up, and then it blows. What is on a thread stays put.', kind: 'fluff', r: 14, solid: false, fixed: true, weight: 1, mass: 1e6 };
 const heavyWeather = rule('heavy-weather', 'Heavy Weather', 'Every few seconds it blows, and whatever is not on a thread goes with it. Sew a net.', [1], 1.6, 1.3, (w, spec, st, rng) => {
-  const at = spot(w, spec, rng, 0), wind = (st.wind = { ang: rng.angle(), phase: 'calm' as 'calm' | 'warn' | 'blow', t: 5, k: 0, sock: at });
+  const at = spot(w, spec, rng, 0), wind = (st.wind = { ang: rng.angle(), phase: 'calm' as 'calm' | 'warn' | 'blow', t: 1.8, k: 0, sock: at });
   scenery(w, windsock, at.x, at.y);
   w.hazard({ kind: 'wind', x: 0, y: 0, dur: Infinity, dmg: 0 });
   return {
     tick: (_w, dt) => {
-      wind.t -= dt;
+      if (w.cleared) wind.phase = 'calm';
+      else wind.t -= dt;
       wind.k += ((wind.phase === 'blow' ? 1 : wind.phase === 'warn' ? 0.28 : 0) - wind.k) * Math.min(1, dt * (wind.phase === 'blow' ? 7 : 3));
       if (wind.t <= 0) {
         if (wind.phase === 'calm') {
@@ -342,11 +340,12 @@ const heavyWeather = rule('heavy-weather', 'Heavy Weather', 'Every few seconds i
           }
           wind.phase = 'warn';
           wind.t = 1.5;
-          sfx(w, 'flutter', at.x, at.y);
+          sfx(w, 'flutter', at.x, at.y, 1.8);
         } else if (wind.phase === 'warn') {
           wind.phase = 'blow';
           wind.t = 1.5;
-          sfx(w, 'swipe', w.player.x, w.player.y);
+          sfx(w, 'swipe', w.player.x - Math.cos(wind.ang) * 200, w.player.y, 1.2);
+          sfx(w, 'hush', w.player.x + Math.cos(wind.ang) * 200, w.player.y, 1.1);
         } else {
           wind.phase = 'calm';
           wind.t = rng.range(4.2, 6);
@@ -355,14 +354,19 @@ const heavyWeather = rule('heavy-weather', 'Heavy Weather', 'Every few seconds i
       if (wind.phase !== 'blow' || w.cleared) return;
       const c = Math.cos(wind.ang), s = Math.sin(wind.ang), g = Math.min(1, dt * 7);
       for (const e of w.enemies) {
-        if (e.dead || e.strung || e.yank || e.hidden || e.boss || e.fixed) continue;
+        if (e.dead || e.strung || e.yank || e.hidden || e.boss || e.fixed || committed(w, e)) continue;
         const v = 430 * (e.tough ? 0.3 : clamp(1.15 - e.mass * 0.16, 0.35, 1.1));
         e.kx += (c * v - e.kx) * g;
         e.ky += (s * v - e.ky) * g;
       }
+      // It bends a shot; it does not make it any faster than a shot has a right to be.
       for (const q of w.shots) if (!q.strung && !q.yank) {
+        const was = Math.max(150, Math.hypot(q.vx, q.vy));
         q.vx += c * 420 * dt;
         q.vy += s * 420 * dt;
+        const k = Math.min(1, was / Math.hypot(q.vx, q.vy));
+        q.vx *= k;
+        q.vy *= k;
       }
       for (const q of w.pickups) {
         q.vx += c * 500 * dt;
@@ -395,7 +399,7 @@ const tugOfWar = rule('tug-of-war', 'Tug of War', 'The tears drag loose things b
   };
   return {
     tick: (_w, dt) => {
-      for (const t of w.tears) if (t.open && !t.dead && !tugs.some((q) => q.tear === t)) tugs.push({ tear: t, prey: null, t: 0, rest: 3.2 });
+      for (const t of w.tears) if (t.open && !t.dead && !tugs.some((q) => q.tear === t)) tugs.push({ tear: t, prey: null, t: 0, rest: tugs.length ? 2.6 : 1.3 });
       for (const q of tugs) {
         const t = q.tear;
         if (t.dead || t.mending || w.cleared) {
@@ -408,7 +412,7 @@ const tugOfWar = rule('tug-of-war', 'Tug of War', 'The tears drag loose things b
           q.rest = 0.3;
           let bd = 360;
           for (const e of w.enemies) {
-            if (!loose(e) || e.tough || e.def.cost >= 6 || tugs.some((o) => o.prey === e)) continue;
+            if (!loose(e) || e.tough || e.def.cost >= 6 || committed(w, e) || tugs.some((o) => o.prey === e)) continue;
             const d = dist(e.x, e.y, t.x, t.y);
             if (d > 90 && d < bd) {
               bd = d;
@@ -438,6 +442,7 @@ const tugOfWar = rule('tug-of-war', 'Tug of War', 'The tears drag loose things b
           win(q, cut.x, cut.y);
           continue;
         }
+        if (committed(w, e)) continue;
         q.t += dt;
         const v = lerp(46, 175, smoothstep(0.3, 2.6, q.t));
         e.x += (dx / d) * v * dt;
@@ -484,7 +489,7 @@ const twins = rule('twins', 'Twins', 'Two tears share one strain. Shut one, and 
     used.push({ x: (best[0].x + best[1].x) / 2, y: (best[0].y + best[1].y) / 2 });
     // One sort of thing between them would be a drought: each brings its own.
     out.push(...best);
-    pairs.push({ a: null, b: null, held: null, until: 0, total: HOLD });
+    pairs.push({ a: null, b: null, held: null, until: 0, total: HOLD, tick: 0 });
   }
   if (out.length) {
     spec.tears.splice(0, spec.tears.length, ...out);
@@ -530,6 +535,9 @@ const twins = rule('twins', 'Twins', 'Two tears share one strain. Shut one, and 
         if (!a || !b || a.dead || b.dead) continue;
         if (p.held) {
           p.held.strain = 1;
+          const left = Math.ceil(p.until - w.t);
+          if (left !== p.tick) sfx(w, 'clock', p.held.x, p.held.y, left <= 3 ? 4 : 2.4);
+          p.tick = left;
           if (w.t > p.until && !w.cleared) {
             // Out come the tacking stitches.
             const t = p.held, o = t === a ? b : a;
@@ -584,8 +592,8 @@ const patience = rule('patience', 'Patience', 'One tear, the size of a door. It 
   })();
   const mouths: Tear[] = (st.mouths = []), seams: NonNullable<RuleState['seams']> = (st.seams = []);
   w.hazard({ kind: 'seams', x: 0, y: 0, dur: Infinity, dmg: 0 });
-  let next = 6;
-  const real = w.mend.bind(w);
+  let next = 3.2;
+  const dull = new Set<number>(), real = w.mend.bind(w);
   const seal = (m: Tear, clean: boolean, sewn: number, swatched: boolean): void => {
     m.dead = true;
     m.mending = false;
@@ -599,19 +607,22 @@ const patience = rule('patience', 'Patience', 'One tear, the size of a door. It 
     if (t.dead) return;
     seal(t, clean, sewn, sw);
     w.calmT = Math.max(w.calmT, 0.6);
-    w.dropButtons(t.x, t.y, 1 + (clean ? 2 : 0) + Math.min(4, sewn));
+    if (!dull.has(t.id)) w.dropButtons(t.x, t.y, 1 + (clean ? 2 : 0) + Math.min(4, sewn));
     const b = st.big;
     if (b && !b.dead && !b.mending) ease(w, b, b.maxStrain * 0.17);
   };
   return {
     tick: (_w, dt) => {
       const b = st.big;
+      if (dull.size) for (const e of w.enemies) if (dull.has(e.tear)) e.poor = true;
       if (!b?.open || b.dead || b.mending || w.cleared) return;
       for (const s of seams) {
         s.t += dt;
         if (s.t < s.dur) continue;
         const m = w.addTear({ x: s.x, y: s.y, ang: s.ang, eyelets: 3, strain: Math.round(mean * 0.42), opensAt: 0, burst: small(4), brood: small(6), cap: 4, gust: 3, every: 5, first: 5 });
         mouths.push(m);
+        // It has only so much to say for itself. After six, neither the mouths nor what is in them are worth a button.
+        if (mouths.length > 6) dull.add(m.id);
       }
       st.seams = seams;
       for (let i = seams.length - 1; i >= 0; i--) if (seams[i]!.t >= seams[i]!.dur) seams.splice(i, 1);
@@ -712,7 +723,7 @@ const looseThreads = rule('loose-threads', 'Loose Threads', 'The tears crawl abo
 
 // ------------------------------------------------------------------ spring clean
 
-const springClean = rule('spring-clean', 'Spring Clean', 'Lint, nothing but lint, and no end of it. It weighs half what it should, and somebody is sweeping.', [0, 3], 1.2, 1.25, (w, spec, st, rng) => {
+const springClean = rule('spring-clean', 'Spring Clean', 'Lint, nothing but lint, and no end of it. It weighs half what it should, and somebody is sweeping.', [0, 3], 1.2, 1, (w, spec, st, rng) => {
   const id = w.defs.has('lint') ? 'lint' : null, deep = clamp01((Math.log(Math.max(1, spec.hpScale)) / Math.log(1.1) - 2) / 13);
   everyTear(spec, (t) => {
     if (id) {
@@ -725,13 +736,36 @@ const springClean = rule('spring-clean', 'Spring Clean', 'Lint, nothing but lint
     t.every = 3.2;
     t.strain = Math.round((t.strain ?? 100) * lerp(0.85, 0.46, deep));
   });
-  const b: Broom = (st.broom = { on: false, t: 0, phase: 0, ang: 0, x: 0, y: 0, half: 150 });
+  const b: Broom = (st.broom = { on: false, t: 0, phase: 0, lead: 1, ang: 0, x: 0, y: 0, half: 150 });
   w.hazard({ kind: 'broom', x: 0, y: 0, dur: Infinity, dmg: 0 });
-  let rest = 7, gone = 0, far = 0;
+  let rest = 0.12, gone = 0, far = 0, first = true;
+  // They had got as far as this, and gone to put the kettle on: two rows of it, swept up and waiting.
+  if (id) {
+    let best: [number, number][] = [], bs = -Infinity;
+    for (let i = 0; i < 90; i++) {
+      const a = rng.pick([0, Math.PI / 2]) + rng.spread(0.12), d = rng.angle(), x = spec.start.x + Math.cos(d) * 165, y = spec.start.y + Math.sin(d) * 165, c = Math.cos(a), s = Math.sin(a), at: [number, number][] = [];
+      for (let k = 0; k < 10; k++) {
+        const u = ((k % 5) - 2) * 41, v = k < 5 ? -31 : 31;
+        at.push([x + u * c - v * s + rng.spread(4), y + u * s + v * c + rng.spread(4)]);
+      }
+      let v = rng.next() * 20;
+      for (const [q, r] of at) {
+        if (!w.arena.inside(q, r, 24)) v -= 60;
+        for (const t of spec.tears) v += Math.min(0, dist(q, r, t.x, t.y) - 84);
+        for (const o of w.props) if (o.def.solid) v += Math.min(0, dist(q, r, o.x, o.y) - 40);
+        v += Math.min(0, dist(q, r, spec.start.x, spec.start.y) - 60);
+      }
+      if (v > bs) {
+        bs = v;
+        best = at;
+      }
+    }
+    for (const [x, y] of best) if (w.arena.inside(x, y, 14)) w.spawn(id, x, y, { emerge: 0.01 }).stun = 0.9;
+  }
   return {
     // Everything in here matches. If matching paid what it usually does nobody would ever do anything else.
     stats: (s) => {
-      s.buttonGain *= 0.55;
+      s.buttonGain *= 0.8;
     },
     tick: (_w, dt) => {
       for (const e of w.enemies) if (e.def.id === 'lint' && !e.n['light']) {
@@ -758,18 +792,22 @@ const springClean = rule('spring-clean', 'Spring Clean', 'Lint, nothing but lint
         b.on = true;
         b.phase = 0;
         b.t = 0;
+        // The first time, it is there when you arrive, and gives you time to look at it.
+        b.lead = first ? 3.4 : 1;
+        first = false;
         gone = 0;
-        sfx(w, 'swipe', b.x, b.y);
         return;
       }
       b.t += dt;
       const c = Math.cos(b.ang), s = Math.sin(b.ang);
-      if (b.phase === 0 && b.t > 1) {
+      if (b.phase === 0 && b.t > b.lead) {
         b.phase = 1;
         b.t = 0;
+        sfx(w, 'swipe', b.x, b.y);
       } else if (b.phase === 1) {
         // Long strokes, not a bulldozer: it leans into each one.
-        const v = 300 * (0.62 + 0.38 * Math.sin(b.t * 6.2 - 1)), step = v * dt;
+        const beat = b.t * 6.2 - 1, v = 300 * (0.62 + 0.38 * Math.sin(beat)), step = v * dt;
+        if (Math.floor(beat / TAU) > Math.floor((beat - dt * 6.2) / TAU)) sfx(w, 'puff', b.x, b.y, 0.6);
         b.x += c * step;
         b.y += s * step;
         gone += step;
@@ -812,13 +850,13 @@ const smash = (p: Prop, w: World, power: number): void => {
   if (p.dead) return;
   p.dead = true;
   w.emit({ e: 'shatter', x: p.x, y: p.y, r: 60 });
-  sfx(w, 'ice', p.x, p.y);
+  sfx(w, 'crockery', p.x, p.y);
   w.hazard({ kind: 'shards', x: p.x, y: p.y, r: 20, dur: 5, dmg: 0, data: p.n['look'] ?? 0 });
   if (power > 0) w.areaDamage(p.x, p.y, 92, power * 0.45, 'blast', 0, 260);
 };
 /** The good plates. As a bead, magnificent. Once. */
 export const china: PropDef = {
-  id: 'china', kind: 'button', r: 19, solid: false, fixed: false, weight: 11, mass: 1.4,
+  id: 'china', name: 'A Good Plate', about: 'As a bead, magnificent. It will not survive the landing.', kind: 'button', r: 19, solid: false, fixed: false, weight: 11, mass: 1.4,
   onLand: (p, w, _into, power) => smash(p, w, power),
   onStruck: (p, w) => smash(p, w, 0),
 };
@@ -847,17 +885,17 @@ const heirloomChina = rule('heirloom-china', 'Heirloom China', 'Six good plates.
 
 // ------------------------------------------------------------------ moth night
 
-export const lamp: PropDef = { id: 'trouble-lamp', kind: 'steel', r: 16, solid: false, fixed: true, weight: 1, mass: 1e6 };
-/** The same moths as ever, with their minds on something else. */
+export const lamp: PropDef = { id: 'trouble-lamp', name: 'The Lamp', about: 'Every moth in the room goes round it. So should your thread.', kind: 'steel', r: 16, solid: false, fixed: true, weight: 1, mass: 1e6 };
+/** The same moths as ever, with their minds on something else. In this room, and in this room only, they are what 'moth' means. */
 export const lampMoth: EnemyDef = {
-  ...moth, id: 'lampmoth', name: 'Moth', species: 'moth', cost: 2, kind: 'wing',
+  ...moth,
   *brain(e, w) {
     const way = w.rng.chance(0.5) ? 1 : -1, r0 = w.rng.range(52, 104), sp = w.rng.range(1.7, 2.5), ph = w.rng.angle();
     let a = w.rng.angle();
     while (true) {
       const end = clock(e) + w.rng.range(2.6, 5);
       e.setAnim('fly');
-      while (clock(e) < end || !w.mayStrike(e, 1.2)) {
+      while (clock(e) < end || Math.abs(e.x - w.player.x) > 440 || Math.abs(e.y - w.player.y) > 255 || !w.mayStrike(e, 1.2)) {
         const l = RULE_STATE.get(w)?.lamp, t = clock(e);
         if (!l) {
           yield;
@@ -879,13 +917,13 @@ export const lampMoth: EnemyDef = {
         yield;
       }
       const p = w.toPlayer(e);
-      if (!e.strung && p.d < 460) fan(w, e, Math.atan2(p.y, p.x), 3, 0.45, 200, 'dust', 8);
+      if (!e.strung) fan(w, e, Math.atan2(p.y, p.x), 3, 0.45, 200, 'dust', 8);
       yield* wait(e, 0.5);
     }
   },
 };
-const mothNight = rule('moth-night', 'Moth Night', 'Moths, and one lamp. They will not leave it alone, so draw your loops round that.', [0, 2], 1.1, 1.3, (w, spec, st, rng) => {
-  w.defs.set(lampMoth.id, lampMoth);
+const mothNight = rule('moth-night', 'Moth Night', 'Moths, and one lamp. They will not leave it alone, so draw your loops round that.', [0, 2], 1.1, 1, (w, spec, st, rng) => {
+  w.defs = new Map(w.defs).set(lampMoth.id, lampMoth);
   everyTear(spec, (t) => {
     const elite = t.burst.filter((q) => q.startsWith('*'));
     t.burst = [...elite, ...Array.from({ length: 6 }, () => lampMoth.id)];
@@ -895,15 +933,18 @@ const mothNight = rule('moth-night', 'Moth Night', 'Moths, and one lamp. They wi
     t.every = 3.6;
     t.strain = Math.round((t.strain ?? 100) * 0.9);
   });
-  w.n['dark'] = 0.55;
+  w.n['dark'] = 0.6;
+  scenery(w, theDark, 0, 1e5);
   // Somebody is carrying it about, looking for something.
   const cells = w.arena.floorCells().filter((c) => w.arena.isFloor(c.cx - 1, c.cy) || w.arena.isFloor(c.cx, c.cy - 1)), inner = cells.filter((c) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, j]) => w.arena.isFloor(c.cx + i!, c.cy + j!)));
-  const walk = inner.length >= 2 ? inner : cells, at = rng.pick(walk), prop = scenery(w, lamp, at.x, at.y), l = (st.lamp = { x: at.x, y: at.y, prop });
+  const walk = inner.length >= 2 ? inner : cells;
+  // Where she can see it from where she drops in.
+  const at = [...walk].sort((a, b) => Math.abs(dist(a.x, a.y, spec.start.x, spec.start.y) - 235) - Math.abs(dist(b.x, b.y, spec.start.x, spec.start.y) - 235))[0]!, prop = scenery(w, lamp, at.x, at.y), l = (st.lamp = { x: at.x, y: at.y, prop });
   let to: { x: number; y: number } = at, rest = 3, v = 0;
   return {
     // One sort of thing, so everything matches; see Spring Clean.
     stats: (s) => {
-      s.buttonGain *= 0.62;
+      s.buttonGain *= 0.9;
     },
     tick: (_w, dt) => {
       rest -= dt;
@@ -927,7 +968,7 @@ const mothNight = rule('moth-night', 'Moth Night', 'Moths, and one lamp. They wi
 
 // ------------------------------------------------------------------ somebody's sleeping
 
-export const sleeper: PropDef = { id: 'sleeper', r: 40, solid: false, fixed: true, weight: 1, mass: 1e6 };
+export const sleeper: PropDef = { id: 'sleeper', name: 'Somebody Large', about: 'One pull as big as the number on her tag, and she is awake.', r: 40, solid: false, fixed: true, weight: 1, mass: 1e6 };
 export const paw: PropDef = { id: 'paw', r: 40, solid: false, fixed: true, weight: 1, mass: 1e6 };
 export const PAW_R = 108;
 const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'Somebody very large is asleep on this bit. Keep your pulls small, or be elsewhere when the paw comes down.', [0, 1, 2, 3], 1, 1.5, (w, spec, st, rng) => {
@@ -937,9 +978,8 @@ const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'So
   const mean = spec.tears.reduce((a, t) => a + (t.strain ?? 100), 0) / spec.tears.length, step = mean < 120 ? 5 : mean < 300 ? 10 : 25;
   // On the top edge of the cloth, wherever there is a straight bit of it.
   const top = w.arena.floorCells().filter((c) => !w.arena.isFloor(c.cx, c.cy - 1)), far = top.sort((a, b) => a.cy - b.cy || Math.min(...spec.tears.map((t) => dist(t.x, t.y, b.x, b.y))) - Math.min(...spec.tears.map((t) => dist(t.x, t.y, a.x, a.y))))[0]!;
-  const s: Sleeper = (st.sleeper = { x: far.x, y: far.y - 80, flip: far.x > 0 ? -1 : 1, limit: Math.max(15, Math.round((mean * 0.42) / step) * step), awake: 0, ear: 0, paws: [] });
+  const s: Sleeper = (st.sleeper = { x: far.x, y: far.y - 80, flip: far.x > 0 ? -1 : 1, limit: Math.max(15, Math.round((mean * 0.6) / step) * step), awake: 0, ear: 0, paws: [] });
   scenery(w, sleeper, s.x, s.y);
-  w.n['hush'] = s.limit;
   let next: { x: number; y: number; at: number; chase: boolean }[] = [], sore = 0;
   /** How far inside her something is: her head, or the long side of her. */
   const under = (x: number, y: number, r: number): { x: number; y: number } | null => {
@@ -963,7 +1003,7 @@ const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'So
       sfx(w, 'slam', px, py);
       w.areaDamage(px, py, PAW_R, power, 'blast', 0, 420);
       for (const t of w.tears) if (t.open && !t.dead && !t.mending && dist(t.x, t.y, px, py) < PAW_R) ease(w, t, power * 0.4);
-      if (dist(w.player.x, w.player.y, px, py) < PAW_R + w.player.r * 0.5) w.hurt(1, px, py);
+      if (dist(w.player.x, w.player.y, px, py) < PAW_R) w.hurt(1, px, py);
     });
     w.after(lead + 0.75, () => {
       prop.dead = true;
@@ -974,14 +1014,17 @@ const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'So
     stats: (q) => {
       q.bite *= 0.4;
     },
-    pull: (_w, c) => {
-      if (c.total < s.limit) {
+    pull: (_w, c, th) => {
+      // Hers, and not some old thread letting go by itself. The number is the one she can read off the needle.
+      if (th !== w.thread) return;
+      const said = c.tear ? c.tear.dmg : c.total;
+      if (said < s.limit) {
         // Close enough to twitch an ear.
-        if (c.total > s.limit * 0.7) s.ear = 1;
+        if (said > s.limit * 0.7) s.ear = 1;
         return;
       }
       s.awake = 1;
-      const loud = c.total / s.limit;
+      const loud = said / s.limit;
       sfx(w, 'purr', s.x, s.y, 0.5);
       // One where the noise was, and then at whatever is moving.
       next.push({ x: c.ax, y: c.ay, at: w.t + 0.5, chase: false }, { x: 0, y: 0, at: w.t + 1.75, chase: true });
@@ -1030,56 +1073,64 @@ const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'So
 
 // ------------------------------------------------------------------ lights out
 
-const lightsOut = rule('lights-out', 'Lights Out', 'The lamp has gone. They cannot see you in the dark, but they can hear a knot land.', [0, 1, 2, 3], 1, 1.5, (w, spec, st, rng) => {
-  const mind = new Map<Enemy, { x: number; y: number; until: number }>(), SEE = 112;
-  w.n['dark'] = 1;
-  st.heard = null;
-  everyTear(spec, (t) => {
-    t.strain = Math.round((t.strain ?? 100) * 1.05);
-  });
+/** What the dark is made of: see RULE_ART. Carried by a thing that stands in front of everybody. */
+export const theDark: PropDef = { id: 'the-dark', r: 1, solid: false, fixed: true, weight: 0, mass: 1e6 };
+/** How far her own light goes, which is how close they have to be to see her by it. */
+export const SEE = 118;
+/** How far a knot carries, and how long it takes to get there. */
+export const ECHO = { far: 940, dur: 1.3 };
+export const echoAt = (t: number): number => ECHO.far * (1 - (1 - clamp01(t / ECHO.dur)) ** 1.7);
+const lightsOut = rule('lights-out', 'Lights Out', 'The lamp has gone. When a knot lands you see where they all are, and they all come to see what it was.', [0, 1, 2, 3], 1, 1.5, (w, spec, st, rng) => {
+  const minds = (st.minds = new Map<Enemy, Mind>());
+  scenery(w, theDark, 0, 1e5);
+  let out = false;
   const real = w.toPlayer.bind(w);
   // What a creature thinks it knows about where you are.
   w.toPlayer = (e): { x: number; y: number; d: number } => {
-    const m = mind.get(e as Enemy);
+    const m = minds.get(e as Enemy);
     if (!m) return real(e);
     const dx = m.x - e.x, dy = m.y - e.y, d = Math.hypot(dx, dy) || 1;
     return { x: dx / d, y: dy / d, d };
   };
+  void spec;
   return {
-    knot: (_w, c) => {
-      st.heard = { x: c.ax, y: c.ay, t: 0 };
-      w.hazard({ kind: 'echo', x: c.ax, y: c.ay, r: 0, dur: 1.4, dmg: 0 });
-      for (const [e, m] of mind) {
-        if (e.dead || dist(e.x, e.y, c.ax, c.ay) > 620) continue;
-        m.x = c.ax + rng.spread(46);
-        m.y = c.ay + rng.spread(46);
-        m.until = w.t + 4.5;
-      }
-    },
-    tick: (_w, dt) => {
+    knot: (_w, c) => void w.hazard({ kind: 'echo', x: c.ax, y: c.ay, r: 0, dur: ECHO.dur + 0.5, dmg: 0 }),
+    tick: () => {
       const p = w.player;
-      if (st.heard && (st.heard.t += dt) > 4) st.heard = null;
+      // On, just long enough to see where everything was. It goes, comes back, thinks about it, and goes.
+      const lit = w.t < 0.55 || (w.t > 0.63 && w.t < 0.78);
+      if (!lit && !out && w.t > 0.78) {
+        out = true;
+        sfx(w, 'arc', 0, 0, 1.4);
+      }
       // Every tear shut lets a little of the room back in.
-      const left = 1 - clamp01(w.tearsShut / Math.max(1, w.tearTotal)) * 0.55;
-      w.n['dark'] = w.cleared ? 0 : left;
+      w.n['dark'] = w.cleared || lit ? 0 : 1 - clamp01(w.tearsShut / Math.max(1, w.tearTotal)) * 0.4;
+      const calls = w.hazards.filter((h) => h.kind === 'echo' && !h.dead);
+      for (const e of minds.keys()) if (e.dead) minds.delete(e);
       for (const e of w.enemies) {
-        if (e.dead) {
-          mind.delete(e);
-          continue;
+        if (e.dead) continue;
+        let m = minds.get(e);
+        if (!m) minds.set(e, (m = { x: e.x + rng.spread(140), y: e.y + rng.spread(140), until: 0, sure: 0, heard: 0 }));
+        // It reaches them when it reaches them, and they come to where it was.
+        for (const h of calls) if (h.id > m.heard && dist(e.x, e.y, h.x, h.y) < echoAt(h.t)) {
+          m.heard = h.id;
+          m.x = h.x + rng.spread(46);
+          m.y = h.y + rng.spread(46);
+          m.until = w.t + 4.5;
+          m.sure = 1;
         }
-        let m = mind.get(e);
-        if (!m) mind.set(e, (m = { x: e.x + rng.spread(140), y: e.y + rng.spread(140), until: 0 }));
-        const d = dist(e.x, e.y, p.x, p.y);
-        if (d < SEE + e.r) {
+        if (dist(e.x, e.y, p.x, p.y) < SEE + e.r) {
           m.x = p.x;
           m.y = p.y;
           m.until = w.t + 0.9;
-        } else if (w.t > m.until || (m.until < w.t + 3 && dist(e.x, e.y, m.x, m.y) < 24)) {
+          m.sure = 2;
+        } else if (w.t > m.until || (m.sure !== 2 && dist(e.x, e.y, m.x, m.y) < 24)) {
           // Nobody there. Feel about.
           const a = rng.angle(), r = rng.range(90, 230), q = w.arena.resolve(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, 24);
           m.x = q.x;
           m.y = q.y;
           m.until = w.t + rng.range(1.6, 3);
+          m.sure = 0;
         }
       }
     },

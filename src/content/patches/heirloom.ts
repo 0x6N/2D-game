@@ -14,10 +14,10 @@
 //   home-sweet-ho     garden.sampler    It says HOME SWEET HO, and Nell had it framed.
 //   nine-feet         theatre.scarf     Nell never waited up. She was knitting. (kitchen.parcel is where it went.)
 //   coat-came-back    btn.sevenforsix   Posted to Linnet. Returned: 'not known at this address'.
-import type { PatchDef } from '../../run/types.ts';
+import type { PatchCtx, PatchDef } from '../../run/types.ts';
 import type { Enemy, Tear } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
-import { type Bead, type Lace, Thread } from '../../sim/thread.ts';
+import { type Bead, type Lace, type Loop, Thread } from '../../sim/thread.ts';
 import { DT, type Brain, type Ent } from '../../sim/types.ts';
 import { MATERIALS, SHAPE_IDS, type ShapeId, newStroke, readSet, strokeLength } from '../../sim/patterns.ts';
 import { dist, len, pointInPolygon, segT } from '../../core/math.ts';
@@ -28,6 +28,13 @@ import { dist, len, pointInPolygon, segT } from '../../core/math.ts';
 const fires = (w: World, id: string, x: number, y: number): void => w.emit({ e: 'patch', id, x, y });
 const small = (e: Enemy): boolean => !e.tough && e.def.cost < 3;
 const free = (e: Enemy): boolean => !e.dead && !e.hidden && !e.strung && !e.yank;
+/** How firmly the matched clause holds. Where a sentence has no number in it to double, reinforcing it makes the clause hold by itself. */
+const bold = (c: PatchCtx): number => (c.matched ? c.lv : c.lv - 1);
+/** In the middle of a Nine-Patch the same hooks go on twice. What cannot simply happen twice asks how many extra layers there are. */
+const layers = (): { on: () => void; more: () => number } => {
+  let k = 0;
+  return { on: () => void k++, more: () => Math.max(0, k - 1) };
+};
 /** What brings something caught without the needle, which counts for half, up to double. Reinforced, double that. */
 const double = (e: Ent, lv: number): number => e.weight * (2 * lv - 0.5);
 
@@ -78,7 +85,7 @@ export const HEIRLOOM: PatchDef[] = [
           if (held % 66 === 0) w.emit({ e: 'sfx', id: 'clock', x: p.x, y: p.y, power: 2 });
           if (held++ === 0) fires(w, 'prince-tights', p.x, p.y);
           w.slowmo(0.1 / c.lv, DT * 1.2);
-          if (c.matched && p.charges < w.stats.pins) p.regen += ((DT - w.dt) / w.stats.pinRegen) * c.lv;
+          if (p.charges < w.stats.pins) p.regen += ((DT - w.dt) / w.stats.pinRegen) * bold(c);
         },
         // A pull made standing still would otherwise be over before anybody saw it: hers goes first, and in its own time.
         pull: (w, k) => {
@@ -156,7 +163,7 @@ export const HEIRLOOM: PatchDef[] = [
         regrab: (w) => point(w.thread),
         tally: (_w, t) => {
           const l = lit.get(t.thread);
-          if (c.matched && l && t.thread.laces.some((q) => q.tear === l.tear)) for (const b of t.thread.beads) if (b.t > l.t && b.ent.etype !== 'shot') t.chips += 3 * c.lv;
+          if (l && t.thread.laces.some((q) => q.tear === l.tear)) for (const b of t.thread.beads) if (b.t > l.t && b.ent.etype !== 'shot') t.chips += 3 * bold(c);
         },
       };
     },
@@ -186,12 +193,13 @@ export const HEIRLOOM: PatchDef[] = [
     id: 'fifty-four-loops', name: 'Fifty-Four Loops', fabric: 'lace', rarity: 'heirloom',
     text: 'Close a loop round a tear and it is laced all the way along, and your thread ends on it.', matched: 'And a quarter of its strain comes off.',
     make: (c) => {
-      const done = new Map<Tear, Thread>();
+      const done = new Map<Tear, { th: Thread; l: Loop }>();
       return { loop: (w, l) => {
         const th = w.thread, k = th.strokes.length - 1, u = th.drawn;
         for (const t of w.tears) {
-          if (!t.open || t.dead || t.mending || done.get(t) === th || !pointInPolygon(t.x, t.y, l.poly)) continue;
-          done.set(t, th);
+          const was = done.get(t);
+          if (!t.open || t.dead || t.mending || (was?.th === th && was.l !== l) || !pointInPolygon(t.x, t.y, l.poly)) continue;
+          done.set(t, { th, l });
           let i = 0;
           for (let j = 0; j < t.eyelets.length; j++) {
             if (t.eyelets[j] !== 0) continue;
@@ -202,7 +210,7 @@ export const HEIRLOOM: PatchDef[] = [
           }
           th.touch(t, u, 0, 0);
           fires(w, 'fifty-four-loops', t.x, t.y);
-          const off = c.matched && (t.warden === null || t.warden.dead) ? Math.min(t.strain - 1, Math.ceil(t.maxStrain * 0.25 * c.lv)) : 0;
+          const off = t.warden === null || t.warden.dead ? Math.min(t.strain - 1, Math.ceil(t.maxStrain * 0.25 * bold(c))) : 0;
           if (off < 1) continue;
           t.strain -= off;
           t.flash = 1;
@@ -217,7 +225,7 @@ export const HEIRLOOM: PatchDef[] = [
     text: 'Lunge as often as you like: you never run out of pins.', matched: 'And each pin you have adds +0.4 multiplier.',
     make: (c) => ({
       stats: (s) => void (s.whiff = Math.min(s.whiff, s.landing)),
-      tally: (w, t) => void (c.matched && t.beads > 0 && (t.mult += w.stats.pins * 0.4 * c.lv)),
+      tally: (w, t) => void (t.beads > 0 && (t.mult += w.stats.pins * 0.4 * bold(c))),
       tick: (w) => {
         const p = w.player;
         if (p.charges >= w.stats.pins) return;
@@ -233,7 +241,7 @@ export const HEIRLOOM: PatchDef[] = [
     text: 'Small creatures run away from you instead of at you.', matched: 'Chased into your thread, they count double.',
     make: (c) => ({
       tally: (_w, t) => {
-        if (c.matched) for (const b of t.thread.beads) if (b.how !== 'pierced' && b.ent.etype === 'enemy' && small(b.ent as Enemy)) t.chips += double(b.ent, c.lv);
+        if (bold(c)) for (const b of t.thread.beads) if (b.how !== 'pierced' && b.ent.etype === 'enemy' && small(b.ent as Enemy)) t.chips += double(b.ent, bold(c));
       },
       tick: (w) => {
         for (const e of w.enemies) {
@@ -249,27 +257,31 @@ export const HEIRLOOM: PatchDef[] = [
   {
     id: 'left-on-the-line', name: 'Left Out on the Line', fabric: 'denim', rarity: 'heirloom',
     text: 'The first time a pull would finish something off, it freezes stiff instead, and can be strung again.', matched: 'Frozen things are worth half as much again.',
-    make: (c) => ({
-      damage: (w, d) => {
-        const e = d.ent as unknown as Enemy, stiff = e.n['stiff'] ?? 0, blow = d.pierce || e.armor <= 0 ? d.amount : Math.max(1, d.amount - e.armor);
-        if ((d.src !== 'cinch' && d.src !== 'impact' && d.src !== 'knot') || e.tough || stiff >= c.lv || Math.round(blow) < Math.max(1, e.hp)) return;
-        e.n['stiff'] = stiff + 1;
-        if (c.matched) e.weight *= 1.5;
-        d.amount = 0;
-        e.hp = 1;
-        e.armor = 0;
-        e.guarding = e.spiky = false;
-        e.invuln = 0.6;
-        e.stun = Math.max(e.stun, 5);
-        e.chill = Math.max(e.chill, 5);
-        w.emit({ e: 'shatter', x: e.x, y: e.y, r: e.r + 14 });
-        fires(w, 'left-on-the-line', e.x, e.y);
-      },
-      // Frost on them until they thaw.
-      tick: (w) => {
-        for (const e of w.enemies) if (e.n['stiff'] && e.chill > 0 && !e.yank) e.flash = Math.max(e.flash, 0.08);
-      },
-    }),
+    make: (c) => {
+      const deep = layers();
+      return {
+        roomStart: deep.on,
+        damage: (w, d) => {
+          const e = d.ent as unknown as Enemy, stiff = e.n['stiff'] ?? 0, blow = d.pierce || e.armor <= 0 ? d.amount : Math.max(1, d.amount - e.armor);
+          if ((d.src !== 'cinch' && d.src !== 'impact' && d.src !== 'knot') || e.tough || stiff >= c.lv + deep.more() || Math.round(blow) < Math.max(1, e.hp)) return;
+          e.n['stiff'] = stiff + 1;
+          if (c.matched) e.weight *= 1.5;
+          d.amount = 0;
+          e.hp = 1;
+          e.armor = 0;
+          e.guarding = e.spiky = false;
+          e.invuln = 0.6;
+          e.stun = Math.max(e.stun, 5);
+          e.chill = Math.max(e.chill, 5);
+          w.emit({ e: 'shatter', x: e.x, y: e.y, r: e.r + 14 });
+          fires(w, 'left-on-the-line', e.x, e.y);
+        },
+        // Frost on them until they thaw.
+        tick: (w) => {
+          for (const e of w.enemies) if (e.n['stiff'] && e.chill > 0 && !e.yank) e.flash = Math.max(e.flash, 0.08);
+        },
+      };
+    },
   },
   // She was four inches of it once, and there is plenty more where she came from. So come out of the last one in any state you like.
   // (COMFORT, and anything that likes you to be short of stuffing.)
@@ -277,11 +289,12 @@ export const HEIRLOOM: PatchDef[] = [
     id: 'landing-curtain', name: 'The Landing Curtain', fabric: 'silk', rarity: 'heirloom',
     text: 'However you left the last square, you start the next one with at least 4 stuffing.', matched: 'At least 5.',
     make: (c) => {
+      const deep = layers();
       let done = false;
-      return { tick: (w) => {
+      return { roomStart: deep.on, tick: (w) => {
         if (done) return;
         done = true;
-        const p = w.player, n = Math.min(w.stats.maxHp, (c.matched ? 5 : 4) + c.lv - 1) - p.hp;
+        const p = w.player, n = Math.min(w.stats.maxHp, (c.matched ? 5 : 4) + c.lv - 1 + deep.more()) - p.hp;
         if (n <= 0 || p.state === 'dead') return;
         w.heal(n);
         fires(w, 'landing-curtain', p.x, p.y);
@@ -303,11 +316,11 @@ export const HEIRLOOM: PatchDef[] = [
           if (old) t.patterns.splice(t.patterns.indexOf(old), 1);
           t.patterns.unshift(s);
         }
-        if (c.matched && t.set) t.mult += t.set.mult * c.lv;
+        if (t.set) t.mult += t.set.mult * bold(c);
       },
       pull: (w, k) => {
         const { set, kinds } = k.tally;
-        if (set && (c.matched || (set.id === 'sampler' && MATERIALS.some((m) => kinds[m] === 0)))) fires(w, 'home-sweet-ho', k.ax, k.ay);
+        if (set && (bold(c) > 0 || (set.id === 'sampler' && MATERIALS.some((m) => kinds[m] === 0)))) fires(w, 'home-sweet-ho', k.ax, k.ay);
       },
     }),
   },
@@ -427,8 +440,9 @@ export const HEIRLOOM: PatchDef[] = [
     id: 'coat-came-back', name: 'The Coat Came Back', fabric: 'denim', rarity: 'heirloom',
     text: 'A thread knocked out of your hand comes after you, stringing whatever it meets on the way.', matched: 'Once a square, it brings the stuffing back too.',
     make: (c) => {
-      let on: World['fallen'] = null, tail = newStroke(0, 0), owed = c.lv;
+      let on: World['fallen'] = null, tail = newStroke(0, 0), owed = c.lv - 1, paid = -1;
       return {
+        roomStart: () => void owed++,
         tick: (w) => {
           const f = w.fallen, p = w.player;
           if (!f) {
@@ -468,8 +482,9 @@ export const HEIRLOOM: PatchDef[] = [
           th.born.pop();
           on = null;
           fires(w, 'coat-came-back', p.x, p.y);
-          if (!c.matched || owed <= 0 || p.hp >= w.stats.maxHp) return;
+          if (!c.matched || owed <= 0 || paid === w.ticks || p.hp >= w.stats.maxHp) return;
           owed--;
+          paid = w.ticks;
           w.heal(1);
         },
       };

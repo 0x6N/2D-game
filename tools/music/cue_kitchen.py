@@ -221,7 +221,7 @@ def build():
     sing(vn, bar(25), "E6:1.5! D6:0.5 C#6:0.5/", 106)
     sing(vs, bar(21), "Bb5:3 A5:1 D5:1~ C6:3 Bb5:1 D5:1~ D6:2.5 C6:0.5 Bb5:1 A5:1~ F6:5< E6:1.5! D6:0.5 C#6:0.5/", 88, legato=1.0, shape=grow)
     # (underneath, in the cello, the second half of the lullaby's bridge, note for note)
-    sing(vc, bar(21), "D4:1 F4:1 Bb4:3 A4:3 F4:2 G4:2.5 F4:0.5 E4:2 D4:1 F4:1 Ab4:3< A4:1.5! G4:0.5 E4:0.5/", 80, legato=1.0, shape=grow)
+    sing(vc, bar(21), "D4:1 F4:1 Bb4:3 A4:3 F4:2 G4:2.5 F4:0.5 E4:2 D4:1 F4:1 Ab4:3< A4:1.5! G4:0.5 E4:0.5/", 90, legato=1.0, shape=lambda x: 0.98 + 0.08 * x)
     sing(hn, bar(21), "Bb3:5 A3:5 G3:5 Ab3:5< A3:2.5!/", 74, shape=grow)
     # bars 27-34: all of it at once
     for tr, f, v in [(vn, up, 82), (vs, up, 82), (mt, up, 86), (bn, dry, 66)]:

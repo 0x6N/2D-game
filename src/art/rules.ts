@@ -3,17 +3,17 @@
 import { type Emb, Print, Weave } from './emb.ts';
 import * as S from './shape.ts';
 import { mix, ramp, shade, type Rgb } from '../core/color.ts';
-import { TAU, clamp, clamp01, dist, lerp, smoothstep } from '../core/math.ts';
+import { TAU, clamp, clamp01, dist, lerp, segDist2, smoothstep } from '../core/math.ts';
 import type { ArtPack } from './creatures/types.ts';
 import type { Recipe } from '../gfx/atlas.ts';
 import type { DrawOpts } from '../gfx/batch.ts';
 import type { Enemy, Prop, Tear } from '../sim/ents.ts';
 import { EYELET_GAP } from '../sim/ents.ts';
 import type { World } from '../sim/world.ts';
-import { type DollPose, Rig, drawDoll, enemyRigs } from '../view/rigs.ts';
+import { type DollPose, Rig, drawDoll } from '../view/rigs.ts';
 import { drawText } from '../view/numbers.ts';
 import { hash1 } from '../core/rng.ts';
-import { DOT, RULE_STATE, type RuleState } from '../content/rules.ts';
+import { DOT, RULE_STATE, SEE, type RuleState, echoAt } from '../content/rules.ts';
 import { beaten } from '../content/trials.ts';
 
 const state = (w: World): RuleState | undefined => RULE_STATE.get(w);
@@ -428,7 +428,25 @@ const housework: Record<string, Recipe> = {
 
 // ------------------------------------------------------------------ after dark
 
+/** Between one tuft of the dark and the next. */
+const TUFT = 54;
+/** Black satin, worked thick in the middle and let run out at the edges, so that each piece lies into the next. */
+const tuft = (e: Emb): void => {
+  const full = TUFT * 0.38, run = TUFT * 0.5;
+  for (let y = -full - run; y <= full + run; y += 1.55) {
+    if (e.rnd() > clamp01((full + run - Math.abs(y)) / run)) continue;
+    const a = -full - run * e.rnd(), b = full + run * e.rnd(), m = lerp(a, b, 0.35 + e.rnd() * 0.3);
+    e.line(a, y, m, y + (e.rnd() - 0.5), 0xffffff, { w: 2.5, shadow: 0 });
+    e.line(m - 1, y, b, y + (e.rnd() - 0.5), 0xffffff, { w: 2.5, shadow: 0 });
+  }
+};
 const night: Record<string, Recipe> = {
+  'dark/tuft0': tuft,
+  'dark/tuft1': tuft,
+  'dark/eye': (e) => {
+    e.satin(S.blob(S.pts(-4.6, 0.6, -1.6, -3.4, 2.4, -3, 4.6, 0.4, 1.8, 3.2, -2.2, 3)), (x, y) => mix(0xf6f4dc, 0xb9c3a2, clamp01((Math.abs(x) + Math.abs(y)) / 6)), 0.2, { w: 1.3, shadow: 0, gloss: 0.6 });
+    e.satin(S.ellipse(0.2, 0, 1.1, 2.3), 0x1b1530, Math.PI / 2, { w: 1, shadow: 0 });
+  },
   'lamp/cord': (e) => void e.stem(S.pts(0, 0, 0, -60), 0x2f2b3a, { w: 2.6, len: 6, shadow: 0.2 }),
   'lamp/bulb': (e) => {
     e.fabric(S.blob(S.pts(0, 20, -9.5, 12, -11, 1, -6, -9, 6, -9, 11, 1, 9.5, 12), 6), { color: 0xffe6a8, weave: Weave.Silk, puff: 11, lift: 1.2, gloss: 1, shadow: 0, pitch: 5 });
@@ -479,6 +497,66 @@ const chain = (g: Rig, name: string, x0: number, y0: number, x1: number, y1: num
 const ink = (c: Rgb): { r: number; g: number; b: number } => ({ r: (c >> 16) / 255, g: ((c >> 8) & 255) / 255, b: (c & 255) / 255 });
 const other = new Rig();
 const pose: DollPose = { x: 0, y: 0, aim: 0, face: 0, run: 0, walk: 0, lunge: 0, lungeAng: 0, land: 0, hurt: 0, pull: 0, dead: 0, t: 0, lean: 0, scale: 1 };
+
+// ------------------------------------------------------------------ the dark
+
+interface Gloom { cols: number; rows: number; x0: number; y0: number; on: Uint8Array; a: Float32Array; t: number }
+const GLOOM = new WeakMap<World, Gloom>();
+/** Something that gives light: along a line, full out to r0, gone by r1. */
+type Lit = [x0: number, y0: number, x1: number, y1: number, r0: number, r1: number, k: number];
+const MURK = 0.86;
+
+/** How dark every piece of it ought to be just now, and a little nearer to it than last time. Light comes at once and leaves slowly. */
+const gather = (w: World, t: number): Gloom => {
+  const A = w.arena;
+  let q = GLOOM.get(w);
+  if (!q) {
+    const x0 = A.x0 - TUFT * 1.5, y0 = A.y0 - TUFT * 1.5, cols = Math.ceil(A.w / TUFT) + 4, rows = Math.ceil(A.h / TUFT) + 4;
+    q = { cols, rows, x0, y0, on: new Uint8Array(cols * rows), a: new Float32Array(cols * rows), t };
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = x0 + i * TUFT, y = y0 + j * TUFT, m = TUFT;
+      if ([[0, 0], [m, 0], [-m, 0], [0, m], [0, -m], [m, m], [-m, m], [m, -m], [-m, -m]].some(([u, v]) => A.inside(x + u!, y + v!))) q.on[j * cols + i] = 1;
+    }
+    GLOOM.set(w, q);
+  }
+  const dt = clamp(t - q.t, 0, 0.1), p = w.player, st = state(w), dark = Number(w.n['dark'] ?? 0), lit: Lit[] = [];
+  q.t = t;
+  const at = (x: number, y: number, r0: number, r1: number, k: number): void => void lit.push([x, y, x, y, r0, r1, k]);
+  at(p.x, p.y, SEE * 0.74, SEE * 1.95, 1);
+  if (st?.lamp) at(st.lamp.x, st.lamp.y, 130, 420, 1);
+  for (const z of w.tears) if (!z.dead && z.gape > 0.05) lit.push([z.x - z.dx * z.len * 0.4, z.y - z.dy * z.len * 0.4, z.x + z.dx * z.len * 0.4, z.y + z.dy * z.len * 0.4, 26, 104, 0.85 * Math.min(1, z.gape * 2)]);
+  // Whatever is about to hurt shows up as plainly as it would in daylight.
+  for (const c of w.chalks) {
+    if (c.kind === 'line') lit.push([c.x, c.y, c.x2, c.y2, c.w / 2 + 14, c.w / 2 + 74, 1]);
+    else if (c.kind === 'circle') at(c.x, c.y, c.r + 12, c.r + 76, 1);
+    else lit.push([c.x, c.y, c.x + Math.cos(c.ang) * c.r, c.y + Math.sin(c.ang) * c.r, c.r * Math.min(1, Math.tan(Math.min(1.2, c.half))) * 0.7, c.r * 0.7 + 70, 1]);
+  }
+  for (const h of w.hazards) if (!h.dead && h.dmg > 0) lit.push([h.x, h.y, h.x2, h.y2, h.r + 12, h.r + 70, 0.95]);
+  for (const z of w.shots) if (!z.strung && !z.dead) at(z.x, z.y, 20, 88, 0.9);
+  for (const z of w.thread.strokes) lit.push([z.x0, z.y0, z.x1, z.y1, 8, 66, 0.5]);
+  for (const c of w.cinches) at(c.ax, c.ay, 60, 210, 0.95);
+  const rings = w.hazards.filter((h) => h.kind === 'echo' && !h.dead).map((h) => ({ x: h.x, y: h.y, r: echoAt(h.t), k: 1 - smoothstep(1.15, 1.7, h.t) }));
+  const down = w.t < 1.6 ? 13 : 1.9;
+  for (let j = 0; j < q.rows; j++) for (let i = 0; i < q.cols; i++) {
+    const o = j * q.cols + i;
+    if (!q.on[o]) continue;
+    const x = q.x0 + i * TUFT, y = q.y0 + j * TUFT;
+    let left = dark > 0 ? 1 : 0;
+    if (left) for (const [ax, ay, bx, by, r0, r1, k] of lit) {
+      const d2 = segDist2(x, y, ax, ay, bx, by);
+      if (d2 < r1 * r1) left *= 1 - k * (1 - smoothstep(r0, r1, Math.sqrt(d2)));
+    }
+    if (left > 0.02) for (const z of rings) left *= 1 - z.k * (1 - smoothstep(20, 96, Math.abs(dist(x, y, z.x, z.y) - z.r)));
+    const goal = dark * MURK * left;
+    q.a[o]! += (goal - q.a[o]!) * (1 - Math.exp(-dt * (goal < q.a[o]! ? 16 : down)));
+  }
+  return q;
+};
+/** 0 in the light .. 1 in the thick of it. */
+const murk = (q: Gloom, x: number, y: number): number => {
+  const i = Math.round((x - q.x0) / TUFT), j = Math.round((y - q.y0) / TUFT);
+  return i < 0 || j < 0 || i >= q.cols || j >= q.rows ? 0 : q.a[j * q.cols + i]! / MURK;
+};
 
 export const RULE_ART: ArtPack = {
   creatures: [
@@ -532,7 +610,6 @@ export const RULE_ART: ArtPack = {
         g.part('jar/rim', 0, 0, 0, 1, 1, { a: 0.92 });
       },
     },
-    { id: 'lampmoth', colors: [0xe2d8c6, 0xb9ae9f, 0x6b6072], recipes: {}, rig: enemyRigs['moth']! },
   ],
   props: [
     { id: 'mushroom', recipes: { 'prop/mushroom': bones.mushroom }, draw: (g, p, t) => g.part('prop/mushroom', 0, 0, 0.16 + Math.sin(p.wobble * 16) * p.wobble * 0.2 + (p.yank > 0 ? t * 9 : 0)) },
@@ -622,11 +699,34 @@ export const RULE_ART: ArtPack = {
       },
     },
     {
+      id: 'the-dark', recipes: {}, shadow: 0,
+      draw: (g, _p, t, w) => {
+        const q = gather(w, t), b = g.b;
+        for (let j = 0; j < q.rows; j++) for (let i = 0; i < q.cols; i++) {
+          const a = q.a[j * q.cols + i]!;
+          if (a < 0.015) continue;
+          const v = (i * 7 + j * 13) % 4, turn = (i + j) % 2;
+          b.shadow(`dark/tuft${v & 1}`, q.x0 + i * TUFT, q.y0 + j * TUFT, { rot: (turn * Math.PI) / 2 + (v > 1 ? Math.PI : 0) + Math.sin(t * 0.7 + i * 2.1 + j) * 0.02 }, a, 1.3);
+        }
+        // They cannot see her. She can see that.
+        const minds = state(w)?.minds;
+        if (!minds) return;
+        for (const e of w.enemies) {
+          if (e.dead || e.hidden || e.yank) continue;
+          const k = smoothstep(0.3, 0.72, murk(q, e.x, e.y));
+          if (k < 0.03) continue;
+          const m = minds.get(e), blink = (t + e.id * 1.37) % 3.7 < 0.13 ? 0.1 : 1, wide = e.strung ? 0.35 : (m?.sure ?? 0) > 0 ? 1.15 : 0.5 + 0.12 * Math.sin(t * 1.7 + e.id), big = clamp(e.r / 13, 1.05, 1.7), gap = 5 * big, y = e.y - (e.def.flying ? 21 : e.r * 0.62), lx = Math.cos(e.face) * 3 * big, ly = Math.sin(e.face) * 1.6;
+          for (const sd of [-1, 1]) b.draw('dark/eye', e.x + sd * gap + lx, y + ly, { sx: big * sd, sy: big * Math.max(0.08, wide * blink), a: k, glow: (m?.sure ?? 0) > 0 ? 1.5 : 0.8 });
+        }
+      },
+    },
+    {
       id: 'sleeper', recipes: {}, shadow: 0,
       draw: (g, p, t, w) => {
         const s = state(w)?.sleeper;
         if (!s) return;
-        const T = w.thread.tally?.total ?? 0, near = clamp01((T / s.limit - 0.7) / 0.3), n = p.n, dt = clamp(t - (n['q'] ?? t), 0, 0.1);
+        // The number at the end of the needle, whichever it is showing.
+        const tl = w.thread.tally, hit = tl && w.strikes(w.thread, tl, w.thread.anchor()), T = hit ? hit.dmg : tl?.total ?? 0, near = clamp01((T / s.limit - 0.7) / 0.3), n = p.n, dt = clamp(t - (n['q'] ?? t), 0, 0.1);
         n['q'] = t;
         n['w'] = lerp(n['w'] ?? 0, Math.max(s.awake, near * 0.35), 1 - Math.exp(-dt * (s.awake > 0.5 ? 7 : 3)));
         const wake = n['w'], br = Math.sin(t * 1.05) * (1 - wake), K = 1.18, hx = 0, hy = -20 + br * 2.2 - wake * 9, tilt = 0.09 * s.flip + br * 0.006 - wake * 0.09 * s.flip;
@@ -817,12 +917,13 @@ export const RULE_ART: ArtPack = {
     {
       kind: 'echo', recipes: {},
       draw: (g, h) => {
-        for (let j = 0; j < 3; j++) {
-          const u = clamp01((h.t - j * 0.16) / 1.05), r = 24 + 300 * (1 - (1 - u) ** 2), n = Math.round(r / 11);
-          if (u <= 0 || u >= 1) continue;
+        // As far as it has got: everybody inside the first ring has heard.
+        for (let j = 0; j < 2; j++) {
+          const r = echoAt(h.t - j * 0.13), n = Math.round(r / 13), fade = 1 - smoothstep(0.7, 1.5, h.t - j * 0.13);
+          if (r < 20 || fade <= 0) continue;
           for (let i = 0; i < n; i++) {
             const a = (i / n) * TAU + j * 0.4;
-            g.part('echo/dash', Math.cos(a) * r, Math.sin(a) * r, a + Math.PI / 2, 1, 1, { a: (1 - u) * 0.75, glow: 0.25, r: 1, g: 0.95, b: 0.82 });
+            g.part('echo/dash', Math.cos(a) * r, Math.sin(a) * r, a + Math.PI / 2, 1.15 - j * 0.3, 1, { a: fade * (0.95 - j * 0.45), glow: 0.45, r: 1, g: 0.93, b: 0.76 });
           }
         }
       },

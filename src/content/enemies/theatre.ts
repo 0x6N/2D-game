@@ -49,9 +49,11 @@ export interface Stage {
 
 const STAGES = new WeakMap<World, Stage>();
 
-/** Lines of somebody else's that your thread has gone over: as good as a Cross-Stitch, for as long as the stroke lasts. */
-const BORROWED = new WeakMap<Thread, Cross[]>();
-export const borrowed = (th: Thread): Cross[] => (BORROWED.get(th) ?? []).filter((c) => th.strokes.includes(c.s));
+/** Lines of somebody else's that a stroke of yours has gone over: as good as a Cross-Stitch, for as long as the stroke lasts. */
+const BORROWED = new WeakMap<Stroke, Cross[]>();
+export const borrowed = (th: Thread): Cross[] => th.strokes.flatMap((q) => BORROWED.get(q) ?? []);
+/** On her thread, or on the one she has just been made to drop. */
+const laid = (w: World, q: Stroke): boolean => w.thread.strokes.includes(q) || (w.fallen !== null && w.fallen.th.strokes.includes(q));
 
 export const stageOf = (w: World): Stage => {
   let s = STAGES.get(w);
@@ -90,6 +92,7 @@ const setStage = (): Stage => {
           s.ts.push((s.ts[n - 1] ?? 0) + d);
           if (n > 420) for (const l of [s.tx, s.ty, s.ts]) l.splice(0, 120);
         }
+        if (w.chalks.length) honest(w, w.hushT > dt ? dt * 0.55 : dt);
         for (const e of w.enemies) if ((e.n['cue'] ?? 0) > 0) hurry(e, w, dt);
         if (s.cue > 0) {
           s.cue -= dt;
@@ -102,7 +105,11 @@ const setStage = (): Stage => {
       },
       strung: (w, b) => {
         if (b.ent.etype === 'shot' && b.ent.species === 'shot:word') dry(b.ent as Shot, w);
-        else if (b.ent.etype === 'enemy') andItsHat(b, w);
+        else if (b.ent.etype === 'enemy') {
+          // However she was caught, needle, noose or her own two feet, her thread goes with her.
+          if ((b.ent as Enemy).def === understudy) slacken(b.ent as Enemy, w);
+          andItsHat(b, w);
+        }
       },
       kill: (w, k) => {
         const h = hatOn(k.enemy, w);
@@ -116,10 +123,11 @@ const setStage = (): Stage => {
         const th = t.thread, b = borrowed(th);
         if (b.length) {
           t.crossings = [...t.crossings, ...b.map((c) => ({ x: c.x, y: c.y, a: 0, b: 0 }))];
-          const m = PATTERNS.cross.base * (1 + (w.levels.cross ?? 0) * 0.5);
-          if (!t.shape) {
-            t.patterns.push({ id: 'cross', rank: 1, mult: m });
-            t.mult += m;
+          const m = PATTERNS.cross.base * (1 + (w.levels.cross ?? 0) * 0.5), c = b[b.length - 1]!, was = t.shape;
+          if (!was || was.mult < m) {
+            t.shape = { id: 'cross', rank: 1, mult: m, strokes: [th.strokes.indexOf(c.s)], x: c.x, y: c.y, r: 40 };
+            t.patterns = [...t.patterns.filter((q) => q.id !== was?.id), { id: 'cross', rank: 1, mult: m }];
+            t.mult += m - (was?.mult ?? 0);
           }
         }
         // Ended under a critic's nose, plain work counts for half.
@@ -128,14 +136,17 @@ const setStage = (): Stage => {
         if (a && w.hazards.some((h) => watched(h, a.x, a.y))) t.final *= 0.5;
       },
       pull: (w, c, th) => {
-        s.forms = c.tally.patterns.map((q) => q.id);
-        s.notice = th.beads.some((b) => b.ent.species === 'shot:notice');
+        const hers = th === w.thread;
+        if (hers) {
+          s.forms = c.tally.patterns.map((q) => q.id);
+          s.notice = th.beads.some((b) => b.ent.species === 'shot:notice');
+        }
         const on = th.beads.map((b) => b.ent).filter((q): q is Enemy => q.etype === 'enemy');
         for (const [f, b] of pairs(on)) for (const h of [f, b]) {
           h.invuln = 2;
           h.n['pair'] = c.id;
         }
-        for (const h of w.hazards) if (watched(h, c.anchor.x, c.anchor.y)) opinion(h, w, c);
+        if (hers) for (const h of w.hazards) if (watched(h, c.anchor.x, c.anchor.y)) opinion(h, w, c);
       },
       land: (w, c, f) => unwind(f.ent, w, c),
       knot: (w, c) => {
@@ -207,6 +218,33 @@ const hang = (e: Enemy, w: World, c: Cross): boolean => {
   return true;
 };
 
+/** What is chalked on the floor runs on the clock of whoever chalked it: slower when they are cold, gone when they are knocked flat or caught. */
+const honest = (w: World, dt: number): void => {
+  let off = false;
+  for (const c of w.chalks) {
+    const e = c.owner ? w.enemies.find((q) => q.id === c.owner) : undefined;
+    if (!e) continue;
+    if (e.strung || e.yank || (e.stun > 0 && !e.tough)) {
+      c.t = c.dur;
+      off = true;
+    } else if (e.stun > 0) c.t -= dt;
+    else if (e.chill > 0) c.t -= dt * 0.45;
+  }
+  if (off) w.chalks = w.chalks.filter((c) => c.t < c.dur);
+};
+/** Close enough to be seen doing it. Nobody winds up in the wings. */
+const inView = (w: World, e: { x: number; y: number }): boolean => Math.abs(e.x - w.player.x) < 455 && Math.abs(e.y - w.player.y) < 236;
+/** Draws itself up for `sec`. Knock it, or string it, and it has lost its place: false, and nothing happens. */
+function* windup(e: Enemy, w: World, sec: number): Generator<void, boolean, void> {
+  let last = w.t;
+  for (const end = clock(e) + sec; clock(e) < end; ) {
+    yield;
+    if (e.strung || (w.t - last > 0.06 && !e.tough)) return false;
+    last = w.t;
+  }
+  return !e.strung;
+}
+
 const sfx = (w: World, id: string, x: number, y: number, power = 1): void => w.emit({ e: 'sfx', id, x, y, power });
 const free = (e: Enemy): boolean => !e.dead && !e.strung && !e.yank && !e.hidden && e.emerge <= 0;
 /** Hazards that belong to somebody go when they do. */
@@ -249,7 +287,7 @@ const trailAt = (s: Stage, w: World, at: number): { x: number; y: number } => {
 
 /** The chorus. Each falls in behind the last, and all of them go exactly where you went. Steps neatly over thread. */
 export const sequin: EnemyDef = {
-  id: 'sequin', name: 'Sequin', about: 'Goes exactly where you went. Turn round, and there is your row.', kind: 'button', hp: 7, r: 11, mass: 0.5, speed: 168, weight: 4, contact: 0, cost: 1, loot: 0.6, thread: 'over',
+  id: 'sequin', name: 'Sequin', about: 'Goes exactly where you went. Turn round, and there is your row.', kind: 'button', hp: 7, r: 11, mass: 0.5, speed: 168, weight: 5, contact: 0, cost: 1, loot: 0.6, thread: 'over',
   onStrung: (e) => void (e.n['on'] = 0),
   *brain(e, w) {
     const st = stageOf(w);
@@ -313,10 +351,9 @@ export const sequin: EnemyDef = {
         e.face = a;
         e.n['on'] = 0;
         e.setAnim('ready');
-        w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 20, 0.5);
+        w.chalkLine(e.id, e.x, e.y, e.x + p.x * (L + 9), e.y + p.y * (L + 9), 20, 0.5);
         sfx(w, 'button', e.x, e.y, 0.9);
-        yield* wait(e, 0.5);
-        if (!e.strung) {
+        if (yield* windup(e, w, 0.5)) {
           e.setAnim('kick');
           yield* rush(e, w, a, 400, L, () => bump(e, w));
         }
@@ -359,7 +396,7 @@ const andItsHat = (b: Bead, w: World): void => {
 
 /** Nobody is in it. It would like somebody to be. */
 export const wig: EnemyDef = {
-  id: 'wig', name: 'Wig', about: 'Lands on anybody with a head. String the head, get both.', kind: 'fluff', hp: 7, r: 12, mass: 0.4, speed: 118, weight: 4, contact: 0, cost: 1, loot: 0.6,
+  id: 'wig', name: 'Wig', about: 'Lands on anybody with a head. String the head, get both.', kind: 'fluff', hp: 7, r: 12, mass: 0.4, speed: 118, weight: 5, contact: 0, cost: 1, loot: 0.6,
   *brain(e, w) {
     stageOf(w);
     e.n['style'] ??= w.rng.int(0, 2);
@@ -423,9 +460,8 @@ export const wig: EnemyDef = {
       e.setAnim('ready');
       const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), L = 135;
       e.face = a;
-      w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 22, 0.5);
-      yield* wait(e, 0.5);
-      if (e.strung) continue;
+      w.chalkLine(e.id, e.x, e.y, e.x + p.x * (L + 10), e.y + p.y * (L + 10), 22, 0.5);
+      if (!(yield* windup(e, w, 0.5))) continue;
       e.setAnim('pounce');
       yield* rush(e, w, a, 400, L, () => bump(e, w));
       e.setAnim('rest');
@@ -460,7 +496,7 @@ const perch = (e: Enemy, w: World): Cross | null => {
 
 /** Folded out of old programmes. Wants a line to sit on. If there is not one it comes and asks about it. */
 export const dove: EnemyDef = {
-  id: 'dove', name: 'Paper Dove', about: 'Wants a line to sit on. Leave one up and it strings itself.', kind: 'wing', hp: 11, r: 12, mass: 0.3, speed: 215, weight: 6, contact: 0, cost: 2, loot: 1, flying: true,
+  id: 'dove', name: 'Paper Dove', about: 'Wants a line to sit on. Leave one up and it strings itself.', kind: 'wing', hp: 11, r: 12, mass: 0.3, speed: 215, weight: 7, contact: 0, cost: 2, loot: 1, flying: true,
   onStrung: (e) => void (e.n['to'] = 0),
   *brain(e, w) {
     stageOf(w);
@@ -506,15 +542,14 @@ export const dove: EnemyDef = {
       const vx = p.x * k - p.y * dir * 0.8 + Math.cos(t * 2.7 + ph) * 0.5, vy = p.y * k + p.x * dir * 0.8 + Math.sin(t * 3.4 + ph) * 0.5;
       go(e, w, vx, vy, e.def.speed * 0.62, 4);
       yield;
-      if (clock(e) < fed || p.d > 330 || !w.mayStrike(e, 1.1)) continue;
+      if (clock(e) < fed || !inView(w, e) || !w.mayStrike(e, 1.1)) continue;
       fed = clock(e) + w.rng.range(2.4, 3.6);
       stop(e);
       e.setAnim('fold');
       const a = Math.atan2(p.y, p.x), L = 340;
       e.face = a;
-      w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 20, 0.6);
-      yield* wait(e, 0.6);
-      if (e.strung) continue;
+      w.chalkLine(e.id, e.x, e.y, e.x + p.x * (L + 10), e.y + p.y * (L + 10), 20, 0.6);
+      if (!(yield* windup(e, w, 0.6))) continue;
       e.setAnim('dart');
       sfx(w, 'shot', e.x, e.y, 1.3);
       yield* rush(e, w, a, 640, L, () => bump(e, w));
@@ -550,8 +585,8 @@ const caughtOut = (e: Enemy, w: World, c: Cross, at: Hazard): void => {
   slacken(e, w);
   w.dropChalk(e.id);
   if (k >= 0) {
-    BORROWED.set(th, [...borrowed(th), c]);
-    w.hazard({ kind: 'th-xstitch', x: c.x, y: c.y, r: 0, dur: 99, dmg: 0, tick: (h, ww) => void (ww.thread.strokes.includes(c.s) || (h.dead = true)) });
+    BORROWED.set(c.s, [...(BORROWED.get(c.s) ?? []), c]);
+    w.hazard({ kind: 'th-xstitch', x: c.x, y: c.y, r: 0, dur: 99, dmg: 0, tick: (h, ww) => void (laid(ww, c.s) || (h.dead = true)) });
   }
   refund(w);
   w.emit({ e: 'crossing', x: c.x, y: c.y, n: 1 });
@@ -581,10 +616,6 @@ function* reel(e: Enemy, w: World, path: number[], c: Cross): Brain {
 /** Has your costume and your steps. Does what you did, the other way round, about a second late. */
 export const understudy: EnemyDef = {
   id: 'understudy', name: 'Understudy', about: 'Does your last few lunges back at you. Cross her line.', kind: 'fluff', hp: 26, r: 14, mass: 1, speed: 150, weight: 8, contact: 0, cost: 4, loot: 2,
-  onStrung: (e, w) => {
-    slacken(e, w);
-    w.dropChalk(e.id);
-  },
   onDeath: (e, w) => slacken(e, w),
   *brain(e, w) {
     const st = stageOf(w);
@@ -603,7 +634,7 @@ export const understudy: EnemyDef = {
         e.vy += (vy * m - e.vy) * ease;
         e.face = Math.atan2(q.y, q.x);
         const fresh = st.count - from;
-        if (clock(e) - t0 > 1 && ((fresh >= 2 && w.t - st.last > 0.42) || fresh >= 5) && w.mayStrike(e, 1.6)) break;
+        if (clock(e) - t0 > 1 && ((fresh >= 2 && w.t - st.last > 0.42) || fresh >= 5) && inView(w, e) && w.mayStrike(e, 1.6)) break;
         yield;
       }
       if (e.strung) continue;
@@ -624,7 +655,7 @@ export const understudy: EnemyDef = {
       if (!fig.length) continue;
       e.setAnim('cue');
       e.face = Math.atan2(fig[3]! - fig[1]!, fig[2]! - fig[0]!);
-      yield* wait(e, 0.68);
+      if (!(yield* windup(e, w, 0.68))) continue;
       for (let i = 0; i < fig.length && !e.strung; i += 4) {
         const bx = fig[i + 2]!, by = fig[i + 3]!, a = Math.atan2(by - e.y, bx - e.x), d = dist(e.x, e.y, bx, by);
         const h: Hazard = w.hazard({
@@ -732,7 +763,7 @@ export const dancer: EnemyDef = {
       }
       stop(e);
       if (e.strung) continue;
-      if (!w.mayStrike(e, 2.6) || w.enemies.some((q) => q !== e && q.def === dancer && (q.anim === 'twirl' || q.anim === 'pointe'))) {
+      if (!inView(w, e) || !w.mayStrike(e, 2.6) || w.enemies.some((q) => q !== e && q.def === dancer && (q.anim === 'twirl' || q.anim === 'pointe'))) {
         // Somebody else's solo. Marks it in the wings, smiling.
         e.setAnim('land');
         yield* wait(e, 0.5);
@@ -750,9 +781,9 @@ export const dancer: EnemyDef = {
         const q = ribbonAt(e.x, e.y, a + k, dir, 0), z = ribbonAt(e.x, e.y, a + k, dir, 1);
         w.chalkLine(e.id, q[0], q[1], z[0], z[1], 16, T);
       }
-      yield* wait(e, T);
+      const up = yield* windup(e, w, T);
       ring.dead = true;
-      if (e.strung) continue;
+      if (!up) continue;
 
       e.setAnim('twirl');
       const arm = (k: number, u0: number, u1: number, kind: string): (() => Hazard) => {
@@ -823,6 +854,7 @@ const part = (e: Enemy, w: World, sewn: boolean): void => {
     h.maxHp = Math.max(1, Math.ceil(e.maxHp / 2));
     h.hp = Math.max(1, Math.ceil(e.hp / 2));
     h.face = e.face;
+    h.poor = e.poor;
     h.kx = c * k * (sewn ? 60 : 260);
     h.ky = s * k * (sewn ? 60 : 260);
     if (sewn && was) {
@@ -861,7 +893,7 @@ export const horse: EnemyDef = {
       e.setAnim('trot');
       yield* chase(e, w, w.rng.range(1.1, 1.9), 175);
       if (e.strung) continue;
-      if (!w.mayStrike(e, 1.5)) {
+      if (!inView(w, e) || !w.mayStrike(e, 1.5)) {
         yield* wait(e, 0.3);
         continue;
       }
@@ -869,20 +901,22 @@ export const horse: EnemyDef = {
       const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), L = 560;
       e.face = a;
       e.setAnim('paw');
-      w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 48, 0.72);
-      for (let i = 0; i < 3; i++) {
-        sfx(w, 'pierce_wood', e.x, e.y, 0.5 + i * 0.15);
-        yield* wait(e, 0.24);
+      // To the end of his nose, not the middle of him.
+      w.chalkLine(e.id, e.x, e.y, e.x + p.x * (L + 34), e.y + p.y * (L + 34), 48, 0.72);
+      let on = true;
+      for (let i = 0; i < 3 && on; i++) {
+        sfx(w, 'hoof', e.x, e.y, 0.7 + i * 0.2);
+        on = yield* windup(e, w, 0.24);
       }
-      if (e.strung) continue;
+      if (!on) continue;
       e.setAnim('gallop');
       let ox = e.x, oy = e.y, clop = 0;
       const hit = yield* rush(e, w, a, 840, L, () => {
         const q = w.player, hx = p.x * 24, hy = p.y * 24;
         if (e.strung) return;
         if ((clop -= w.dt) <= 0) {
-          clop = 0.11;
-          sfx(w, 'pierce_wood', e.x, e.y, 0.7);
+          clop = 0.1;
+          sfx(w, 'hoof', e.x, e.y, 1.1);
         }
         if (segDist2(q.x, q.y, e.x - hx, e.y - hy, e.x + hx, e.y + hy) < (19 + q.r) ** 2) w.hurt(1, e.x, e.y);
         // Straight through anything you have hung across the stage.
@@ -942,6 +976,7 @@ export const horsefront: EnemyDef = {
         h.maxHp = e.maxHp + q.maxHp;
         h.hp = e.hp + q.hp;
         h.face = e.face;
+        h.poor = e.poor || q.poor;
         const hat = hatOn(e, w);
         if (hat) {
           h.n['wig'] = hat.id;
@@ -956,7 +991,7 @@ export const horsefront: EnemyDef = {
       e.setAnim('seek');
       yield* chase(e, w, 1.5, 150);
       if (e.strung) continue;
-      if (!w.mayStrike(e, 1.2)) {
+      if (!inView(w, e) || !w.mayStrike(e, 1.2)) {
         yield* wait(e, 0.3);
         continue;
       }
@@ -964,9 +999,9 @@ export const horsefront: EnemyDef = {
       const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), L = 230;
       e.face = a;
       e.setAnim('paw');
-      w.chalkLine(e.id, e.x, e.y, e.x + p.x * L, e.y + p.y * L, 30, 0.62);
-      yield* wait(e, 0.62);
-      if (e.strung) continue;
+      w.chalkLine(e.id, e.x, e.y, e.x + p.x * (L + 15), e.y + p.y * (L + 15), 30, 0.62);
+      sfx(w, 'hoof', e.x, e.y, 0.8);
+      if (!(yield* windup(e, w, 0.62))) continue;
       e.setAnim('charge');
       yield* rush(e, w, a, 520, L, () => bump(e, w, 15));
       e.setAnim('dizzy');
@@ -1044,6 +1079,7 @@ const exeunt = (f: Enemy, b: Enemy, w: World, c: Cinch): void => {
       p.py = oy;
       p.x = h.x = ox + dx * v;
       p.y = h.y = oy + dy * v;
+      if (Math.floor(h.t * 10) !== Math.floor((h.t - dt) * 10)) sfx(ww, 'hoof', h.x, h.y, 1.2);
       const off = !ww.arena.inside(h.x, h.y);
       p.n['off'] = off ? (p.n['off'] ?? 0) + dt : 0;
       for (const e of ww.enemies) {
@@ -1073,14 +1109,14 @@ const HURRY = 0.45;
 /** Knows the next line, and cannot wait to get to it. */
 const hurry = (e: Enemy, w: World, dt: number): void => {
   e.n['cue']! -= dt;
-  if (!free(e) || e.stun > 0) return;
+  // Quicker on their feet, and quicker to try again. Never quicker with a blow that has already been chalked.
+  if (!free(e) || e.stun > 0 || w.chalks.some((c) => c.owner === e.id)) return;
   e.n['clock'] = clock(e) + dt * HURRY;
   e.animT += dt * HURRY;
   if (!e.fixed) {
     e.x += e.vx * dt * HURRY;
     e.y += e.vy * dt * HURRY;
   }
-  for (const c of w.chalks) if (c.owner === e.id) c.t += dt * HURRY;
 };
 
 /** You have caught a word meant for somebody else. They stand there; you know what comes next. */
@@ -1176,13 +1212,14 @@ export const prompter: EnemyDef = {
           to = q;
         }
       }
+      if (!to && (!inView(w, e) || !w.mayStrike(e, 1.6))) continue;
       const t: { x: number; y: number } = to ?? w.player, a = Math.atan2(t.y - e.y, t.x - e.x);
       e.guarding = false;
       e.face = a;
       e.setAnim('open');
       sfx(w, 'ui.page', e.x, e.y, 0.8);
       if (!to) w.chalkLine(e.id, e.x, e.y, e.x + Math.cos(a) * 200, e.y + Math.sin(a) * 200, 16, 0.6);
-      yield* wait(e, 0.6);
+      if (!(yield* windup(e, w, 0.6))) continue;
       e.setAnim('speak');
       for (let i = 0; i < 5 && !e.strung; i++) {
         if (to?.dead) to = null;
@@ -1203,6 +1240,9 @@ export const prompter: EnemyDef = {
 /** How high a bag hangs, and how wide it lands. */
 export const LIFT = 84;
 export const THUD = 58;
+/** Seconds he takes to let go of it, and seconds it takes to arrive. */
+const HEAVE = 0.64;
+const DROP = 0.167;
 
 const letGo = (p: Prop, dmg: number, you: boolean): void => {
   p.yank = 0;
@@ -1346,46 +1386,48 @@ export const stagehand: EnemyDef = {
       if (line.dead) continue;
       b.n['h'] = 1;
 
-      // Over your head, or near enough; it swings, and he has to lean.
-      e.setAnim('hold');
-      let vx = 0, vy = 0, on = 0;
-      for (const end = clock(e) + 3.4; clock(e) < end && !line.dead;) {
-        const p = w.player, d = dist(b.x, b.y, p.x, p.y), k = 1 - Math.exp(-2.6 * w.dt), v = e.strung ? 0 : 205;
-        const near = Math.min(1, d / 46);
-        vx += (((p.x - b.x) / (d || 1)) * v * near - vx) * k;
-        vy += (((p.y - b.y) / (d || 1)) * v * near - vy) * k;
-        b.x += vx * w.dt;
-        b.y += vy * w.dt;
-        b.n['sw'] = vx;
-        const r = w.arena.resolve(b.x, b.y, 8);
-        b.x = r.x;
-        b.y = r.y;
-        const L = dist(e.x, e.y, b.x, b.y);
-        e.face = Math.atan2(b.y - e.y, b.x - e.x);
-        if (L > 235 && !e.strung) {
-          e.vx = ((b.x - e.x) / L) * e.def.speed * Math.min(2, L / 235);
-          e.vy = ((b.y - e.y) / L) * e.def.speed * Math.min(2, L / 235);
-        } else stop(e);
-        on = d < 32 && !e.strung ? on + w.dt : 0;
-        if (on > 0.12) break;
-        yield;
+      // Over your head, or near enough; it swings, and he has to lean. On the thread, he is still holding on. Admirable.
+      let vx = 0, vy = 0;
+      while (!line.dead) {
+        e.setAnim('hold');
+        let on = 0;
+        for (const end = clock(e) + 3.4; !line.dead; ) {
+          const p = w.player, d = dist(b.x, b.y, p.x, p.y), k = 1 - Math.exp(-2.6 * w.dt), v = e.strung ? 0 : 205;
+          const near = Math.min(1, d / 46);
+          vx += (((p.x - b.x) / (d || 1)) * v * near - vx) * k;
+          vy += (((p.y - b.y) / (d || 1)) * v * near - vy) * k;
+          b.x += vx * w.dt;
+          b.y += vy * w.dt;
+          b.n['sw'] = vx;
+          const r = w.arena.resolve(b.x, b.y, 8);
+          b.x = r.x;
+          b.y = r.y;
+          const L = dist(e.x, e.y, b.x, b.y);
+          e.face = Math.atan2(b.y - e.y, b.x - e.x);
+          if (L > 235 && !e.strung) {
+            e.vx = ((b.x - e.x) / L) * e.def.speed * Math.min(2, L / 235);
+            e.vy = ((b.y - e.y) / L) * e.def.speed * Math.min(2, L / 235);
+          } else stop(e);
+          on = d < 32 ? on + w.dt : 0;
+          if (!e.strung && (on > 0.12 || clock(e) > end) && w.mayStrike(e, 1)) break;
+          yield;
+        }
+        stop(e);
+        if (line.dead) break;
+        e.setAnim('heave');
+        // There until the bag is.
+        const c = w.chalkCircle(e.id, b.x, b.y, THUD, HEAVE + DROP);
+        b.n['shake'] = w.t + HEAVE;
+        sfx(w, 'tear_hit', e.x, e.y, 0.5);
+        const up = yield* windup(e, w, HEAVE);
+        if (line.dead) break;
+        if (!up) continue;
+        c.owner = 0;
+        line.dead = true;
+        letGo(b, 14 * w.hpScale, true);
+        e.setAnim('slack');
+        yield* wait(e, 1.3);
       }
-      stop(e);
-      if (line.dead) continue;
-      if (e.strung) {
-        // Still holding on. Admirable.
-        while (e.strung && !line.dead) yield;
-        continue;
-      }
-      e.setAnim('heave');
-      w.chalkCircle(e.id, b.x, b.y, THUD, 0.64);
-      b.n['shake'] = w.t + 0.64;
-      yield* wait(e, 0.64);
-      if (line.dead) continue;
-      line.dead = true;
-      letGo(b, 14 * w.hpScale, !e.strung);
-      e.setAnim('slack');
-      yield* wait(e, 1.3);
     }
   },
   onDeath: (e, w) => {
@@ -1498,10 +1540,10 @@ export const critic: EnemyDef = {
         yield;
       }
       h.dead = beam.dead = true;
-      if (e.strung || (e.n['moved'] ?? 0) > w.t || seen < 0.4 || !w.mayStrike(e, 1)) continue;
+      if (e.strung || (e.n['moved'] ?? 0) > w.t || seen < 0.4 || !inView(w, e) || !w.mayStrike(e, 1)) continue;
       e.setAnim('write');
-      yield* wait(e, 0.62);
-      if (e.strung || (e.n['moved'] ?? 0) > w.t) continue;
+      sfx(w, 'chalk', e.x, e.y, 0.8);
+      if (!(yield* windup(e, w, 0.62)) || (e.n['moved'] ?? 0) > w.t) continue;
       const q = w.toPlayer(e);
       w.shoot({ kind: 'notice', x: e.x + q.x * 20, y: e.y + q.y * 20, vx: q.x * 215, vy: q.y * 215, r: 10, life: 5, weight: 6, owner: e.id });
       sfx(w, 'ui.page', e.x, e.y, 1.1);

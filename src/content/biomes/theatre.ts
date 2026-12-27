@@ -61,7 +61,7 @@ const followspot = (w: World, rng: Rng): void => {
         goal = somewhere(me.x, me.y);
         next = rng.range(3.5, 6);
       }
-      const gx = k > 0 ? p.x : goal.x, gy = k > 0 ? p.y : goal.y, d = dist(me.x, me.y, gx, gy) || 1, v = lerp(64, 270, k) * Math.min(1, d / 40);
+      const gx = k > 0 ? p.x : goal.x, gy = k > 0 ? p.y : goal.y, d = dist(me.x, me.y, gx, gy) || 1, v = lerp(72, 310, k) * Math.min(1, d / 40);
       vx = damp(vx, ((gx - me.x) / d) * v, 2.6, dt);
       vy = damp(vy, ((gy - me.y) / d) * v, 2.6, dt);
       const q = ww.arena.resolve(me.x + vx * dt, me.y + vy * dt, 40);
@@ -79,7 +79,8 @@ const followspot = (w: World, rng: Rng): void => {
       const a = t.thread.anchor();
       if (a && inLight(a.x, a.y)) t.final *= 1.5;
     },
-    pull: (_w, c) => void (inLight(c.anchor.x, c.anchor.y) && lit.add(c)),
+    // Only her own. What a shadow does in the light is its own affair.
+    pull: (ww, c, th) => void (th === ww.thread && inLight(c.anchor.x, c.anchor.y) && lit.add(c)),
     knot: (ww, c) => {
       if (!lit.has(c)) return;
       ww.emit({ e: 'patch', id: 'followspot', x: c.ax, y: c.ay });
