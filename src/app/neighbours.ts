@@ -6,7 +6,7 @@ import { choose, keepFocus } from './overlays.ts';
 import { BoxScene } from './scenes/box.ts';
 import { NEEDLES } from '../content/needles.ts';
 import { THREADS } from '../content/threads.ts';
-import { PIN_DEFS, type PinDef } from '../content/pins.ts';
+import { COAT, HELD, PIN_DEFS, type PinDef } from '../content/pins.ts';
 import { bindingById } from '../content/bindings.ts';
 import { BUTTON_LIST, MEMORY_LIST, memoryLine } from '../content/words.ts';
 import { PATTERNS, SHAPE_IDS, type PatternId, type ShapeId } from '../sim/patterns.ts';
@@ -41,27 +41,35 @@ export const pinShop = async (app: App, m: Meta): Promise<void> => {
   let i: number | null = null;
   const list = PIN_DEFS.filter((p) => !p.gift || m.pins.includes(p.id));
   while (true) {
+    // (Only when there is something left over to hold.)
+    const room = COAT + m.held, more = m.pins.length > room ? HELD[m.held] : undefined;
     i = await choose(app, {
-      at: i, title: 'His best pins, on loan', cls: 'wide linen', text: `Wear up to three. (Not the ones you lunge with. Those are your own.) ${purse(m)}`,
+      at: i, title: 'His best pins, on loan', cls: 'wide linen', text: `Wear up to ${['three', 'four', 'five', 'six'][m.held] ?? room}${m.held ? ', tonight' : ''}. (Not the ones you lunge with. Those are your own.) ${purse(m)}`,
       options: [...list.map((p) => {
         const own = m.pins.includes(p.id), on = m.worn.includes(p.id);
         return {
           costs: !own, label: `${p.name}${on ? ' - *wearing*' : ''}`, note: `${own ? '' : `**${p.cost}** buttons. `}${p.text}`, disabled: !own && m.buttons < p.cost,
           icon: app.ui.icon(`pin.${p.id}`, (e) => { e.fabric(S.pts(-1.1, -4, 1.1, -4, 0.3, 17), { color: 0xe3e9f0, weave: Weave.Silk, puff: 1, lift: 1.2, gloss: 1, pitch: 0.6 }); e.bead(0, -9, 6.5, p.head); }),
         };
-      }), { label: 'Done' }],
+      }), ...(more ? [{ costs: true, label: 'Have one more of them held on, for tonight', note: `**${more.price.toLocaleString('en-GB')}** buttons. ${more.by}`, disabled: m.buttons < more.price, icon: app.ui.icon('pin.held', (e) => { for (const [k, c] of [0xc9a04a, 0x7fb0b8, 0x8a6bb0].entries()) e.bead((k - 1) * 10, k === 1 ? -4 : 1, 5, c); }) }] : []), { label: 'Done' }],
     });
+    if (more && i === list.length) {
+      m.buttons -= more.price;
+      m.held++;
+      app.audio.sfx('ui.buy');
+      continue;
+    }
     const p: PinDef | undefined = list[i];
     if (!p) return;
     if (!m.pins.includes(p.id)) {
       m.buttons -= p.cost;
       m.pins.push(p.id);
       app.audio.sfx('ui.buy');
-      if (m.worn.length < 3) m.worn.push(p.id);
+      if (m.worn.length < room) m.worn.push(p.id);
     } else if (m.worn.includes(p.id)) m.worn = m.worn.filter((x) => x !== p.id);
     else {
       m.worn.push(p.id);
-      if (m.worn.length > 3) m.worn.shift();
+      if (m.worn.length > room) m.worn.shift();
     }
   }
 };

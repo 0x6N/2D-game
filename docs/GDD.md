@@ -221,6 +221,7 @@ night with a thing they once said: say it over with the weight somewhere else, t
 * **Nights that do not end**: the quilts underneath go on working, so what is on top grows with them; two more threads left hanging and two stuffing less each time, until she cannot stay up.
 * **Badges**, the pattern book, the Fray's record, every quilt you ever made (open one: it remembers what was on each square), Dame Agnes's trials, a shared quilt every day that can be
   copied out as a little grid of coloured squares, and a night that never gets light.
+* **When there is nothing left to buy there is still tonight.** A coat takes three pins. For 400 buttons Mr. Pomfret holds a fourth on himself until morning; a fifth is 1,200, and for a sixth, at 3,000, the cat would have to be asked. A regular brings home about a thousand a night, so it is a choice every evening and not a tax.
 
 ### Voice
 

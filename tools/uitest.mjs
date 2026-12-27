@@ -224,6 +224,18 @@ export default async (page, api) => {
       h = await hit(1, 2); ok(!h.seen.includes('safety') && h.hp === 1, 'padding that takes a hit saves the safety pin', h);
       h = await hit(1); ok(h.seen.includes('safety') && h.hp === 2, 'and then it is what keeps her together', h);
     },
+    // A coat takes three. For tonight, and for a price, one more of them can be held on by hand.
+    async held4() {
+      await fresh(); await jump('box');
+      await page.evaluate(() => { const m = window.game.meta; m.pins = ['pearl', 'glass', 'brass', 'safety', 'hat', 'drawing', 'hair']; m.worn = ['glass', 'brass', 'safety']; m.held = 0; m.buttons = 1000; m.nights = 12; m.talked.pomfret = 12; m.said.pomfret = [12, 99]; m.hanging = null; void window.game.visit('pomfret'); }); await wait(300);
+      for (let i = 0; i < 30 && !(await page.locator('.choose .choice').count()); i++) await key('Enter', 150);
+      const pick = async (t) => { await settled(); await page.evaluate((t) => { const b = [...document.querySelectorAll('.choice')].find((e) => e.textContent.trim().startsWith(t)); b.scrollIntoView({ block: 'center' }); }, t); await wait(60); await click(t); await settled(); };
+      await pick('Have one more'); await pick('Hairpin');
+      const m = () => page.evaluate(() => { const m = window.game.meta; return { b: m.buttons, held: m.held, worn: m.worn.join() }; });
+      let a = await m(); ok(a.b === 600 && a.held === 1 && a.worn === 'glass,brass,safety,hair', 'four hundred buttons for a fourth', a);
+      await click('Done'); await page.evaluate(() => window.game.setOut(false)); await ff(3); a = await m();
+      const on = await page.evaluate(() => window.game.night.run.pins.join()); ok(on === 'glass,brass,safety,hair' && a.held === 0 && a.worn === 'glass,brass,safety', 'it is on her tonight, and only tonight', { on, ...a });
+    },
     // In the box somebody with a mouse points at whoever they want to talk to. She goes over, round whatever is in the way.
     async point() {
       for (const [who, x, y] of [['pomfret', -455, -90], ['tin', 395, 85], ['agnes', -330, 120], ['quilt', 0, -270]]) {

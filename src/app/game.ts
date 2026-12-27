@@ -14,7 +14,7 @@ import type { NpcId } from '../content/text/types.ts';
 import { BUTTON_LIST, CONVOS } from '../content/words.ts';
 import { Rng, hashString } from '../core/rng.ts';
 import { looseThreads, needles, petCat, pinShop, records, tin } from './neighbours.ts';
-import { PIN_DEFS } from '../content/pins.ts';
+import { COAT, PIN_DEFS } from '../content/pins.ts';
 import { NOTIONS } from '../content/notions.ts';
 import { SHAPE_IDS } from '../sim/patterns.ts';
 import { ENEMIES, BAND_ORDER, BIOMES, BOSSES, PATCHES } from '../content/index.ts';
@@ -332,7 +332,7 @@ export class Game {
         const pin = PIN_DEFS.find((p) => p.gift === c.id && !m.pins.includes(p.id));
         if (pin) {
           m.pins.push(pin.id);
-          if (m.worn.length < 3) m.worn.push(pin.id);
+          if (m.worn.length < COAT + m.held) m.worn.push(pin.id);
           await notice(this.app, `Through your coat: ${pin.name}`, pin.text);
         }
         // A scene ends where it ends. Whatever they do for a living will still be there when you come back.
@@ -368,7 +368,7 @@ export class Game {
       if (k === 2) return;
     }
     if (i === 0) this.start(new Night(this.app, m, { seed: hashString(`post:${day}`), night: m.nights + 1, mode: 'daily', looseThreads: 2, day }));
-    else if (i === 1) this.start(new Night(this.app, m, { seed: Math.floor(this.rng('sleepless').next() * 2e9), night: m.nights + 1, mode: 'sleepless', needle: m.needle, thread: m.thread, pins: [...m.worn], hanging: null }));
+    else if (i === 1) this.start(new Night(this.app, m, { seed: Math.floor(this.rng('sleepless').next() * 2e9), night: m.nights + 1, mode: 'sleepless', needle: m.needle, thread: m.thread, pins: this.pinned(), hanging: null }));
   }
 
   private get halfDone(): boolean {
@@ -398,12 +398,20 @@ export class Game {
 
   // ------------------------------------------------------------------ the night
 
+  /** What she has on when she sets out. Whatever was being held on for her was for this once. */
+  private pinned(): string[] {
+    const m = this.meta, on = [...m.worn];
+    m.held = 0;
+    m.worn = on.slice(0, COAT);
+    return on;
+  }
+
   private setOut(first: boolean, pack?: Fabric): void {
     const m = this.meta, seed = first ? 20260 : Math.floor(this.rng('seed').next() * 2e9);
     store.del('run');
     const starts = m.worn.map((p) => PIN_DEFS.find((q) => q.id === p)?.start ?? {});
     const hp = 6 + starts.reduce((a, s) => a + (s.hp ?? 0), 0);
-    const n = new Night(this.app, m, { seed, night: m.nights + 1, needle: m.needle, thread: m.thread, pins: [...m.worn], looseThreads: m.looseThreads, hp, pack, first, hanging: first ? null : m.hanging, ...(m.done ? { letter: afterwards(seed) } : m.full > 0 ? { letter: m.words.length } : {}) });
+    const n = new Night(this.app, m, { seed, night: m.nights + 1, needle: m.needle, thread: m.thread, pins: this.pinned(), looseThreads: m.looseThreads, hp, pack, first, hanging: first ? null : m.hanging, ...(m.done ? { letter: afterwards(seed) } : m.full > 0 ? { letter: m.words.length } : {}) });
     const r = this.rng('pins');
     for (const s of starts) {
       n.run.buttons += s.buttons ?? 0;

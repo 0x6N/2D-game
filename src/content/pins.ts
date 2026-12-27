@@ -15,6 +15,15 @@ export interface PinDef {
   start?: { hp?: number; buttons?: number; notions?: number; slip?: boolean };
 }
 
+/** How many go through her coat. */
+export const COAT = 3;
+/** And what it costs to have one more of them held on by hand, for one night: the first, the second, the third. (By the time there is nothing left in the box worth a button, there is still tonight.) */
+export const HELD: { price: number; by: string }[] = [
+  { price: 400, by: 'He will hold it there himself, until morning.' },
+  { price: 1200, by: 'He knows a reel who would hold another. She does not come cheap.' },
+  { price: 3000, by: 'The cat would have to be asked.' },
+];
+
 export const PIN_DEFS: PinDef[] = [
   { id: 'pearl', name: 'Pearl-headed', cost: 30, head: 0xf3ead8, text: 'Set out with 25 buttons.', start: { buttons: 25 } },
   { id: 'glass', name: 'Glass-headed', cost: 60, head: 0x7fb0b8, text: 'Room for 1 more stuffing.', start: { hp: 1 } },
