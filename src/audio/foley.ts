@@ -5,6 +5,9 @@ import { materialOf, type World } from '../sim/world.ts';
 import type { Enemy } from '../sim/ents.ts';
 import { clamp, damp } from '../core/math.ts';
 
+/** What it sounds like when it lands. Anything not on the list lands like a dropped iron. */
+const STRIKES: Record<string, string> = { sweep: 'swipe', puff: 'puff', clap: 'land', steam: 'puff', chalk: 'chalk' };
+
 export class Foley {
   private heat = 0;
   private step = 0;
@@ -116,7 +119,7 @@ export class Foley {
       case 'shot': a.sfx(e.kind === 'pin' ? 'pins' : 'shot', { pan: this.pan(e.x), min: 0.09 }); break;
       case 'shotEnd': a.sfx('shot_end', { pan: this.pan(e.x), min: 0.05 }); break;
       case 'chalk': a.sfx('chalk', { pan: this.pan(e.x), min: 0.08 }); break;
-      case 'strike': a.sfx(e.kind === 'sweep' ? 'swipe' : 'slam', { pan: this.pan(e.x) }); break;
+      case 'strike': a.sfx(STRIKES[e.kind] ?? 'slam', { pan: this.pan(e.x) }); break;
       case 'slam': a.sfx('slam', { pan: this.pan(e.x), gain: clamp(e.power / 600, 0.25, 0.7) }); break;
       case 'blast':
         if (e.kind === 'breath') a.sfx('tear_open', { pan: this.pan(e.x), gain: 0.85, rate: 0.8 });

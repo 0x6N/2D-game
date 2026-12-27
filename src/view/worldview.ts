@@ -643,6 +643,7 @@ export class WorldView {
 
     // ---- materials
     const cv = r.camVec(), b = r.batch, rb = this.ribbons;
+    rb.cloth = this.floor;
     r.beginMaterials();
     let nb = 0;
     for (const bl of this.blooms) {

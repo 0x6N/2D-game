@@ -80,7 +80,7 @@ precision highp float;
 uniform vec4 u_cam; uniform vec4 u_box; out vec2 v_w;
 void main(){ vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)); v_w=mix(u_box.xy,u_box.zw,q); gl_Position=vec4(v_w*u_cam.xy+u_cam.zw,0.,1.); }`;
 const CHALK_FS = `
-precision highp float; in vec2 v_w; uniform vec4 u_a,u_b; uniform float u_kind,u_k,u_time,u_ink; uniform vec3 u_col;
+precision highp float; in vec2 v_w; uniform vec4 u_a,u_b; uniform float u_kind,u_k,u_time,u_ink; uniform vec3 u_col; uniform sampler2D u_on; uniform vec4 u_rect;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
@@ -97,6 +97,8 @@ void main(){
   float hatch=smoothstep(.62,.3,abs(fract((p.x+p.y)/11.)-.5)*2.);
   float a=(line*1.1+inside*fill*(.16+.24*hatch)+inside*.06)*grit;
   a*=smoothstep(0.,.12,u_k)*(1.+.8*smoothstep(.82,1.,u_k));
+  // Chalk is for cloth. Past the hem there is nothing to draw on.
+  if(u_rect.z>0.){ vec2 uv=(p-u_rect.xy)/u_rect.zw; a*=uv.x>0.&&uv.y>0.&&uv.x<1.&&uv.y<1.?smoothstep(.15,.7,textureLod(u_on,uv,1.).a):0.; }
   a=clamp(a,0.,1.);
   if(a<.004) discard;
   // White chalk glows a little on dark cloth; blue chalk on pale cloth covers instead.
@@ -117,6 +119,8 @@ export class Ribbons {
   private readonly buf: WebGLBuffer;
 
   private static readonly made = new WeakMap<GL, Ribbons>();
+  /** What the chalk is drawn on. */
+  cloth: { target: { tex: WebGLTexture[] }; x0: number; y0: number; w: number; h: number } | null = null;
   /** One set of programs and buffers for every scene there will ever be. Only one draws at a time. */
   static of(gl: GL): Ribbons {
     let r = Ribbons.made.get(gl);
@@ -227,6 +231,9 @@ export class Ribbons {
     } else box = [a[0] - a[2] - 6, a[1] - a[2] - 6, a[0] + a[2] + 6, a[1] + a[2] + 6];
     p.f('u_cam', ...cam).f('u_box', ...box).f('u_a', ...a).f('u_b', b[0], b[1], 0, 0).f('u_kind', kind).f('u_k', k).f('u_time', time).f('u_ink', ink ? 1 : 0);
     p.f('u_col', r8(color) / 255, g8(color) / 255, b8(color) / 255);
+    const on = this.cloth;
+    if (on) p.tex('u_on', 0, on.target.tex[0]!);
+    p.f('u_rect', on?.x0 ?? 0, on?.y0 ?? 0, on?.w ?? 0, on?.h ?? 0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.empty);

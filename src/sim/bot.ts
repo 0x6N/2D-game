@@ -3,7 +3,7 @@
 // doll standing, and picks one, through a filter of reaction time, aim error, greed and caution.
 // Used to balance the game from novice to expert, to fuzz it, and to run the attract mode.
 import { Rng } from '../core/rng.ts';
-import { TAU, clamp, dist, len, segDist2, segIntersect } from '../core/math.ts';
+import { TAU, angleDiff, clamp, dist, len, segDist2, segIntersect } from '../core/math.ts';
 import { DT, type Ent, type PlayerInput, noInput } from './types.ts';
 import { materialOf, type World } from './world.ts';
 import type { Tear } from './ents.ts';
@@ -86,7 +86,11 @@ export class Bot {
       if (!this.see(c)) continue;
       if (c.kind === 'line') {
         if (segDist2(x, y, c.x, c.y, c.x2, c.y2) < (c.w / 2 + 18) ** 2) d += 3;
-      } else if (dist(x, y, c.x, c.y) < c.r + 14) d += 3;
+      } else {
+        const q = dist(x, y, c.x, c.y);
+        // A slice of cake is not a cake.
+        if (q < c.r + 14 && (c.kind !== 'cone' || q < 16 || Math.abs(angleDiff(c.ang, Math.atan2(y - c.y, x - c.x))) < c.half + 14 / q)) d += 3;
+      }
     }
     const drifting = this.skill.notice !== undefined;
     for (const h of w.hazards) if (h.dmg > 0 && (!drifting || this.see(h)) && segDist2(x, y, h.x, h.y, h.x2, h.y2) < (h.r + 22) ** 2) d += 3;
