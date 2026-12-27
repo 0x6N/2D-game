@@ -737,27 +737,51 @@ export class WorldView {
     const both = head < 1e8 ? clamp((r.viewH - 70) / (py + 70 - head), 0.74, 1) : 1;
     // (A long square that was laid out standing up, and then somebody turned the telephone on its side.)
     const lying = a.h > r.viewH * 1.6 ? 0.76 : 1;
-    const zoomT = this.fit ? Math.min(1.08, r.viewW / (a.w + 90), r.viewH / (a.h + 210)) : lying * Math.min(both, this.calm ? (bn ? 0.84 : 0.94) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08));
-    this.cam.zoom = damp(this.cam.zoom, zoomT, 2.4, dt);
-    const vw = r.viewW / this.cam.zoom, vh = r.viewH / this.cam.zoom;
     const lead = this.calm ? 0 : 46;
+    let gx = px + Math.cos(p.aim) * lead, gy = py + Math.sin(p.aim) * lead * 0.8, holes = 0, hx = 0, hy = 0;
+    if (!bn && !this.fit) for (const t of w.tears) if (t.open && !t.dead) {
+      hx += t.x;
+      hy += t.y;
+      holes++;
+    }
+    // So do holes in the floor: one leans toward them a little.
+    if (holes) {
+      gx = lerp(gx, hx / holes, 0.24);
+      gy = lerp(gy, hy / holes, 0.24);
+    }
+    /** How far there is to go, at such a distance. The foot of the glass may be under somebody's thumbs: then the cloth keeps clear of it, as far as there is room to. */
+    const edge = bn ? 190 : 70, side = (x: number, z: number): number => {
+      const m = Math.max(0, a.w / 2 + 70 - r.viewW / z / 2);
+      return clamp(x, -m, m);
+    }, lift = (y: number, z: number): number => {
+      const vh = r.viewH / z, up = vh / 2 - a.h / 2 - edge, down = a.h / 2 + Math.max(edge, 70 + (this.below * r.viewH) / window.innerHeight / z) - vh / 2;
+      return up > down ? (up + down) / 2 : clamp(y, up, down);
+    };
+    let zoomT = this.fit ? Math.min(1.08, r.viewW / (a.w + 90), r.viewH / (a.h + 210)) : lying * Math.min(both, this.calm ? (bn ? 0.84 : clamp(r.viewW / (a.w + 20), 0.78, 0.94)) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08));
+    // Nobody can plan what they cannot see: a step back for as long as one of them is out of the picture, and no further than that helps.
+    if (holes && !this.calm) {
+      const least = Math.min(zoomT, r.viewW > r.viewH ? 0.78 : 0.9);
+      for (let z = zoomT; ; z -= 0.03) {
+        const cx = side(gx, z), cy = lift(gy, z), hw = r.viewW / z / 2 - 30, hh = r.viewH / z / 2 - 34;
+        zoomT = Math.max(least, z);
+        if (z <= least || w.tears.every((t) => !t.open || t.dead || (Math.abs(t.x - cx) < hw && Math.abs(t.y - cy) < hh))) break;
+      }
+    }
+    this.cam.zoom = damp(this.cam.zoom, zoomT, 2.4, dt);
+    const zoom = this.cam.zoom, vh = r.viewH / zoom;
     // Its face, clear of its own name, and her feet: as much of both as will go in.
-    const top = head - 70 / this.cam.zoom + vh / 2, foot = py + 70 - vh / 2;
-    let tx = px + Math.cos(p.aim) * lead, ty = py + Math.sin(p.aim) * lead * 0.8;
+    const top = head - 70 / zoom + vh / 2, foot = py + 70 - vh / 2;
+    let tx = gx, ty = gy;
     if (bn) {
       tx = lerp(tx, bx, 0.36);
       ty = lerp(ty, by - 30, 0.36);
       if (head < 1e8) ty = foot < top ? clamp(ty, foot, top) : Math.max(foot, Math.min(ty, top));
     }
-    const mx = Math.max(0, a.w / 2 + 70 - vw / 2);
-    // How far up and down there is to go. The foot of the glass may be under somebody's thumbs: then the cloth keeps clear of it, as far as there is room to.
-    const edge = bn ? 190 : 70, up = vh / 2 - a.h / 2 - edge, down = a.h / 2 + Math.max(edge, 70 + (this.below * r.viewH) / window.innerHeight / this.cam.zoom) - vh / 2;
-    const lift = (y: number): number => (up > down ? (up + down) / 2 : clamp(y, up, down));
-    tx = clamp(tx, -mx, mx);
-    ty = lift(ty);
+    tx = side(tx, zoom);
+    ty = lift(ty, zoom);
     if (this.gaze) {
-      tx = lerp(tx, clamp(this.gaze.x, -mx, mx), this.gaze.k);
-      ty = lerp(ty, lift(this.gaze.y), this.gaze.k);
+      tx = lerp(tx, side(this.gaze.x, zoom), this.gaze.k);
+      ty = lerp(ty, lift(this.gaze.y, zoom), this.gaze.k);
     }
     if (this.fit) {
       tx = 0;
