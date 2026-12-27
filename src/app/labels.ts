@@ -71,13 +71,22 @@ export class Labels {
     let cost = side * 0.04 + (y + H > window.innerHeight * 0.8 ? 0.9 : 0) + under(w.player.x, w.player.y - 12, 34 * z, 42 * z) * 8 + under(ent.x, ent.y - 6, r + 4, r + 8) * 5;
     for (const e of w.enemies) if (e !== ent && !e.dead && !e.hidden) cost += under(e.x, e.y, e.r * z, e.r * z) * 0.7;
     for (const t of w.tears) if (t.open && !t.dead) cost += under(t.x, t.y, t.len * 0.4 * z, 22 * z) * 1.4;
+    // Nor on top of what the coach is saying, which is usually about the very same thing.
+    const q0 = this.said;
+    if (q0 && Math.abs(q0.x - x) < W + q0.w && Math.abs(q0.y - y) < H + q0.h) cost += 3;
     // Whatever tonight's rule is about has to be seen, numbers and all; other people's furniture less so.
     for (const q of w.props) if (q !== ent && !q.dead) cost += under(q.x, q.y, (q.r + (q.def.lead ? 14 : 0)) * z, (q.r + (q.def.lead ? 14 : 0)) * z) * (q.def.lead ? 1.2 : 0.22);
     return { x, y, cost };
   }
 
+  /** Where the coach's line is at the moment, if there is one: its middle, and how far it goes to either side. */
+  private said: { x: number; y: number; w: number; h: number } | null = null;
   update(w: World, dt: number): void {
     const c = this.on;
+    if (c) {
+      const e = document.querySelector('.coach'), b = e?.childNodes.length ? e.getBoundingClientRect() : null;
+      this.said = b && b.width ? { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width / 2 + 6, h: b.height / 2 + 4 } : null;
+    }
     if (c) {
       c.t += dt;
       const gone = c.ent.dead || c.ent.strung > 0 || w.cleared || w.player.state === 'dead';
