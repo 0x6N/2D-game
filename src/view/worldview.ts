@@ -13,11 +13,11 @@ import { TAU, clamp, clamp01, damp, dist, lerp, smoothstep } from '../core/math.
 import { type Rgb, mix } from '../core/color.ts';
 import { Rng, hash1, noise1 } from '../core/rng.ts';
 import { Particles } from './particles.ts';
-import { Numbers, drawText } from './numbers.ts';
+import { Numbers, drawText, textWidth } from './numbers.ts';
 import { Rig, drawDoll, type DollPose } from './rigs.ts';
 import { CREATURE_ART, HAZARD_ART, PROP_ART, SHOT_ART } from '../art/creatures/index.ts';
 import { type FloorPalette, quiltFloor } from '../art/floors.ts';
-import { PATTERNS } from '../sim/patterns.ts';
+import { PATTERNS, type PatternId } from '../sim/patterns.ts';
 
 export const RED: Rgb = 0xd2332e;
 const HOT: Rgb = 0xff8a5c;
@@ -64,7 +64,6 @@ export class WorldView {
   private tallyShown = 0;
   private tallyPunch = 0;
   private yanks: { c: Cinch; t: number }[] = [];
-  private toastY = 0;
   private cam = { x: 0, y: 0, zoom: 1 };
   shakeScale = 1;
   /** Locks the camera (title, story scenes). */
@@ -185,9 +184,11 @@ export class WorldView {
         const ci = this.w.cinches.find((q) => q.id === e.id);
         if (ci) this.yanks.push({ c: ci, t: 0 });
         c.pinch(e.ax, e.ay, 170 + e.n * 24, 420 + e.n * 90);
-        // Announce the hand.
-        const px = clamp(e.ax, this.cam.x - 380, this.cam.x + 380), py = clamp(e.ay - 112, this.cam.y - 220, this.cam.y + 220);
-        this.toastY = 0;
+        // Announce the hand: above the knot if there is room under the top of the frame, below it if not.
+        const vw = this.r.viewW / this.cam.zoom / 2, vh = this.r.viewH / this.cam.zoom / 2, n = e.patterns.length;
+        const px = clamp(e.ax, this.cam.x - vw + 150, this.cam.x + vw - 150);
+        let py = Math.min(e.ay - 112, this.cam.y + vh - 90);
+        if (py - (n - 1) * 27 < this.cam.y - vh + 70) py = Math.max(e.ay + 84, this.cam.y - vh + 70) + (n - 1) * 27;
         e.patterns.forEach((p, i) => {
           this.toasts.push({ id: p.id, mult: p.mult, x: px, y: py - i * 27, t: -i * 0.075, life: 1.25 });
         });
@@ -394,7 +395,7 @@ export class WorldView {
     }
   }
 
-  private toasts: { id: string; mult: number; x: number; y: number; t: number; life: number }[] = [];
+  private toasts: { id: PatternId; mult: number; x: number; y: number; t: number; life: number }[] = [];
 
   // ------------------------------------------------------------------ frame
 
@@ -921,12 +922,12 @@ export class WorldView {
       if (q.t < 0) continue;
       const u = q.t / q.life, a = u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1;
       const k = clamp01(q.t / 0.1), s = (0.6 + 0.4 * k) * (1 + 0.4 * Math.max(0, 1 - q.t / 0.14));
-      const nm = `w/${q.id}`;
       const m = `×${(1 + q.mult).toFixed(1).replace(/\.0$/, '')}`;
-      b.draw(nm, q.x - 26, q.y - q.t * 16, { sx: s * 0.92, a, glow: 0.3 });
-      drawText(b, m, q.x + 74 * s, q.y - q.t * 16, 0.46 * s, 0xffc46a, a, 0, 0.4);
+      const ws = s * 0.92, ms = 0.5 * s, ww = textWidth(PATTERNS[q.id].name, (ws * 27) / 40), mw = textWidth(m, ms), gap = 9 * s;
+      const x0 = q.x - (ww + gap + mw) / 2, y = q.y - q.t * 16;
+      b.draw(`w/${q.id}`, x0 + ww / 2, y, { sx: ws, a, glow: 0.3 });
+      drawText(b, m, x0 + ww + gap + mw / 2, y, ms, 0xffc46a, a, 0, 0.4);
     }
     this.toasts = this.toasts.filter((q) => q.t < q.life);
-    void PATTERNS;
   }
 }

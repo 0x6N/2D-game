@@ -104,7 +104,7 @@ export class RoomScene implements Scene {
       let n = 0;
       while (this.acc >= DT && n++ < 12) {
         this.acc -= DT;
-        w.step(this.inp);
+        w.step(app.autopilot ? app.autopilot(w) : this.inp);
         this.inp.lunge = this.inp.pull = this.inp.notion = false;
         if (!w.cleared) this.time += DT;
       }

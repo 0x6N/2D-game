@@ -53,11 +53,11 @@ export const makeWorld = (o: FilmOpts): World => {
     const def = PATCHES.get(id!);
     if (def) hooks.push(def.make({ matched: m !== undefined, lv: 1, mem: {}, night: { buttons: 50, mended: o.d, clock: 200, count: () => 3, hp: 6 } }));
   }
-  w.hooks = hooks;
+  w.hooks = [...w.hooks, ...hooks];
   w.applyStats();
   w.player.charges = w.stats.pins;
   if (o.hp > 0) w.player.hp = o.hp;
-  for (const h of hooks) h.roomStart?.(w);
+  for (const h of w.hooks) h.roomStart?.(w);
   return w;
 };
 

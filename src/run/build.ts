@@ -35,7 +35,8 @@ export const activePatches = (run: RunState, patches: Map<string, PatchDef>): Ac
 };
 
 export const equip = (w: World, active: readonly ActivePatch[], extra: readonly Hooks[] = []): void => {
-  w.hooks = [...extra];
+  // Whatever the room itself does (tide, spotlight, a rule) was hooked in when it was built: keep it.
+  w.hooks = [...w.hooks, ...extra];
   for (const a of active) {
     w.hooks.push(a.hooks);
     if (a.nine) w.hooks.push(a.hooks);

@@ -184,8 +184,6 @@ export class Night {
       onDeath: (r: RoomResult) => {
         this.bank(r);
         this.run.over = 'fell';
-        const th2 = w.thread;
-        void th2;
         this.save();
         this.onOver(this.run, this.by);
       },
@@ -205,7 +203,6 @@ export class Night {
       if (rule.tick) w.hooks.push({ tick: rule.tick });
     }
     this.prepare(w);
-    if (rule?.tick) w.hooks.push({ tick: rule.tick });
     this.app.audio.play(biome.music);
     this.app.go(() => new RoomScene(this.app, w, {
       ...this.common(w), palette: biome.floor, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory),

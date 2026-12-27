@@ -8,6 +8,8 @@ import { type Settings, defaultSettings, loadJson, saveJson } from './settings.t
 import type { RunState } from '../run/types.ts';
 import { damp } from '../core/math.ts';
 import { Audio } from '../audio/audio.ts';
+import type { World } from '../sim/world.ts';
+import type { PlayerInput } from '../sim/types.ts';
 
 export interface Scene {
   update(dt: number): void;
@@ -34,6 +36,8 @@ export class App {
   /** Test hook: when set, the loop is driven from outside. */
   manual = false;
   dpr = 1;
+  /** When set, a bot plays every fight (testing, attract mode). */
+  autopilot: ((w: World) => PlayerInput) | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly host: HTMLElement) {
     this.settings = loadJson('settings', defaultSettings);
