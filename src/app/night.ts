@@ -305,6 +305,8 @@ export class Night {
 
   /** Figures this player has sewn at least once: the only ones a tear may ask for. */
   private known(): ShapeId[] {
+    // (The post asks everybody for the same things.)
+    if (this.run.mode === 'daily') return ['running', 'cross', 'zigzag', 'snowflake'];
     const k = SHAPE_IDS.filter((s) => this.meta.patterns[s] || this.run.stats.patterns[s]);
     return k.length ? k : ['running'];
   }
