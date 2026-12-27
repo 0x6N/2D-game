@@ -332,6 +332,8 @@ export class MapScene implements Scene {
       if (!p) return;
       this.view.hover = p;
       this.show(p);
+      // (Somebody who is choosing has read it.)
+      if (!this.sayings.length) this.stayT = Math.min(this.stayT, 0.5);
       this.app.ui.onSound('ui.move');
       return;
     }

@@ -225,3 +225,5 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 /* ...and what comes up in the corner comes up at the top, where there is no card under it; and what is said keeps off the thumb. */
 @media (max-aspect-ratio:1/1){.toast{bottom:auto;top:calc(190*var(--u) + env(safe-area-inset-top))}}
 .coach:empty{background:none;padding:0}
+/* (Down here because it has to come after what it changes.) The morning, held upright: the quilt on top and everything there is to say about it underneath. */
+@media (max-aspect-ratio:1/1){.panel.morning{flex-direction:column;align-items:center;gap:calc(14*var(--u));max-height:94vh} .morning .pic{margin:0} .morning .pic canvas{height:38vh} .morning .col{width:100%;flex:0 1 auto;display:flex;flex-direction:column} .panel.morning .body{flex:0 1 auto}}

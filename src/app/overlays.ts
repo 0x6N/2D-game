@@ -431,14 +431,19 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
       b.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY) && !c.disabled && document.activeElement !== b) b.focus({ preventScroll: true }); });
       if (i === o.at && !c.disabled) first = b;
       rows.push(b);
-      return out && i === n && n > 3 ? null : b;
-    })), ...(out && n > 3 ? [h('div', { class: 'foot' }, rows[n]!)] : []));
+      return b;
+    })));
   if (o.aside) panel.classList.add('aside');
   const layer = h('div', { class: o.aside ? 'layer on beside' : 'layer veil on center' }, panel), close = app.ui.push(layer, leave, o.at === null ? layer : first, 520);
+  // A list that has to be scrolled keeps its way out in sight underneath. (Measured, and not counted: it depends on how large it is written.)
+  const list = panel.querySelector('.opts')!;
+  if (out && list.scrollHeight > list.clientHeight + 4) panel.append(h('div', { class: 'foot' }, rows[n]!));
   if (o.spots) {
     let was = -1;
     const hit = (e: MouseEvent): number => (e.target !== layer || layer.classList.contains('fresh') ? -1 : o.spots!().find((s) => Math.abs(e.clientX - s.x) < s.w && Math.abs(e.clientY - s.y) < s.h)?.i ?? -1);
     layer.addEventListener('pointermove', (e) => {
+      // (Fingers wobble. That is not pointing.)
+      if (e.pointerType === 'touch') return;
       const i = hit(e);
       if (i === was) return;
       was = i;
@@ -453,7 +458,7 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
       if (i === was) return rows[i]!.click();
       was = i;
       if (!o.options[i]!.disabled) rows[i]!.focus({ preventScroll: true });
-      rows[i]!.scrollIntoView({ block: 'nearest' });
+      rows[i]!.scrollIntoView({ block: 'center' });
     });
   }
   // Back from trying something on: the list is where it was left.
