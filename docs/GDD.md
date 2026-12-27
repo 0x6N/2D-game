@@ -181,6 +181,17 @@ or rather: someone, at last, picks one up and dials.
   about something and will not say what.
 * **Wick**, a moth. Turns up after the first full night, wrongly accused, hopelessly in love with the lamp.
 
+### What keeps, and what buttons are for
+
+* **The ragbag.** A new box can only deal the plain patches and a couple of fine ones. Two or three more join every morning (`src/run/ragbag.ts`).
+* **Needles, threads, pins on loan.** The first is affordable after the first night, the last after about ten good ones.
+* **Over the coat** (`src/content/coats.ts`): seventeen things to wear, cut from customers' off-cuts, for looks only. Every one is cut to leave the heart showing, and she goes back to
+  just the coat for the last square, the mornings and the ending. This is where buttons go once everything useful is bought.
+* **Loose threads** (`src/run/loose.ts`): ten named twists, each with all the ones before it, one more for every quilt finished with all you have. Measured with the `veteran` bot:
+  three hanging, nearly every night still finished; six, about two in three; ten, about one in six. Each makes buttons worth 8% more.
+* **Badges**, the pattern book, the Fray's record, every quilt you ever made (open one: it remembers what was on each square), Dame Agnes's trials, a shared quilt every day that can be
+  copied out as a little grid of coloured squares, and a night that never gets light.
+
 ### Voice
 
 Short lines. Dry. Kind. Concrete nouns. British-ish cadence without pastiche. A joke is allowed to be the saddest line in the
