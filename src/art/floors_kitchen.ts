@@ -174,6 +174,6 @@ export const KITCHEN_FLOOR: FloorPalette = {
 
 /** One cold window, and whatever you can keep alight. */
 export const KITCHEN_MOOD: Mood = {
-  ambient: 0x86a2b6, ambientK: 0.55, key: 0xe4ebf6, keyK: 0.72, keyDir: [-0.66, -0.5, 0.56],
+  ambient: 0x86a2b6, ambientK: 0.66, key: 0xe4ebf6, keyK: 0.74, keyDir: [-0.66, -0.5, 0.56],
   void0: 0x070c1a, void1: 0x152238, lift: [0, 0.002, 0.012], gain: [1.01, 1, 1.02], sat: 1.06, contrast: 1.06, vignette: 0.42, bloom: 0.38,
 };

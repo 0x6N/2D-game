@@ -735,7 +735,7 @@ if (cmd === 'write' || cmd === 'check') {
     const wa = new Set([...a.entries()].filter(([, f]) => f.sc.mark >= n - 1e-6).map(([k]) => k)), wb = new Set([...b.entries()].filter(([, f]) => f.sc.mark >= n - 1e-6).map(([k]) => k)), both = [...wa].filter((k) => wb.has(k)).length;
     // Two independent looks at the same crowd: how many are there really?
     const ways = both ? Math.round((wa.size * wb.size) / both) : wins.length;
-    const round = best ? best.f.seq.map((c) => ({ x0: Math.round(c.x0), y0: Math.round(c.y0), ang: (Math.round((c.ang * 1800) / Math.PI) * Math.PI) / 1800, reach: LUNGE })) : [];
+    const round = best ? best.f.seq.map((c) => ({ x0: Math.round(c.x0), y0: Math.round(c.y0), ang: (Math.round((Math.atan2(Math.sin(c.ang), Math.cos(c.ang)) * 1800) / Math.PI) * Math.PI) / 1800, reach: LUNGE })) : [];
     const real = best ? replay(withNumber(p, n), round) : null;
     const fewer = p.strokes > 1 ? [...solve(s, 'c', effort * 0.8, p.strokes - 1).values()].filter((f) => f.sc.mark >= n - 1e-6).length : 0;
     const musts = (['shape', 'set'] as const).map((k) => { const v = new Set(wins.map((f) => f.sc[k])); return v.size === 1 ? [...v][0]! : ''; }).filter(Boolean), figs = [...new Set(wins.map((f) => f.sc.shape || 'plain'))];

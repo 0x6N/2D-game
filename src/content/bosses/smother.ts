@@ -1294,7 +1294,15 @@ export const smother: EnemyDef = {
     const s = STATE.get(w);
     if (!s) return;
     const floor = Math.ceil(e.maxHp * TURNS[s.ph]);
-    if (s.ph < 2 && e.hp <= floor) {
+    if (s.ph === 2) {
+      // The last of her does not come apart. It stops.
+      if (e.hp <= 0) {
+        e.hp = 1;
+        s.over = true;
+      }
+      return;
+    }
+    if (e.hp <= floor) {
       e.hp = floor;
       if (s.shed < 0 && s.hug < 0 && !s.bundle && !s.turning) {
         s.turning = true;
@@ -1409,7 +1417,7 @@ export const SMOTHER: BossDef = {
     } });
     say(w, 0);
     let ph = 0;
-    while (!e.dead) {
+    while (!s.over) {
       w.boss!.hp = e.hp;
       if (s.ph > ph) {
         ph = s.ph;
@@ -1420,18 +1428,29 @@ export const SMOTHER: BossDef = {
       yield;
     }
     w.boss!.hp = 0;
-    if (s.hug >= 0 || w.player.state === 'held') w.player.state = 'free';
+    if (w.player.state === 'held') w.player.state = 'free';
+    if (s.hold) s.hold.ring.t = s.hold.ring.dur;
     s.hold = null;
     s.hug = -1;
-    s.over = true;
+    s.bundle = null;
     for (const a of s.air) a.p.dead = true;
     s.air = [];
     s.wool = [];
+    s.sewn = [];
     if (s.tail) s.tail.dead = true;
+    w.emit({ e: 'die', ent: e, x: e.x, y: e.y, vx: 0, vy: 0, src: 'cinch', sewn: false });
+    w.dropButtons(e.x, e.y, e.def.loot * 0.5);
+    for (const h of w.hooks) h.kill?.(w, { enemy: e, src: 'cinch', sewn: false });
+    // Still in the room, so that nobody looks away from it.
+    e.brain = null;
+    e.hidden = true;
+    e.invuln = 1e9;
+    stop(e);
+    e.kx = e.ky = 0;
     // Nobody has the heart to go on with it.
     w.chalks = [];
     w.player.iframes = Math.max(w.player.iframes, 6);
-    for (const q of w.enemies) if (q !== e) {
+    for (const q of w.enemies) if (q !== e && !q.dead) {
       q.brain = null;
       stop(q);
       q.setAnim(q.def.id === 'coat' || q.def.id === 'greatcoat' ? 'flat' : 'idle');

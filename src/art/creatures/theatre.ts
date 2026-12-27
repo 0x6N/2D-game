@@ -28,11 +28,11 @@ const pop = (t: number, d: number): number => {
   return 1 + 2.7 * k * k * k + 1.7 * k * k;
 };
 /** Draws `name` along a line every `step` units. */
-const along = (g: Rig, name: string, ax: number, ay: number, bx: number, by: number, step: number, f?: (u: number, i: number) => [dx: number, dy: number, rot: number, a: number]): void => {
+const along = (g: Rig, name: string, ax: number, ay: number, bx: number, by: number, step: number, f?: (u: number, i: number) => [dx: number, dy: number, rot: number, a: number], glow = 0): void => {
   const L = dist(ax, ay, bx, by), n = Math.max(1, Math.round(L / step)), a = Math.atan2(by - ay, bx - ax);
   for (let i = 0; i < n; i++) {
     const u = (i + 0.5) / n, o = f?.(u, i);
-    g.part(name, lerp(ax, bx, u) + (o?.[0] ?? 0), lerp(ay, by, u) + (o?.[1] ?? 0), a + (o?.[2] ?? 0), L / n / step, 1, o && o[3] < 1 ? { a: o[3] } : undefined);
+    g.part(name, lerp(ax, bx, u) + (o?.[0] ?? 0), lerp(ay, by, u) + (o?.[1] ?? 0), a + (o?.[2] ?? 0), L / n / step, 1, glow || (o && o[3] < 1) ? { a: o ? o[3] : 1, glow } : undefined);
   }
 };
 
@@ -1108,7 +1108,7 @@ const hazards: HazardArt[] = [
   },
   {
     kind: 'th-mimic',
-    recipes: { 'mimic/stitch': (e) => void e.line(-6.4, 0, 6.4, 0, P.ice, { w: 3.1, shadow: 0.7, gloss: 0.7 }), 'mimic/pin': (e) => void e.line(-4, 0, 4, 0, 0x8fa4c4, { w: 3.6, shadow: 0.7 }) },
+    recipes: { 'mimic/stitch': (e) => void e.line(-6.2, 0, 6.2, 0, P.ice, { w: 3.7, shadow: 0.8, gloss: 0.7 }), 'mimic/pin': (e) => void e.line(-4, 0, 4, 0, 0x8fa4c4, { w: 3.6, shadow: 0.7 }) },
     draw: (g, h, t) => {
       const L = dist(h.x, h.y, h.x2, h.y2);
       if (L < 6) return;
@@ -1117,7 +1117,7 @@ const hazards: HazardArt[] = [
       along(g, 'mimic/stitch', 0, -5, h.x2 - h.x, h.y2 - h.y - 5, 13.4, (u, i) => {
         const s = Math.sin(u * Math.PI), o = s * (Math.sin(t * 52) * vib + Math.sin(t * 1.9 + h.id) * 1.6) + gone * 26 * Math.sin(u * 11 + h.id) * s, q = hash1(i + h.id * 31) - 0.5;
         return [nx * o, ny * o + gone * 10 * hash1(i * 3), gone * q * 3.4, (1 - gone) * late];
-      });
+      }, 0.32 * (1 - gone));
       for (const [x, y] of [[0, 0], [h.x2 - h.x, h.y2 - h.y]] as const) g.part('mimic/pin', x, y - 5, Math.atan2(h.y2 - h.y, h.x2 - h.x), 1, 1, { a: (1 - gone) * late });
     },
   },

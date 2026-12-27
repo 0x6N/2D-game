@@ -2,8 +2,9 @@
 // A plain string is spoken by the owner of the conversation. Read docs/WRITING.md before touching a line.
 //
 // Weights are strict priorities (see nextConvo in run/meta.ts): 9 the first meeting; 8 the evening after a story turn; 7 and a bit the
-// personal arcs and the epilogue, which may be heard on top of the evening's ordinary conversation; 5 and up last night, the rarer event a
-// tenth or two higher, and the few setups nobody should miss; below that drill, trade and gossip, in the order they are best heard; 3 at random.
+// personal arcs and the epilogue, which may be heard on top of the evening's ordinary conversation; 5.5 last night and the few set-ups nobody
+// should miss, at random among themselves, with the rarer event a tenth or two higher; below that drill, trade and gossip, in the order they
+// are best heard; 3 at random. Drill has a last night as well as a first one: nobody asks what the numbers are for in the fourth week.
 //
 // Running threads, so nobody breaks one by accident:
 //  - Pomfret, the pin round the back:  nobody > offer > duck > shifts > coat > twin ... poppedout. Nappy pins come in twos. The other one
@@ -12,6 +13,7 @@
 //  - Agnes, two years down the sofa:   posted > sixpence > (pencil) > tooth > exchange > toffee > foyer ... bingo > ninety.
 //  - Agnes, posted:                    posted ... salute. The only time she says Pocket's name.
 //  - Agnes, one dent:                  first > (horse) ... thef.
+//  - The hatpin:                       hatpin, wasp, in either order. She left with somebody.
 //  - Who mends Pocket:                 reformed, lean: Pocket says it wears off. After the first full night she knows better; saucer > bare.
 //  - The heart patch:                  room, heart. "It's sewn shut. I don't like to pry." Everybody should have heard it before the end.
 //  - The strawberry:                   strawberry ... leaning > well.
@@ -31,8 +33,8 @@ const narr = (text: string): Line => ['narr', text];
 
 /** Best single pull of a night: one the neighbours heard, and one Inch could not improve on. Tune with the game. */
 const BIG = 1200, HUGE = 4000;
-/** A boss is several creatures, and whichever was nearest gets the blame. */
-const SMOTHER = ['smother', 'mitten', 'scarfend', 'coat', 'greatcoat', 'hanger', 'tot'], PUPPETEER = ['puppeteer', 'pup-tenor', 'pup-horse', 'pup-girl', 'pup-finger'], SHEARS = ['shears', 'blade', 'offcut'];
+/** For `by`: a boss is several creatures, and whichever was nearest gets the blame. hub_b and hub_c use these too. */
+export const SMOTHER = ['smother', 'mitten', 'scarfend', 'coat', 'greatcoat', 'hanger', 'tot'], PUPPETEER = ['puppeteer', 'pup-tenor', 'pup-horse', 'pup-finger'], SHEARS = ['shears', 'blade', 'offcut'];
 
 const POMFRET: Convo[] = [
   // ------------------------------------------------------------------ the first evening
@@ -906,8 +908,8 @@ const AGNES: Convo[] = [
       "All the way up.",
       pocket("All the way up."),
       "Good.",
-      pocket("Is that all you're going to say?"),
-      "I said *good*. I'd expected it to last you the week.",
+      narr("Pocket waits."),
+      "What? I've *said* it.",
     ],
   },
   {

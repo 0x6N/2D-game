@@ -1148,7 +1148,7 @@ const drawLamp = (g: Rig, p: Prop, t: number, w: World): void => {
   const pane = g.b.atlas.get('box/pane');
   for (let i = 0; i < 4; i++) {
     const u = (i & 1) * 132, v = (i >> 1) * 116, x = -430 + u - v * 0.5, y = 30 + v + u * 0.16;
-    g.b.put(pane, g.x + X(x), g.y + Y(y), 2.95, 0.47, -1.25, 2.5, { r: 0.62, g: 0.76, b: 0.82, a: 0.27 + wave(t, 0.31) * 0.015 }, 1, 2.6);
+    g.b.put(pane, g.x + X(x), g.y + Y(y), 2.95, 0.47, -1.25, 2.5, { r: 0.62, g: 0.76, b: 0.82, a: 0.17 + wave(t, 0.31) * 0.012 }, 1, 3);
   }
   const high = smoothstep(-238, -284, w.player.y);
   g.b.shadow('blob', g.x + X(-150), g.y + Y(-300), { sx: 29, sy: 1.5 }, 0.34, 1.2);

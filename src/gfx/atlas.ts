@@ -98,6 +98,10 @@ export class Atlas {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.viewport(x, y, w, h);
     gl.enable(gl.SCISSOR_TEST);
+    // The space may have been used before a reset: clear it, margins and all, since blurred shadows read past the edge.
+    gl.scissor(at.x, at.y, w + PAD * 2, h + PAD * 2);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
     gl.scissor(x, y, w, h);
     this.sr.draw(e, { x0: b.x0, y0: b.y0, x1: b.x0 + w / k, y1: b.y0 + h / k, ppu: k });
     gl.disable(gl.SCISSOR_TEST);

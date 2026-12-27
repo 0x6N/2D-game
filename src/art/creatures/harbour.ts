@@ -241,7 +241,7 @@ const gullArt: NonNullable<ArtPack['creatures']>[number] = {
       return;
     }
     // In the air.
-    const hover = a === 'eye', dive = a === 'swoop', flap = a === 'flap';
+    const hover = a === 'eye' || (a === 'drop' && k < 0.28), dive = a === 'swoop', flap = a === 'flap';
     const y = -15 - H + wag(t + id, 2.4, dive ? 0 : 3);
     if (dive) {
       g.rot += lean * g.flip;
@@ -1244,6 +1244,36 @@ const hazards: NonNullable<ArtPack['hazards']> = [
   {
     kind: 'bounce', recipes: {},
     draw: () => undefined,
+  },
+  {
+    // Bird's-eye view, as it were.
+    kind: 'opinion',
+    recipes: {
+      'gull/drip': (e) => {
+        e.satin(S.blob(S.pts(0, -9, 3.4, -2, 4.6, 3.4, 0, 7, -4.6, 3.4, -3.4, -2), 5), (_x, y, r) => mix(0xf4f8fa, 0xb7cbd8, clamp01((y + 8) / 16) + (r - 0.5) * 0.3), 1.4, { w: 1.5, gloss: 0.8 });
+      },
+      'gull/splat': (e) => {
+        const p: number[] = [], n = 13;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU;
+          p.push(Math.cos(a) * 13, Math.sin(a) * 10.4);
+          const b = a + TAU / n / 2, r = 17 + hash1(i * 11) * 13;
+          p.push(Math.cos(b) * r, Math.sin(b) * r * 0.8);
+        }
+        e.fabric(S.blob(p, 3), { color: 0xe6edf0, weave: Weave.Felt, puff: 4, lift: 0.9, shadow: 0.6 });
+        e.paint(S.ellipse(1, -1, 8, 6), (_x, _y, r) => mix(0xb9c3c9, 0x6f7a86, r), (x, y) => Math.atan2(y, x) + 1.3, { w: 1.4, len: 5 });
+        for (let i = 0; i < 5; i++) e.knot(Math.cos(i * 2.2) * 30, Math.sin(i * 2.2) * 23, 1.6, 0xe6edf0);
+      },
+    },
+    draw: (g, h) => {
+      const fall = h.data > 0 ? clamp01((h.t - h.data * 0.42) / (h.data * 0.58)) : 1;
+      if (fall < 1) {
+        if (fall > 0) g.part('gull/drip', 0, -150 * (1 - fall * fall), 0, 0.9, 0.9 + fall * 0.5, { glow: 0.4 });
+        return;
+      }
+      const k = clamp01((h.t - 0.64) * 9), left = h.dur - h.t;
+      g.part('gull/splat', 0, 0, h.id * 1.7, spring(k, 2.4) * 0.95, spring(k, 2.4) * 0.9, { a: clamp01(left / 1.4) * 0.92 });
+    },
   },
   {
     kind: 'crate-bits',

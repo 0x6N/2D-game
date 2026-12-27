@@ -96,7 +96,7 @@ const join = (w: World, e: Enemy): Sentence | null => {
   let best: Sentence | null = null, bd = 460;
   for (const s of all) {
     const d = dist(e.x, e.y, s.x, s.y);
-    if (s.st === 'form' && s.words.length < 5 && d < bd) {
+    if (s.st === 'form' && s.words.length < 4 && d < bd) {
       bd = d;
       best = s;
     }

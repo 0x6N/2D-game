@@ -8,14 +8,16 @@
 // Running threads, so nobody breaks one by accident:
 //  - Mr. Unwin never tells a lie. Before the first full night everything he says is true, and most of it is a confession.
 //  - The sorry he leaves with her:    first ... used. ("That one did.")
+//  - What he knows about unpicking:   letout, stitch, eel, amount. Every one of them is a slip.
 //  - Something in the diary:          diary > tie. She said she would run whoever it was through the middle.
 //  - The heap he stands in front of:  heap > least. It is drawn beside him (art/box.ts): this morning's snips, some of them red.
 //  - The little red ball:             ball > linnet. It is there to protect the cloth from him. For LINNET Nell used him that side up.
 //  - The needle packet:               confession > packet > fourwords. Two sides, one side, four words.
 //  - What her hands do:               linnet, round, doorstep, finger. "I'd just been put down" (table) comes back in tea.
 //  - Who mends Pocket:                tea > plums, careful. She has been awake for it once (story.ts). He has been awake for all of them.
-//  - Not going easy:                  favour > (easy) ... welcome. The one time anybody thanks a seam ripper.
-//  - Letting people out:              letout ... guesses, and the waistband bark. The mornings: mornings, sunrise > near ... toast.
+//  - Not going easy:                  favour > (easy) ... welcome. The one time anybody thanks a seam ripper. Nobody can lose the last fight, so
+//                                     'easy' is for somebody who walked out of it.
+//  - Letting people out:              letout ... guesses, and the waistband bark. The mornings: mornings, amount, sunrise > near ... toast.
 //  - Wick only eats what nobody's wearing: scarf > (march) ... worn, holes. He is ashamed of his mother until 'sleeve'.
 //  - Grown moths have no mouths:      sleeve > mouth. The one you can see on him is a marking.
 //  - Wick and the lamp:               lamp > touched, nell ... allnight, friends. She is never 'the lamp' to him, she is Lamp.
@@ -29,6 +31,7 @@
 // ninety-one is inch.vote. wick.mouth answers inch.apology, unwin.goodmorning answers inch.morning2, unwin.queue is waiting for reel.allright,
 // and unwin.blunt went to see pomfret.strawberry. unwin.loose is where he offers the loose threads (looseThreads in app/neighbours.ts).
 import type { Convo, Line } from './types.ts';
+import { PUPPETEER, SMOTHER } from './hub_a.ts';
 
 const pocket = (text: string): Line => ['pocket', text];
 const wick = (text: string): Line => ['wick', text];
@@ -37,8 +40,6 @@ const narr = (text: string): Line => ['narr', text];
 
 /** Best single pull of a night that the whole table felt. The same number as in hub_a. */
 const BIG = 1200;
-/** A boss is several creatures, and whichever was nearest gets the blame. */
-const SMOTHER = ['smother', 'mitten', 'scarfend', 'coat', 'greatcoat', 'hanger', 'tot'], PUPPETEER = ['puppeteer', 'pup-tenor', 'pup-horse', 'pup-girl', 'pup-finger'];
 
 const UNWIN: Convo[] = [
   // ------------------------------------------------------------------ before anybody knows
@@ -159,6 +160,15 @@ const UNWIN: Convo[] = [
       "I have, miss. It faces the wrong way.",
     ],
   },
+  {
+    id: 'unwin.hem', who: 'unwin', when: { nights: [6], done: false, after: 'unwin.first' }, weight: 5.75,
+    lines: [
+      pocket("Don't you ever put anything together?"),
+      "Once, miss. She'd run out of pins, so she laid me across a hem to hold it.",
+      pocket("How long for?"),
+      "Eleven minutes. I didn't breathe.",
+    ],
+  },
 
   // ---- last night, before anybody knows
   {
@@ -261,7 +271,7 @@ const UNWIN: Convo[] = [
       "I believe we had something in the diary, miss.",
       pocket("What?"),
       "The middle, I think it was.",
-      narr("Pocket looks at the needle for some time."),
+      narr("Pocket looks at the needle. Then she looks at the middle."),
       pocket("I'm busy tonight."),
       "Of course, miss. Whenever suits.",
     ],
@@ -335,7 +345,7 @@ const UNWIN: Convo[] = [
     lines: [
       "If it were any use to you, miss, I could leave a thread or two hanging. It does all come apart so much faster.",
       pocket("Why would I want that?"),
-      "I can't think. It's only that it's the one thing I'm any good at.",
+      "I can't think, miss. But it's the one thing I'm any good at.",
       pocket("Leave two."),
     ],
   },
@@ -466,7 +476,7 @@ const UNWIN: Convo[] = [
   {
     id: 'unwin.favour', who: 'unwin', when: { words: [5], done: false }, weight: 7.5,
     lines: [
-      narr("Mr. Unwin is looking at her. As a rule he looks at the floor beside her."),
+      narr("Mr. Unwin is looking at her. He usually looks at the floor beside her."),
       "I should like to ask you a favour, miss. I haven't done it before, so I may get it wrong.",
       pocket("Go on."),
       "She'll come down herself, now. And I'll be in her hand.",
@@ -960,7 +970,7 @@ const TIN: Convo[] = [
     lines: [
       pocket("It wasn't moths. It's Nell. She unpicks it herself."),
       "No. We *voted*.",
-      narr("Nothing rattles for some time. Then a little shirt button, near the bottom."),
+      narr("Nothing rattles. Then a little shirt button, from near the bottom."),
       "She hums, while she does it. I could always hear her. I thought she was *making* something.",
     ],
   },
@@ -991,7 +1001,7 @@ const TIN: Convo[] = [
       "You put Linnet. She's ours. Half of us came off her.",
       pocket("Only half?"),
       "She never did a coat up in her life. We came off on railings. We came off on a donkey.",
-      narr("A big green one, off a school coat, who doesn't as a rule join in."),
+      narr("A big green one, off a school coat, who hardly ever joins in."),
       "She always put me in her pocket. She always said she'd see to me after tea.",
     ],
   },
@@ -1053,7 +1063,9 @@ const TIN: Convo[] = [
     lines: [
       "We're not going to say anything.",
       pocket("Good."),
-      "It was fluff. We get that in here. We just sit on it.",
+      "It was fluff.",
+      "We said we weren't going to *say* anything.",
+      "I know. But it was *fluff*.",
     ],
   },
   {

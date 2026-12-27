@@ -32,13 +32,11 @@ export const currentBand = (run: RunState): number => Math.min(BANDS - 1, run.se
 export const reachable = (run: RunState): Square[] => {
   const b = currentBand(run);
   if (run.seams >= BANDS) return [];
-  const anyInBand = run.squares.some((q) => q.state === 'mended' && bandOf(q.r) === b);
   return run.squares.filter((q) => {
     if (q.state === 'mended' || q.state === 'hole' || bandOf(q.r) > b) return false;
     if (neighbours(run, q).some((n) => n.state === 'mended' && bandOf(n.r) <= b)) return true;
-    // First step into a band: anywhere along its bottom row (the hem only offers the middle three).
-    if (!anyInBand && q.r === b * BAND_ROWS) return b === 0 ? q.c >= 1 && q.c <= COLS - 2 : true;
-    return false;
+    // A sewn seam is a road: you may always start again anywhere along it (the hem only offers the middle three).
+    return q.r === b * BAND_ROWS && (b > 0 || (q.c >= 1 && q.c <= COLS - 2));
   });
 };
 

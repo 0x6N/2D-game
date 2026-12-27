@@ -1,7 +1,7 @@
 """THEN GO (the shears; last boss but one). Two blades, one pivot. Two people saying the same thing, one beat apart.
 
 7/8 at 168, F minor. The tune is a strict canon in octaves at the distance of one crotchet: violin on the left, viola on the
-right, every note of it, for forty bars. It is the same line, so they are never wrong; they are just never together.
+right, all 233 notes of it. It is the same line, so they are never wrong; they are just never together.
 
   * the words are the first two notes: C | A flat, up a sixth, then - GO. (All through the Kitchen somebody has been trying to say
     them: A | F, cut off by the clock.) The rest of the Stitch comes tumbling after, over the lament, F E flat D flat C.
@@ -119,7 +119,7 @@ def sing(tr, t, seq, vel=80, legato=0.97, shape=None, bite=115):
             v = vel * (shape(at / total) if shape else 1) * (1.1 if '!' in fl else 1)
             ln = dur * 0.55 if '.' in fl else dur + 0.05 if '~' in fl else dur if '/' in fl else dur * legato
             k = 0.0
-            while k < ln - 1e-6:
+            while k < min(ln, dur) - 1e-6:
                 x = k / ln
                 e = 0.5 + 0.62 * x if '<' in fl else 1.04 - 0.62 * x if '>' in fl else 0.88 + 0.17 * np.sin(np.pi * min(1, 0.12 + x * 1.05)) if dur >= 1 else 1.0
                 if '!' in fl:
@@ -158,10 +158,11 @@ def build():
                     if who == 'viola':
                         p = 2 * n(mirror[0]) - p - mirror[1] if mirror else p - 12
                     v = loud(t % BEATS)
+                    cut = d.startswith('0.25')          # a slash is left to ring
                     for tr in ((v1, v2) if who == 'violin' else (a1, a2)):
-                        sing(tr, t, f'{name(p)}:{d}', v, legato=0.88)
+                        sing(tr, t, f'{name(p)}:{d}', v, legato=1.8 if cut else 0.88)
                     if 55 <= p <= 90:       # steel, only where steel goes
-                        (p1 if who == 'violin' else p2).note(t % BEATS, 0.3, p, v * (0.98 if '!' in d else 0.8))
+                        (p1 if who == 'violin' else p2).note(t % BEATS, 0.4 if cut else 0.3, p, v * (1.12 if cut else 0.98 if '!' in d else 0.8))
                 t += float(d.rstrip(FLAGS))
     # bar 41. And then one voice, because there was only ever one. (human=0: for ten bars they are exactly together)
     both = [seat('tune', 'violin', gain=0, pan=-0.05, send=0.3, human=0), seat('tune', 'viola', gain=-1, pan=0.05, send=0.3, human=0)]
@@ -238,22 +239,22 @@ def build():
     bird.note(bar(50, 1), 0.46, 'D6', 80).note(bar(50, 2), 0.46, 'G6', 80).note(bar(50, 3), 0.12, 'A6', 80).note(bar(50, 3.24), 1.3, 'E6', 80)
     bird.swell(bar(50, 3.4), bar(50, 5.8), 92, 24)
     SN = 0.044 * BPM / 60       # the scissors take 44 ms to shut; start early so that they shut on time
-    cut = []
+    cuts = []
     for b in [b for b in dance if b not in (20, 24)] + [20, 24, 37, 38, 39]:
         f, side = {51: 0.5, 52: 0.6, 53: 0.7, 54: 0.8}.get(b, 1.0), 0.6 if 9 <= b <= 16 else -0.6
-        cut += [(bar(b) - 0.5, 'snipo', 0.5 * f, side), (bar(b) - SN, 'snip', 0.95 * f, side), (bar(b, 1), 'snipo', 0.45 * f, -side), (bar(b, 2) - SN, 'snip', 0.8 * f, -side)]
+        cuts += [(bar(b) - 0.5, 'snipo', 0.5 * f, side), (bar(b) - SN, 'snip', 0.95 * f, side), (bar(b, 1), 'snipo', 0.45 * f, -side), (bar(b, 2) - SN, 'snip', 0.8 * f, -side)]
         if b in SLASH:
-            cut += [(bar(b, 0.4), 'zipd', 0.5, side), (bar(b, 2.4), 'zipd', 0.5, -side)]
+            cuts += [(bar(b, 0.4), 'zipd', 0.5, side), (bar(b, 2.4), 'zipd', 0.5, -side)]
         else:
-            cut += [(bar(b, 3), 'thim', 0.36 * f, 0.1), (bar(b, 5), 'thim', 0.30 * f, -0.1)]
+            cuts += [(bar(b, 3), 'thim', 0.36 * f, 0.1), (bar(b, 5), 'thim', 0.30 * f, -0.1)]
     for b0 in (17, 21):         # B: the sound of the blades opens too, left and right
         for j in range(10):
-            cut += [(bar(b0) + j + 0.5 - 0.06, 'snipo', 0.34 + 0.05 * j, (-1) ** (j + 1) * (0.08 + 0.085 * j)), (bar(b0) + j, 'thim', 0.16 + 0.02 * j, 0)]
+            cuts += [(bar(b0) + j + 0.5 - 0.06, 'snipo', 0.34 + 0.05 * j, (-1) ** (j + 1) * (0.08 + 0.085 * j)), (bar(b0) + j, 'thim', 0.16 + 0.02 * j, 0)]
     for i in range(4):
-        cut += [(bar(25 + i, -1), 'snipo', 0.6, -0.8), (bar(25 + i) - SN, 'snip', 1.0 + 0.05 * i, -0.8), (bar(25 + i, 1), 'snipo', 0.6, 0.8), (bar(25 + i, 2) - SN, 'snip', 1.0 + 0.05 * i, 0.8)]
-    cut += [(bar(40, 1), 'snipo', 0.4, -0.4), (bar(40, 3), 'snipo', 0.6, 0.3), (bar(40, 5), 'snipo', 0.8, -0.1), (bar(41) - SN, 'snip', 0.95, 0), (bar(41) - SN + 0.01, 'snip', 0.7, 0), (bar(41), 'spooll', 0.8, 0)]
+        cuts += [(bar(25 + i, -1), 'snipo', 0.6, -0.8), (bar(25 + i) - SN, 'snip', 1.0 + 0.05 * i, -0.8), (bar(25 + i, 1), 'snipo', 0.6, 0.8), (bar(25 + i, 2) - SN, 'snip', 1.0 + 0.05 * i, 0.8)]
+    cuts += [(bar(40, 1), 'snipo', 0.4, -0.4), (bar(40, 3), 'snipo', 0.6, 0.3), (bar(40, 5), 'snipo', 0.8, -0.1), (bar(41) - SN, 'snip', 0.95, 0), (bar(41) - SN + 0.01, 'snip', 0.7, 0), (bar(41), 'spooll', 0.8, 0)]
     clock = [(sec * BPM / 60, 'spoolh' if sec % 2 == 0 else 'spool', 0.48, 0.5) for sec in range(53, 63)]       # still going, in the kitchen
-    c.perc('base', cut + clock, gain=-2, send=0.12)
+    c.perc('base', cuts + clock, gain=-2, send=0.12)
     # ================================================================ drive
     cs = seat('drive', 'cfast', gain=-4.5, pan=0.26, send=0.14, human=0.005)
     bs = seat('drive', 'bfast', gain=-5.5, pan=0.1, send=0.1, human=0.005)

@@ -104,7 +104,7 @@ const THEATRE: Memory[] = [
   { id: 'theatre.moths', band: 2, motif: 'a curtain with a hole', line: "There is a hole in the house curtain at exactly Nell's height, which she says is moths." },
   { id: 'theatre.rose', band: 2, motif: 'a garden rose', line: "No name came with the rose, but Linnet knew the greenfly." },
   { id: 'theatre.quietly', band: 2, motif: 'a page of music', line: "Printed over the tune: 'softly'. Pencilled over that: 'why?'" },
-  { id: 'theatre.spotlight', band: 2, motif: 'a spotlight', line: "The spotlight kept wandering off the baritone to look for Linnet, and somebody had to have a word with Colin." },
+  { id: 'theatre.spotlight', band: 2, motif: 'a spotlight', line: "The spotlight kept wandering off the baritone to look for Linnet. Somebody had to have a word with Colin." },
   { id: 'theatre.earring', band: 2, motif: 'a gold earring', line: "For the earring: one darning needle, one ice cube, and a contralto to hold her hand." },
   { id: 'theatre.lipstick', band: 2, motif: 'a lamp-post', line: "Lipstick: on at the stage door, off at the lamp-post. People remarked on the lamp-post." },
   { id: 'theatre.jacket', band: 2, motif: 'a leather jacket', line: "Nell had nothing to say about the boy, but she put a lining in his jacket." },

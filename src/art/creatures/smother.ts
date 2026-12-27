@@ -765,7 +765,7 @@ const along = (g: Rig, pts: Line, step: number, f: (x: number, y: number, rot: n
 };
 
 /** Height of her neck, under each layer. */
-const NECK = [96, 70, 40] as const;
+const NECK = [72, 61, 27] as const;
 
 /** Height of the scarf off the floor at `u` along it. */
 const scarfZ = (s: Smother, u: number): number => {

@@ -47,9 +47,9 @@ export const WRISTS = [{ x: -25, y: -80 }, { x: 25, y: -80 }];
 type Joint = readonly [bar: number, x: number, y: number];
 export type PupKind = 'girl' | 'tenor' | 'horse';
 export const RIG: Record<PupKind, { def: string; joints: readonly Joint[] }> = {
-  girl: { def: '', joints: [[-30, -15, 31], [30, 15, 31]] },
-  tenor: { def: 'pup-tenor', joints: [[-42, -26, 42], [0, 0, 92], [42, 26, 42]] },
-  horse: { def: 'pup-horse', joints: [[-46, -30, 58], [6, 6, 60], [50, 47, 82]] },
+  girl: { def: '', joints: [[-40, -15, 31], [40, 15, 31]] },
+  tenor: { def: 'pup-tenor', joints: [[-52, -26, 42], [0, 0, 92], [52, 26, 42]] },
+  horse: { def: 'pup-horse', joints: [[-55, -30, 58], [5, 6, 60], [58, 47, 82]] },
 };
 
 // ------------------------------------------------------------------ the things on the stage
@@ -732,7 +732,7 @@ export class Stage {
         this.task(e, 'clap');
         busy(e, 2);
         e.n['limp'] = 0;
-        e.setAnim('dragged');
+        e.setAnim('swing');
       }
       w.emit({ e: 'star', x: c.ax, y: c.ay });
       return;
@@ -1434,9 +1434,9 @@ function* clapped(e: Enemy, w: World, st: Stage): Brain {
   const s = sideOf(e);
   // Still on its way in: the stage moves it.
   let guard = 0;
-  while (st.clap && !st.clap.hit && guard++ < 200) yield;
+  while (st.clap && !st.clap.hit && guard++ < 400) yield;
   e.setAnim('clapped');
-  yield* wait(e, 0.34);
+  yield* wait(e, 0.42);
   st.clap = null;
   e.setAnim('ouch');
   yield* glide(e, w, e.x + s * 120, e.y - 20, HIGH, 0.35);

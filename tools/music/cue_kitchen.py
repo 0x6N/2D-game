@@ -85,7 +85,7 @@ def sing(tr, t, seq, vel=80, legato=0.97, shape=None, bite=112):
             v = vel * (shape(at / total) if shape else 1) * (1.1 if '!' in fl else 1)
             ln = dur * 0.55 if '.' in fl else dur + 0.05 if '~' in fl else dur if '/' in fl else dur * legato
             k = 0.0
-            while k < ln - 1e-6:
+            while k < min(ln, dur) - 1e-6:
                 x = k / ln
                 e = 0.5 + 0.62 * x if '<' in fl else 1.04 - 0.62 * x if '>' in fl else 0.88 + 0.17 * np.sin(np.pi * min(1, 0.12 + x * 1.05)) if dur >= 1 else 1.0
                 if '!' in fl:

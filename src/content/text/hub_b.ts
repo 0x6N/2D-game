@@ -1,17 +1,20 @@
 // Evenings with Reel (empty cotton reel, threads), Inch (tape measure, records) and Herringbone (cat).
-// A plain string is spoken by the owner of the conversation. The cat never speaks: her scenes are narr and Pocket.
+// A plain string is spoken by the owner of the conversation. The cat never speaks: her scenes are narr and Pocket, and once each Inch and a button.
 //
 // Weights, as run/meta.ts uses them: 9 first meeting; 8 the evening after a story turn; 7 arcs and thread stories (heard on top of the
-// evening's ordinary conversation); 5.6 and up for what may not come round again; 5 scenes that matter; 3 to 4 idle.
+// evening's ordinary conversation); 5.7 and 5.8 last night, and the set-ups that pay off later, at random among themselves; 5.9 what will not
+// come round again; 5 scenes that matter; 3 to 4 idle.
 //
 // Running threads:
 //  - The last of the red:   red > heart > last ... held. Reel thinks her last yard is keeping Linnet's coat shut. It is on Pocket's
 //                           chest. She never works that out, not even at the end; by then Pocket knows, and does not say.
 //  - Which was the best:    favourite > duckegg > plum ... on.
 //  - Mr. Unwin's apology:   unwin > allright.
-//  - The door frame:        door > nineteen > someone > suspects > (no) > slope ... tiptoe. The odd mark is Nell's own. Nobody says so.
+//  - The door frame:        door > nineteen > someone > suspects > no > slope ... tiptoe. The odd mark is Nell's own. Nobody says so. He has
+//                           never had a two before 'no'. Then he finds another.
 //  - The telephone:         calls > number > barometer > past ... fourteen.
 //  - How long Inch is:      first > far > shrunk > wear > allows.
+//  - His page:              page ... turned. Two forks: forks ... forks2.
 //  - What the cat knows:    whisker > moths > warm > turn > hand > card > glasses > wash > hall > last ... snore.
 //
 // Figures, so they stay the same everywhere: Linnet at nineteen, five foot five and an eighth. The odd mark, five foot two and a half.
@@ -24,10 +27,9 @@
 // What they claim to see in Nell's stitching, for whoever draws it: NO slopes by two degrees; I CAN'T has a join after the C; the space
 // in I'M FINE is wider than it need be, with room for three letters; and after the E there is one stitch of red, like a full stop.
 import type { Convo } from './types.ts';
+import { PUPPETEER, SHEARS, SMOTHER } from './hub_a.ts';
 
 const BARK = { again: true } as const;
-/** A boss is several creatures, and whichever was nearest gets the blame. */
-const SMOTHER = ['smother', 'mitten', 'scarfend', 'coat', 'greatcoat', 'hanger', 'tot'], PUPPETEER = ['puppeteer', 'pup-tenor', 'pup-horse', 'pup-girl', 'pup-finger'], SHEARS = ['shears', 'blade', 'offcut'];
 
 const REEL: Convo[] = [
   {

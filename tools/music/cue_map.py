@@ -91,7 +91,7 @@ def build(turn=TURN):
     for bar, s in [(17, 'D2 A2 D3 F3 A3 -'), (18, 'C#2 A2 E3 G3 A3 -'), (19, 'C2 A2 C3 F3 A3 -'), (20, 'B1 G2 D3 F3 G3 D4'), (21, 'Bb1 F2 D3 F3 D4 F4'), (22, 'A1 A2 F3 A3 D4 F3'), (23, 'G2 D3 G3 Bb3 D4 E4'), (24, 'A1 - E3 - A3 -'), (25, '- E3 G3 C#4 E4 A4')]:
         for k, p in enumerate(s.split()):
             if p != '-':
-                hp.note(at(bar) + k * 0.5, 2.6 - k * 0.4, p, (76 if k == 0 else 60) + (bar - 17) * (2 if bar < 23 else 0) - (6 if bar > 23 else 0))
+                hp.note(at(bar) + k * 0.5, 2.6 - k * 0.4, p, (74 if k == 0 else 54) + (bar - 17) * (2 if bar < 23 else 0) - (4 if bar > 23 else 0))
 
     # ---- IV. D major, while nobody is looking
     ce.line(at(26), "A5:1 F#6:2! E6:1.5 F#6:0.5 D6:1 D6:1 B6:2! A6:1.5 G6:0.5 F#6:1", 64)

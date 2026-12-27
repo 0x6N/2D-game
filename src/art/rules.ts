@@ -245,8 +245,20 @@ const weather: Record<string, Recipe> = {
 // ------------------------------------------------------------------ what tears get up to
 
 const cords: Record<string, Recipe> = {
-  'tug/cord': (e) => void e.stem(S.pts(-12, 0, 12, 0), (_x, _y, r) => mix(0xb7a9d0, 0x5b4a73, r), { w: 3, len: 7, shadow: 0.55, gloss: 0.3 }),
-  'tug/noose': (e) => void e.stem(S.ellipse(0, 0, 15, 11, 0, 24), (_x, _y, r) => mix(0xb7a9d0, 0x5b4a73, r), { w: 2.8, len: 6, closed: true, shadow: 0.5 }),
+  // Two plies of what the tear is made of, with a knot in it every so often so that you can see which way it is going.
+  'tug/cord': (e) => {
+    for (let i = 0; i < 4; i++) {
+      const x = -11 + i * 7.3;
+      e.line(x - 5, 2.6, x + 4, -2.6, i % 2 ? 0xe4dcf2 : 0x8f7fae, { w: 4.4, gloss: 0.5, shadow: 0.8 });
+    }
+  },
+  'tug/knot': (e) => {
+    e.knot(0, 0, 5, 0xe4dcf2, { shadow: 0.8 });
+    e.line(-4, 3, 3, -3.4, 0x8f7fae, { w: 2.2 });
+  },
+  'tug/noose': (e) => {
+    e.stem(S.ellipse(0, 0, 15, 11, 0, 24), (_x, _y, r) => mix(0xe4dcf2, 0x8f7fae, r), { w: 4.2, len: 7, closed: true, shadow: 0.7, gloss: 0.5 });
+  },
   'twin/link': (e) => void e.satinPath(S.ellipse(0, 0, 6.6, 3.8, 0, 18), 2.6, 0xb9add0, { w: 1.2, closed: true, gloss: 0.7, shadow: 0.5 }),
   'twin/gold': (e) => void e.satinPath(S.ellipse(0, 0, 6.6, 3.8, 0, 18), 2.8, 0xe9b44c, { w: 1.2, closed: true, gloss: 1, shadow: 0.5 }),
   // Tacking: big, white, and meant to come out again.
@@ -565,9 +577,15 @@ export const RULE_ART: ArtPack = {
         for (const q of state(w)?.tugs ?? []) {
           const e = q.prey;
           if (!e || q.tear.dead) continue;
-          const taut = smoothstep(0.1, 1.2, q.t), d = dist(q.tear.x, q.tear.y, e.x, e.y), amp = (1 - taut) * 12 + 1.4;
-          chain(g, 'tug/cord', q.tear.x, q.tear.y, e.x, e.y + 3, 22, (u) => ({ dy: Math.sin(u * d * 0.045 - t * 9) * amp * Math.sin(u * Math.PI) + Math.sin(t * 47) * taut * 0.8 }));
-          g.part('tug/noose', e.x - g.x, e.y + 4 - g.y, Math.sin(t * 8) * 0.06, e.r / 13, e.r / 13);
+          // Paid out from the prey's end, so that the knots go in at the tear as it winds.
+          const taut = smoothstep(0.1, 1.2, q.t), ey = e.y + 3, d = dist(q.tear.x, q.tear.y, e.x, ey), ux = (q.tear.x - e.x) / d, uy = (q.tear.y - ey) / d, amp = (1 - taut) * 13 + 1.2, gap = 22, n = Math.floor(d / gap);
+          const off = (v: number): number => (Math.sin(v * 0.045 - t * 9) * amp + Math.sin(t * 47 + v * 0.1) * taut * 0.9) * Math.sin((v / d) * Math.PI);
+          for (let i = 0; i <= n; i++) {
+            const v = Math.min(d, (i + 0.5) * gap), o = off(v), k = Math.atan2(off(v + 8) - off(v - 8), 16), lit = { glow: 0.1 + 0.12 * taut };
+            g.part('tug/cord', e.x + ux * v - uy * o - g.x, ey + uy * v + ux * o - g.y, Math.atan2(uy, ux) + k, 1.02, 1, lit);
+            if (i % 3 === 1) g.part('tug/knot', e.x + ux * v - uy * o - g.x, ey + uy * v + ux * o - g.y, i, 1, 1, lit);
+          }
+          g.part('tug/noose', e.x - g.x, e.y + 5 - g.y, Math.sin(t * 8) * 0.06, e.r / 12, e.r / 12, { glow: 0.15 });
         }
       },
     },

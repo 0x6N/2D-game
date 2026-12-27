@@ -913,8 +913,9 @@ export class World {
     p.landT = 0;
     this.thread.drawing = false;
     const dx = p.x - x, dy = p.y - y, d = len(dx, dy) || 1;
-    p.kx = (dx / d) * 380;
-    p.ky = (dy / d) * 380;
+    // Far enough that the thread she drops is out of reach until she goes back for it.
+    p.kx = (dx / d) * 600;
+    p.ky = (dy / d) * 600;
     p.vx = p.vy = 0;
     this.freeze(0.11);
     this.slowmo(0.4, 0.22);
@@ -979,7 +980,7 @@ export class World {
       return;
     }
     // She has to have let go of it first: knocked back out of reach, then come back.
-    if (f.dur - f.t < 0.12 || dist(p.x, p.y, f.x, f.y) > 46) return;
+    if (f.dur - f.t < 0.3 || dist(p.x, p.y, f.x, f.y) > 42) return;
     const cur = this.thread, n = f.th.beads.length;
     this.fallen = null;
     f.th.splice(cur, this.levels);

@@ -171,7 +171,7 @@ def build():
     sing(vln, W(17) - 1, brk, v=[(0, 86), (1, 100), (19, 92), (25, 84), (37, 92), (45, 80)], legato=0.97, bloom=0.1)
     slide(vln, W(17), 'D5', 120)
     sing(vc, W(1), 'F3:2 Bb3:2 D4:2 C4:4 A3:2 Bb3:3 C4:1 D4:2 A3:6 D4:3 Bb3:3 C4:3 E4:3 Eb4:4 G4:2 F#4:2 G4:2 F#4:2', v=[(0, 56), (12, 64), (24, 56), (40, 66), (48, 56)], vib=20)      # LULLABY_B, in G minor, at half speed
-    sing(vc, W(17), 'Bb3:3 Eb4:3 D4:3 F3:3 G3:3 C4:3 Bb3:3 F4:3 C4:3 Eb4:3 Db4:3 Bb3:3 C4:2 A3:2 F#3:2 G3:4', v=[(0, 62), (24, 58), (46, 52)], vib=20)
+    sing(vc, W(17), 'Bb3:3 Eb4:3 F4:6 Eb4:3 C4:3 D4:3 Bb3:3 C4:3 Eb4:3 Db4:3 Bb3:3 C4:2 A3:2 F#3:2 G3:4', v=[(0, 62), (24, 58), (46, 52)], vib=20)
     for t, a, b in [(W(6) + 2.4, 'A4', 'F5'), (W(14) + 2.4, 'G4', 'Eb5')]:                # hic
         sing(cl, t, f'{a}:0.2 {b}:0.35!.', v=72)
     for k in range(30):
@@ -302,7 +302,7 @@ def build():
             curve(ax, D(k + 1) + 0.9, D(k + 2), lambda x: 60)
         for e, h, v in [(1, PAD[k].split()[:2], 52), (2, PAD[k].split()[2:], 46)]:
             for p in h:
-                strike(pf, D(k + 1) + e, 0.45, n(p) + (12 if k < 8 else 0), v)
+                strike(pf, D(k + 1) + e, 0.45, n(p) + (12 if k < 7 else 0), v)
     for k, s in ((0, 'F3 C4 F4 A4'), (4, 'A3 C4 F4 A4'), (8, 'F3 C4 E4 A4'), (12, 'Bb3 D4 F4 A4')):
         arp(hp, D(k + 1), s, step=0.12, v=56, ring=2)
     # good night. good night. good night.

@@ -84,7 +84,7 @@ One figure and one set count: "Matched Star". While aiming, a dotted line shows 
   **The Garden**, **The Harbour**, **The Theatre**, **The Kitchen**; above them, one unfinished white square.
 * The clock runs 8pm to 6am: 20 half-hours. Every square costs one, every seam costs one. Minimum path is
   12 squares + 4 seams, so there are about four detours in a night. A quick, clean mend gives time back.
-* You may mend any square touching one you have mended. You can see the fabric of every square, and the power
+* You may mend any square touching one you have mended, or start again anywhere along a seam you have crossed. You can see the fabric of every square, and the power
   of those you could reach now.
 * **The Fray spreads.** After each square, one threatened square in the band rots into a hole; the next one
   begins to loosen, visibly, a turn ahead. It never cuts off the way up.

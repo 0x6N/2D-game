@@ -455,10 +455,11 @@ def room(x, r, ms=55, wet=-14, soft=4500):
 CUES = {}
 
 
-def cue(name, n, d, peak, tone=None, wet=-15, ms=55, loop=False, level=True):
-    """tone: warm (hers), cold (theirs) or None. Everything but the pitched notes keeps out of the way of the band at 350 Hz."""
+def cue(name, n, d, peak, tone=None, wet=-15, ms=55, loop=False, drive=1.5):
+    """tone: warm (hers), cold (theirs), note (leave it alone) or None. Everything unpitched keeps out of the band's way at
+    350 Hz. drive: how hard it leans on the tape. Tiny hard sounds are all peak and no loudness, and need more of it."""
     def reg(fn):
-        CUES[name] = dict(fn=fn, n=n, d=d, peak=peak, tone=tone, wet=wet, ms=ms, loop=loop, level=level)
+        CUES[name] = dict(fn=fn, n=n, d=d, peak=peak, tone=tone, wet=wet, ms=ms, loop=loop, drive=drive)
         return fn
     return reg
 
@@ -468,14 +469,15 @@ def cue(name, n, d, peak, tone=None, wet=-15, ms=55, loop=False, level=True):
 
 @cue('lunge', 5, 0.16, -13, 'warm', -16, 45)
 def lunge(v, r):
-    """Off she goes. Thread leaves a reel in turns, and you can feel every one of them: frrrp."""
+    """Off she goes. Thread leaves a reel in turns, and you can feel every one of them: frrrp. Heard ten thousand times, so
+    it has more cloth in it than air."""
     p, d = spread(v, 5, 4, r), 0.142
     t = np.arange(ln(d)) / SR
     turn = np.cumsum(np.interp(t, [0, 0.03, d], [36, 60, 27]) * p) / SR + r.uniform(0, 0.15)
     e = env(d, (0, -7), (0.004, 0), (0.035, -2), (0.085, -13), (d - 0.004, -40)) * (0.42 + 0.58 * (0.5 + 0.5 * np.cos(2 * np.pi * turn)) ** 1.4)
-    line = rasp(d, [(0, 800 * p), (0.18, 1650 * p), (0.6, 1000 * p), (1, 420 * p)], [(0, 2500 * p), (0.2, 4300 * p), (1, 2200 * p)], e, r, 0.2, 0.24, 0.4)
-    needle = air(0.12, r, ([(0, 3600 * p), (0.25, 6600 * p), (1, 3600 * p)], 0.3, 1)) * env(0.12, (0, -24), (0.014, 0), (0.05, -9), (0.115, -40))
-    return mix(0.16, (0, 0, line), (-10, 0.001, needle), (-6, 0, thud(0.09, 122 * p, r, 0.015, 1.6, 0.7)), (-11, 0, pat(0.05, r, 1100 * p, 0.7, 0.006)))
+    line = rasp(d, [(0, 800 * p), (0.18, 1650 * p), (0.6, 1000 * p), (1, 420 * p)], [(0, 1900 * p), (0.2, 3300 * p), (1, 1700 * p)], e, r, 0.2, 0.3, 0.4)
+    needle = air(0.12, r, ([(0, 3400 * p), (0.25, 6000 * p), (1, 3400 * p)], 0.3, 1)) * env(0.12, (0, -24), (0.014, 0), (0.05, -9), (0.115, -40))
+    return mix(0.16, (-5, 0, line), (-17, 0.001, needle), (0, 0, thud(0.09, 122 * p, r, 0.016, 1.6, 0.8)), (-8, 0, pat(0.05, r, 950 * p, 0.8, 0.007)))
 
 
 @cue('lunge_end', 4, 0.12, -20, 'warm', -18, 40)
@@ -486,7 +488,7 @@ def lunge_end(v, r):
                (-8, 0, air(0.09, r, ([(0, 1500 * p), (1, 850 * p)], 0.7, 1), grit=0.7, gz=320) * env(0.09, (0, -14), (0.005, 0), (0.04, -16), (0.088, -44))))
 
 
-@cue('dry', 2, 0.12, -20, None, -17, 40)
+@cue('dry', 2, 0.12, -20, None, -17, 40, drive=2.2)
 def dry(v, r):
     """Nothing left to throw. The needle taps the thimble as if to ask."""
     p = (1.0, 0.89)[v]
@@ -494,7 +496,7 @@ def dry(v, r):
     return add(y, 0.034 + 0.008 * v, y[:ln(0.06)].copy(), 0.3)
 
 
-@cue('pin_back', 3, 0.10, -24, None, -17, 45)
+@cue('pin_back', 3, 0.10, -24, None, -17, 45, drive=2.0)
 def pin_back(v, r):
     """One, two, three: each pin home a step higher than the last."""
     p = 2 ** ((0, 2, 5)[v] / 12)
@@ -506,11 +508,11 @@ def pierce(v, r):
     """The tip parts the weave, the stuffing takes the punch, the thread follows through."""
     p = spread(v, 6, 5, r)
     k = r.integers(4, 7)
-    tip = grains(0.02, np.sort(r.uniform(0, 0.0024, k)), db(r.uniform(-9, 0, k)), 2700 * p * 2 ** r.normal(0, 0.45, k), r, 1.5)
+    tip = grains(0.02, np.sort(r.uniform(0, 0.0024, k)), db(r.uniform(-9, 0, k)), 2500 * p * 2 ** r.normal(0, 0.45, k), r, 1.5)
     z = 0.118
     e = env(z, (0, -30), (0.012, -10), (0.036, 0), (0.07, -5), (z - 0.004, -36))
     line = rasp(z, [(0, 520 * p), (1, 1700 * p)], [(0, 1900 * p), (0.8, 4400 * p), (1, 4000 * p)], e, r, 0.16, 0.24, 0.4)
-    return mix(0.14, (0, 0, thud(0.11, 114 * p, r, 0.021, 1.9, 0.7)), (-1, 0, tip), (-5, 0, pat(0.06, r, 1000 * p, 0.7, 0.008)), (-5, 0.004, line))
+    return mix(0.14, (-2, 0, thud(0.11, 116 * p, r, 0.021, 1.9, 1.0)), (0, 0, tip), (-2, 0, pat(0.06, r, 1050 * p, 0.8, 0.0095)), (-5, 0.004, line))
 
 
 @cue('pierce_steel', 3, 0.22, -11, None, -15, 60)
@@ -521,7 +523,7 @@ def pierce_steel(v, r):
     return add(y, k, unit(steel(0.12, r, 1720 * p, 0.05, 0.07)), 0.33)
 
 
-@cue('pierce_wood', 3, 0.16, -13, None, -15, 50)
+@cue('pierce_wood', 3, 0.16, -13, None, -15, 50, drive=2.0)
 def pierce_wood(v, r):
     """Straight into a cotton reel, where it stays, shivering."""
     p = spread(v, 3, 6, r)
@@ -531,7 +533,7 @@ def pierce_wood(v, r):
     return mix(0.16, (0, 0, wood(0.1, r, 930 * p, 0.16, 0.055)), (-5, 0, bite), (-6, 0, thud(0.07, 165 * p, r, 0.014, 1.5)), (-17, 0.002, shiver))
 
 
-@cue('pierce_button', 3, 0.14, -13, None, -15, 50)
+@cue('pierce_button', 3, 0.14, -13, None, -15, 50, drive=2.6)
 def pierce_button(v, r):
     """A big button, met edge on: click, clack."""
     p, k = spread(v, 3, 5, r), r.uniform(0.0065, 0.0105)
@@ -575,7 +577,7 @@ def loop(v, r):
                (-11, z, ring(0.05, [(720 * p, 0.03, 1)], 0.8, r)), (-20, z + 0.02, rasp(0.09, 700, 2600, env(0.09, (0, -4), (0.02, 0), (0.088, -36)), r)))
 
 
-@cue('snag', 4, 0.14, -15, 'warm', -16, 50)
+@cue('snag', 4, 0.14, -15, 'warm', -16, 50, drive=2.4)
 def snag(v, r):
     """Something walks into a slack line."""
     p = spread(v, 4, 6, r)
@@ -585,23 +587,33 @@ def snag(v, r):
 
 @cue('slip', 2, 0.30, -17, 'warm', -16, 50)
 def slip(v, r):
-    """The far end lets itself out: a long dry slither, and the tail of it flicks as it leaves."""
+    """The far end lets itself out: a dry slither, a catch, another, and the tail of it flicks as it leaves."""
     p, z = (1.0, 0.86)[v], 0.262
-    e = env(z, (0, -9), (0.03, 0), (0.09, -5 + 2 * v), (0.14, -2), (0.19, -6), (z - 0.012, 0), (z, -26))
-    y = rasp(z, [(0, 620 * p), (0.3, 1100 * p), (0.6, 760 * p), (1, 2400 * p)], [(0, 2100 * p), (0.3, 3300 * p), (0.6, 2500 * p), (1, 5400 * p)], e, r, 0.22, 0.3, 0.3, 1.7, 0.7)
-    return mix(0.30, (0, 0, y), (-6, z, crack(0.02, r, 0.6)), (-9, z, pat(0.03, r, 1400, 0.7, 0.005)), (-14, 0, thud(0.05, 150, r, 0.010)))
+    e = env(z, (0, -7), (0.02, 0), (0.07, -9), (0.105 + 0.012 * v, -13), (0.135 + 0.01 * v, -4), (0.185, -11), (z - 0.012, -2), (z, -26))
+    y = rasp(z, [(0, 620 * p), (0.3, 1100 * p), (0.6, 760 * p), (1, 2400 * p)], [(0, 1900 * p), (0.3, 3000 * p), (0.6, 2300 * p), (1, 5000 * p)], e, r, 0.22, 0.3, 0.45, 1.7, 0.6)
+    return mix(0.30, (-4, 0, y), (0, z, crack(0.02, r, 0.7)), (-5, z, pat(0.03, r, 1400, 0.7, 0.005)), (-5, 0, thud(0.05, 150, r, 0.010, 1.5, 0.9)))
 
 
-@cue('snap', 3, 0.35, -8, None, -13, 70)
+@cue('snap', 3, 0.35, -8, None, -12, 75, drive=2.6)
 def snap(v, r):
-    """Thread, parting. Everything in under three milliseconds; after that it is only string."""
-    p = spread(v, 3, 5, r)
+    """Thread, parting: the bad sound. The strands do not wait for each other - most of them in one millisecond, the last few
+    just after - and what is left is only string."""
+    p = spread(v, 3, 4, r)
+    y = np.zeros(ln(0.35))
+    add(y, 0, unit(both(crack(0.03, r, 1.0 / p), crack(0.03, r, 1.9 / p, False), 0.8)), 1.0)
+    for i in range(4):
+        add(y, 0.0022 + 0.0019 * i + r.uniform(0, 0.0012), unit(crack(0.02, r, r.uniform(0.7, 1.4) / p, False)), 0.62 * 0.74 ** i)
+    add(y, 0, unit(bite(0.06, r, 2600 * p, 1.4, -13, 0.0024, 0.012)), 0.7)
+    add(y, 0, unit(string(0.09, 205 * p, r, 0.10, 0.07, 0.3, 0.12, 0.72, 0.02, 0.002)), 0.42)
+    add(y, 0, unit(thud(0.07, 150 * p, r, 0.012, 1.8, 1.0)), 0.6)
     limp = rasp(0.27, [(0, 420), (0.5, 170), (1, 60)], [(0, 3300 * p), (1, 1300 * p)], env(0.27, (0, -4), (0.02, 0), (0.12, -8), (0.26, -26)), r, 0.7, 0.4, 0.8, 1.5, 0.35)
+    add(y, 0.03, unit(limp), 0.085)
     down = r.uniform(0.17, 0.21)
-    return mix(0.35, (0, 0, crack(0.03, r, 0.85 / p)), (-8, 0.0003, crack(0.03, r, 1.7 / p, False)), (-9, 0, thud(0.05, 172 * p, r, 0.009, 1.7)), (-24, 0.03, limp), (-28, down, pat(0.04, r, 900, 0.7, 0.008)), (-32, down + 0.045, pat(0.04, r, 1300, 0.7, 0.006)))
+    add(y, down, unit(pat(0.04, r, 900, 0.7, 0.008)), 0.055)
+    return add(y, down + 0.045, unit(pat(0.04, r, 1300, 0.7, 0.006)), 0.034)
 
 
-@cue('taut', 4, 0.22, -9, 'warm', -13, 75)
+@cue('taut', 4, 0.22, -9, 'warm', -13, 75, drive=2.2)
 def taut(v, r):
     """PULL. Every inch of slack gone at once: the snap is the string's, the thump is the room's."""
     p = spread(v, 4, 4, r)
@@ -627,13 +639,13 @@ def reel(v, r):
     return mix(0.36, (0, 0, line), (-13, 0, whistle), (-9, 0, spin))
 
 
-@cue('land', 6, 0.14, -11, 'warm', -17, 45)
+@cue('land', 6, 0.14, -11, 'warm', -17, 45, drive=2.0)
 def land(v, r):
     """One stuffed body arriving at another."""
     p = spread(v, 6, 7, r)
     m = r.integers(9, 16)
     crunch = grains(0.08, np.sort(r.exponential(0.018, m)) + 0.002, db(r.uniform(-12, 0, m)), 2300 * p * 2 ** r.normal(0, 0.5, m), r, 1.5)
-    y = mix(0.14, (0, 0, thud(0.13, 92 * p, r, 0.034, 2.0, 0.55, 0.011, 1.5)), (-5, 0, pat(0.05, r, 1350 * p, 0.8, 0.007)), (-15, 0, crunch))
+    y = mix(0.14, (0, 0, thud(0.13, 92 * p, r, 0.034, 2.0, 0.55, 0.011, 1.5)), (-2, 0, pat(0.05, r, 1300 * p, 0.85, 0.008)), (-13, 0, crunch))
     return add(y, r.uniform(0.012, 0.03), unit(button(0.05, r, 2700 * p)), 0.13) if v % 3 == 1 else y
 
 
@@ -656,7 +668,7 @@ def scatter(r, n, t0, t1, lo=-16, hi=-3, bias=1.7, hz=(2000, 3900), wooden=0.35,
     return ev, one
 
 
-@cue('knot_s', 3, 0.35, -9, 'warm', -15, 60)
+@cue('knot_s', 3, 0.35, -9, 'warm', -15, 60, drive=1.8)
 def knot_s(v, r):
     """A small knot: a thump and a few buttons complaining."""
     p = spread(v, 3, 5, r)
@@ -664,27 +676,28 @@ def knot_s(v, r):
     return mix(0.35, (0, 0, thud(0.24, 80 * p, r, 0.05, 2.0, 0.5, 0.013, 1.6)), (-5, 0, pat(0.06, r, 1100 * p, 0.9, 0.009)), (-8, 0, crack(0.03, r, 1.2)), (-13, 0, rain_of(0.33, ev, r, one)), (-19, 0.03, settle(0.24, r)))
 
 
-@cue('knot_m', 3, 0.55, -7, 'warm', -14, 70)
+@cue('knot_m', 3, 0.55, -7, 'warm', -13, 75, drive=2.0)
 def knot_m(v, r):
+    """Four or five things at once, and the table notices."""
     p = spread(v, 3, 4, r)
-    ev, one = scatter(r, 9, 0.025, 0.36)
-    table = ring(0.3, [(118 * p, 0.16, 1), (187 * p, 0.12, 0.7), (612 * p, 0.05, 0.3), (1090 * p, 0.035, 0.2)], 1.6, r)
-    return mix(0.55, (0, 0, thud(0.36, 64 * p, r, 0.072, 2.1, 0.5, 0.016, 1.8)), (-6, 0.004, table), (-4, 0, pat(0.08, r, 950 * p, 1.0, 0.012)), (-7, 0, crack(0.03, r, 1.4)),
-               (-10, 0.055, thud(0.16, 96 * p, r, 0.032, 1.5)), (-12, 0, rain_of(0.52, ev, r, one)), (-17, 0.05, settle(0.42, r, 1300)))
+    ev, one = scatter(r, 11, 0.025, 0.36, -15, -2)
+    table = ring(0.3, [(118 * p, 0.16, 1), (187 * p, 0.12, 0.7), (612 * p, 0.05, 0.3), (1090 * p, 0.035, 0.2)], 1.4, r)
+    return mix(0.55, (0, 0, thud(0.36, 66 * p, r, 0.068, 2.1, 0.7, 0.016, 1.8)), (-6, 0.004, table), (-4, 0, pat(0.08, r, 950 * p, 1.0, 0.012)), (-7, 0, crack(0.03, r, 1.4)),
+               (-10, 0.055, thud(0.16, 96 * p, r, 0.032, 1.5)), (-11, 0, rain_of(0.52, ev, r, one)), (-17, 0.05, settle(0.42, r, 1100)))
 
 
-@cue('knot_l', 3, 0.90, -5, 'warm', -13, 85)
+@cue('knot_l', 3, 0.90, -5, 'warm', -11, 90, drive=2.4)
 def knot_l(v, r):
     """A bolt of cloth off the top shelf, onto the table, into the button drawer."""
     p = spread(v, 3, 3, r)
-    ev, one = scatter(r, 24, 0.04, 0.70, -18, -2, 1.5)
-    table = ring(0.5, [(88 * p, 0.30, 1), (139 * p, 0.24, 0.8), (204 * p, 0.18, 0.55), (590 * p, 0.07, 0.3), (1020 * p, 0.045, 0.25), (1730 * p, 0.03, 0.15)], 1.3, r)
+    ev, one = scatter(r, 30, 0.03, 0.70, -15, 0, 1.6)
+    table = ring(0.5, [(88 * p, 0.30, 0.8), (139 * p, 0.26, 1), (204 * p, 0.20, 0.8), (590 * p, 0.08, 0.5), (1020 * p, 0.055, 0.45), (1730 * p, 0.035, 0.3)], 0.9, r)
     flop = r.uniform(0.105, 0.135)
-    return mix(0.90, (0, 0, thud(0.6, 46 * p, r, 0.125, 2.3, 0.45, 0.02, 2.0)), (-4, 0.003, table), (-3, 0, pat(0.1, r, 900 * p, 1.1, 0.015)), (-5, 0, crack(0.04, r, 1.7)),
-               (-6, flop, thud(0.3, 72 * p, r, 0.055, 1.7, 0.8)), (-11, flop, pat(0.1, r, 700, 1.0, 0.02)), (-10, 0, rain_of(0.88, ev, r, one)), (-15, 0.06, settle(0.75, r, 1200)))
+    return mix(0.90, (0, 0, thud(0.6, 50 * p, r, 0.115, 2.3, 0.9, 0.02, 2.0, tone=0.5)), (-2, 0.002, table), (-1, 0, pat(0.12, r, 900 * p, 1.2, 0.020)), (-4, 0, crack(0.04, r, 1.7)),
+               (-5, flop, thud(0.3, 76 * p, r, 0.055, 1.7, 1.0)), (-9, flop, pat(0.1, r, 700, 1.0, 0.02)), (-5, 0, rain_of(0.88, ev, r, one)), (-13, 0.06, settle(0.75, r, 1000)))
 
 
-@cue('star', 1, 0.80, -8, 'warm', -14, 80)
+@cue('star', 1, 0.80, -8, 'warm', -14, 80, drive=1.0)
 def star(v, r):
     """The whole quilt snatched off the bed and shaken: once to lift it, three times to be sure."""
     y = np.zeros(ln(0.8))
@@ -750,7 +763,7 @@ def die_big(v, r):
     return add(y, at + 0.012, unit(puff_of(0.22, r, 800 * p, 1.4)), 0.55)
 
 
-@cue('sewn', 3, 0.40, -10, 'warm', -16, 55)
+@cue('sewn', 3, 0.40, -10, 'warm', -16, 55, drive=1.0)
 def sewn(v, r):
     """The tear shuts on it. Gulp. Cloth has no throat, so it swallows with everything it has: a mouthful of air going down
     the wrong way and a lump of stuffing after it."""
@@ -763,8 +776,8 @@ def sewn(v, r):
     lump = np.sin(2 * np.pi * np.cumsum(f * wob) / SR) * a
     throat = air(d, r, ([(0, 430 * p), (0.4, 260 * p), (0.72, 640 * p), (1, 720 * p)], 0.28, 1), ([(0, 1050 * p), (0.4, 720 * p), (0.72, 1500 * p), (1, 1700 * p)], 0.3, 0.4), grit=0.5, gz=170) * a
     mouth = air(0.13, r, ([(0, 1500 * p), (1, 420 * p)], 0.85, 1), grit=0.5, gz=130) * env(0.13, (0, -6), (0.010, 0), (0.06, -8), (0.128, -34))
-    return mix(0.40, (-3, 0, mouth), (-4, 0, thud(0.1, 112 * p, r, 0.022, 1.6, 0.9)), (0, 0.082, throat), (-9, 0.082, lp(lump, 900)), (-11, 0.207, unravel(0.075, r, p * 0.95, 130, 330)),
-               (-3, 0.290, thud(0.08, 138 * p, r, 0.015, 1.4, 1.0)), (-9, 0.290, pat(0.05, r, 850, 0.8, 0.010)))
+    return mix(0.40, (-3, 0, mouth), (0, 0, thud(0.1, 112 * p, r, 0.020, 1.7, 1.0)), (-6, 0.082, throat), (-13, 0.082, lp(lump, 900)), (-11, 0.207, unravel(0.075, r, p * 0.95, 130, 330)),
+               (0, 0.290, thud(0.08, 138 * p, r, 0.015, 1.5, 1.0)), (-7, 0.290, pat(0.05, r, 850, 0.8, 0.010)))
 
 
 def rip(d, r, p=1.0, r0=600, r1=1500, f0=2300, f1=4800, e=None, chunk=0.5):
@@ -826,7 +839,7 @@ def mend(v, r):
     return add(y, at + 0.02, unit(warm), 0.16)
 
 
-@cue('bloom', 2, 1.40, -14, 'warm', -13, 85)
+@cue('bloom', 2, 1.40, -14, 'warm', -13, 85, drive=0.9)
 def bloom(v, r):
     """Fifty small leaves of cloth, opening: each a soft fold letting go. A few of them happen to be in tune."""
     y = np.zeros(ln(1.4))
@@ -861,12 +874,13 @@ def hurt(v, r):
     return mix(0.40, (0, 0, thud(0.24, 86 * p, r, 0.05, 2.0, 0.6, 0.012, 1.8)), (-4, 0, pat(0.07, r, 980 * p, 0.9, 0.011)), (-3, k, crack(0.04, r, 1.3)), (-11, k + 0.004, gone), (-12, 0.055, breath))
 
 
-@cue('low', 1, 0.60, -16, None, -20, 60)
+@cue('low', 1, 0.60, -16, None, -18, 70, drive=2.4)
 def low(v, r):
-    """One stuffing left. A heart, if she had one, would sound like this through a coat."""
-    a = mix(0.25, (0, 0, thud(0.24, 58, r, 0.055, 1.5, 0.4, 0.02, 2.2, 0.006)), (-19, 0, puff_of(0.12, r, 520)))
-    b = mix(0.25, (0, 0, thud(0.24, 72, r, 0.042, 1.4, 0.4, 0.018, 2.2, 0.005)), (-19, 0, puff_of(0.1, r, 600)))
-    return lp(mix(0.60, (0, 0, a), (-4.5, 0.205, b)), 1500)
+    """One stuffing left. A heart, if she had one, would sound like this through a coat: lub, and then the other one. The cloth
+    on the front of each beat is what a small speaker will play."""
+    a = mix(0.26, (0, 0, thud(0.24, 66, r, 0.050, 1.6, 0.9, 0.02, 2.0, 0.005, 0.6)), (-5, 0, air(0.12, r, (165, 0.35, 1), (640, 0.6, 0.8), grit=0.3, gz=120) * env(0.12, (0, -12), (0.008, 0), (0.05, -11), (0.118, -40))))
+    b = mix(0.26, (0, 0, thud(0.24, 82, r, 0.040, 1.5, 0.9, 0.018, 2.0, 0.004, 0.6)), (-5, 0, air(0.10, r, (195, 0.35, 1), (760, 0.6, 0.8), grit=0.3, gz=120) * env(0.10, (0, -12), (0.007, 0), (0.04, -11), (0.098, -40))))
+    return lp(mix(0.60, (0, 0, a), (-3.5, 0.205, b)), 2200)
 
 
 def roll(d, r, f, f0=11, f1=44, hop=1.0):
@@ -930,7 +944,7 @@ def heal(v, r):
 # ---------------------------------------------------------------- buttons
 
 
-@cue('button', 5, 0.10, -20, None, -17, 45)
+@cue('button', 5, 0.10, -20, None, -17, 45, drive=3.2)
 def button_(v, r):
     """Dropped among friends."""
     p = spread(v, 5, 6, r)
@@ -942,7 +956,7 @@ def button_(v, r):
     return y
 
 
-@cue('button5', 3, 0.18, -17, None, -16, 55)
+@cue('button5', 3, 0.18, -17, None, -16, 55, drive=3.2)
 def button5(v, r):
     """The big red one. It takes its time about lying down."""
     p = spread(v, 3, 5, r)
@@ -990,13 +1004,13 @@ def shot(v, r):
     return hp(mix(0.12, (-4, 0, thin), (0, 0, whiz), (-4, 0, crack(0.015, r, 0.45, False))), 1500)
 
 
-@cue('shot_end', 3, 0.08, -26, 'cold', -18, 40)
+@cue('shot_end', 3, 0.08, -26, 'cold', -18, 40, drive=2.6)
 def shot_end(v, r):
     p = spread(v, 3, 6, r)
     return mix(0.08, (0, 0, grains(0.03, [0, 0.0008, 0.0021], [1, 0.6, 0.3], np.array([2900, 4600, 3500]) * p, r)), (-6, 0, thud(0.04, 235 * p, r, 0.006, 1.3)), (-9, 0, steel(0.04, r, 2100 * p, 0.06, 0.018)))
 
 
-@cue('slam', 3, 0.45, -7, None, -14, 75)
+@cue('slam', 3, 0.45, -7, None, -14, 75, drive=2.0)
 def slam(v, r):
     """Something heavy, landing on purpose. No warmth in it."""
     p = spread(v, 3, 4, r)
@@ -1006,7 +1020,7 @@ def slam(v, r):
     return mix(0.45, (0, 0, thud(0.4, 50 * p, r, 0.092, 2.5, 0.35, 0.015, 2.2)), (-3, 0.001, floor), (-3, 0, pat(0.08, r, 760 * p, 1.1, 0.011, 0.3)), (-6, 0, crack(0.04, r, 2.2)), (-19, 0, grit), (-20, 0.03, settle(0.35, r, 2300)))
 
 
-@cue('swipe', 3, 0.30, -11, None, -17, 55)
+@cue('swipe', 3, 0.30, -11, None, -17, 55, drive=1.0)
 def swipe(v, r):
     """A great empty sleeve going past your ear: heavy cloth, so most of it is below the wind."""
     p, z = spread(v, 3, 5, r), 0.27
@@ -1050,7 +1064,7 @@ def pins(v, r):
     return add(y, 0.012, unit(whiz), 0.34)
 
 
-@cue('caw', 4, 0.30, -12, 'cold', -15, 70)
+@cue('caw', 4, 0.30, -12, 'cold', -15, 70, drive=1.05)
 def caw(v, r):
     """A seam rasped at exactly the wrong speed: every tooth of it a click, and the clicks a crow."""
     p, z = spread(v, 4, 4, r), (0.268, 0.24, 0.276, 0.252)[v]
@@ -1095,7 +1109,7 @@ def flutter(v, r):
     return y
 
 
-@cue('puff', 3, 0.30, -16, 'cold', -17, 55)
+@cue('puff', 3, 0.30, -16, 'cold', -17, 55, drive=0.9)
 def puff(v, r):
     """Dust. Old dust: it leaves with a small cough and hangs about."""
     p = spread(v, 3, 6, r)
@@ -1133,7 +1147,7 @@ def burn(v, r):
     return y
 
 
-@cue('arc', 4, 0.14, -14, 'cold', -16, 50)
+@cue('arc', 4, 0.14, -14, 'cold', -16, 50, drive=2.6)
 def arc(v, r):
     """Pulling a jumper off in the dark."""
     p, y = spread(v, 4, 6, r), np.zeros(ln(0.14))
@@ -1145,7 +1159,7 @@ def arc(v, r):
     return mix(0.14, (0, 0, y), (-23, 0, air(0.12, r, (4200, 0.9, 1), grit=0.8, gz=200) * env(0.12, (0, -4), (0.03, 0), (0.118, -36))))
 
 
-@cue('ice', 3, 0.35, -13, None, -14, 70)
+@cue('ice', 3, 0.35, -13, None, -14, 70, drive=2.2)
 def ice(v, r):
     """Frozen wool. It goes in a hurry: a crack, all the little cracks that crack makes, and the crunch between."""
     p = spread(v, 3, 6, r)
@@ -1225,18 +1239,18 @@ def boss_die(v, r):
 # ---------------------------------------------------------------- the box, the map, the menus
 
 
-@cue('ui.move', 4, 0.05, -26, None, -20, 30)
+@cue('ui.move', 4, 0.05, -26, None, -20, 30, drive=2.0)
 def ui_move(v, r):
     p = spread(v, 4, 3, r)
     return mix(0.05, (0, 0, thimble(0.045, r, 2950 * p, 0.09, 0.022, 0.03)), (-7, 0, wood(0.03, r, 980 * p, 0.25, 0.015)))
 
 
-@cue('ui.ok', 3, 0.12, -18, None, -17, 45)
+@cue('ui.ok', 3, 0.12, -18, None, -17, 45, drive=2.4)
 def ui_ok(v, r):
     return stud(0.12, r, 3700 * spread(v, 3, 3, r), True)
 
 
-@cue('ui.back', 2, 0.12, -21, None, -17, 45)
+@cue('ui.back', 2, 0.12, -21, None, -17, 45, drive=2.4)
 def ui_back(v, r):
     return stud(0.12, r, 3500 * (1.0, 0.92)[v], False)
 
@@ -1249,7 +1263,7 @@ def ui_page(v, r):
     return mix(0.25, (0, 0, y), (-6, k, thud(0.07, 146 * p, r, 0.013, 1.5, 1.0, attack=0.004)), (-8, k, pat(0.05, r, 800, 0.8, 0.010)))
 
 
-@cue('ui.buy', 2, 0.45, -14, None, -15, 55)
+@cue('ui.buy', 2, 0.45, -14, None, -15, 55, drive=2.8)
 def ui_buy(v, r):
     """Counted out onto the counter: slid across and let go, slid across and let go, and then the big one."""
     p, y = (1.0, 1.1)[v], np.zeros(ln(0.45))
@@ -1283,7 +1297,7 @@ def map_go(v, r):
                (-13, 0.246, thud(0.1, 130 * p, r, 0.018, 1.4, 0.9)), (-15, 0.05, settle(0.45, r, 1000)))
 
 
-@cue('fray', 2, 0.70, -16, 'cold', -14, 80)
+@cue('fray', 2, 0.70, -16, 'cold', -14, 80, drive=2.4)
 def fray(v, r):
     """A square of the map giving up, a thread here and a thread there."""
     p, y = (1.0, 0.88)[v], np.zeros(ln(0.7))
@@ -1301,7 +1315,7 @@ def fray(v, r):
 
 def voice(who, d, wet=-22):
     def reg(fn):
-        cue(f'talk.{who}', 6, d, -22, None, wet, 30)(lambda v, r: fn(2 ** ((-4, 1, -2, 3, 0, 5)[v] / 12) * r.uniform(0.985, 1.015), r, v))
+        cue(f'talk.{who}', 6, d, -22, None, wet, 30, drive=2.0)(lambda v, r: fn(2 ** ((-4, 1, -2, 3, 0, 5)[v] / 12) * r.uniform(0.985, 1.015), r, v))
         return fn
     return reg
 
@@ -1480,7 +1494,7 @@ def phone(v, r):
     return lp(unit(y) * 0.66 + unit(wet) * 0.42, 8200, 1) * env(d, (0, 0), (1.5, 0), (2.19, -30))
 
 
-@cue('dial', 1, 1.40, -18, None, -15, 70)
+@cue('dial', 1, 1.40, -18, None, -15, 70, drive=2.0)
 def dial(v, r):
     """A finger all the way round to the stop, and the long clicking journey back. It is a nought, or possibly a nine."""
     y = np.zeros(ln(1.4))
@@ -1631,6 +1645,8 @@ def make(job):
     elif c['tone'] is None and not name.startswith('talk') and name not in ('phone', 'dial', 'low'):
         x = bell(x, 350, -3.5)
     x = hp(x, 32)
+    if c['tone'] != 'note':
+        x = hp(squash(x / np.abs(x).max(), c['drive']), 24)
     x = np.concatenate([np.zeros(ln(0.004)), x, np.zeros(ln(0.05))])
     y = resample_poly(x, 1, 2)
     # start one millisecond before it is audible, never more
@@ -1644,14 +1660,29 @@ def make(job):
     return name, v, y
 
 
-def level(xs, peak):
-    """Variants should be equally loud, not equally tall. Even them out, tame the spikes, then set the group on its mark."""
+def ear(x):
+    """How loud it seems next to its peak: A-weighted energy of the loudest eighth of a second, in dB."""
+    F = np.fft.rfft(x, 1 << 16) if len(x) < 1 << 16 else np.fft.rfft(x)
+    f = np.maximum(np.fft.rfftfreq(max(len(x), 1 << 16), 1 / OUT), 1)
+    a = 12194 ** 2 * f ** 4 / ((f ** 2 + 20.6 ** 2) * np.sqrt((f ** 2 + 107.7 ** 2) * (f ** 2 + 737.9 ** 2)) * (f ** 2 + 12194 ** 2)) * 1.26
+    y = np.fft.irfft(F * a)[:len(x)]
+    w = OUT // 8
+    return 10 * np.log10(np.convolve(np.pad(y ** 2, (0, w)), np.ones(w) / w).max() + 1e-12) - 20 * np.log10(np.abs(x).max())
+
+
+TYPICAL = -22.5   # most things on this sheet seem about this much quieter than their peak
+
+
+def level(xs, peak, stray=2.5):
+    """Variants should be equally loud, not equally tall: even them out and tame the spikes. Then set the group on its mark.
+    The sheet gives peaks, but a hiss and a click with the same peak are worlds apart, so a cue may stray up to two and a half dB
+    from its mark if that is what it takes for the louder thing on the sheet to be the louder thing in the ear."""
     l = np.array([loud(x) for x in xs])
     xs = [x * db(np.median(l) - q) for x, q in zip(xs, l)]
-    pk = np.array([np.abs(x).max() for x in xs])
-    top = np.median(pk) * db(1.2)
+    top = np.median([np.abs(x).max() for x in xs]) * db(1.0)
     xs = [x if np.abs(x).max() <= top else np.where(np.abs(x) > top * 0.7, np.sign(x) * top * (0.7 + 0.3 * np.tanh((np.abs(x) / top - 0.7) / 0.3)), x) for x in xs]
-    g = db(peak) / max(np.abs(x).max() for x in xs)
+    fix = np.clip(0.5 * (TYPICAL - np.median([ear(x) for x in xs])), -stray, stray) if stray else 0
+    g = db(peak + fix) / max(np.abs(x).max() for x in xs)
     return [x * g for x in xs]
 
 
@@ -1729,7 +1760,7 @@ def build(names=None, workers=2):
     out = {}
     for k, v, y in res:
         out.setdefault(k, []).append(y)
-    return {k: level(xs, CUES[k]['peak']) for k, xs in out.items()}
+    return {k: level(xs, CUES[k]['peak'], 0 if CUES[k]['tone'] == 'note' or CUES[k]['loop'] else 2.5) for k, xs in out.items()}
 
 
 def pack(sounds):

@@ -25,7 +25,7 @@ import type { Mood } from '../../gfx/renderer.ts';
 /** From the middle of the body to the points: the pair, and one blade. */
 const REACH = 96, POINT = 74;
 /** Fractions of health at which they unscrew, start answering in contrary motion, and stop talking. */
-const PART = 0.7, CONTRARY = 0.48, HUSH = 0.18;
+const PART = 0.74, CONTRARY = 0.5, HUSH = 0.16;
 
 interface Tele {
   c: Chalk;
@@ -265,6 +265,8 @@ const clash = (w: World, s: Act, sec: number): void => {
   }
   s.notes.length = 0;
   s.wary = w.t + sec + 4;
+  // Whatever they had between them.
+  for (let i = 0; i < 4; i++) clipping(w, x, y, (i / 4) * TAU + 0.6, w.rng.range(96, 130), i);
   w.emit({ e: 'deflect', ent: a, x, y: y - 54, dx: 0, dy: 1, hurt: false });
   w.emit({ e: 'slam', x, y, power: 620 });
   sfx(w, 'snip', { x, y }, 1.2);
@@ -395,7 +397,7 @@ function* stalk(e: Enemy, w: World, want: number, most: number): Brain {
 function* snips(e: Enemy, w: World, n: number): Brain {
   const far = 192, half = 0.5;
   for (let i = 0; i < n; i++) {
-    const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), warn = i ? 0.48 : 0.74, dx = Math.cos(a), dy = Math.sin(a);
+    const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), warn = i ? 0.47 : 0.72, dx = Math.cos(a), dy = Math.sin(a);
     e.face = e.n['a'] = a;
     e.setAnim(i % 2 ? 'gape2' : 'gape');
     const x0 = e.x, y0 = e.y, q = mark(w, e, w.chalkCone(e.id, x0, y0, far, a, half, warn));
@@ -499,12 +501,12 @@ export const shears: EnemyDef = {
         if (!(yield* longCut(e, w, 0.84))) return;
         e.setAnim('shut');
         yield* rest(e, 0.12);
-        if (!(yield* longCut(e, w, 0.56))) return;
+        if (!(yield* longCut(e, w, 0.54))) return;
         if (act(w).hp < act(w).max * 0.87) {
           // Losing its temper: and there again.
           e.setAnim('shut');
           yield* rest(e, 0.1);
-          if (!(yield* longCut(e, w, 0.52))) return;
+          if (!(yield* longCut(e, w, 0.5))) return;
         }
         e.setAnim('shut');
         yield* rest(e, 0.95);
@@ -594,7 +596,7 @@ function* first(e: Enemy, w: World): Brain {
     // The first time through it is short, and slow enough to follow.
     const once = s.phrase === 0, fierce = !once && s.hp < s.max * CONTRARY, flip = fierce && s.phrase % 2 === 1, n = once ? 2 : fierce ? 5 : 4;
     s.phrase++;
-    s.beat = once ? 0.54 : fierce ? 0.37 : 0.43;
+    s.beat = once ? 0.54 : fierce ? 0.335 : 0.39;
     if (flip) {
       // They take their places either side of the middle.
       const x = (e.x < 0 ? -1 : 1) * clamp(Math.abs(e.x), 210, 430), y = clamp(e.y, -190, 210);
@@ -615,7 +617,7 @@ function* first(e: Enemy, w: World): Brain {
         c = { x1: e.x + Math.cos(a) * L, y1: e.y + Math.sin(a) * L, L };
       }
       const m = flip ? -1 : 1, x0 = e.x, y0 = e.y;
-      s.notes.push({ kind: spin ? 'spin' : 'cut', x0: x0 * m, y0, x1: c.x1 * m, y1: c.y1, at: w.t, last, opens: i === 0 || last });
+      s.notes.push({ kind: spin ? 'spin' : 'cut', x0: x0 * m, y0, x1: c.x1 * m, y1: c.y1, at: w.t, last, opens: i % 2 === 0 || last });
       if (spin) {
         yield* pirouette(e, w, x0, y0);
         continue;
@@ -664,7 +666,7 @@ function* echo(e: Enemy, w: World): Brain {
       passing: () => {
         if (!q.opens) return;
         const o = openSeam(w, s, lerp(q.x0, q.x1, 0.1), lerp(q.y0, q.y1, 0.1), q.x1, q.y1, 5, 3);
-        letGo(w, o.x, o.y, 4);
+        letGo(w, o.x, o.y, 3);
       },
     });
     if (!ok) {
@@ -829,7 +831,7 @@ function* tailor(e: Enemy, w: World): Brain {
         for (const m of front ? [1] : [1, -1]) {
           w.cutThread(wx * m, wy, tx * m, ty);
           const along = (p.x * m - q[0]) * dx + (p.y - q[1]) * dy;
-          if (along > -8 && segDist2(p.x * m, p.y, tx - dx * 44, ty - dy * 44, tx + dx * 12, ty + dy * 14) < (half + 2) ** 2) w.hurt(2, (q[0] + dx * along) * m, q[1] + dy * along);
+          if (along > -8 && segDist2(p.x * m, p.y, tx - dx * 44, ty - dy * 44, tx + dx * 12, ty + dy * 14) < (half + 2) ** 2) w.hurt(front ? 2 : 1, (q[0] + dx * along) * m, q[1] + dy * along);
           const c = lines[i]![m > 0 ? 0 : 1]!.c;
           if (c.kind === 'line') {
             c.x = q[2] * m;
@@ -1086,7 +1088,7 @@ export const SHEARS: BossDef | null = {
   setup: (w, d) => {
     const s = act(w), e = w.spawn('shears', 0, -110);
     s.d = d;
-    s.max = s.hp = e.maxHp = e.hp = Math.round(strainAt(d) * 2.8);
+    s.max = s.hp = e.maxHp = e.hp = Math.round(strainAt(d) * 3.8);
     s.whole = e;
     w.hooks.push(hooks(s));
     w.boss = { name: 'Then go', hp: s.hp, max: s.max, phase: 0 };

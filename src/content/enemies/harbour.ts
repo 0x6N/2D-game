@@ -69,7 +69,7 @@ function* nip(e: Enemy, w: World): Brain {
   stop(e);
   facePlayer(e, w, 60);
   e.setAnim('rear');
-  const p = w.toPlayer(e), k = Math.min(84, p.d), q = w.freeSpot(e.x + p.x * k, e.y + p.y * k, e.r), x = q.x, y = q.y;
+  const p = w.toPlayer(e), k = Math.min(112, p.d), q = w.freeSpot(e.x + p.x * k, e.y + p.y * k, e.r), x = q.x, y = q.y;
   w.chalkCircle(e.id, x, y, nipReach(e), REAR + 0.12);
   const end = clock(e) + REAR, x0 = e.x, y0 = e.y;
   while (clock(e) < end) {
@@ -92,7 +92,7 @@ function* nip(e: Enemy, w: World): Brain {
 
 /** Limpet: your thread is bait. It climbs aboard by itself, comes toward you, and gets fatter with every inch. */
 export const limpet: EnemyDef = {
-  id: 'limpet', name: 'Limpet', kind: 'button', hp: 7, r: 12, mass: 0.7, speed: 82, weight: 3, contact: 0, cost: 1, loot: 0.6,
+  id: 'limpet', name: 'Limpet', kind: 'button', hp: 7, r: 12, mass: 0.7, speed: 100, weight: 3, contact: 0, cost: 1, loot: 0.6,
   /** Along the thread, stitch by stitch, toward whoever is holding it. One you have put a needle through stays where you put it. */
   onHeld(e, w, _held, dt) {
     const n = e.n, p = w.player, th = w.thread, b = beadOf(w, e);
@@ -173,14 +173,14 @@ export const limpet: EnemyDef = {
         bait = w.thread.touching(e.x, e.y, 480, w.t, 0.2);
       }
       const p = w.toPlayer(e);
-      if (p.d < 104 && w.mayStrike(e, 1)) {
+      if (p.d < 136 && w.mayStrike(e, 1)) {
         yield* nip(e, w);
         continue;
       }
       e.setAnim('creep');
       // In heaves: foot, then shell.
       const k = 0.2 + 1.7 * Math.max(0, Math.sin(clock(e) * 7.5 + e.id)), side = p.d < 70 ? 1 : 0;
-      if (bait) go(e, w, bait.x - e.x, bait.y - e.y, e.def.speed * k * 1.45, 16);
+      if (bait) go(e, w, bait.x - e.x, bait.y - e.y, e.def.speed * k * 1.3, 16);
       else go(e, w, p.x * (1 - side) - p.y * side, p.y * (1 - side) + p.x * side, e.def.speed * k, 16);
       yield;
     }
@@ -341,12 +341,45 @@ function* steal(e: Enemy, w: World): Brain {
   }
 }
 
+/** Nothing worth stealing? Then he has an opinion, and it is coming down. */
+function* opine(e: Enemy, w: World): Brain {
+  e.setAnim('over');
+  for (let t = 0; t < 1.1 && !e.strung; t += w.dt) {
+    const p = w.toPlayer(e);
+    if (p.d < 46) break;
+    go(e, w, p.x, p.y, 330, 7);
+    lift(e, w, 1);
+    yield;
+  }
+  if (e.strung || w.toPlayer(e).d > 150) return;
+  const x = w.player.x + w.player.vx * 0.12, y = w.player.y + w.player.vy * 0.12;
+  w.chalkCircle(e.id, x, y, 32, 0.64);
+  w.emit({ e: 'sfx', id: 'caw', x: e.x, y: e.y, power: 0.6 });
+  e.setAnim('drop');
+  w.hazard({
+    kind: 'opinion', x, y, r: 32, dur: 5, dmg: 0, owner: e.id, data: 0.64,
+    tick: (h, ww) => {
+      if (h.data <= 0 || h.t < h.data) return;
+      h.data = 0;
+      ww.emit({ e: 'sfx', id: 'puff', x: h.x, y: h.y });
+      if (dist(ww.player.x, ww.player.y, h.x, h.y) < h.r + ww.player.r * 0.4) ww.hurt(1, h.x, h.y);
+    },
+  });
+  const a = w.rng.angle(), end = clock(e) + 0.9;
+  while (clock(e) < end && !e.strung) {
+    go(e, w, Math.cos(a), Math.sin(a), 240, 5);
+    lift(e, w, 1);
+    yield;
+  }
+}
+
 /** Gull: takes hold of the end of your thread and runs. Whoever has the end gets everything that is on it. */
 export const gull: EnemyDef = {
   id: 'gull', name: 'Herring Gull', kind: 'wing', hp: 18, r: 15, mass: 0.9, speed: 165, weight: 6, contact: 0, cost: 3, loot: 1.5, flying: true,
   *brain(e, w) {
     const ph = w.rng.angle();
     let dir = w.rng.chance(0.5) ? 1 : -1;
+    const temptation = (): boolean => w.thread.beads.length >= 2 && !w.thread.drawing && !taken(w, e);
     while (true) {
       e.n['hold'] = 0;
       if (e.strung) {
@@ -358,20 +391,21 @@ export const gull: EnemyDef = {
         continue;
       }
       e.setAnim('soar');
-      const end = clock(e) + w.rng.range(0.6, 1.4);
+      const t0 = clock(e), end = t0 + w.rng.range(0.7, 1.5);
       while (clock(e) < end && !e.strung) {
-        const p = w.toPlayer(e), k = clamp((p.d - 215) / 70, -1, 1), t = clock(e);
+        if (clock(e) > t0 + 0.3 && temptation()) break;
+        const p = w.toPlayer(e), k = clamp((p.d - 195) / 70, -1, 1), t = clock(e);
         go(e, w, p.x * k - p.y * dir + Math.cos(t * 2 + ph) * 0.3, p.y * k + p.x * dir + Math.sin(t * 2.6 + ph) * 0.3, e.def.speed, 4);
         if (e.n['wall']) dir = -dir;
         lift(e, w, 1);
         yield;
       }
       if (e.strung) continue;
-      if (tail(w) && !w.thread.drawing && !taken(w, e)) {
+      if (temptation()) {
         yield* steal(e, w);
         continue;
       }
-      // No thread about. Buttons, then.
+      // Buttons, then.
       let k = null as (typeof w.pickups)[number] | null, kd = 420;
       for (const q of w.pickups) {
         const d = dist(q.x, q.y, e.x, e.y);
@@ -402,10 +436,14 @@ export const gull: EnemyDef = {
         yield* wait(e, 0.35);
         continue;
       }
+      if (w.rng.chance(0.72) && w.mayStrike(e, 1.6)) {
+        yield* opine(e, w);
+        continue;
+      }
       // Lands, and looks at you. He can wait.
       e.setAnim('strut');
-      const til = clock(e) + w.rng.range(1.0, 1.9);
-      while (clock(e) < til && !e.strung && w.thread.empty) {
+      const til = clock(e) + w.rng.range(0.8, 1.6);
+      while (clock(e) < til && !e.strung && !temptation()) {
         const p = w.toPlayer(e), s = Math.max(0, Math.sin(clock(e) * 5.5 + ph)), k2 = p.d > 190 ? 1 : p.d < 130 ? -1 : 0;
         go(e, w, p.x * k2 - p.y * dir * 0.6, p.y * k2 + p.x * dir * 0.6, 90 * s, 12);
         facePlayer(e, w, 12);
@@ -691,18 +729,25 @@ export const doily: EnemyDef = {
         }
         e.vx = damp(e.vx, 0, 1.9, w.dt);
         e.vy = damp(e.vy, 0, 1.9, w.dt);
-        if (p.d < 118 && !e.strung) break;
+        if (p.d < 135 && !e.strung) break;
         yield;
       }
-      if (e.strung || w.toPlayer(e).d > 170 || !w.mayStrike(e, 1)) {
+      if (e.strung || w.toPlayer(e).d > 185 || !w.mayStrike(e, 1)) {
         yield;
         continue;
       }
-      stop(e);
       e.setAnim('gather');
-      w.chalkCircle(e.id, e.x, e.y, STING, 0.7);
-      const til = clock(e) + 0.7;
-      while (clock(e) < til && !e.strung) yield;
+      const c = w.chalkCircle(e.id, e.x, e.y, STING, 0.76), til = clock(e) + 0.76;
+      while (clock(e) < til && !e.strung) {
+        // She does not stop for it. The ring comes too.
+        const p = w.toPlayer(e), v = 74 * clamp((til - clock(e)) * 5, 0, 1);
+        e.vx = damp(e.vx, p.x * v, 6, w.dt);
+        e.vy = damp(e.vy, p.y * v, 6, w.dt);
+        c.x = e.x;
+        c.y = e.y;
+        yield;
+      }
+      stop(e);
       if (e.strung) {
         w.dropChalk(e.id);
         continue;

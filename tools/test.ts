@@ -1,0 +1,329 @@
+// Everything about the rules that can be checked without looking at it. node tools/run.mjs tools/test.ts [part of a name]
+import { World, materialOf } from '../src/sim/world.ts';
+import { Arena } from '../src/sim/arena.ts';
+import { Bot, BOTS } from '../src/sim/bot.ts';
+import { DT, noInput } from '../src/sim/types.ts';
+import { PATTERNS, SHAPE_IDS, newStroke, readSet, readShape, type ShapeId, type Stroke } from '../src/sim/patterns.ts';
+import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
+import { buildBoss, buildWorld, makeRoom, strainAt } from '../src/run/rooms.ts';
+import { crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource } from '../src/run/run.ts';
+import { activePatches, equip } from '../src/run/build.ts';
+import { bandOf, currentBand, fourPatch, linkOf, reachable, seamOpen } from '../src/run/quilt.ts';
+import { NEEDLES } from '../src/content/needles.ts';
+import { THREADS } from '../src/content/threads.ts';
+import { NOTIONS } from '../src/content/notions.ts';
+import { BINDINGS } from '../src/content/bindings.ts';
+import { PIN_DEFS } from '../src/content/pins.ts';
+import { PUZZLES, puzzleWorld } from '../src/content/trials.ts';
+import '../src/content/load.ts';
+import { BUTTON_LIST, CONVOS, KEEPSAKE_LIST, MEMORY_LIST } from '../src/content/words.ts';
+import { holds, newMeta, nextConvo } from '../src/run/meta.ts';
+import { Rng } from '../src/core/rng.ts';
+
+const only = process.argv[2] ?? '';
+let bad = 0, good = 0;
+const fails: string[] = [];
+const check = (ok: boolean, what: string): void => {
+  if (ok) good++;
+  else {
+    bad++;
+    fails.push(what);
+  }
+};
+const test = (name: string, f: () => void): void => {
+  if (only && !name.includes(only)) return;
+  const b = bad, t = Date.now();
+  try {
+    f();
+  } catch (e) {
+    bad++;
+    fails.push(`${name}: threw ${(e as Error).stack?.split('\n').slice(0, 4).join(' | ')}`);
+  }
+  console.log(`${bad === b ? 'ok  ' : 'FAIL'} ${name.padEnd(46)} ${Date.now() - t} ms`);
+};
+
+// ---------------------------------------------------------------- figures
+const S = (x0: number, y0: number, x1: number, y1: number, hits = 1, loaded = true): Stroke => ({ ...newStroke(x0, y0), x1, y1, hits, loaded });
+const pentagram = (R = 124): Stroke[] => Array.from({ length: 5 }, (_, i) => {
+  const a = -Math.PI / 2 + (i * 4 * Math.PI) / 5, b = -Math.PI / 2 + ((i + 1) * 4 * Math.PI) / 5;
+  return S(Math.cos(a) * R, Math.sin(a) * R, Math.cos(b) * R, Math.sin(b) * R);
+});
+const FIG: Record<ShapeId, Stroke[]> = {
+  running: [S(0, 0, 230, 0, 3)], cross: [S(-100, -100, 100, 100), S(100, -100, -100, 100)],
+  zigzag: [S(0, 0, 80, 180), S(80, 180, 160, 0), S(160, 0, 240, 180), S(240, 180, 320, 0)],
+  snowflake: [S(-110, 12, 110, 12), S(-60, -110, 60, 110), S(60, -100, -70, 104)],
+  basket: [S(-45, -115, -45, 115), S(45, -115, 45, 115), S(-115, -45, 115, -45), S(-115, 45, 115, 45)], star: pentagram(),
+};
+test('every figure reads as itself', () => {
+  for (const id of SHAPE_IDS) check(readShape(FIG[id]).shape?.id === id, `${id} read as ${readShape(FIG[id]).shape?.id}`);
+});
+test('figures do not care how they are turned', () => {
+  for (const id of SHAPE_IDS) for (let k = 1; k < 12; k++) {
+    const a = k * 0.53, c = Math.cos(a), s = Math.sin(a), r = (x: number, y: number): [number, number] => [x * c - y * s + 77, x * s + y * c - 31];
+    const st = FIG[id].map((q) => { const [x0, y0] = r(q.x0, q.y0), [x1, y1] = r(q.x1, q.y1); return { ...q, x0, y0, x1, y1 }; });
+    check(readShape(st).shape?.id === id, `${id} turned by ${a.toFixed(2)} read as ${readShape(st).shape?.id}`);
+  }
+});
+test('empty strokes draw nothing', () => {
+  for (const id of SHAPE_IDS) check(readShape(FIG[id].map((q) => ({ ...q, loaded: false }))).shape === null, `${id} with nothing on it still counted`);
+});
+test('strokes that only touch at the ends do not cross', () => check(readShape([S(0, 0, 200, 0), S(200, 0, 100, 170), S(100, 170, 0, 0)]).crossings.length === 0, 'a triangle was read as crossings'));
+test('rarer figures are worth more', () => {
+  const m = SHAPE_IDS.map((id) => PATTERNS[id].base);
+  for (let i = 1; i < m.length; i++) check(m[i]! >= m[i - 1]!, `${SHAPE_IDS[i]} is worth less than ${SHAPE_IDS[i - 1]}`);
+});
+test('sets', () => {
+  const k = (fluff: number, steel: number, wing: number, button: number) => readSet({ fluff, steel, wing, button });
+  check(k(4, 0, 0, 0)?.id === 'matched', 'four of a kind is a set'); check(k(4, 1, 0, 0)?.id === 'matched', 'one odd one out is allowed');
+  check(k(4, 1, 1, 0) === null, 'two odd ones are not'); check(k(1, 1, 1, 1)?.id === 'sampler', 'one of each'); check(k(3, 0, 0, 0) === null, 'three is not enough');
+});
+
+// ---------------------------------------------------------------- lunging and pulling
+const bench = (): World => {
+  const w = new World(new Arena(['########', '########', '########', '########', '########'], 160), 5, ENEMIES);
+  w.autoClear = false;
+  return w;
+};
+const go = (w: World, x: number, y: number): void => {
+  const i = { ...noInput(), ax: x - w.player.x, ay: y - w.player.y, lunge: true, assist: 0, reach: Math.hypot(x - w.player.x, y - w.player.y) };
+  w.player.charges = 3;
+  w.step(i);
+  i.lunge = false;
+  for (let k = 0; k < 60 && (w.player.state !== 'free' || w.player.landT > 0 || k < 3); k++) w.step(i);
+};
+const still = (w: World, id: string, x: number, y: number): void => { const e = w.spawn(id, x, y); e.stun = 1e9; };
+test('a lunge is only safe while it travels', () => {
+  const w = bench();
+  w.step({ ...noInput(), ax: 1, ay: 0, lunge: true });
+  check(w.player.iframes > 0, 'safe in the air');
+  for (let k = 0; k < 40; k++) w.step(noInput());
+  check(w.player.iframes <= 0, 'still safe on the ground');
+});
+test('everything flies to the last thing you went through', () => {
+  const w = bench();
+  still(w, 'lint', 60, 0); still(w, 'lint', 110, 0); still(w, 'thimble', 330, 0);
+  w.enemies[2]!.guarding = false;
+  go(w, 170, 0);
+  check(w.thread.beads.length === 2, `strung ${w.thread.beads.length}, not 2`);
+  w.enemies[2]!.def.guard = undefined;
+  go(w, 400, 0);
+  check(w.thread.anchor()?.ent === w.enemies.find((e) => e.def.id === 'thimble'), 'the thimble should be the end');
+  go(w, 400, 150);
+  check(w.thread.anchor()?.ent?.species === 'thimble', 'a dodge moved the end of the thread');
+});
+test('a hit drops the thread, and it can be picked up', () => {
+  const w = bench();
+  still(w, 'lint', 60, 0); still(w, 'lint', 110, 0);
+  go(w, 170, 0);
+  w.hurt(1, w.player.x + 10, 0);
+  check(w.fallen !== null && w.fallen.th.beads.length === 2 && w.thread.empty, 'nothing on the floor');
+  for (let k = 0; k < 90; k++) w.step(noInput());
+  check(w.fallen !== null, 'picked itself up while she stood still');
+  w.player.x = w.fallen!.x;
+  w.player.y = w.fallen!.y;
+  w.step(noInput());
+  check(w.fallen === null && w.thread.beads.length === 2, `holding ${w.thread.beads.length} after going back for it`);
+});
+test('a bigger hand beats a tear a smaller one cannot', () => {
+  const w = bench(), t = w.addTear({ x: 0, y: 0, ang: 0, eyelets: 3, strain: 60, opensAt: 0 });
+  for (let k = 0; k < 5; k++) w.step(noInput());
+  w.player.x = 0; w.player.y = 120;
+  still(w, 'lint', 0, 60);
+  go(w, 0, -120);
+  check(w.thread.anchor()?.ent === t, 'should end on the tear');
+  check(!t.ready, 'one bit of lint should not be enough');
+  const before = t.strain;
+  w.pull();
+  for (let k = 0; k < 120; k++) w.step(noInput());
+  check(!t.dead && t.strain <= before, 'the tear should still be open');
+});
+test('nothing dies on the thread', () => {
+  const w = bench();
+  still(w, 'lint', 60, 0);
+  go(w, 170, 0);
+  w.damage(w.enemies[0]!, 999, 'burn');
+  check(!w.enemies[0]!.dead, 'it died on the thread');
+});
+test('laces alone never close anything', () => {
+  const w = bench(), t = w.addTear({ x: 0, y: 0, ang: 0, eyelets: 3, strain: 5, opensAt: 0 });
+  for (let k = 0; k < 5; k++) w.step(noInput());
+  w.player.x = 0; w.player.y = 90;
+  go(w, 0, -100);
+  w.pull();
+  for (let k = 0; k < 120; k++) w.step(noInput());
+  check(!t.dead, 'closed with nothing on the thread');
+});
+test('the same seed plays the same fight', () => {
+  const play = (): string => {
+    const w = buildWorld(makeRoom(77, 'patch', 5, roomSource(BIOMES.garden)), ENEMIES, PROP_DEFS, BIOMES.garden.furnish), b = new Bot(BOTS['average']!, 3);
+    equip(w, []);
+    for (let i = 0; i < 120 * 12; i++) { w.step(b.update(w)); w.events.length = 0; }
+    return `${w.player.x.toFixed(4)},${w.player.y.toFixed(4)},${w.enemies.length},${w.t.toFixed(4)},${w.player.hp}`;
+  };
+  check(play() === play(), 'two runs with one seed differed');
+});
+
+// ---------------------------------------------------------------- the quilt
+const src = { patch: patchSource(PATCHES), memory: () => 'm', rule: () => '' };
+test('a night can always be finished', () => {
+  for (let s = 0; s < 160; s++) {
+    const run = newRun({ seed: s * 31 + 1, night: 1, mode: 'sleepless' }, src), r = new Rng(s);
+    let n = 0;
+    while (run.seams < 4 && n++ < 90) {
+      const o = reachable(run);
+      if (seamOpen(run) && (r.chance(0.3) || !o.length)) crossSeam(run);
+      else if (o.length) mendSquare(run, r.pick(o), false);
+      else break;
+    }
+    check(run.seams === 4, `seed ${s}: stuck after ${run.seams} seams`);
+  }
+});
+test('four cloths a night, one of them packed', () => {
+  for (let s = 0; s < 40; s++) {
+    const run = newRun({ seed: s, night: 1, pack: 'wool' }, src), f = new Set(run.squares.map((q) => q.fabric));
+    check(run.cloths.length === 4 && run.cloths.includes('wool') && [...f].every((x) => run.cloths.includes(x)), `seed ${s}: ${[...f]}`);
+  }
+});
+test('going out of your way does not make it harder', () => {
+  const run = newRun({ seed: 4, night: 1 }, src), a = depthAt(run, 6);
+  for (const q of run.squares.filter((o) => bandOf(o.r) === 0)) q.state = 'mended';
+  check(depthAt(run, 6) === a, 'squares in one band made another harder');
+  check(depthAt(run, 11) > depthAt(run, 0), 'the top should be harder than the hem');
+});
+test('a square belongs to one Four-Patch only', () => {
+  const run = newRun({ seed: 4, night: 1 }, src), at = (c: number, r: number) => run.squares[r * 5 + c]!;
+  for (const [c, r] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) at(c, r).state = 'mended';
+  const four = fourPatch(run, at(1, 1));
+  check(four?.length === 4, 'should find it');
+  four?.forEach((q) => (q.block = true));
+  at(2, 0).state = at(2, 1).state = 'mended';
+  check(fourPatch(run, at(2, 1)) === null, 'used squares twice');
+  check(typeof linkOf(run, at(0, 0)).matched === 'boolean', 'links');
+});
+test('a night survives being put down and picked up', () => {
+  const run = newRun({ seed: 9, night: 1 }, src);
+  mendSquare(run, reachable(run)[0]!, true);
+  const back = JSON.parse(JSON.stringify(run)) as typeof run;
+  check(JSON.stringify(back) === JSON.stringify(run) && reachable(back).length === reachable(run).length, 'changed in storage');
+  nextQuilt(back, src);
+  check(back.squares.length === 60 && currentBand(back) === 0, 'the next quilt');
+});
+
+// ---------------------------------------------------------------- content
+test('creatures', () => {
+  for (const e of ENEMIES.values()) {
+    // Bosses may keep nameless stagehands.
+    check(e.hp > 0 && e.r > 0 && e.mass > 0 && (e.name.length > 0 || e.cost >= 99), `${e.id}: numbers`);
+    const w = bench(), q = w.spawn(e.id, 100, 0);
+    check(['fluff', 'steel', 'wing', 'button', null].includes(materialOf(q)), `${e.id}: made of nothing`);
+  }
+});
+test('rooms in every band can be built', () => {
+  for (const [i, b] of BAND_ORDER.entries()) for (let s = 0; s < 14; s++) for (const type of ['patch', 'snarl'] as const) {
+    const spec = makeRoom(s * 7 + i, type, i * 4.6 + 1.5, roomSource(BIOMES[b])), w = buildWorld(spec, ENEMIES, PROP_DEFS, BIOMES[b].furnish);
+    check(spec.tears.length >= 2 && spec.tears.every((t) => t.burst.length > 0 && t.strain! > 0), `${b} ${type} ${s}: tears`);
+    for (const t of spec.tears) for (const id of [...t.burst, ...(t.brood ?? [])]) check(ENEMIES.has(id.replace('*', '')), `${b}: no creature ${id}`);
+    check(w.arena.inside(w.player.x, w.player.y, 10), `${b} ${spec.id}: starts off the cloth`);
+  }
+  check(strainAt(18) > strainAt(0) * 6, 'strain should climb');
+});
+test('patches, needles, threads, notions, bindings, pins', () => {
+  const night = { buttons: 40, mended: 9, clock: 200, count: () => 2, hp: 3 };
+  const uses = (name: string, hooks: ReturnType<(typeof PATCHES extends Map<string, infer P> ? P : never)['make']>[]): void => {
+    const w = buildWorld(makeRoom(31, 'patch', 6, roomSource(BIOMES.garden)), ENEMIES, PROP_DEFS), b = new Bot(BOTS['skilled']!, 2);
+    w.hooks.push(...hooks);
+    equip(w, []);
+    for (let i = 0; i < 120 * 5; i++) {
+      w.step(b.update(w));
+      w.events.length = 0;
+      const t = w.thread.tally;
+      if (!Number.isFinite(w.player.x + w.player.y) || (t && !Number.isFinite(t.total))) {
+        check(false, `${name}: not a number`);
+        return;
+      }
+    }
+    check(true, name);
+  };
+  for (const p of PATCHES.values()) {
+    check(p.text.length > 8 && p.matched.length > 2 && p.name.length < 26, `${p.id}: words`);
+    uses(p.id, [p.make({ matched: true, lv: 2, mem: {}, night })]);
+  }
+  for (const n of NEEDLES) uses(`needle ${n.id}`, [n.hooks]);
+  for (const n of THREADS) uses(`thread ${n.id}`, [n.hooks()]);
+  for (const n of BINDINGS) uses(`binding ${n.id}`, [n.hooks?.() ?? {}]);
+  for (const n of PIN_DEFS) uses(`pin ${n.id}`, [n.hooks?.() ?? {}]);
+  for (const n of NOTIONS) uses(`notion ${n.id}`, [{ roomStart: (w) => w.after(2, () => n.use(w)) }]);
+});
+test('bosses stand up', () => {
+  for (const b of BOSSES.values()) {
+    const w = buildBoss(b, 4.6 * b.band + 3, 5, ENEMIES), bot = new Bot(BOTS['skilled']!, 4);
+    equip(w, []);
+    check(w.boss !== null && w.boss.max > 0, `${b.id}: no bar`);
+    for (let i = 0; i < 120 * 14 && !w.cleared && w.player.state !== 'dead'; i++) {
+      w.step(bot.update(w));
+      w.events.length = 0;
+      if (!Number.isFinite(w.player.x + w.player.y + (w.boss?.hp ?? 0))) { check(false, `${b.id}: not a number at ${w.t.toFixed(1)}s`); break; }
+    }
+  }
+});
+test('rules run', () => {
+  for (const r of RULES.values()) {
+    const band = r.bands[0] ?? 0, bio = BIOMES[BAND_ORDER[band]!], spec = makeRoom(12, 'patch', band * 4.6 + 2, roomSource(bio), r.id), w = buildWorld(spec, ENEMIES, PROP_DEFS, bio.furnish), bot = new Bot(BOTS['average']!, 4);
+    r.start?.(w, spec);
+    if (r.tick) w.hooks.push({ tick: r.tick });
+    equip(w, []);
+    for (let i = 0; i < 120 * 8 && !w.cleared; i++) { w.step(bot.update(w)); w.events.length = 0; }
+    check(Number.isFinite(w.player.x), `${r.id}: not a number`);
+  }
+});
+test('puzzles are well made', () => {
+  const ids = new Set<string>();
+  for (const p of PUZZLES) {
+    check(!ids.has(p.id), `${p.id} twice`);
+    ids.add(p.id);
+    const w = puzzleWorld(p);
+    for (let i = 0; i < 30; i++) w.step(noInput());
+    check(w.arena.inside(p.start.x, p.start.y, 8), `${p.id}: starts off the cloth`);
+  }
+});
+test('words', () => {
+  const ids = new Set<string>();
+  for (const c of CONVOS) {
+    check(!ids.has(c.id), `conversation ${c.id} twice`);
+    ids.add(c.id);
+    check(c.lines.length > 0, `${c.id} says nothing`);
+  }
+  for (const c of CONVOS) for (const l of [c.when?.after, c.when?.before]) for (const i of l === undefined ? [] : typeof l === 'string' ? [l] : l) check(ids.has(i), `${c.id} waits for ${i}, which does not exist`);
+  for (const l of [MEMORY_LIST, BUTTON_LIST, KEEPSAKE_LIST] as { id: string }[][]) check(new Set(l.map((x) => x.id)).size === l.length, 'an id is used twice');
+  for (const b of [0, 1, 2, 3]) check(MEMORY_LIST.filter((m) => m.band === b).length >= 15, `band ${b} has too few memories for one night`);
+  for (const k of KEEPSAKE_LIST) check(k.choices.some((c) => !c.cost), `${k.id}: nothing free to choose`);
+  const m = newMeta();
+  for (const who of ['pomfret', 'agnes', 'cat', 'unwin'] as const) check(nextConvo(m, CONVOS, who, new Rng(1)) !== null, `${who} has nothing to say on the first evening`);
+  check(CONVOS.some((c) => holds(m, c.when)), 'conditions');
+});
+
+// ---------------------------------------------------------------- mischief
+test('a cat on the keyboard', () => {
+  for (const [k, b] of BAND_ORDER.entries()) for (let s = 0; s < 4; s++) {
+    const r = new Rng(s * 9 + k), w = buildWorld(makeRoom(s + 50, 'snarl', k * 4.6 + 2, roomSource(BIOMES[b])), ENEMIES, PROP_DEFS, BIOMES[b].furnish), i = noInput();
+    w.hooks.push({ hurt: (_w, h) => void (h.amount = 0) });
+    equip(w, []);
+    for (let n = 0; n < 120 * 12; n++) {
+      if (r.chance(0.08)) Object.assign(i, { mx: r.spread(1), my: r.spread(1), ax: r.spread(1), ay: r.spread(1), reach: r.chance(0.3) ? undefined : r.range(0, 400) });
+      i.lunge = r.chance(0.07);
+      i.pull = r.chance(0.015);
+      i.notion = r.chance(0.002);
+      w.step(i);
+      w.events.length = 0;
+      const p = w.player;
+      if (!Number.isFinite(p.x + p.y) || w.enemies.some((e) => !Number.isFinite(e.x + e.y))) { check(false, `${b} ${s}: not a number at ${(n * DT).toFixed(1)}s`); break; }
+      if (n % 60 === 0 && p.state === 'free') check(w.arena.inside(p.x, p.y, 1), `${b} ${s}: off the cloth at ${p.x | 0},${p.y | 0}`);
+    }
+    check(w.enemies.length < 80 && w.shots.length < 400, `${b} ${s}: ${w.enemies.length} creatures, ${w.shots.length} shots`);
+  }
+});
+
+console.log(`\n${good} checks passed, ${bad} failed`);
+for (const f of fails.slice(0, 40)) console.log(` - ${f}`);
+if (fails.length > 40) console.log(` ...and ${fails.length - 40} more`);
+process.exit(bad ? 1 : 0);

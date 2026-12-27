@@ -168,7 +168,7 @@ def build():
         for k in range(LEN[b - 1] * 2):
             hc.note(bar(b) + k * 0.5, 0.6, fig[k] if k < k0 else fig[k - k0], 60 + (10 if k in (0, k0) else 0))
     pah(47, 72)
-    sing(hc, 49, DANCE, 68, legato=0.8, to=57)
+    sing(hc, 49, DANCE, 64, legato=0.8, to=57)
     for b in bars(49, 56):
         hc.note(bar(b), 0.8, V[CH[b - 1]][0], 76)
         for k in range(1, LEN[b - 1]):
@@ -272,12 +272,11 @@ def build():
     by_force(hv, ['E5', 'E6'], 100)
     by_force(hb, ['A3', 'C#4', 'G4'], 92)
     # aria
-    W2 = WALTZ2.replace('D6:3!', 'D6:3!')
     for up, tr in ((1, v1), (-11, v1)):
-        sing(tr, 33, f"{W2} D5:1", 88 if up == 1 else 70, legato=1.0, shape=arch(0.95, 1.05, 0.4), to=41, up=up)
+        sing(tr, 33, f"{WALTZ2} D5:1", 88 if up == 1 else 70, legato=1.0, shape=arch(0.95, 1.05, 0.4), to=41, up=up)
     v1.chord(bar(32) + 2, 0.42, ['Bb3', 'Bb4'], 84)
     v1.chord(bar(32) + 2.5, 0.42, ['Bb3', 'Bb4'], 88)
-    sing(vn, 33, f"{W2} D5:1", 92, legato=1.0, to=41, up=1)
+    sing(vn, 33, f"{WALTZ2} D5:1", 92, legato=1.0, to=41, up=1)
     sing(hn, 33, "Eb4:1 Gb4:1 Bb4:1 | Ab4:1! Ab4:2! F4:1 | Gb4:1 Bb4:1 Gb4:1 | Gb4:1 Eb4:1 Ab4:1 | Eb4:1 Gb4:1 Eb4:1 | F4:2 Eb4:1 | D4:1 Eb4:0.5 D4:0.5 Ab3:1 | Gb4:2 Eb4:1", 88, legato=0.98, to=41)
     # ... and the star's own number
     sing(v1, 41, f"{STAR} | Eb6:1! Gb6:1!", 92, legato=1.0, shape=rise(0.96, 1.1), to=48)
@@ -292,9 +291,9 @@ def build():
     for t, v in ((bar(48) + 3, 84), (bar(48) + 3.5, 88)):
         hn.note(t, 0.42, 'A3', v)
         ct.note(t, 0.42, 'A3', v)
-    for tr, v in ((hn, 92), (ct, 92)):
+    for tr, v in ((hn, 103), (ct, 101)):
         sing(tr, 49, WALTZ1, v, legato=0.98, to=56, up=-12)
-    sing(vn, 49, DANCE, 86, legato=0.9, to=57)
+    sing(vn, 49, DANCE, 82, legato=0.9, to=57)
     # the last complaint, and the scissors
     for up, v in ((0, 90), (12, 72)):
         sing(v1, 57, "F5:2! E5:1 | Bb5:2! A5:1 | D6:3! | D6:1 C6:1 B5:1", v, legato=1.0, to=61, up=up if up == 0 else -12)
@@ -309,7 +308,7 @@ def build():
     cb = c.track('drive', 'cfast', gain=-5.0, pan=0.32, send=0.2, human=0.006, lo=80)
     tm = c.track('drive', 'timpani', gain=-3.0, pan=0.1, send=0.35, human=0.006)
     bd = c.track('drive', 'bigdrum', gain=-5.0, pan=0.0, send=0.35, human=0.004)
-    xy = c.track('drive', 'xylo', gain=-7.0, pan=-0.4, send=0.25, human=0.004, lo=300)
+    xy = c.track('drive', 'xylo', gain=-8.5, pan=-0.4, send=0.25, human=0.004, lo=300)
     for tr in (m2, ma, cb):
         bite(tr, 2500, -2400)
         for b, v in ((1, 100), (9, 108), (17, 92), (25, 98), (29, 112), (31, 124), (33, 120), (41, 122), (49, 118), (57, 116), (61, 100)):

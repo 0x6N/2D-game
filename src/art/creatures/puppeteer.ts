@@ -43,11 +43,11 @@ const joint = (len: number, w0: number, w1: number, tip: boolean) => (e: Emb): v
 /** Pivot at the wrist. A frill, a black sleeve, and then only threads, going up. */
 const cuff = (e: Emb): void => {
   const top = 46;
-  for (let i = 0; i < 120; i++) {
-    const u = e.rnd() * 2 - 1, x = u * 31, h = (1 - u * u * 0.5) * (12 + Math.pow(e.rnd(), 2.2) * 74), lean = (e.rnd() - 0.5) * 8 + u * 5;
-    const y0 = -top + 8 - e.rnd() * 8;
-    const c = e.rnd() < 0.16 ? 0x6d5a86 : mix(0x3a3050, NIGHT, e.rnd());
-    e.back(S.curve(S.pts(x, y0, x + lean * 0.4, y0 - h * 0.5, x + lean, y0 - h)), c, { w: 1.9, len: 15, gloss: 0.3, shadow: 0.35 });
+  for (let i = 0; i < 110; i++) {
+    // Thick at the wrist, a few long wisps at the end of it.
+    const u = e.rnd() * 2 - 1, k = Math.pow(e.rnd(), 2.6), x = u * 31, h = (1 - u * u * 0.55) * (10 + k * 104), lean = (e.rnd() - 0.5) * (6 + k * 26) + u * 5;
+    const y0 = -top + 8 - e.rnd() * 8, c = e.rnd() < 0.18 ? 0x6d5a86 : mix(0x3a3050, NIGHT, e.rnd());
+    e.back(S.curve(S.pts(x, y0, x + lean * 0.2, y0 - h * 0.45, x + lean, y0 - h)), c, { w: 2 - k * 0.7, len: 15, gloss: 0.3, shadow: 0.3 });
   }
   const sl = S.blob(S.pts(-23, 2, -25, -14, -30, -34, -33, -top, 0, -top - 4, 33, -top, 30, -34, 25, -14, 23, 2, 0, 5), 5);
   e.fabric(sl, { color: 0x352b4c, weave: Weave.Velvet, puff: 18, lift: 1, shadow: 0.8 });
@@ -99,6 +99,7 @@ const open: Hold['f'] = [[0.95, -0.35, 0.1], [0.2, -0.05, 0.12], [0.05, 0, 0.08]
 const pinch: Hold['f'] = [[0.3, -0.42, 0.12], [0.02, 0.34, 0.2], [-0.2, 0.12, 0.3], [-0.42, 0.05, 0.26], [-0.72, -0.05, 0.2]];
 const claw: Hold['f'] = [[1.0, -0.8, 0.2], [0.3, -0.3, 0.45], [0.1, -0.1, 0.45], [-0.14, 0.12, 0.45], [-0.4, 0.36, 0.45]];
 const flat: Hold['f'] = [[1.3, -0.3, 0], [0.42, 0, 0], [0.14, 0, 0], [-0.14, 0, 0], [-0.44, 0, 0]];
+const together: Hold['f'] = [[0.8, -0.2, 0], [0.1, 0, 0], [0.035, 0, 0], [-0.035, 0, 0], [-0.11, 0, 0]];
 const fist: Hold['f'] = [[0.5, -0.9, 0.35], [0.06, 0, 0.8], [0.02, 0, 0.8], [-0.03, 0, 0.8], [-0.08, 0, 0.8]];
 const loose: Hold['f'] = [[0.7, -0.5, 0.25], [0.12, -0.12, 0.38], [-0.02, -0.06, 0.46], [-0.14, 0.02, 0.5], [-0.3, 0.1, 0.5]];
 
@@ -124,12 +125,13 @@ const HOLDS: Record<string, Hold> = {
   lead: { f: pinch, lid: 0.32, rot: -0.08 },
   heave: { f: pinch, lid: 0.5, rot: -0.3, dy: -8, sy: 1.05 },
   tug: { f: pinch, lid: 0.6, rot: 0.34, dy: -26 },
-  part: { f: flat, rot: -0.5, lid: 0.2 },
-  wide: { f: flat, rot: -0.78, lid: 0.5, sy: 1.04 },
-  smack: { f: [[0.9, -0.2, 0], [0.16, 0, 0], [0.05, 0, 0], [-0.05, 0, 0], [-0.16, 0, 0]], rot: -0.2, sx: 0.8, lid: 0.7 },
-  pressed: { f: [[0.7, -0.2, 0.1], [0.1, 0, 0.1], [0.03, 0, 0.1], [-0.03, 0, 0.1], [-0.1, 0, 0.1]], rot: 0.1, sx: 0.86, lid: 0.6 },
+  part: { f: together, rot: 0.5, lid: 0.2 },
+  wide: { f: flat, rot: -0.62, dx: 16, dy: -12, lid: 0.55, sy: 1.04 },
+  smack: { f: together, rot: 1.08, sy: 1.06, lid: 0.7 },
+  pressed: { f: together, rot: 0.92, lid: 0.55 },
   dragged: { f: flat, rot: -0.3, lid: -0.6, sy: 1.1 },
-  clapped: { f: [[0.8, -0.2, 0], [0.12, 0, 0], [0.04, 0, 0], [-0.04, 0, 0], [-0.12, 0, 0]], rot: 0.06, sx: 0.78, sy: 1.06, lid: -0.8 },
+  swing: { f: flat, rot: 1.0, lid: -0.8, sy: 1.08 },
+  clapped: { f: together, rot: 0.95, sx: 0.94, sy: 1.04, lid: -0.9 },
   ouch: { f: flat, lid: 0.9 },
   swoon: { f: loose, rot: 1.25, sy: 0.94, dy: 14, lid: 0.95 },
   limp: { f: [[1.2, -0.2, 0.1], [0.4, -0.2, 0.1], [0.1, 0.1, 0.15], [-0.2, 0.14, 0.1], [-0.6, 0.2, 0.1]], rot: 0.5, sy: 0.74, dy: 20, lid: 1 },
@@ -180,7 +182,7 @@ const poseOf = (e: Enemy, t: number): Float64Array => {
   } else if (e.anim === 'ouch') {
     goal[15] = Math.sin(ph * 30) * 0.42 * Math.exp(-k * 1.1);
     goal[19] = Math.cos(ph * 30) * 8 * Math.exp(-k * 1.1);
-  } else if (e.anim === 'clapped') goal[18] = Math.sin(ph * 60) * 3.4 * Math.exp(-k * 5);
+  } else if (e.anim === 'clapped' || e.anim === 'pressed') goal[18] = Math.sin(t * 60) * sideOf(e) * 4 * Math.exp(-k * 5);
   else if (e.anim === 'pick' || e.anim === 'tie') {
     goal[15]! += Math.sin(ph * 13) * 0.07;
     goal[19] = -5 * Math.abs(Math.sin(ph * 6.5));
@@ -202,7 +204,7 @@ const poseOf = (e: Enemy, t: number): Float64Array => {
   }
   let dt = s.t < 0 ? 0 : clamp(t - s.t, 0, 0.05);
   s.t = t;
-  const fast = e.anim === 'fall' || e.anim === 'slam' || e.anim === 'smack' || e.anim === 'clapped' ? 3 : e.anim === 'drum' || e.anim === 'wiggle' || e.anim === 'ouch' || e.anim === 'held' ? 2.4 : 1;
+  const fast = e.anim === 'fall' || e.anim === 'slam' || e.anim === 'smack' || e.anim === 'clapped' || e.anim === 'swing' ? 3 : e.anim === 'drum' || e.anim === 'wiggle' || e.anim === 'ouch' || e.anim === 'held' ? 2.4 : 1;
   const K = 260 * fast, C = 2 * Math.sqrt(K) * 0.56;
   while (dt > 1e-5) {
     const h2 = Math.min(dt, 1 / 180);
@@ -484,13 +486,13 @@ const stringRecipes: Record<string, (e: Emb) => void> = {
   },
   /** The control: two crossed sticks and a hook. */
   'pup/bar': (e) => {
-    wood(e, S.blob(S.pts(-7, -10, 7, -10, 9, 12, -9, 12), 5), 4, 0x64503a);
-    wood(e, S.rect(-54, -5.5, 108, 11, 5), 5);
-    for (const x of [-46, 0, 46]) {
+    wood(e, S.blob(S.pts(-7, -10, 7, -10, 9, 12, -9, 12), 5), 4, 0x7a5a3a);
+    wood(e, S.rect(-63, -5.5, 126, 11, 5), 5, 0x957049);
+    for (const x of [-54, 0, 54]) {
       e.satinPath(S.pts(x - 1, -6, x + 1, 6), 7, CORD, { w: 1.6 });
       e.knot(x, 6.4, 2.6, CORD);
     }
-    for (const x of [-26, 26]) e.bead(x, 0, 2.6, BRASS);
+    for (const x of [-30, 30]) e.bead(x, 0, 2.6, BRASS);
     e.satinPath(S.curve(S.pts(0, -10, 0, -18, 6, -23, 11, -18)), 3.2, BRASS, { w: 1.3, gloss: 0.9 });
   },
   /** What his own hands hang from. */
@@ -520,9 +522,9 @@ const PLUSH: Rgb = 0x5a2f55;
 const sceneRecipes: Record<string, (e: Emb) => void> = {
   /** 160 wide, hem at y 0, going up out of sight. */
   'pup-set/drape': (e) => {
-    const s: number[] = [-82, -130, 82, -130];
-    for (let i = 8; i >= -8; i--) s.push(i * 10.25, Math.abs((((i % 2) + 2) % 2) * 5) - 2);
-    e.fabric(s, { color: PLUSH, weave: Weave.Velvet, puff: 8, lift: 0.9, shadow: 0.9 });
+    const s: number[] = [-84, -130, 84, -130];
+    for (let i = 8; i >= -8; i--) s.push(i * 10.5, Math.abs((((i % 2) + 2) % 2) * 5) - 2);
+    e.fabric(s, { color: PLUSH, weave: Weave.Velvet, puff: 0, shadow: 0.9 });
     for (let i = -7; i <= 7; i += 2) {
       e.satinPath(S.curve(S.pts(i * 10.2, -128, i * 10.6, -60, i * 10.2, -4)), (k) => 5 + k * 5, 0x33182f, { w: 3, gloss: 0.1, shadow: 0 });
       e.satinPath(S.curve(S.pts(i * 10.2 + 9, -128, i * 10.6 + 9, -60, i * 10.2 + 10, -6)), 3.4, 0x7d4a74, { w: 2.6, gloss: 0.5, shadow: 0 });
@@ -762,7 +764,7 @@ const world = (g: Rig): void => {
 
 const drawBar = (g: Rig, q: Pup): void => {
   world(g);
-  const b = q.bar, k = q.kind === 'girl' ? 0.68 : q.kind === 'horse' ? 1.08 : 0.94;
+  const b = q.bar, k = q.kind === 'girl' ? 0.74 : q.kind === 'horse' ? 1.05 : 0.96;
   g.part('pup/bar', b.x, b.y - b.h, b.tilt, k * q.dir, k);
 };
 
