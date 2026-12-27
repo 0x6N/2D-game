@@ -624,6 +624,12 @@ export class WorldView {
     this.kickY = damp(this.kickY, 0, 13, dt);
   }
 
+  /** What is on show, less the edges where the hearts and the pockets are. */
+  private shown(): { x0: number; y0: number; x1: number; y1: number } {
+    const c = this.r.cam, w = this.r.viewW / c.zoom / 2, h = this.r.viewH / c.zoom / 2;
+    return { x0: c.x - w + 16 / c.zoom, x1: c.x + w - 16 / c.zoom, y0: c.y - h + 62 / c.zoom, y1: c.y + h - 52 / c.zoom };
+  }
+
   /** `alpha` blends between the previous and current simulation tick; `dt` is real seconds. */
   frame(alpha: number, dt: number, opts: { hud?: boolean } = {}): void {
     const r = this.r, w = this.w, p = w.player;
@@ -750,7 +756,7 @@ export class WorldView {
     this.strings?.(rb, this.t);
     rb.flush(cv);
     this.fx.drawBits(b, true);
-    this.numbers.draw(b);
+    this.numbers.draw(b, this.shown());
     if (opts.hud !== false) {
       this.drawAim(b, px, py);
       this.drawEdges(b);
@@ -1285,7 +1291,8 @@ export class WorldView {
       const k = clamp01(q.t / 0.1), s = (0.6 + 0.4 * k) * (1 + 0.4 * Math.max(0, 1 - q.t / 0.14)) * (q.small ? 0.72 : 1);
       const m = q.mult > 0 ? `+${q.mult.toFixed(1).replace(/\.0$/, '')}` : '';
       const ws = s * 0.92, ms = 0.5 * s, W = (id: PatternId): number => textWidth(PATTERNS[id].name, (ws * 27) / 40), ww = W(q.id), aw = q.and ? W(q.and) + 10 * s : 0, mw = m ? textWidth(m, ms) + 9 * s : 0;
-      let x = q.x - (aw + ww + mw) / 2;
+      const half = (aw + ww + mw) / 2, on = this.shown();
+      let x = clamp(q.x, on.x0 + half, Math.max(on.x0 + half, on.x1 - half)) - half;
       const y = q.y - q.t * 16;
       if (q.and) {
         b.draw(`w/${q.and}`, x + (aw - 10 * s) / 2, y, { sx: ws, a, glow: 0.3 });

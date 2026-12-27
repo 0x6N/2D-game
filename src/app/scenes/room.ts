@@ -151,10 +151,8 @@ export class RoomScene implements Scene {
       this.gentle = s.gentle;
     }
   }
-  /** In the thick of it: not the moment for badges. */
-  get tense(): boolean {
-    return !this.world.cleared && !this.done && this.world.player.state !== 'dead';
-  }
+  /** Badges wait until she is out of here. */
+  readonly tense = true;
 
   pause(): void {
     // The square is mended and only the caption is up: go on to the map, where everything has been put away, and stop there.

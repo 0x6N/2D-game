@@ -10,7 +10,10 @@ const READ = 4.6;
 
 export class Labels {
   private readonly el = h('div', { class: 'pinned' });
-  private on: { ent: Enemy | Prop; t: number; top: number } | null = null;
+  private on: { ent: Enemy | Prop; t: number; side: number } | null = null;
+  private size = { w: 200, h: 70 };
+  private x = 0;
+  private y = 0;
   private rest = 1.2;
 
   constructor(private readonly app: App, private readonly met: string[]) {
@@ -45,6 +48,24 @@ export class Labels {
     return best;
   }
 
+  /** Somewhere beside it: not on top of it, never on top of her, and clear of what else is going on if that can be managed. */
+  private beside(w: World, ent: Enemy | Prop, side: number): { x: number; y: number; cost: number } {
+    const a = this.app, z = (a.r.cam.zoom * window.innerHeight) / a.r.viewH, W = this.size.w / 2, H = this.size.h / 2;
+    const [ex, ey] = a.toScreen(ent.x, ent.y), r = ent.r * z;
+    const x = clamp(side === 2 ? ex + r + 14 + W : side === 3 ? ex - r - 14 - W : ex, W + 8, window.innerWidth - W - 8);
+    const y = clamp(side === 0 ? ey - r - 14 - 14 * z - H : side === 1 ? ey + r + 14 + H : ey, H + 58, window.innerHeight - H - 40);
+    /** How much of something this wide and this high would be underneath. */
+    const under = (wx: number, wy: number, rx: number, ry: number): number => {
+      const [px, py] = a.toScreen(wx, wy);
+      return Math.min(1, (Math.max(0, W + rx - Math.abs(px - x)) * Math.max(0, H + ry - Math.abs(py - y))) / (4 * rx * ry));
+    };
+    // (The bottom of the screen is where she is being told which button does what.)
+    let cost = side * 0.04 + (y + H > window.innerHeight * 0.8 ? 0.9 : 0) + under(w.player.x, w.player.y - 12, 34 * z, 42 * z) * 8 + under(ent.x, ent.y - 6, r + 4, r + 8) * 5;
+    for (const e of w.enemies) if (e !== ent && !e.dead && !e.hidden) cost += under(e.x, e.y, e.r * z, e.r * z) * 0.7;
+    for (const t of w.tears) if (t.open && !t.dead) cost += under(t.x, t.y, t.len * 0.4 * z, 22 * z) * 1.4;
+    return { x, y, cost };
+  }
+
   update(w: World, dt: number): void {
     const c = this.on;
     if (c) {
@@ -57,8 +78,19 @@ export class Labels {
         this.el.replaceChildren();
         return;
       }
-      const [x, y] = this.app.toScreen(c.ent.x, c.ent.y - c.top), m = 130;
-      this.el.style.transform = `translate(${clamp(x, m, window.innerWidth - m).toFixed(1)}px,${clamp(y, 90, window.innerHeight - 40).toFixed(1)}px)`;
+      let at = this.beside(w, c.ent, c.side);
+      if (at.cost > 1.2)
+        for (let s = 0; s < 4; s++) {
+          const b = this.beside(w, c.ent, s);
+          if (b.cost < at.cost - (c.t > 0.05 ? 1 : 0)) {
+            at = b;
+            c.side = s;
+          }
+        }
+      const k = c.t < 0.05 ? 1 : 1 - Math.exp(-13 * dt);
+      this.x += (at.x - this.x) * k;
+      this.y += (at.y - this.y) * k;
+      this.el.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px)`;
       return;
     }
     this.rest -= dt;
@@ -66,9 +98,12 @@ export class Labels {
     const e = this.next(w);
     if (!e) return;
     this.met.push(e.def.id);
-    this.on = { ent: e, t: 0, top: e.r + 30 };
     this.el.replaceChildren(h('div', { class: 'tag' }, h('b', null, e.def.name ?? ''), h('span', null, e.def.about ?? '')));
-    void this.el.offsetWidth;
+    const card = this.el.firstElementChild as HTMLElement;
+    this.size = { w: card.offsetWidth || 200, h: card.offsetHeight || 70 };
+    this.on = { ent: e, t: 0, side: 0 };
+    // Everybody else holds their breath for a moment while the introductions are made.
+    w.hushT = Math.max(w.hushT, 1.3);
     this.app.audio.sfx('ui.page', { bus: 'ui', gain: 0.55, rate: 1.15 });
   }
 }

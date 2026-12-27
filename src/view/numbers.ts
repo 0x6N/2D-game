@@ -5,7 +5,7 @@ import type { Atlas } from '../gfx/atlas.ts';
 import { letter, type GlyphFont } from '../art/lettering.ts';
 import type { Rgb } from '../core/color.ts';
 import { b8, g8, r8 } from '../core/color.ts';
-import { clamp01 } from '../core/math.ts';
+import { clamp, clamp01 } from '../core/math.ts';
 
 export const FONT = glyphs as unknown as GlyphFont;
 const SIZE = 40;
@@ -26,6 +26,13 @@ interface Pop {
 }
 
 const WORD = 30;
+
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 
 export class Numbers {
   private pops: Pop[] = [];
@@ -48,13 +55,20 @@ export class Numbers {
     if (this.pops.length) this.pops = this.pops.filter((p) => p.t < p.life);
   }
 
-  draw(b: Batch): void {
+  /** `box`: how much of the world is on show, clear of what lies along the edges. The big ones stay inside it. */
+  draw(b: Batch, box?: Box): void {
     for (const p of this.pops) {
       const u = p.t / p.life;
       const inK = clamp01(p.t / 0.09), over = 1 + p.punch * 0.55 * Math.max(0, 1 - p.t / 0.16);
       const s = (p.size / SIZE) * (0.55 + 0.45 * inK) * over;
       const a = u > 0.72 ? 1 - (u - 0.72) / 0.28 : 1;
-      drawText(b, p.text, p.x, p.y, s, p.color, a, p.rot);
+      let x = p.x, y = p.y;
+      if (box && p.size > 22) {
+        const w = textWidth(p.text, s) / 2;
+        x = clamp(x, box.x0 + w, Math.max(box.x0 + w, box.x1 - w));
+        y = clamp(y, box.y0 + p.size * 0.5, box.y1 - p.size * 0.5);
+      }
+      drawText(b, p.text, x, y, s, p.color, a, p.rot);
     }
   }
 }

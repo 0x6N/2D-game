@@ -18,10 +18,12 @@ const WORD = 'WHIPSTITCH';
 const letterDef = (ch: string): PropDef => ({ id: `letter-${ch}`, r: 34, solid: false, fixed: false, weight: 4, mass: 0.7 });
 addPack({
   props: [...new Set(WORD)].map((ch) => ({
-    id: `letter-${ch}`, shadow: 0.9,
+    id: `letter-${ch}`, shadow: 0,
     recipes: { [`letter/${ch}`]: (e) => letter(e, FONT, ch, 0, 40, { size: 118, color: 0xd2332e, outline: 0x7d1a1e, under: 0x7d1a1e, align: 'center', angle: -0.35, w: 3.3, outlineW: 3.4 }) },
     draw: (g, p, t) => {
       const wb = Math.sin(p.wobble * 15) * p.wobble * 0.22;
+      // Its own shadow, in its own shape.
+      g.part(`letter/${ch}`, 6, 9, wb + (p.yank ? t * 8 : 0), 1.01, 1.01, { r: 0.12, g: 0.06, b: 0.12, a: 0.34 });
       g.part(`letter/${ch}`, 0, Math.sin(t * 1.2 + p.id) * 1.6, wb + (p.yank ? t * 8 : 0) + Math.sin(t * 0.8 + p.id * 2) * 0.012, 1 + p.wobble * 0.08);
     },
   })),

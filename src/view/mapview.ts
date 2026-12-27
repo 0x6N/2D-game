@@ -149,7 +149,14 @@ export class MapView {
         for (let i = 0; i < q.stitch.length; i += 2) pts.push(p.x + (q.stitch[i]! - 0.5) * k, p.y + (q.stitch[i + 1]! - 0.5) * k);
         e.stem(pts, RED, { w: 2.1, len: 8 });
       }
-      if (q.type !== 'patch') typeEmblem(e, q.type, p.x + (q.patch ? -44 : 0), p.y + (q.patch ? 44 : 0), q.patch ? 0.75 : 1.5);
+      if (q.type !== 'patch') {
+        // Beside a patch it is only a small mark, and has to be seen on any cloth, in any light.
+        if (q.patch) {
+          e.fabric(S.ellipse(p.x - 42, p.y + 41, 19, 19), { color: 0xf3e6cf, weave: Weave.Felt, puff: 4, lift: 0.7, shadow: 0.7 });
+          e.back(S.ellipse(p.x - 42, p.y + 41, 16.6, 16.6), 0xc9a56a, { w: 1.2, closed: true, shadow: 0.05 });
+        }
+        typeEmblem(e, q.type, p.x + (q.patch ? -42 : 0), p.y + (q.patch ? 41 : 0), q.patch ? 0.72 : 1.5);
+      }
       if (q.patch) {
         // icon on a small felt disc
         e.fabric(S.ellipse(p.x, p.y - 4, 38, 38), { color: shade(look.dark, on ? 0.02 : 0), weave: Weave.Felt, puff: 9, lift: 0.8, shadow: 0.55 });
