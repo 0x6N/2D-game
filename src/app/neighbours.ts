@@ -37,7 +37,7 @@ import { pocketIn } from '../art/portraits.ts';
 const purse = (m: Meta): string => `You have **${m.buttons.toLocaleString('en-GB')}** button${m.buttons === 1 ? '' : 's'}.`;
 
 export const pinShop = async (app: App, m: Meta): Promise<void> => {
-  let i = 0;
+  let i: number | null = null;
   while (true) {
     i = await choose(app, {
       at: i, title: 'His best pins, on loan', cls: 'wide linen', text: `Wear up to three. (Not the ones you lunge with. Those are your own.) ${purse(m)}`,

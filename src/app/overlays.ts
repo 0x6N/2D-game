@@ -408,7 +408,7 @@ export interface ChoiceOpt {
   icon?: HTMLElement | null;
 }
 /** A small story card with options. Resolves to the index picked. */
-export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string; /** The one to start on. */ at?: number; /** Beside a place, not over it. */ aside?: boolean; /** Told whenever another option is pointed at. */ on?: (i: number) => void }): Promise<number> => new Promise((done) => {
+export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string; /** The one to start on. Null: none, until somebody reaches for one. For cards that come up at the end of a conversation, under a key that is still being pressed to get on with it. */ at?: number | null; /** Beside a place, not over it. */ aside?: boolean; /** Told whenever another option is pointed at. */ on?: (i: number) => void }): Promise<number> => new Promise((done) => {
   let first: HTMLElement | undefined;
   // Backing out does whatever the last thing on the list says, if that is a way of saying no. On a long list it stays in sight below.
   const n = o.options.length - 1, out = n > 0 && LEAVE.test(o.options[n]!.label), leave = out ? (): void => {
@@ -430,7 +430,7 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
       return out && i === n && n > 4 ? null : b;
     })), ...(out && n > 4 ? [h('div', { class: 'foot' }, rows[n]!)] : []));
   if (o.aside) panel.classList.add('aside');
-  const close = app.ui.push(h('div', { class: o.aside ? 'layer on beside' : 'layer veil on center' }, panel), leave, first, 520);
+  const layer = h('div', { class: o.aside ? 'layer on beside' : 'layer veil on center' }, panel), close = app.ui.push(layer, leave, o.at === null ? layer : first, 520);
   // Back from trying something on: the list is where it was left.
   if (first) requestAnimationFrame(() => first?.scrollIntoView({ block: 'center' }));
 });

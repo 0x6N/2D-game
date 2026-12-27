@@ -392,6 +392,18 @@ export default async (page, api) => {
       ok((await layers()).includes('The seam holds'), 'hammering through the end of a boss chooses nothing', await layers());
       await wait(700); await key('Enter'); ok(!(await layers()).includes('The seam holds'), 'and one calm press does');
     },
+    // Getting on with a conversation is one thing, and buying a hat pin is another.
+    async shop() {
+      await fresh(); await jump('box'); await page.evaluate(() => { const m = window.game.meta; m.buttons = 500; m.pins = []; m.worn = []; m.said.pomfret = [m.nights, 9]; m.talked.pomfret = m.nights; void window.visit('pomfret'); }); await ff(0.3);
+      const at = () => page.evaluate(() => ({ up: [...document.querySelectorAll('.layer h1')].some((e) => /best pins/.test(e.textContent)), pins: window.game.meta.pins.length, on: document.activeElement?.classList.contains('choice') ?? false }));
+      for (let i = 0; i < 40 && !(await at()).up; i++) { await page.keyboard.press('KeyE'); await wait(420); await ff(0.1); }
+      const was = await at();
+      // One more, a moment later than would count as hammering.
+      await wait(900); await page.keyboard.press('KeyE'); await wait(250);
+      ok(was.up && !was.on && (await at()).pins === 0 && (await at()).up, 'the press that was meant for his last joke buys nothing', [was, await at()]);
+      await page.keyboard.press('KeyE'); await wait(300);
+      ok((await at()).pins === 1, 'and the next one, on a pin that is plainly picked out, does', await at());
+    },
     async sliders() {
       await fresh(); await click('Settings');
       const r = await page.evaluate(() => { const e = document.querySelector('.reach').getBoundingClientRect(); return [e.left, e.top, e.width, e.height]; });

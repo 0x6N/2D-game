@@ -32,7 +32,7 @@ import { CreditsScene } from './scenes/credits.ts';
 import { turnable } from '../view/quiltpicture.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS, type Fabric } from '../run/types.ts';
-import { COLS, ROWS } from '../run/quilt.ts';
+import { COLS, ROWS, bandOf } from '../run/quilt.ts';
 import { NEEDLES } from '../content/needles.ts';
 import { emblem } from '../art/emblems.ts';
 import { trials } from './neighbours.ts';
@@ -375,6 +375,8 @@ export class Game {
     const starts = m.worn.map((p) => PIN_DEFS.find((q) => q.id === p)?.start ?? {});
     const hp = 6 + starts.reduce((a, s) => a + (s.hp ?? 0), 0);
     const n = new Night(this.app, m, { seed, night: m.nights + 1, needle: m.needle, thread: m.thread, pins: [...m.worn], looseThreads: m.looseThreads, hp, pack, hanging: first ? null : m.hanging });
+    // On the first evening of all there is enough to learn without knots in it. They begin further up.
+    if (first) for (const q of n.run.squares) if (q.type === 'snarl' && bandOf(q.r) === 0) q.type = 'patch';
     const r = this.rng('pins');
     for (const s of starts) {
       n.run.buttons += s.buttons ?? 0;
