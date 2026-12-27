@@ -165,7 +165,7 @@ def build():
                         (p1 if who == 'violin' else p2).note(t % BEATS, 0.4 if cut else 0.3, p, v * (1.12 if cut else 0.98 if '!' in d else 0.8))
                 t += float(d.rstrip(FLAGS))
     # bar 41. And then one voice, because there was only ever one. (human=0: for ten bars they are exactly together)
-    both = [seat('tune', 'violin', gain=0, pan=-0.05, send=0.3, human=0), seat('tune', 'viola', gain=-1, pan=0.05, send=0.3, human=0)]
+    both = [seat('tune', 'violin', gain=0.3, pan=-0.05, send=0.3, human=0, hi=3800), seat('tune', 'viola', gain=-0.7, pan=0.05, send=0.3, human=0, hi=3800)]  # (nobody is sharpening anything, for once)
     for tr in both + [seat('tune', 'vfast', gain=-1, pan=0, send=0.3, human=0)]:
         sing(tr, bar(40, 6), "A4:0.5! F5:1!/", 108, legato=1.0)
     hit = seat('tune', 'mandolin', gain=-6, pan=0, send=0.2, human=0)

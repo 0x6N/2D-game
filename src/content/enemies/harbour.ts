@@ -172,13 +172,15 @@ function* nip(e: Enemy, w: World): Brain {
   stop(e);
   facePlayer(e, w, 60);
   e.setAnim('rear');
-  const to = ahead(w, 0.3), d = dist(e.x, e.y, to.x, to.y) || 1, k = Math.min(112, d) / d, q = w.freeSpot(e.x + (to.x - e.x) * k, e.y + (to.y - e.y) * k, e.r), x = q.x, y = q.y, x0 = e.x, y0 = e.y;
+  const to = ahead(w, 0.3), d = dist(e.x, e.y, to.x, to.y) || 1, k = Math.min(112, d) / d, q = w.freeSpot(e.x + (to.x - e.x) * k, e.y + (to.y - e.y) * k, e.r), x = q.x, y = q.y;
   // The mark outlasts the wind-up by as long as it is in the air.
   if (!(yield* windUp(e, w, REAR, [w.chalkCircle(e.id, x, y, nipReach(e), REAR + LEAP)]))) {
     e.setAnim('shut');
     return void (yield* rest(e, 0.5));
   }
   e.setAnim('leap');
+  // From wherever it is by now: a tear may have had hold of it.
+  const x0 = e.x, y0 = e.y;
   for (let u = 0, t = w.t; u < 1;) {
     if (e.strung || w.t - t > 0.05) return void w.dropChalk(e.id);
     t = w.t;

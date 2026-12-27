@@ -139,6 +139,8 @@ export const DENIM: PatchDef[] = [
           const p = w.player, up = p.y > 0 ? -1 : 1;
           for (let i = 0; i < (c.matched ? 2 : 1) * c.lv; i++) {
             const q = w.freeSpot(p.x + (n % 2 ? 56 : -56), p.y + up * (62 + Math.floor(n++ / 2) * 52), 20), b = w.addProp(PROPS['bigbutton']!, q.x, q.y);
+            // Off a coat, not off a sofa.
+            b.weight = 5;
             b.wobble = 1;
             flash(w, 'loose-button', b.x, b.y);
           }
@@ -248,8 +250,9 @@ export const DENIM: PatchDef[] = [
   {
     // Steer past the tin things, not through them. (SETS, FIGURES)
     id: 'magnet', name: 'Magnetic Clasp', fabric: 'denim', rarity: 'plain',
-    text: 'The nearest steel or loose furniture jumps into the path of every lunge.', matched: 'The nearest two.',
+    text: 'The nearest steel or loose furniture jumps into the path of every lunge.', matched: 'From anywhere in the room.',
     make: (c) => {
+      const far = c.matched ? Infinity : 120;
       let on = false, got: { e: Enemy | Prop; u: number }[] = [];
       return {
         tick: (w) => {
@@ -266,9 +269,9 @@ export const DENIM: PatchDef[] = [
             for (const list of [w.enemies, w.props] as (Enemy | Prop)[][]) for (const e of list) {
               if (!free(e) || e.fixed || e.mass > 4.5 || (e.etype === 'enemy' && (materialOf(e) !== 'steel' || (e.def.guard?.(e, w, p.ldx, p.ldy) ?? 'ok') !== 'ok'))) continue;
               const d = Math.sqrt(segDist2(e.x, e.y, x0, y0, x0 + p.ldx * L, y0 + p.ldy * L)) - e.r;
-              if (d > w.stats.pierceRadius && d < 120) all.push({ e, d, u: clamp((e.x - x0) * p.ldx + (e.y - y0) * p.ldy, 30, L) });
+              if (d > w.stats.pierceRadius && d < far) all.push({ e, d, u: clamp((e.x - x0) * p.ldx + (e.y - y0) * p.ldy, 30, L) });
             }
-            got = all.sort((a, b) => a.d - b.d).slice(0, (c.matched ? 2 : 1) * c.lv);
+            got = all.sort((a, b) => a.d - b.d).slice(0, c.lv);
             for (const q of got) {
               flash(w, 'magnet', q.e.x, q.e.y);
               w.emit({ e: 'arc', x: q.e.x, y: q.e.y, x2: x0 + p.ldx * q.u, y2: y0 + p.ldy * q.u });
@@ -277,7 +280,7 @@ export const DENIM: PatchDef[] = [
           // Straight at the needle, wherever it has got to.
           for (const q of got) {
             if (!free(q.e)) continue;
-            const u = clamp(Math.max(q.u, p.lungeGone + 34), 0, L + 14), dx = x0 + p.ldx * u - q.e.x, dy = y0 + p.ldy * u - q.e.y, d = Math.hypot(dx, dy) || 1, s = Math.min(d, 17);
+            const u = clamp(Math.max(q.u, p.lungeGone + 34), 0, L + 14), dx = x0 + p.ldx * u - q.e.x, dy = y0 + p.ldy * u - q.e.y, d = Math.hypot(dx, dy) || 1, s = Math.min(d, Math.max(17, d * 0.24));
             q.e.x += (dx / d) * s;
             q.e.y += (dy / d) * s;
           }
@@ -289,14 +292,14 @@ export const DENIM: PatchDef[] = [
   {
     // Bank two, spend three. The number leaps when the thread stops ending on the reel. (BIG, ANCHORS, dropped thread)
     id: 'back-pocket', name: 'Back Pocket', fabric: 'denim', rarity: 'fine',
-    text: 'Pulls that end on a reel or other furniture are kept, and added whole to the next one that does not.', matched: 'So is a thread knocked out of your hand.',
+    text: 'Pulls that end on a reel or other furniture are kept, with 50% interest, for the next one that does not.', matched: 'So is a thread knocked out of your hand.',
     make: (c) => {
       let kept = 0, seen = 0, fell: World['fallen'] = null;
       return {
         // Goes to the back of the queue, so that what was kept is added after every other patch has had its say, and not multiplied.
         roomStart: (w) => void w.hooks.push({ tally: (q, t) => {
           if (kept <= 0 || t.thread !== q.thread || !t.beads || furniture(t.thread.anchor()?.ent)) return;
-          t.final *= 1 + (kept * c.lv) / Math.max(1, t.chips * t.mult * t.final);
+          t.final *= 1 + kept / Math.max(1, t.chips * t.mult * t.final);
         } }),
         pull: (w, k, th) => {
           if (k.id === seen || th !== w.thread) return;
@@ -305,14 +308,14 @@ export const DENIM: PatchDef[] = [
           if (!keep && !kept) return;
           flash(w, 'back-pocket', k.ax, k.ay);
           w.emit(keep ? { e: 'spill', x: k.ax, y: k.ay, x2: p.x, y2: p.y } : { e: 'spill', x: p.x, y: p.y, x2: k.ax, y2: k.ay });
-          kept = keep ? kept + k.total : 0;
+          kept = keep ? kept + k.total * (1 + 0.5 * c.lv) : 0;
         },
         tick: (w) => {
           const f = w.fallen;
           if (f === fell) return;
           fell = f;
           if (!f || !c.matched) return;
-          kept += w.tally(f.th).total;
+          kept += w.tally(f.th).total * (1 + 0.5 * c.lv);
           flash(w, 'back-pocket', f.x, f.y);
           w.emit({ e: 'spill', x: f.x, y: f.y, x2: w.player.x, y2: w.player.y });
         },
@@ -417,31 +420,31 @@ export const DENIM: PatchDef[] = [
     }),
   },
   {
-    // Squash the leavings into something worth throwing. Put it back on the thread and it grows. (BIG, SETS)
+    // Squash the leavings into something worth throwing, and throw it. (BIG, SETS, ANCHORS)
     id: 'button-press', name: 'Button Press', fabric: 'denim', rarity: 'fine',
-    text: 'What a pull finishes off is pressed into one loose button, worth a quarter of the lot.', matched: 'Worth half the lot.',
+    text: 'What a pull finishes off is pressed into a loose button, good for one throw and worth a third of the lot.', matched: 'Worth two thirds.',
     make: (c) => {
       const made = new Set<Ent>();
       let lump = 0;
       return {
         kill: (w, k) => void (!k.sewn && w.cinches.length > 0 && (k.src === 'cinch' || k.src === 'impact' || k.src === 'knot') && (lump += k.enemy.weight)),
         knot: (w, k) => {
-          const n = Math.round(lump * (c.matched ? 0.5 : 0.25) * c.lv), p = w.player, t = k.tear?.tear;
+          for (const e of [...k.flights.map((f) => f.ent), k.anchor.ent]) if (e && made.delete(e) && !e.dead) {
+            // Comes apart over whatever it lands on.
+            e.dead = true;
+            w.emit({ e: 'slam', x: e.x, y: e.y, power: 360 });
+            sound(w, 'puff', e.x, e.y);
+          }
+          const n = Math.round(((lump * (c.matched ? 2 : 1)) / 3) * c.lv), p = w.player, t = k.tear?.tear;
           // Too little to press stays in the press.
           if (n < 2 || w.cleared) return;
           lump = 0;
-          // Whatever came out of the press before and was thrown in again goes back under it.
-          let b = [...k.flights.map((f) => f.ent), k.anchor.ent].find((e) => e && made.has(e) && !e.dead) as Prop | undefined;
-          if (!b) {
-            // On her side of the tear, so that the next lunge goes through both.
-            const l = dist(p.x, p.y, k.ax, k.ay) || 1, sd = t ? Math.sign((p.x - t.x) * -t.dy + (p.y - t.y) * t.dx) || 1 : 0;
-            const q = w.freeSpot(k.ax + (t ? -t.dy * sd : (p.x - k.ax) / l) * 48, k.ay + (t ? t.dx * sd : (p.y - k.ay) / l) * 48, 20);
-            b = w.addProp(PROPS['bigbutton']!, q.x, q.y);
-            b.weight = 0;
-            made.add(b);
-          }
-          b.weight += n;
+          // On her side of the tear, so that the next lunge goes through both.
+          const l = dist(p.x, p.y, k.ax, k.ay) || 1, sd = t ? Math.sign((p.x - t.x) * -t.dy + (p.y - t.y) * t.dx) || 1 : 0;
+          const q = w.freeSpot(k.ax + (t ? -t.dy * sd : (p.x - k.ax) / l) * 48, k.ay + (t ? t.dx * sd : (p.y - k.ay) / l) * 48, 20), b = w.addProp(PROPS['bigbutton']!, q.x, q.y);
+          b.weight = n;
           b.wobble = 1;
+          made.add(b);
           flash(w, 'button-press', b.x, b.y);
           w.emit({ e: 'darn', x: b.x, y: b.y, r: 40 });
           sound(w, 'pierce_button', b.x, b.y, 1.2);

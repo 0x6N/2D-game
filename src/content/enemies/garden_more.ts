@@ -89,6 +89,8 @@ export function* windUp(e: Enemy, w: World, c: Chalk, sec: number, each?: () => 
   while (now(e) - from < sec) {
     if (e.strung || !w.chalks.includes(c)) {
       w.dropChalk(e.id);
+      // Always takes at least a moment, so that whoever asked cannot ask again for ever.
+      yield;
       return false;
     }
     c.t = Math.min(now(e) - from, c.dur - 0.02);
@@ -627,6 +629,8 @@ export const dandelion: EnemyDef = {
   id: 'dandelion', name: 'Dandelion Clock', about: 'Go through it once, then go back for the rest.', kind: 'fluff', hp: 10, r: 15, mass: 0.7, speed: 78, weight: 3, contact: 0, cost: 2, loot: 0.5,
   *brain(e, w) {
     const n = e.n;
+    // Only what a tear throws out has to go looking for somewhere to stand. Any other has been here for years.
+    if (!e.tear && !n['planted']) n['planted'] = n['grow'] = 1;
     if (!n['planted']) {
       // Up on its roots, on tiptoe, looking for somewhere nice.
       e.setAnim('walk');

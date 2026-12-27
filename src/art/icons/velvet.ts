@@ -5,7 +5,7 @@ import { type Emb, Weave } from '../emb.ts';
 import * as S from '../shape.ts';
 import { mix, shade, type Rgb } from '../../core/color.ts';
 
-const INK: Rgb = 0x220a20, IVORY: Rgb = 0xfaf1dc, CREAM: Rgb = 0xe3d0b4, GOLD: Rgb = 0xf0c06a, OLD: Rgb = 0xc98f3f, ROSE: Rgb = 0xe08fa9, WINE: Rgb = 0xb0587f, MAUVE: Rgb = 0xb98bd0, TEAL: Rgb = 0x79c2ba, DEEP: Rgb = 0x3f8586;
+const INK: Rgb = 0x220a20, IVORY: Rgb = 0xfaf1dc, CREAM: Rgb = 0xe3d0b4, GOLD: Rgb = 0xf0c06a, ROSE: Rgb = 0xe08fa9, WINE: Rgb = 0xb0587f, MAUVE: Rgb = 0xb98bd0, TEAL: Rgb = 0x79c2ba, DEEP: Rgb = 0x3f8586;
 type Tint = Rgb | ((x: number, y: number, r: number) => Rgb);
 
 /** A pencil that works in the icon's own units: 23 is the edge of the felt. */
@@ -66,6 +66,15 @@ class Hand {
 }
 const icon = (f: (h: Hand) => void): Icon => (e, x, y, s) => f(new Hand(e, x, y, s));
 const flip = (p: S.Shape, about = 0): S.Shape => S.mirrorX(p, about);
+/** A sleeve: a stuffed tube along a path. */
+const tube = (path: S.Shape, w: number): S.Shape => {
+  const a: S.Shape = [], b: S.Shape = [];
+  for (const p of S.resample(path, 2.2)) {
+    a.push(p.x - (p.ty * w) / 2, p.y + (p.tx * w) / 2);
+    b.unshift(p.x + (p.ty * w) / 2, p.y - (p.tx * w) / 2);
+  }
+  return [...a, ...b];
+};
 
 export const VELVET_ICONS: Record<string, Icon> = {
   // Knees. They have met.
@@ -101,18 +110,17 @@ export const VELVET_ICONS: Record<string, Icon> = {
     h.button(6.4, -1.4, 3.7, GOLD, 2, 1);
     h.glint(17.6, -10.6, 7).glint(-6.6, -15, 5, GOLD);
   }),
-  // You could hear one.
-  'pin-drop': icon((h) => {
-    const at = (p: S.Shape): S.Shape => S.xf(p, { x: 1.4, y: -1.4, rot: 0.2 }), shaft = at(S.pts(-1.9, -10, 1.9, -10, 1.5, 12, 0, 18.6, -1.5, 12));
-    // Where it landed, as heard from the back row.
-    for (const [r, a] of [[7.6, 0.62], [13.4, 0.5]] as const) for (const d of [-1, 1]) {
-      const p = S.arc(-2.4, 17.4, r * 1.35, r * 0.9, d > 0 ? -a : Math.PI - a * 0.5, d > 0 ? a * 0.5 : Math.PI + a, 8);
-      h.line(p, INK, 4.4).line(p, GOLD, 2.3);
-    }
-    h.piece(shaft, IVORY, 1.6, Weave.Silk, 1.6);
-    const [x, y] = at(S.pts(0, -13.6)) as [number, number];
-    h.bead(x, y, 8, ROSE, 1.8).satin(S.ellipse(x - 2.8, y - 3, 2, 1.5, -0.7), 0xffffff, 0.4, 1.3);
-    for (const [u, l] of [[-6.4, 5], [0, 7], [6.4, 5]] as const) h.line(at(S.pts(u, -24.6, u, -24.6 - l * 0.2 + 2.2)), GOLD, 2.2);
+  // It arrives slightly after she does.
+  'swagger-coat': icon((h) => {
+    const coat = S.blob(S.pts(-7, -15.6, 0, -17.4, 7, -15.6, 8, -8, 8, -1, 12.6, 7, 19, 16.4, 0, 19.6, -19, 16.4, -12.6, 7, -8, -1, -8, -8), 5), arm = tube(S.curve(S.pts(-6, -12.6, -13.6, -9.4, -16.6, -4, -13, 0.6, -7.6, 2)), 7);
+    for (const p of [arm, flip(arm)]) h.piece(p, TEAL, 3.4, Weave.Velvet, 1.6);
+    h.piece(coat, TEAL, 8, Weave.Velvet);
+    for (const d of [-1, 1]) h.line(S.curve(S.pts(d * 4.6, 3, d * 6.6, 9, d * 10.4, 16)), DEEP, 1.8, 0.1).piece(S.ellipse(d * 8, 2.2, 3, 4.4, d * 0.3), IVORY, 2.6, Weave.Felt, 1);
+    // Fur at the neck and all along the bottom, or somebody's idea of fur.
+    const hem = Array.from({ length: 7 }, (_, i) => S.ellipse((i - 3) * 6, 19 - Math.abs(i - 3) ** 1.6 * 0.42, 4, 3.4)), neck = [S.ellipse(-5.4, -14.4, 6.6, 4.2, 0.75), S.ellipse(5.4, -14.4, 6.6, 4.2, -0.75)];
+    for (const q of [...hem, ...neck]) h.edge(q, 1.3);
+    for (const q of [...hem, ...neck]) h.cloth(q, IVORY, 3);
+    h.button(0, -4, 3, GOLD, 2, 1).button(0, 5.4, 3, GOLD, 2, 1);
   }),
   // The same person. It is all in the eyebrows.
   'quick-change': icon((h) => {

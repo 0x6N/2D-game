@@ -538,9 +538,9 @@ export const WOOL: PatchDef[] = [
   {
     // Big pockets, badly sewn. (BUTTONS, COMFORT)
     id: 'duffel-coat', name: 'Duffel Coat', fabric: 'wool', rarity: 'fine',
-    text: 'With 50 buttons in your pockets, a hit sends them flying instead of 1 stuffing: catch what you can.', matched: 'It only takes 30.',
+    text: 'With 50 buttons in your pockets, a hit sends them flying instead of 1 stuffing: catch what you can.', matched: 'And everything near you slips over on them.',
     make: (c) => {
-      const hit = struck(), on = layers(c), price = (): number => Math.ceil((c.matched ? 30 : 50) / on.n());
+      const hit = struck(), on = layers(c), price = (): number => Math.ceil(50 / on.n());
       let owed = 0, flung: { k: Pickup; end: number }[] = [];
       return {
         roomStart: on.on,
@@ -573,6 +573,14 @@ export const WOOL: PatchDef[] = [
           w.emit({ e: 'sfx', id: 'button5', x: p.x, y: p.y, power: 1.3 });
           w.emit({ e: 'notion', x: p.x, y: p.y });
           fire(w, 'duffel-coat');
+          if (!c.matched) return;
+          // One after another, as the buttons get to them.
+          for (const e of w.enemies) {
+            const d = dist(e.x, e.y, p.x, p.y);
+            if (d < 230 && loose(e) && !e.def.flying) w.after(d / 700, () => {
+              if (halt(e, 2)) w.emit({ e: 'slam', x: e.x, y: e.y, power: 180 });
+            });
+          }
         },
       };
     },

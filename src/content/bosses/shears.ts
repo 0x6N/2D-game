@@ -33,8 +33,9 @@ const MEND = 0.024;
 const OPEN = 4, OPEN2 = 6;
 /** How wide a cut is: the pair of them, running open; the first blade, which only scores the line, and the second, which opens it; and the last act, when there is all the time in the world. */
 const WIDE = 78, SCORE = 48, BROAD = 84, GRAND = 82;
-/** Nobody can keep that up. After so many phrases they start having to stop for breath, longer each time. */
-const PUFF = 9;
+/** Nobody can keep that up. After so many rounds of it they start having to stop for breath, longer each time. */
+const breath = (rounds: number, from: number): number => clamp((rounds - from) * 0.3, 0, 2.4);
+const PUFF = 8;
 /** The band plays this one at 168. So do they. */
 const BEAT = 60 / 168;
 
@@ -82,6 +83,8 @@ interface Act {
   second: Enemy | null;
   screw: Prop | null;
   phrase: number;
+  /** Getting their breath back. */
+  puffed: boolean;
   /** The thread as it was a moment ago, and whether it went through both of them. */
   held: Thread | null;
   both: boolean;
@@ -103,7 +106,7 @@ const act = (w: World): Act => {
   let s = ACTS.get(w);
   if (!s) {
     s = {
-      d: 0, ph: 0, hp: 1, max: 1, beat: BEAT, teles: [], notes: [], seams: [], darns: [], whole: null, lead: null, second: null, screw: null, phrase: 0, held: null, both: false,
+      d: 0, ph: 0, hp: 1, max: 1, beat: BEAT, teles: [], notes: [], seams: [], darns: [], whole: null, lead: null, second: null, screw: null, phrase: 0, puffed: false, held: null, both: false,
       coat: SEAMS.map((i) => ({ i, t: [null, null], sewn: false })), line: -1, slack: 0, hushed: false, spare: 3, pattern: null, over: false,
     };
     ACTS.set(w, s);
@@ -297,6 +300,7 @@ const KNOCK = 1.05, SHUT = 3.2;
 /** Shut on each other. */
 const clash = (w: World, s: Act, sec: number): void => {
   const a = s.lead!, b = s.second!, x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+  s.puffed = false;
   for (const e of [a, b]) {
     daze(w, s, e, sec, 'stuck');
     e.n['mx'] = x;
@@ -552,8 +556,9 @@ export const shears: EnemyDef = {
     }
     while (true) {
       const n = (e.n['go'] = (e.n['go'] ?? -1) + 1);
-      e.setAnim('stand');
-      yield* rest(e, 0.3 + clamp((n - 6) * 0.3, 0, 1.5));
+      const out = breath(n, 5);
+      e.setAnim(out > 0.5 ? 'puff' : 'stand');
+      yield* rest(e, 0.3 + out);
       yield* stalk(e, w, 225, n ? 3 : 0);
       if (n % 2 === 0) {
         // There, and back. And, once it has lost its temper, there.
@@ -694,8 +699,11 @@ function* first(e: Enemy, w: World): Brain {
       }
       w.hazard({ kind: 'shears.score', x: x0, y: y0, x2: c.x1, y2: c.y1, dur: 2.4, dmg: 0, r: 0 });
     }
-    e.setAnim('stand');
-    yield* rest(e, s.beat * 1.5 + clamp((s.phrase - PUFF) * 0.22, 0, 2.2));
+    const out = breath(s.phrase, PUFF);
+    s.puffed = out > 0.5;
+    e.setAnim(s.puffed ? 'puff' : 'stand');
+    yield* rest(e, s.beat * 1.5 + out);
+    s.puffed = false;
   }
 }
 
@@ -715,6 +723,7 @@ function* echo(e: Enemy, w: World): Brain {
   while (true) {
     const q = s.notes[0];
     if (!q || w.t < q.at + s.beat) {
+      if (s.puffed && e.anim === 'stand') e.setAnim('puff');
       yield;
       continue;
     }
@@ -748,7 +757,7 @@ function* echo(e: Enemy, w: World): Brain {
     }
     if (q.last) {
       e.setAnim('stand');
-      yield* rest(e, s.beat * 1.9);
+      yield* rest(e, s.beat * 1.4);
     }
   }
 }
@@ -1180,12 +1189,20 @@ function* finish(w: World, s: Act, last: Tear): Generator<void, void, void> {
   // Beside the coat, on the side away from her, so that whoever is looking can see all of it.
   const ex = e?.x ?? 0, ey = e?.y ?? 0, x1 = w.player.x > 0 ? -520 : 520;
   let coat: Hazard | null = null, sew = 0;
+  /** Whatever is still in her hand goes into it. It is all the same thread. */
+  const given = (): void => {
+    const th = w.thread, z = th.strokes[th.strokes.length - 1];
+    if (!z || w.player.state !== 'free') return;
+    w.emit({ e: 'slip', x: z.x1, y: z.y1, lost: 0 });
+    for (const b of th.drop(th.strokes.length)) b.ent.strung = 0;
+  };
   const cues: [number, () => void][] = [
     [0.7, () => {
       // From here on it is all one coat.
       coat = w.hazard({ kind: 'shears.coat', x: 0, y: 0, dur: 1e9, dmg: 0, r: 0 });
       for (const h of w.hazards) if (h.kind === 'shears.sewn' || h === s.pattern) h.dead = true;
       closeOld(w, s, 0);
+      given();
       sfx(w, 'stitch', { x: 160, y: -230 }, 0.8);
     }],
     [1.1, () => sfx(w, 'stitch', { x: -200, y: 30 }, 0.8)],
@@ -1203,6 +1220,7 @@ function* finish(w: World, s: Act, last: Tear): Generator<void, void, void> {
     ...Array.from({ length: 5 }, (_, i): [number, () => void] => [2.6 + i * 0.13, () => sfx(w, 'button5', { x: 0, y: 0 }, 0.8)]),
     // Morning comes down the cloth from the top.
     [3.7, () => {
+      given();
       last.dead = true;
       w.emit({ e: 'mend', ent: new Tear(w.id(), { x: 0, y: -760, ang: 0, eyelets: 1 }), x: 0, y: -760, clean: false, sewn: 0, last: true });
     }],

@@ -257,7 +257,7 @@ const smash = (p: Prop, w: World, power: number): void => {
   w.hazard({ kind: 'shards', x: p.x, y: p.y, r: 30, dur: 9, dmg: 0 });
 };
 export const plate: PropDef = {
-  id: 'plate', name: 'The Good Plates', about: 'For best. Nobody has ever dared throw one.', kind: 'button', r: 15, solid: false, fixed: false, weight: 5, mass: 0.8,
+  id: 'plate', name: 'The Good Plates', about: 'For best. Pull one into something. Nobody will say a word.', kind: 'button', r: 15, solid: false, fixed: false, weight: 5, mass: 0.8,
   onLand: (p, w, _into, power) => smash(p, w, power),
   onStruck: (p, w, by, power) => {
     if (by !== p) smash(p, w, power * 0.6);
@@ -339,7 +339,8 @@ const HERE: Record<string, readonly [string, string]> = {
 };
 const cast = (spec: RoomSpec, rng: Rng): void => {
   const star = spec.tears.flatMap((t) => t.burst).find((id) => id.startsWith('*'))?.slice(1);
-  const late = spec.hpScale > 3.6, ok = (s: readonly [string, string]): boolean => (!star || s[0] === star) && (late || s[1] !== 'silence');
+  // Nobody meets the quiet on their first evening in here. There is enough going on.
+  const late = spec.hpScale > 3.95, ok = (s: readonly [string, string]): boolean => (!star || s[0] === star) && (late || s[1] !== 'silence');
   const here = HERE[spec.id], [lead, second] = here && ok(here) && rng.chance(0.8) ? here : rng.pick(SCENES.filter(ok));
   const quiet = second === 'silence', other = quiet ? 'supper' : second, voice = VOICES[quiet ? second : lead]!;
   const plain = (): string => rng.weighted(PLAIN, (id) => voice[PLAIN.indexOf(id)]!);

@@ -636,7 +636,8 @@ const frayed = (e: Emb, shape: S.Shape, len: number, step: number, cols: readonl
 const silenceArt: HazardArt = {
   kind: 'silence',
   recipes: {
-    'silence/veil': (e) => void e.fabric(S.ellipse(0, 0, 50, 50, 0, 48), { color: 0x8e8a99, weave: Weave.Felt, puff: 16, lift: 0.2, shadow: 0, pitch: 1.6 }),
+    // Half size: nobody looks at a veil that closely.
+    'silence/veil': (e) => void e.fabric(S.ellipse(0, 0, 25, 25, 0, 40), { color: 0x8e8a99, weave: Weave.Felt, puff: 8, lift: 0.2, shadow: 0, pitch: 0.8 }),
     'silence/hole': (e) => {
       e.fabric(HOLE, { color: 0x15111c, weave: Weave.Felt, puff: 0, lift: 0, shadow: 0.6, pitch: 3 });
       // What is left of the weave.
@@ -648,10 +649,10 @@ const silenceArt: HazardArt = {
       frayed(e, HOLE, 15, 2.6, [0xb7b1c2, 0x8d879b, 0x6d6780, 0xcac4d2]);
     },
     'silence/holes': (e) => {
-      // Where stitches used to be.
-      for (let i = 0; i < 46; i++) {
-        const a = (i / 46) * TAU;
-        if (i % 9 === 4) continue;
+      // Where stitches used to be. A quarter of the way round; it is gone round four times.
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 48) * TAU;
+        if (i === 7) continue;
         e.satin(S.ellipse(Math.cos(a) * 50, Math.sin(a) * 50, 0.95, 0.95, 0, 8), 0x241d30, 0, { w: 0.8, shadow: 0 });
         if (i % 3 === 0) e.line(Math.cos(a) * 50, Math.sin(a) * 50, Math.cos(a + 0.07) * 51.4, Math.sin(a + 0.07) * 51.4, 0xd8d2de, { w: 0.7, shadow: 0.2 });
       }
@@ -671,8 +672,8 @@ const silenceArt: HazardArt = {
     if (!e) return;
     const o = holeOf(e), k = smoothstep(0, 1, n(e, 'open')), ring = hushRadius(e) * k, R = maw(e) * k, gulp = Math.exp(-Math.max(0, w.t - (e.n['gulp'] ?? -9)) * 5), breathe = 1 + wave(t, 1.1, e.id) * 0.012;
     if (k < 0.02) return;
-    g.part('silence/veil', 0, 0, 0, (ring / 50) * breathe, (ring / 50) * breathe, { a: 0.34 * k });
-    g.part('silence/holes', 0, 0, t * 0.05, (ring / 50) * breathe, (ring / 50) * breathe, { a: 0.9 });
+    g.part('silence/veil', 0, 0, 0, (ring / 25) * breathe, (ring / 25) * breathe, { a: 0.34 * k });
+    for (let i = 0; i < 4; i++) g.part('silence/holes', 0, 0, t * 0.05 + i * (TAU / 4), (ring / 50) * breathe, (ring / 50) * breathe, { a: 0.9 });
     // It starts small. Everything that is only a pinprick now was cloth yesterday.
     for (let i = 0; i < 9; i++) {
       const b = i * 0.73 + 0.4, q = R * (1.27 + hash1(i * 3 + 1) * 0.42), z = (0.06 + hash1(i * 5) * 0.1) * (R / 52);
@@ -719,8 +720,8 @@ const silenceBody: CreatureArt = {
   id: 'silence', colors: [0x8d879b, 0x57506a, 0xb7b1c2, 0xd2332e], recipes: {}, shadow: 0,
   rig: (g) => {
     g.flip = 1;
-    g.part('silence/veil', 0, 0, 0, 1.9, 1.9, { a: 0.5 });
-    g.part('silence/holes', 0, 0, 0.1, 1.9, 1.9);
+    g.part('silence/veil', 0, 0, 0, 3.8, 3.8, { a: 0.5 });
+    for (let i = 0; i < 4; i++) g.part('silence/holes', 0, 0, 0.1 + i * (TAU / 4), 1.9, 1.9);
     g.part('silence/hole', 0, 0);
     g.part('silence/eyes', 2, 2, 0, 1, 1, { glow: 0.3 });
     g.part('silence/darn', 3, -24, -0.3, 1.02, 1);

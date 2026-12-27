@@ -3,6 +3,7 @@
 import { type Emb, Weave, Print } from './emb.ts';
 import * as S from './shape.ts';
 import { mix, ramp, type Rgb } from '../core/color.ts';
+import { wearing } from './coats.ts';
 
 export const DOLL = {
   linen: 0xf3e3c6 as Rgb,
@@ -49,7 +50,7 @@ export const dollKnot = (e: Emb): void => {
   const ball = S.ellipse(0, -6, 8.2, 7.4);
   e.paint(ball, (x, y, r) => yarn(0.05 + (y + 13) / 18 + (r - 0.5) * 0.3), (x, y) => Math.atan2(y + 6, x) + 1.5, { w: 2.4, len: 9, spacing: 1.9 });
   e.stem(S.arc(0, -6, 5.4, 4.6, 0.4, 3.6), 0xf87a66, { w: 1.7 });
-  e.satinPath(S.pts(-5, 0.4, 5, 0.4), 3.4, 0x8f1d22, { w: 1.4 });
+  e.satinPath(S.pts(-5, 0.4, 5, 0.4), 3.4, wearing()?.ribbon ?? 0x8f1d22, { w: 1.4 });
 };
 
 export const dollBody = (e: Emb, back = false): void => {
@@ -60,27 +61,37 @@ export const dollBody = (e: Emb, back = false): void => {
     e.back(S.pts(0, -9, 0, 10), DOLL.coatDark, { w: 1.1 });
     e.button(-2.9, -3, 1.9, 0xf0c969, 2, 0.4, null);
     e.button(-2.9, 3.6, 1.9, 0xf0c969, 2, 1.1, null);
-    const h = S.heart(5.6, -2.6, 3.1);
-    e.fabric(h, { color: 0xd2332e, weave: Weave.Felt, puff: 2.4, lift: 0.8 });
   } else {
     e.back(S.pts(0, -8, 0, 10), DOLL.coatDark, { w: 1.1 });
     e.satinPath(S.pts(-5, 2, 5, 2), 3, DOLL.coatDark, { w: 1.2 });
   }
+  const top = wearing();
+  top?.over(e, back);
+  if (!back) {
+    if (top?.open !== undefined) {
+      // Cut round it, as agreed.
+      const gap = S.ellipse(5.6, -2.5, 4.7, 4.5);
+      e.fabric(gap, { color: DOLL.coat, weave: Weave.Denim, puff: 0, shadow: 0, pitch: 1.25 });
+      e.satinPath(gap, 1.1, top.open, { w: 0.9, closed: true, shadow: 0.4 });
+    }
+    e.fabric(S.heart(5.6, -2.6, 3.1), { color: 0xd2332e, weave: Weave.Felt, puff: 2.4, lift: 0.8 });
+  }
   // collar
-  e.satinPath(S.curve(S.pts(-7, -10.5, 0, -8.6, 7, -10.5)), 3.6, 0xf3e6cf, { w: 1.3 });
+  if (!top?.collar) e.satinPath(S.curve(S.pts(-7, -10.5, 0, -8.6, 7, -10.5)), 3.6, 0xf3e6cf, { w: 1.3 });
 };
 
 /** Pivot at the shoulder, arm hangs down +y. */
 export const dollArm = (e: Emb): void => {
-  e.fabric(S.blob(S.pts(-2.8, -2, 2.8, -2, 3.4, 8, 0, 10, -3.4, 8)), { color: DOLL.coat, weave: Weave.Denim, puff: 3.2, lift: 0.9, pitch: 1.25 });
-  e.satinPath(S.pts(-3.2, 7.6, 3.2, 7.6), 2.2, 0xf3e6cf, { w: 1.1 });
+  const top = wearing();
+  e.fabric(S.blob(S.pts(-2.8, -2, 2.8, -2, 3.4, 8, 0, 10, -3.4, 8)), { color: DOLL.coat, weave: Weave.Denim, puff: 3.2, lift: 0.9, pitch: 1.25, ...top?.sleeve });
+  e.satinPath(S.pts(-3.2, 7.6, 3.2, 7.6), 2.2, top?.cuff ?? 0xf3e6cf, { w: 1.1 });
   e.fabric(S.ellipse(0, 11, 3.2, 3.2), { color: DOLL.linen, weave: Weave.Linen, puff: 3, lift: 0.95, pitch: 1.3 });
 };
 
 /** Pivot at the hip, leg hangs down +y. */
 export const dollLeg = (e: Emb): void => {
-  e.fabric(S.rect(-2.7, -1, 5.4, 9, 2), { color: 0xf0e2ca, print: Print.Stripes, angle: Math.PI / 2, color2: 0xd9a032, color3: 0xf0e2ca, scale: 4, puff: 2.6, lift: 0.9 });
-  e.fabric(S.blob(S.pts(-3.4, 6.6, 3, 6.6, 6.2, 11.2, 0, 12.4, -3.6, 11.4)), { color: DOLL.boot, weave: Weave.Leather, puff: 3, lift: 0.9 });
+  e.fabric(S.rect(-2.7, -1, 5.4, 9, 2), { color: 0xf0e2ca, print: Print.Stripes, angle: Math.PI / 2, color2: 0xd9a032, color3: 0xf0e2ca, scale: 4, puff: 2.6, lift: 0.9, ...wearing()?.leg });
+  e.fabric(S.blob(S.pts(-3.4, 6.6, 3, 6.6, 6.2, 11.2, 0, 12.4, -3.6, 11.4)), { color: wearing()?.boot ?? DOLL.boot, weave: Weave.Leather, puff: 3, lift: 0.9 });
 };
 
 /** Pivot at the grip, needle points along +x. */

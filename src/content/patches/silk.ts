@@ -157,8 +157,8 @@ export const SILK: PatchDef[] = [
           const to = w.stats.curve > 0 || w.stats.steps > 1 ? left + each : w.leap(p.x, p.y, p.ldx, p.ldy, left + each);
           if (to < left + 6) return;
           retime(w, p.lungeGone + to);
-          w.emit({ e: 'tick', x: p.x, y: p.y, dx: p.ldx, dy: p.ldy });
-          if (q.nth === 3) w.emit({ e: 'patch', id: 'slip', x: p.x, y: p.y });
+          if (q.nth > 1) w.emit({ e: 'tick', x: p.x, y: p.y, dx: p.ldx, dy: p.ldy });
+          if (q.nth === 2) w.emit({ e: 'patch', id: 'slip', x: p.x, y: p.y });
         },
       };
     },
@@ -558,7 +558,7 @@ export const SILK: PatchDef[] = [
   {
     // GROWTH, QUICK, FIGURES. Finish in the air every time, and by the Kitchen she crosses rooms.
     id: 'seven-league', name: 'Seven-League Slippers', fabric: 'silk', rarity: 'fine',
-    text: 'Shut a tear with a pull in mid-lunge and your lunges go 10 paces further until morning.', matched: '15 paces.',
+    text: 'Shut a tear with a pull in mid-lunge and your lunges go 8 paces further until morning.', matched: '12 paces.',
     make: (c) => {
       const due = new Set<Tear>(), BASE = 236;
       let air = false, was = 0, last: Tear | null = null;
@@ -577,7 +577,7 @@ export const SILK: PatchDef[] = [
           if (last !== m.tear) {
             last = m.tear;
             was = c.mem['far'] ?? 0;
-            c.mem['far'] = was + (c.matched ? 15 : 10) * c.lv;
+            c.mem['far'] = was + (c.matched ? 12 : 8) * c.lv;
             // Once the tear has had its moment: a ring, as far out as she can go now.
             w.after(0.5, () => {
               const p = w.player;

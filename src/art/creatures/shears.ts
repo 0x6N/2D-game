@@ -377,6 +377,13 @@ const pairRig: Draw = (g, e, t, w) => {
     q = flat(dir, o, side, 22, 11);
     r = [40, 34, 26, 15];
     up = 0;
+  } else if (a === 'puff') {
+    // Out of breath, and not going to say so.
+    const b = Math.sin(k * 6.6);
+    q = standing(0.47 + b * 0.05, rest, 5 + b * 3.4, 0, 0);
+    r = [14, 6, 14, 14];
+    lid = 0.62;
+    frown = 0.1;
   } else if (a === 'look') {
     // Shut, over somebody else's stitches.
     q = flat(dir, 0.05 + 0.02 * breathe, side, 22, 11);
@@ -495,6 +502,14 @@ const bladeRig: Draw = (g, e, t, w) => {
   } else if (a === 'join') {
     q = { x: -s * 22, y: FOOT - Math.cos(0.375) * BLADE, ax: 0, o: -s * 0.375, sx: 1, sy: 1 };
     r = [9, 10, 9, 10];
+  } else if (a === 'puff') {
+    // Leaning on nothing, breathing.
+    const b = Math.sin(k * 6.6 + v * 2.2);
+    q = poise(s * (0.2 + b * 0.025));
+    q.sy = 1 - 0.022 + b * 0.022;
+    r = [10, 8, 8, 16];
+    lid = 0.66;
+    frown = 0.08;
   } else if (a === 'bow') {
     const c = Math.cos(e.face) < 0 ? -1 : 1;
     q = poise(c * 0.62 * Math.sin(clamp01(k / 0.44) * Math.PI));

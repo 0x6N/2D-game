@@ -20,6 +20,15 @@ export const TIDE = {
   carry: 250, doll: 0.72,
   /** Seconds of foam lapping at the hem before it comes. */
   warn: 2.4,
+  /** With fewer than this many small things loose, the next wave is in more of a hurry, by this much again. */
+  bare: 6, hurry: 1.6,
+};
+
+/** Is there next to nothing left lying about? */
+const bare = (w: World): boolean => {
+  let n = 0;
+  for (const e of w.enemies) if (!e.dead && !e.strung && !e.yank && e.def.cost < 3 && ++n >= TIDE.bare) return false;
+  return true;
 };
 
 /**
@@ -54,7 +63,7 @@ const sign: PropDef = { id: 'tide', name: 'The Tide', about: 'Takes whatever is 
 
 /** Picks the place for a row of five: near her, all on cloth, and clear of the tears. */
 const haul = (w: World, h: Hazard, half: number, rng: Rng, id: string): Haul | null => {
-  if (w.enemies.length > 17 || !w.tears.some((t) => !t.dead)) return null;
+  if (w.enemies.length > 17 || w.cleared || !w.tears.some((t) => !t.dead)) return null;
   const p = w.player, u0 = p.x * h.x2 + p.y * h.y2 + half, v0 = p.y * h.x2 - p.x * h.y2;
   const X = (u: number, v: number): number => h.x2 * (u - half) - h.y2 * v, Y = (u: number, v: number): number => h.y2 * (u - half) + h.x2 * v;
   const on = (u: number, v: number): boolean => w.arena.inside(X(u, v), Y(u, v), 18);
@@ -69,7 +78,8 @@ const haul = (w: World, h: Hazard, half: number, rng: Rng, id: string): Haul | n
       while (on(from - 16, v)) from -= 16;
       row.push({ v, from, e: null, off: false });
       s += drop - from > 90 ? 1 : 0.5;
-      for (const t of w.tears) if (!t.dead && dist(X(drop, v), Y(drop, v), t.x, t.y) < t.len / 2 + 8) s -= 0.4;
+      // Not where a tear will breathe on whoever comes to collect.
+      for (const t of w.tears) if (!t.dead && dist(X(drop, v), Y(drop, v), t.x, t.y) < Math.max(t.len / 2, w.breath) + 8) s -= 0.4;
       for (const q of w.props) if (!q.dead && q.def.solid && dist(X(drop, v), Y(drop, v), q.x, q.y) < q.r + 14) s -= 0.5;
     }
     if (s <= bs) continue;
@@ -93,7 +103,8 @@ export const tide = (w: World, rng: Rng, o: { first?: number; brings?: readonly 
     tick: (h, ww, dt) => {
       if (h.data < 0) {
         const was = h.arm;
-        h.arm -= dt;
+        // An empty beach does not stay empty.
+        h.arm -= dt * (was > TIDE.warn && bare(ww) ? 1 + TIDE.hurry : 1);
         if (was > TIDE.warn && h.arm <= TIDE.warn) {
           ww.emit({ e: 'sfx', id: 'tide', x: -h.x2 * half, y: -h.y2 * half });
           const q = haul(ww, h, half, rng, rng.pick(brings)), p = ww.player, at = ww.freeSpot(p.x - h.x2 * 150, p.y - h.y2 * 120, 20);

@@ -1,7 +1,7 @@
 // Velvet: drama. The biggest multipliers in the box, and not one of them for nothing: each is something you have to do in front of people.
 import type { PatchDef } from '../../run/types.ts';
 import type { World } from '../../sim/world.ts';
-import type { Enemy, Shot } from '../../sim/ents.ts';
+import type { Enemy } from '../../sim/ents.ts';
 import type { Ent } from '../../sim/types.ts';
 import type { Cinch } from '../../sim/cinch.ts';
 import type { Anchor, Tally, Thread } from '../../sim/thread.ts';
@@ -30,7 +30,6 @@ const swell = (t: Tally, id: PatternId, n: number): void => {
 
 /** The audience: anything not on a thread. Bosses do not attend. */
 const loose = (w: World): Enemy[] => w.enemies.filter((e) => !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss);
-const flying = (w: World): Shot[] => w.shots.filter((s) => !s.dead && !s.strung && !s.yank);
 
 /** Snatches everything loose toward a point, as a Star does. */
 const sweep = (w: World, x: number, y: number): void => {
@@ -156,25 +155,35 @@ export const VELVET: PatchDef[] = [
     },
   },
   {
-    // COMFORT, BIG: a full thread hums, and they come faster. Not in here they do not. Let go, and they all breathe out.
-    id: 'pin-drop', name: 'Pin Drop', fabric: 'velvet', rarity: 'plain',
-    text: 'With 4 or more on your thread, everything but you slows to half speed.', matched: 'And stays slow for 1 second after you pull.',
+    // COMFORT, FIGURES: showing off as a means of self-defence. In trouble, draw a cross.
+    id: 'swagger-coat', name: 'Swagger Coat', fabric: 'velvet', rarity: 'plain',
+    text: 'Finish a figure and nothing can touch you for 1 second.', matched: 'For 2 seconds.',
     make: (c) => {
-      const need = Math.ceil(4 / c.lv);
-      let hush = false, until = 0;
+      const sec = (c.matched ? 2 : 1) * c.lv;
+      let until = -1, on = false, beat = 0;
       return {
-        tick: (w) => {
-          const now = w.thread.beads.length >= need, p = w.player;
-          if (now && !hush && w.t >= until) {
-            flash(w, 'pin-drop', p.x, p.y);
-            sound(w, 'hush', p.x, p.y, 0.7);
-            w.emit({ e: 'darn', x: p.x, y: p.y, r: 180 });
-          }
-          hush = now;
-          if (now || w.t < until) w.hushT = Math.max(w.hushT, 2 * w.dt);
+        shape: (w) => {
+          if (!on) flash(w, 'swagger-coat', w.player.x, w.player.y);
+          until = w.t + sec;
+          on = true;
         },
-        pull: (w, q, th) => {
-          if (c.matched && th === w.thread && q.n >= need) until = w.t + c.lv;
+        tick: (w) => {
+          if (!on) return;
+          const p = w.player;
+          if (w.t >= until) {
+            // The coat comes to rest, and she is only a doll again.
+            on = false;
+            sound(w, 'ui.back', p.x, p.y, 0.9);
+          } else if (w.t >= beat) {
+            beat = w.t + 0.24;
+            w.emit({ e: 'darn', x: p.x, y: p.y, r: 44 });
+          }
+        },
+        hurt: (w, h) => {
+          if (w.t >= until || h.cancel) return;
+          h.cancel = true;
+          flash(w, 'swagger-coat', w.player.x, w.player.y);
+          w.emit({ e: 'twang', x: w.player.x, y: w.player.y, r: 60 });
         },
       };
     },

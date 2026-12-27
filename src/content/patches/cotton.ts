@@ -153,7 +153,7 @@ export const COTTON: PatchDef[] = [
   },
   {
     id: 'carpet-beater', name: 'Carpet Beater', fabric: 'cotton', rarity: 'plain',
-    text: 'Every time you go through a tear it coughs up a bit of lint.', matched: 'A big bit, worth double.',
+    text: 'Every time you go through a tear it coughs up a bit of lint.', matched: 'A big bit, worth half as much again.',
     make: (c) => {
       let tickled: Tear[] = [];
       return {
@@ -168,7 +168,7 @@ export const COTTON: PatchDef[] = [
             for (const e of w.enemies.slice(n)) {
               // Over and above what it was going to breathe out anyway, so it does not count against it.
               e.tear = 0;
-              if (c.matched) fatten(e, e.weight, 1.45);
+              if (c.matched) fatten(e, e.weight / 2, 1.45);
             }
             fire(w, 'carpet-beater', t.x, t.y);
           }
@@ -296,9 +296,9 @@ export const COTTON: PatchDef[] = [
   },
   {
     id: 'dust-bunnies', name: 'Dust Bunnies', fabric: 'cotton', rarity: 'fine',
-    text: 'Leave a small bit of fluff alone for 5 seconds and it becomes 2.', matched: '3 seconds.',
+    text: 'Leave a small bit of fluff alone for 3 seconds and it becomes 2.', matched: '2 seconds.',
     make: (c) => {
-      const left = new WeakMap<Enemy, number>(), due = c.matched ? 3 : 5, SWELL = 0.7;
+      const left = new WeakMap<Enemy, number>(), due = c.matched ? 2 : 3, SWELL = 0.7;
       const settle = (e: Enemy): void => {
         if ((left.get(e) ?? 0) > due - SWELL) e.scale = 1;
         left.delete(e);
