@@ -2,7 +2,7 @@
 
 *A whole game set inside a quilt that comes undone every night.*
 
-You are Pocket: a rag doll, one brown eye, one blue. By day you live in a sewing box with a pompous pincushion, a retired thimble and a very large cat.
+You are Pocket: a rag doll, one black eye, one blue. By day you live in a sewing box with a pompous pincushion, a retired thimble and a very large cat.
 By night you climb into the quilt over the back of the chair and sew it back together, because somebody has to, and because it is supposed to be sent to someone, one day.
 
 There is one thing to learn, and it goes a long way down. **You lunge, and lay a red thread behind you. Everything you go through is strung on it. Then you pull**, and all of it
@@ -14,6 +14,9 @@ flies to the last thing you went through. End on a rip in the cloth, and the rip
 * Four places, four things that were once said in an argument, a hand at the top of the quilt that undoes it all at sunrise, and a reason.
 
 It is a complete action roguelite with a beginning, a middle and an end: about ten to fifteen hours to the last telephone call, and a good deal to do after that.
+
+Seven needles, eight threads, ninety-six patches and thirteen bindings to build a night from; a hundred and twenty small embroidered things to bring back; eight neighbours with some four hundred and fifty conversations between them;
+a puzzle book, a shared quilt every day, a night that never gets light, and ten loose threads for people who thought it was easy.
 
 ## Playing
 
