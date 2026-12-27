@@ -83,12 +83,13 @@ export class TitleScene implements Scene {
     }
   }
   private corner: HTMLElement | null = null;
+  private cornerFor = '';
 
   private openMenu(): void {
     const u = this.app.ui, o = this.o;
     this.menu = h('div', { class: 'titlemenu rise' },
       o.canContinue ? u.button('Pick up where you left off', o.onContinue) : null,
-      u.button(o.canContinue ? 'To the sewing box' : 'To the sewing box', o.onBegin, { class: o.canContinue ? 'quiet' : '' }),
+      u.button('To the sewing box', o.onBegin, { class: o.canContinue ? 'quiet' : '' }),
       u.button('Settings', o.onSettings, { class: 'quiet' }),
       u.button('Credits', o.onCredits, { class: 'quiet' }));
     u.root.append(this.menu);
@@ -120,8 +121,7 @@ export class TitleScene implements Scene {
   }
 
   private keys(): { lunge: string; pull: string } {
-    const d = this.app.input.device, b = this.app.input.binds;
-    if (d === 'touch') return { lunge: '**Tap**', pull: '**Pull**' };
+    if (this.app.input.device === 'touch') return { lunge: '**Tap**', pull: '**Pull**' };
     return { lunge: `[[${this.app.input.label('lunge')}]]`, pull: `[[${this.app.input.label('pull')}]]` };
   }
 
@@ -130,6 +130,10 @@ export class TitleScene implements Scene {
     this.t += dt;
     // The whole word, however narrow the window.
     this.view.fixedCam!.zoom = Math.min(0.86, app.r.viewW / 1300);
+    if (this.corner && this.cornerFor !== app.input.hands) {
+      this.cornerFor = app.input.hands;
+      this.corner.replaceChildren(...rich(app.input.device === 'touch' ? 'Settings' : `Settings [[${app.input.label('pause')}]]`));
+    }
     if (!app.ui.modal) {
       app.hands(this.inp, w);
       if (!this.awake) {
