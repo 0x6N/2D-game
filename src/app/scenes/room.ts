@@ -267,7 +267,7 @@ export class RoomScene implements Scene {
       const i = Number(e.id.slice(5)), t = this.o.lines?.[i];
       if (t && i > 0) {
         this.line?.remove();
-        this.line = h('div', { class: 'caption bossline rise' }, `“${t}”`);
+        this.line = h('div', { class: 'caption bossline rise' }, '“', ...rich(t), '”');
         this.lineT = 3.2;
         this.app.ui.root.append(this.line);
         this.app.audio.sfx('phase');

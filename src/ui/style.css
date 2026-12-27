@@ -170,7 +170,7 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 
 /* ---- story */
 .caption.story{bottom:7%;font-size:calc(30*var(--u)*var(--text))} .caption.leave{transition:opacity .38s;opacity:0}
-.prompt.story{bottom:20%}
+.prompt.story{bottom:20%} .prompt.story.low{bottom:16.8%}
 .caption.story{background:radial-gradient(closest-side,rgba(15,8,28,.5),rgba(15,8,28,.3) 62%,rgba(15,8,28,0))} .caption.ink{background:none;color:#38222d;text-shadow:0 0 calc(5*var(--u)) #fbf5e8,0 0 calc(14*var(--u)) #fbf5e8,0 0 calc(26*var(--u)) #fbf5e8}
 /* Upright, the linen does not reach as far down as the words do. */
 @media (max-aspect-ratio:1/1){.caption.ink{background:radial-gradient(closest-side,rgba(15,8,28,.6),rgba(15,8,28,.36) 62%,rgba(15,8,28,0));color:var(--cream);text-shadow:0 calc(2*var(--u)) calc(2*var(--u)) #150e20,0 0 calc(12*var(--u)) #150e20}}

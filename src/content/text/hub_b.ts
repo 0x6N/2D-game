@@ -1166,10 +1166,10 @@ const CAT: Convo[] = [
   {
     id: 'cat.hall', who: 'cat', weight: 8, when: { words: [4, 4] },
     lines: [
-      ['narr', "The cat isn't on the quilt. She's out in the hall, on the mat, looking up at the telephone."],
+      ['narr', "The cat isn't asleep. She only looks it. One of her ears is turned to the hall, where the telephone is."],
       ['pocket', "It doesn't do anything."],
-      ['narr', "The cat goes on looking, the way she looks at the gap under the cooker."],
-      ['narr', "Pocket sits down next to her. The mat is quite warm."],
+      ['narr', "The cat goes on listening, the way she listens to the gap under the cooker."],
+      ['narr', "Pocket sits down next to her, and listens too. It's quite warm there."],
     ],
   },
   {

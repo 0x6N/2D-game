@@ -37,7 +37,7 @@ export const MEANT_TALK: Convo[] = [
   { id: 'inch.meant', who: 'inch', weight: 6, when: { since: [1], beat: 'puppeteer' }, lines: [
     'I\'ve had to start a new page for the seams. They\'ve changed what they say.',
     ['pocket', 'You write down what they *say*?'],
-    'Every night for twenty years. It used to be a very short job. I used to put *ditto*.',
+    'Every night for twenty years. It used to be a very short job. It was always the same four lines.',
     ['pocket', 'And now?'],
     'Now I have to listen.',
   ] },

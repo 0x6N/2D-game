@@ -310,6 +310,8 @@ export class LastSquare extends LastStage {
     const poses = o.kind === 'word' ? (['ripper|pinch', 'ripper|needle', 'needle', 'needle', 'needle|flat'][o.words.length] ?? '') : o.kind === 'first' ? '' : 'flat';
     if (poses) app.r.atlas.warm((n) => new RegExp(`^nell/(arm|${poses})`).test(n));
     this.recall();
+    // With five rows on it there is no room left at the bottom for what is being said: the whole of it goes up a little.
+    if (o.kind === 'final' || (o.kind === 'word' && o.words.length > 3)) this.cam.y += 34;
     this.begin(o.kind === 'first' ? this.first() : o.kind === 'word' ? this.wordNight() : o.kind === 'after' ? this.after() : this.final());
   }
 
@@ -434,7 +436,7 @@ export class LastSquare extends LastStage {
     });
     yield* this.tween(0.5, (k) => ps.forEach((p) => (p.n['k'] = easeOut(k))));
     this.chosen = -1;
-    this.hint('{lunge} Choose one');
+    this.hint('{lunge} Choose one', i > 3);
     yield* this.until(() => this.chosen >= 0);
     this.hint('');
     const got = this.chosen;

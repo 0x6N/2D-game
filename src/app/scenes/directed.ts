@@ -116,14 +116,15 @@ export abstract class Directed implements Scene {
   }
 
   /** A key prompt in the middle of the lower third. `{lunge}` and friends become the right keycap. */
-  hint(text: string): void {
+  /** `low`: right down by what is being said, where there is something in the usual place. */
+  hint(text: string, low = false): void {
     const d = this.app.input.device, key = `${this.app.input.hands}|${text}`;
     if (key === this.tipKey) return;
     this.tipKey = key;
     this.tip?.remove();
     this.tip = null;
     if (!text) return;
-    this.tip = h('div', { class: `prompt rise story ${this.tone}` }, rich(text.replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action))));
+    this.tip = h('div', { class: `prompt rise story ${this.tone}${low ? ' low' : ''}` }, rich(text.replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action))));
     // With no buttons to press, the words themselves are the button.
     const ask = /\{(pull|interact)\}/.exec(text);
     if (d === 'touch' && ask) {
