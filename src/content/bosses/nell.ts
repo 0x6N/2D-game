@@ -7,7 +7,7 @@
 // She cannot be beaten, only out-stayed. She has no health: the bar is how many rips she has left in her, and
 // it goes down when you mend them. And you cannot lose to her either. When you come apart, she mends you.
 import type { BossDef } from '../biomes/types.ts';
-import type { Enemy, EnemyDef } from '../../sim/ents.ts';
+import type { Enemy, EnemyDef, Tear } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 import type { Chalk } from '../../sim/types.ts';
 import { strainAt } from '../../run/rooms.ts';
@@ -120,6 +120,7 @@ function* rip(w: World, h: Enemy, strain: number, brood: { burst: string[]; broo
   }
   h.n['press'] = 0;
   w.addTear({ x: bx, y: by, ang: ba, eyelets, strain: Math.round(strain), opensAt: 0, ...brood, every: 4, cap: 9, gust: 5, first: 3.4 });
+  w.n['ripped'] = (w.n['ripped'] ?? 0) + 1;
   yield* move(w, h, ax + 90, ay - 110, 0.5);
 }
 
@@ -267,6 +268,10 @@ function* mendDoll(w: World, h: Enemy): Act {
 
 // ------------------------------------------------------------------ the night
 
+/** She cannot be lost to, so all that can go wrong with her is that it goes on. A rip that has been open for so long begins to draw together by itself, nearly, by so much of it a second. (Whoever comes with a good quilt never sees that.) And after so many seconds her hand begins to tire, and so many later it is as tired as it gets: the rips are half the size. */
+const LONG = 13, DRAW = 0.034, LATE = 100, TIRED = 60;
+const tiredness = (w: World): number => clamp((w.t - LATE) / TIRED, 0, 1);
+
 const BROODS = [
   { burst: ['lint', 'lint', 'lint', 'moth', 'lint', 'moth'], brood: ['lint', 'moth', 'lint', 'lint', 'snippet', 'lint'] },
   { burst: ['lint', 'lint', 'lint', 'snippet', 'moth', 'lint', 'moth'], brood: ['lint', 'lint', 'moth', 'pincushion', 'lint', 'moth', 'lint', 'snippet'] },
@@ -301,6 +306,7 @@ export const NELL: BossDef = {
     const h = w.enemies.find((e) => e.def.id === 'nell')!, strain = w.n['strain']!;
     const acts = [{ n: 2, at: 1, eye: 4 }, { n: 3, at: 2, eye: 4 }, { n: 4, at: 2, eye: 5 }], all = acts.reduce((s, a) => s + a.n, 0);
     let shut = 0, last = '';
+    const since = new Map<Tear, number>();
     const bar = (): void => {
       // What is left in her: the rips still to come, and what remains of the open ones.
       let open = 0;
@@ -311,6 +317,12 @@ export const NELL: BossDef = {
     /** Runs one of her acts, but drops everything if you come apart in the middle of it. */
     const run = function* (g: Act): Act {
       while (true) {
+        // (Never all the way: the last of it is always hers to do.)
+        for (const t of w.tears) {
+          if (t.dead) continue;
+          if (!since.has(t)) since.set(t, w.t);
+          if (w.t - since.get(t)! > LONG && t.strain > t.maxStrain * 0.14) t.strain -= t.maxStrain * DRAW * w.dt;
+        }
         bar();
         if (w.n['fell']) {
           w.n['fell'] = 0;
@@ -326,13 +338,12 @@ export const NELL: BossDef = {
     say(w, 0);
     for (const [i, act] of acts.entries()) {
       w.boss!.phase = i;
-      let made = 0;
-      const goal = shut + act.n, quick = [1, 0.9, 0.8][i]!;
+      // (Counted when it is there, and not when she sets out to make it: she drops everything if you come apart, and that one would never be mended.)
+      const before = w.n['ripped'] ?? 0, goal = shut + act.n, quick = [1, 0.9, 0.8][i]!;
       while (w.tearsShut < goal) {
         const open = w.tears.filter((t) => !t.dead).length;
-        if (made < act.n && open < act.at) {
-          made++;
-          yield* run(rip(w, h, strain * (1 + i * 0.12), { burst: [...BROODS[i]!.burst], brood: BROODS[i]!.brood }, act.eye));
+        if ((w.n['ripped'] ?? 0) - before < act.n && open < act.at) {
+          yield* run(rip(w, h, strain * (1 + i * 0.12) * lerp(1, 0.5, tiredness(w)), { burst: [...BROODS[i]!.burst], brood: BROODS[i]!.brood }, act.eye));
           yield* run(wait(w, 0.9 * quick));
           continue;
         }

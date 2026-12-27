@@ -15,6 +15,7 @@ import { DT, noInput } from '../src/sim/types.ts';
 import { PATTERNS, SHAPE_IDS, newStroke, readSet, readShape, restOfStar, type ShapeId, type Stroke } from '../src/sim/patterns.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
 import { buildBoss, buildWorld, makeRoom, strainAt } from '../src/run/rooms.ts';
+import { NELL } from '../src/content/bosses/nell.ts';
 import { clothsOf, crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource } from '../src/run/run.ts';
 import { activePatches, equip, signed } from '../src/run/build.ts';
 import { nth, quiltText } from '../src/run/share.ts';
@@ -383,6 +384,26 @@ test('bosses stand up', () => {
       w.events.length = 0;
       if (!Number.isFinite(w.player.x + w.player.y + (w.boss?.hp ?? 0))) { check(false, `${b.id}: not a number at ${w.t.toFixed(1)}s`); break; }
     }
+  }
+});
+test('the last fight ends', () => {
+  // Whenever it is that she comes apart: before a rip, while it is being chalked, and while it is being made.
+  for (const at of [0.2, 0.9, 1.5, 1.9, 2.3, 3]) {
+    const w = buildBoss(NELL, 18, 5, ENEMIES), age = new Map<object, number>();
+    equip(w, []);
+    let t0 = -1, fell = 0, made = 0;
+    for (let i = 0; i < 120 * 170 && !w.cleared; i++) {
+      w.step(noInput());
+      w.events.length = 0;
+      w.player.iframes = 1;
+      // A rip has been set out for: her finger is on its way.
+      const h = w.enemies.find((e) => e.def.id === 'nell')!, setsOut = w.chalks.some((c) => c.owner === h.id && c.kind === 'line');
+      if (t0 < 0 && setsOut) t0 = w.t;
+      if (t0 >= 0 && w.t - t0 > at - 0.8) { w.n['fell'] = 1; fell++; t0 = 1e9; }
+      if (t0 === 1e9 && !setsOut && fell < 5 && !w.n['mending']) t0 = -1;
+      for (const t of w.tears) if (!t.dead) { if (!age.has(t)) { age.set(t, w.t); made++; } else if (w.t - age.get(t)! > 1) w.mend(t, true, 0); }
+    }
+    check(w.cleared && made >= 9, `came apart ${fell} times, ${at} s into it: ${w.cleared ? 'over' : 'still at it'} after ${w.t.toFixed(0)} s with ${made} rips`);
   }
 });
 test('rules run', () => {
