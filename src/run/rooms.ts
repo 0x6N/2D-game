@@ -79,7 +79,7 @@ export const paceAt = (d: number): number => 1 + PRESS.pace * d;
 
 const CELL = 160;
 
-export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSource, rule = '', hard = 0): RoomSpec => {
+export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSource, rule = ''): RoomSpec => {
   const rng = new Rng(seed).fork('room');
   const small = d < 2;
   const pool = src.layouts.filter((l) => (small ? l.size <= 2 : true) && (type === 'snarl' ? l.size >= 2 : true));
@@ -128,7 +128,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
     if (!floor(s.i - 1, s.j)) cx += 34;
     if (!floor(s.i + 1, s.j)) cx -= 34;
     const eyelets = clamp(3 + (rng.chance(0.55 + d * 0.02) ? 1 : 0) + (d > 9 && rng.chance(0.4) ? 1 : 0), 3, 5);
-    const budget = 9 + d * 0.8 + hard;
+    const budget = 9 + d * 0.8;
     const pick = (max: number): string => rng.weighted(roster.filter((q) => (src.defs.get(q.id)?.cost ?? 1) <= max), (q) => q.weight).id;
     const burst: string[] = [];
     let left = budget;
@@ -183,7 +183,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
   void EYELET_GAP;
   return {
     id: lay.id, biome: src.biome, type, seed, mask, start, props, furniture, tears, concurrency: d < 1 ? 1 : d < 9 ? 2 : 3,
-    hpScale: hpAt(d) * (1 + hard * 0.08), nerve: nerveAt(d), pace: paceAt(d), breath: breathAt(d), rule, par: 8 + count * 8,
+    hpScale: hpAt(d), nerve: nerveAt(d), pace: paceAt(d), breath: breathAt(d), rule, par: 8 + count * 8,
   };
 };
 

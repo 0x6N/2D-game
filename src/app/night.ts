@@ -3,7 +3,7 @@ import type { App } from './app.ts';
 import { MapScene } from './scenes/map.ts';
 import { RoomScene, type RoomResult } from './scenes/room.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../content/index.ts';
-import { MERCY, crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource, progress, seamDepth, type NewRun } from '../run/run.ts';
+import { mercy, crossSeam, depthAt, mendSquare, newRun, nextQuilt, patchSource, progress, seamDepth, type NewRun } from '../run/run.ts';
 import { activePatches, equip } from '../run/build.ts';
 import { buildBoss, buildWorld, makeRoom } from '../run/rooms.ts';
 import { bandOf, idx, type QuiltSource } from '../run/quilt.ts';
@@ -38,6 +38,7 @@ import { spritesOf } from '../art/creatures/index.ts';
 import { MOTIFS } from '../art/motifs/index.ts';
 import { dress } from '../art/coats.ts';
 import { said } from '../content/meant.ts';
+import { looseHooks, loosen, raised } from '../run/loose.ts';
 import { bindingIcon } from '../art/bindings.ts';
 import { inBag } from '../run/ragbag.ts';
 import { segIntersect } from '../core/math.ts';
@@ -144,6 +145,7 @@ export class Night {
       stats: (st) => { st.mult += g * 0.25; st.hurtIframes += g * 0.25; },
       hurt: (w, h) => { if (g >= 5 || w.rng.chance(g * 0.13)) h.cancel = true; },
     });
+    if (this.run.looseThreads > 0) out.push(looseHooks(this.run));
     return out;
   }
 
@@ -162,7 +164,7 @@ export class Night {
       d.use(w);
       return true;
     };
-    if (run.looseThreads > 0) w.hpScale *= 1 + run.looseThreads * 0.045;
+    loosen(w, run.looseThreads, w.boss !== null);
   }
 
   /** Badges earned by what just happened. */
@@ -340,7 +342,7 @@ export class Night {
     if (q.type === 'keepsake') return void this.keepsake(q);
     if (q.type === 'onepull') return this.onePull(q);
     const run = this.run, biome = BIOMES[BAND_ORDER[bandOf(q.r)]!];
-    const spec = makeRoom(q.seed, q.type, depthAt(run, q.r), { ...roomSource(biome), figures: this.known() }, q.rule, run.looseThreads);
+    const spec = makeRoom(q.seed, q.type, depthAt(run, q.r), { ...roomSource(biome), figures: this.known() }, q.rule);
     // The very first square is a lesson, though it does not say so.
     const lesson = this.meta.nights === 0 && run.stats.mended === 0 && !this.meta.learned.includes('mend');
     const w = lesson ? lessonWorld(ENEMIES) : buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
@@ -421,12 +423,12 @@ export class Night {
       const i = await choose(this.app, {
         title: 'Tea', picture: u.icon('type.tea.big', (e) => emblem(e, 'tea', 2.4)), text: 'A cup the size of a bath, still warm. Somebody has left the biscuit tin where a person could reach it.',
         options: [
-          { label: 'Drink it while it is hot', note: `${words(MERCY.tea)} stuffing back. (${run.hp} of ${run.hpMax})`, disabled: run.hp >= run.hpMax },
+          { label: 'Drink it while it is hot', note: `${words(mercy(run).tea)} stuffing back. (${run.hp} of ${run.hpMax})`, disabled: run.hp >= run.hpMax },
           { label: 'See to a patch', note: 'Reinforce one: its numbers double.', disabled: !run.squares.some((s) => s.state === 'mended' && s.patch && s.level < 2) },
           { label: 'Pocket a biscuit', note: 'A notion for later, and ten buttons off the saucer.' },
         ],
       });
-      if (i === 0) run.hp = Math.min(run.hpMax, run.hp + MERCY.tea);
+      if (i === 0) run.hp = Math.min(run.hpMax, run.hp + mercy(run).tea);
       else if (i === 1) {
         const s = await this.pickPatch('Which one?', 'Double thickness, double stitched.', (p) => p.level < 2);
         if (!s) continue;
@@ -449,7 +451,7 @@ export class Night {
     for (const n of rng.shuffle([...NOTIONS]).slice(0, 2)) goods.push({ label: n.name, note: n.text, price: n.price, icon: u.icon(`notion.${n.id}`, n.icon), buy: () => run.notions.length < POCKETS && !!run.notions.push(n.id) });
     const pat = rng.pick(PATTERN_IDS);
     goods.push({ label: `Pattern Slip: ${PATTERNS[pat].name}`, note: 'Worth half as much again, tonight.', price: 16, buy: () => !!this.slip(rng, pat) });
-    goods.push({ label: 'Half an hour with a darning mushroom', note: `${words(MERCY.mushroom)} stuffing back.`, price: 18, buy: () => run.hp < run.hpMax && !!(run.hp = Math.min(run.hpMax, run.hp + MERCY.mushroom)) });
+    goods.push({ label: 'Half an hour with a darning mushroom', note: `${words(mercy(run).mushroom)} stuffing back.`, price: 18, buy: () => run.hp < run.hpMax && !!(run.hp = Math.min(run.hpMax, run.hp + mercy(run).mushroom)) });
     goods.push({ label: 'Re-cover a patch', note: 'Same patch, different cloth. Useful if it is sitting next to the wrong people.', price: 14, buy: async () => {
       const s = await this.pickPatch('Which one?', 'He holds up swatches.');
       if (!s) return false;
@@ -566,7 +568,7 @@ export class Night {
   private seam(): void {
     const run = this.run, b = this.bossFor(run.seams);
     const cross = async (): Promise<void> => {
-      run.hp = Math.min(run.hpMax, run.hp + MERCY.seam);
+      run.hp = Math.min(run.hpMax, run.hp + mercy(run).seam);
       await this.binding();
       crossSeam(run);
       if (run.mode === 'sleepless' && run.over === 'finished') {
@@ -580,7 +582,7 @@ export class Night {
       return;
     }
     const biome = BIOMES[BAND_ORDER[Math.min(3, b.band)]!], words = said(b, this.meta.done);
-    const w = buildBoss(b, seamDepth(run, run.seams), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES);
+    const w = buildBoss(b, seamDepth(run, run.seams) + raised(run.looseThreads), (run.seed ^ (run.seams * 7919)) >>> 0, ENEMIES);
     if (w.boss) w.boss.name = words.saying;
     this.prepare(w);
     this.app.audio.play(b.music);
@@ -620,7 +622,7 @@ export class Night {
     const run = this.run, rng = this.rng('binding');
     const three = rng.shuffle(BINDINGS.filter((b) => !run.bindings.includes(b.id))).slice(0, 3);
     if (!three.length) return;
-    const i = await choose(this.app, { title: 'The seam holds', text: `${words(MERCY.seam)} stuffing back, and enough binding left over for one good strip of it.`, options: three.map((b) => ({ label: b.name, note: b.text, icon: this.app.ui.icon(`binding.${b.id}`, bindingIcon(b.id)) })) });
+    const i = await choose(this.app, { title: 'The seam holds', text: `${words(mercy(run).seam)} stuffing back, and enough binding left over for one good strip of it.`, options: three.map((b) => ({ label: b.name, note: b.text, icon: this.app.ui.icon(`binding.${b.id}`, bindingIcon(b.id)) })) });
     const b = three[i]!;
     run.bindings.push(b.id);
     b.take?.(run);

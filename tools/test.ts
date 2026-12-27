@@ -1,4 +1,8 @@
 // Everything about the rules that can be checked without looking at it. node tools/run.mjs tools/test.ts [part of a name]
+import type { RunState } from '../src/run/types.ts';
+import { mercy } from '../src/run/run.ts';
+import { NIGHT, nightOf } from '../src/run/quilt.ts';
+import { LOOSE, looseHooks, loosen, raised } from '../src/run/loose.ts';
 import { COATS, COAT_TALK, coatById } from '../src/content/coats.ts';
 import { DRESS, inDress } from '../src/art/coats.ts';
 import { dollArm, dollBody, dollKnot, dollLeg } from '../src/art/doll.ts';
@@ -326,6 +330,28 @@ test('the ragbag', () => {
   check(inBag(m, PATCHES).size === PATCHES.size && new Set(m.rag).size === m.rag.length, 'some never turn up');
   check(newScraps(m, PATCHES, 2).length === 0, 'more than there are');
 });
+test('loose threads', () => {
+  const src = { patch: () => null, memory: () => '', rule: () => '' };
+  const at = (n: number): RunState => newRun({ seed: 5, night: 9, looseThreads: n }, src);
+  check(LOOSE.length === 10 && new Set(LOOSE.map((t) => t.name)).size === 10, 'there should be ten, all different');
+  check(at(3).hpMax === at(0).hpMax && at(4).hpMax === at(0).hpMax - 1, 'Thin Stuffing');
+  check(mercy(at(6)).seam === mercy(at(0)).seam && mercy(at(7)).seam === mercy(at(0)).seam - 1, 'Cold Tea');
+  check(nightOf(at(8)) === NIGHT && nightOf(at(9)) < NIGHT, 'Early Light');
+  const room = (n: number): World => {
+    const w = buildWorld(makeRoom(3, 'patch', 1, roomSource(BIOMES.garden)), ENEMIES, PROP_DEFS, BIOMES.garden.furnish);
+    loosen(w, n, false);
+    equip(w, [], [looseHooks(at(n))]);
+    return w;
+  };
+  const first = (n: number): number => { const w = room(n); for (let i = 0; i < 400 && !w.tears.length; i++) w.step(noInput()); return w.tears[0]?.maxStrain ?? 0; };
+  check(first(1) > first(0) * 1.1, `Tired Elastic: ${first(0)} and ${first(1)}`);
+  check(room(2).breath === 0 && room(3).breath > 0, 'A Draught');
+  check(room(5).nerve === room(4).nerve + 1 && room(5).pace > room(4).pace, 'No Manners');
+  check(room(6).stats.spool === room(5).stats.spool - 1, 'Short Measure');
+  check(raised(7) === 0 && raised(8) > 0, 'Raised Voices');
+  check(room(10).stats.buttonGain > room(0).stats.buttonGain * 1.5, 'it should pay');
+});
+
 test('the wardrobe', () => {
   check(COATS.every((c) => c.id === '' || DRESS[c.id] !== undefined), 'something in the bag has never been sewn');
   check(Object.keys(DRESS).every((id) => coatById(id)), 'something was sewn that is not in the bag');

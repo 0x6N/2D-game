@@ -270,7 +270,7 @@ def build():
             bp.note(t, 0.8, 'D2', 104)
         elif bar <= 42:
             bp.note(t, 1.9, g[0], 72)
-            if bar in (34, 37, 41):
+            if bar in (34, 41):  # (not in 37: the tuba is standing on the next note down)
                 bp.note(t + 2.0, 0.9, g[1], 50)
         else:
             bp.note(t, 1.4, g[0], 78 - (bar - 58) * 4)

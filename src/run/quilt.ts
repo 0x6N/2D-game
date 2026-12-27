@@ -8,6 +8,8 @@ export const BAND_ROWS = 3;
 export const BANDS = 4;
 export const ROWS = BAND_ROWS * BANDS;
 export const NIGHT = 600;
+/** Minutes from eight in the evening until it is light: less with the ninth loose thread (loose.ts). */
+export const nightOf = (run: Pick<RunState, 'looseThreads'>): number => NIGHT - (run.looseThreads >= 9 ? 90 : 0);
 export const SQUARE_COST = 30;
 export const QUICK_COST = 20;
 export const SEAM_COST = 30;

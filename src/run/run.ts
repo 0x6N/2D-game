@@ -1,7 +1,7 @@
 // The rules of a night: starting one, mending a square, crossing a seam, running out of dark.
 import { Rng, hashString } from '../core/rng.ts';
 import { FABRICS, type Fabric, type PatchDef, type RunState, type Square } from './types.ts';
-import { BANDS, BAND_ROWS, NIGHT, QUICK_COST, SEAM_COST, SQUARE_COST, bandOf, fourPatch, idx, makeSquares, spreadFray, type QuiltSource } from './quilt.ts';
+import { BANDS, BAND_ROWS, nightOf, QUICK_COST, SEAM_COST, SQUARE_COST, bandOf, fourPatch, idx, makeSquares, spreadFray, type QuiltSource } from './quilt.ts';
 
 export interface NewRun {
   seed: number;
@@ -27,8 +27,15 @@ export const clothsOf = (seed: number, pack?: Fabric): Fabric[] => {
 /** How much stuffing there is in a night: what she sets out with, and what comes back at a seam, over tea and for buttons. */
 export const MERCY = { hp: 6, seam: 2, tea: 3, mushroom: 2 };
 
+const stuffing = (o: NewRun): number => Math.max(1, (o.hp ?? MERCY.hp) - ((o.looseThreads ?? 0) >= 4 ? 1 : 0));
+/** What comes back tonight, with whatever is hanging loose taken into account. */
+export const mercy = (run: RunState): { seam: number; tea: number; mushroom: number } => {
+  const k = run.looseThreads >= 7 ? 1 : 0;
+  return { seam: MERCY.seam - k, tea: MERCY.tea - k, mushroom: MERCY.mushroom - k };
+};
+
 export const newRun = (o: NewRun, src: QuiltSource): RunState => ({
-  v: 1, seed: o.seed, night: o.night, mode: o.mode ?? 'night', clock: 0, hp: o.hp ?? MERCY.hp, hpMax: o.hp ?? MERCY.hp, buttons: 0, bindings: [],
+  v: 1, seed: o.seed, night: o.night, mode: o.mode ?? 'night', clock: 0, hp: stuffing(o), hpMax: stuffing(o), buttons: 0, bindings: [],
   cloths: clothsOf(o.seed, o.pack), squares: makeSquares(o.seed, src, clothsOf(o.seed, o.pack)), at: -1, seams: 0, bosses: [], biomes: [],
   needle: o.needle ?? 'sharp', thread: o.thread ?? 'cotton', notions: [], slips: {}, mem: {}, sewn: [], pins: o.pins ?? [],
   looseThreads: o.looseThreads ?? 0, gentle: o.gentle ?? 0,
@@ -60,8 +67,8 @@ export const mendSquare = (run: RunState, q: Square, quick: boolean): { lost: Sq
   run.stats.mended++;
   if (saved) run.buttons += 4;
   run.clock += quick ? QUICK_COST : SQUARE_COST;
-  const fray = spreadFray(run, turnRng(run, 'fray'), run.looseThreads >= 6 ? 2 : 1);
-  if (run.clock >= NIGHT && run.seams < BANDS && run.mode !== 'sleepless') run.over = 'dawn';
+  const fray = spreadFray(run, turnRng(run, 'fray'), run.looseThreads >= 2 ? 2 : 1);
+  if (run.clock >= nightOf(run) && run.seams < BANDS && run.mode !== 'sleepless') run.over = 'dawn';
   return { ...fray, four: fourPatch(run, q) };
 };
 
@@ -70,7 +77,7 @@ export const crossSeam = (run: RunState): void => {
   run.clock += SEAM_COST;
   for (const q of run.squares) if (q.state === 'loose') q.state = 'faded';
   if (run.seams >= BANDS) run.over = 'finished';
-  else if (run.clock >= NIGHT && run.mode !== 'sleepless') run.over = 'dawn';
+  else if (run.clock >= nightOf(run) && run.mode !== 'sleepless') run.over = 'dawn';
 };
 
 /** Sleepless: fold this quilt away, patches and all, and shake out the next. */

@@ -112,6 +112,8 @@ export class World {
   nerve = 2;
   /** How far the burst reaches when a tear breathes out. 0: only a breath. */
   breath = 0;
+  /** How tightly the tears are held open: multiplies their strain. */
+  taut = 1;
   /** How briskly loose creatures get about, against how they were made. */
   pace = 1;
   private strikers: { e: Enemy; until: number }[] = [];
@@ -192,7 +194,7 @@ export class World {
   }
 
   addTear(o: TearOpts): Tear {
-    const t = new Tear(this.id(), o);
+    const t = new Tear(this.id(), this.taut === 1 ? o : { ...o, strain: Math.round((o.strain ?? 40) * this.taut) });
     this.tears.push(t);
     return t;
   }

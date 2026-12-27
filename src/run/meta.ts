@@ -75,6 +75,8 @@ export interface QuiltRecord {
   seams: number;
   end: string;
   best: number;
+  /** Threads left hanging that night. */
+  loose?: number;
 }
 
 export const newMeta = (): Meta => ({
@@ -159,7 +161,7 @@ export const bank = (m: Meta, run: RunState, by: string): void => {
     if (run.looseThreads >= m.maxLoose) m.maxLoose = Math.min(10, run.looseThreads + 1);
   }
   m.gallery.unshift({
-    night: m.nights, name: quiltName(run.seed), seams: run.seams, end: run.over, best: s.best,
+    night: m.nights, name: quiltName(run.seed), seams: run.seams, end: run.over, best: s.best, ...(run.looseThreads ? { loose: run.looseThreads } : {}),
     squares: run.squares.filter((q) => q.state === 'mended').map((q) => ({ c: q.c, r: q.r, f: q.fabric, p: q.patch, m: q.memory, s: q.stitch })),
   });
   m.gallery.length = Math.min(m.gallery.length, 30);

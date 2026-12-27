@@ -13,6 +13,7 @@ import { NEEDLES } from '../content/needles.ts';
 import { threadById } from '../content/threads.ts';
 import { PIN_DEFS } from '../content/pins.ts';
 import { bindingById } from '../content/bindings.ts';
+import { LOOSE } from '../run/loose.ts';
 import { notionById } from '../content/notions.ts';
 import { PATTERNS, type PatternId } from '../sim/patterns.ts';
 
@@ -63,5 +64,6 @@ export const pockets = (run: RunState): Node[] => {
     if (d) out.push(row('notion', d.name, d.text));
   }
   for (const [id, lv] of Object.entries(run.slips)) if (lv) out.push(row('slip', PATTERNS[id as PatternId].name, `Worth ${lv * 50}% more, tonight.`));
+  if (run.looseThreads) out.push(row(run.looseThreads === 1 ? 'left hanging' : `${run.looseThreads} left hanging`, LOOSE[run.looseThreads - 1]!.name, LOOSE.slice(0, run.looseThreads).map((t) => t.text).join(' ')));
   return out;
 };

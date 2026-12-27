@@ -6,7 +6,7 @@ import { h, rich } from '../../ui/kit.ts';
 import { buttonIcon, heartIcon, moonIcon, sunIcon } from '../../ui/icons.ts';
 import { FABRIC, typeEmblem } from '../../art/fabrics.ts';
 import type { PatchDef, RunState, SquareType } from '../../run/types.ts';
-import { NIGHT, idx, linkOf, previewLink, reachable, seamOpen } from '../../run/quilt.ts';
+import { idx, linkOf, previewLink, nightOf, reachable, seamOpen } from '../../run/quilt.ts';
 import { isHeirloom } from '../../run/build.ts';
 import { emblem } from '../../art/emblems.ts';
 import type { UiAction } from '../input.ts';
@@ -130,7 +130,7 @@ export class MapScene implements Scene {
   }
 
   private drawBar(): void {
-    const k = Math.min(1, this.run.clock / NIGHT), u = this.app.ui;
+    const k = Math.min(1, this.run.clock / nightOf(this.run)), u = this.app.ui;
     this.bar.replaceChildren(
       h('div', { class: 'row night' }, u.icon('moon', moonIcon), h('div', { class: 'thread' }, h('i', { style: { width: `${k * 100}%` } }), h('b', { style: { left: `${k * 100}%` } })), u.icon('sun', sunIcon)),
       h('div', { class: 'row time disp' }, clockText(this.run.clock)),

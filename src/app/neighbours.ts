@@ -17,6 +17,7 @@ import { Portraits } from '../view/portraits.ts';
 import { MOTIFS } from '../art/motifs/index.ts';
 import { BADGES } from '../run/badges.ts';
 import { inBag } from '../run/ragbag.ts';
+import { LOOSE, LOOSE_PAY } from '../run/loose.ts';
 import { badge } from '../art/badges.ts';
 import { FABRIC } from '../art/fabrics.ts';
 import { FABRICS } from '../run/types.ts';
@@ -125,7 +126,7 @@ const page = (app: App, title: string, tabs: [string, () => Node[]][]): Promise<
 
 const time = (s: number): string => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)} h ` : ''}${Math.floor((s % 3600) / 60)} min`;
 
-const far = (q: QuiltRecord): string => (q.end === 'finished' ? 'all the way up' : `${q.seams} seam${q.seams === 1 ? '' : 's'}`);
+const far = (q: QuiltRecord): string => `${q.end === 'finished' ? 'all the way up' : `${q.seams} seam${q.seams === 1 ? '' : 's'}`}${q.loose ? `, ${q.loose} left hanging` : ''}`;
 
 /** One quilt, held up to the light: the picture of it, and everything that was kept on it, bottom to top. */
 const openQuilt = (app: App, q: QuiltRecord): void => {
@@ -213,10 +214,12 @@ export const tin = (app: App, m: Meta): Promise<void> => page(app, 'The Button T
 ]);
 
 export const looseThreads = async (app: App, m: Meta): Promise<void> => {
-  const names = ['As it comes', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'All ten'];
+  const on = (k: number): string => (m.looseThreads === k ? ' - *as you have it*' : '');
   const i = await choose(app, {
-    title: 'Loose threads', text: '"If I leave one or two hanging," says Mr. Unwin, "the whole thing comes apart faster. I only mention it. Some people like that sort of thing."',
-    options: [...names.slice(0, m.maxLoose + 1).map((n, k) => ({ label: `${n}${m.looseThreads === k ? ' - *as you have it*' : ''}`, note: k === 0 ? undefined : `The Fray is ${k * 5}% tougher${k >= 3 ? ', and there is more of it' : ''}${k >= 6 ? '; two squares rot at a time' : ''}.` })), { label: 'Never mind' }],
+    at: m.looseThreads, title: 'Loose threads', cls: 'wide linen',
+    text: `"If I leave one or two hanging," says Mr. Unwin, "the whole thing comes apart faster. I only mention it. Some people like that sort of thing." Each comes with all the ones before it, and makes buttons worth ${Math.round(LOOSE_PAY * 100)}% more.`,
+    options: [{ label: `As it comes${on(0)}`, note: 'Nothing left hanging.' }, ...LOOSE.slice(0, m.maxLoose).map((t, k) => ({ label: `${k + 1}. ${t.name}${on(k + 1)}`, note: t.text })),
+      ...(m.maxLoose < LOOSE.length ? [{ label: '...', note: 'Finish a quilt with all of these, and he will find you another.', disabled: true }] : [])],
   });
   if (i <= m.maxLoose) m.looseThreads = i;
 };

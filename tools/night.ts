@@ -3,11 +3,12 @@
 // Run several copies with different first seeds to use more cores; each prints its own totals.
 import { BOTS, Bot } from '../src/sim/bot.ts';
 import { BAND_ORDER, BIOMES, BOSSES, ENEMIES, PATCHES, PROP_DEFS, RULES, roomSource } from '../src/content/index.ts';
-import { MERCY, crossSeam, depthAt, mendSquare, newRun, patchSource, seamDepth } from '../src/run/run.ts';
+import { MERCY, mercy, crossSeam, depthAt, mendSquare, newRun, patchSource, seamDepth } from '../src/run/run.ts';
 import { activePatches, equip, isHeirloom } from '../src/run/build.ts';
 import { PRESS, STRAIN, buildBoss, buildWorld, makeRoom } from '../src/run/rooms.ts';
-import { NIGHT, SEAM_COST, bandOf, currentBand, previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
+import { NIGHT, SEAM_COST, nightOf, bandOf, currentBand, previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
 import { BINDINGS, bindingById } from '../src/content/bindings.ts';
+import { looseHooks, loosen, raised } from '../src/run/loose.ts';
 import { NEEDLES } from '../src/content/needles.ts';
 import { threadById } from '../src/content/threads.ts';
 import { NOTIONS, notionById } from '../src/content/notions.ts';
@@ -27,7 +28,7 @@ const ruleOf = (rng: Rng, band: number, type: string): string => {
 };
 const src = { patch: patchSource(PATCHES), memory: () => 'm', rule: ruleOf };
 const wild = isHeirloom(PATCHES);
-const kit = (run: RunState): Hooks[] => [NEEDLES.find((n) => n.id === run.needle)?.hooks ?? {}, threadById(run.thread).hooks(), ...run.bindings.map((b) => bindingById(b)?.hooks?.() ?? {})];
+const kit = (run: RunState): Hooks[] => [NEEDLES.find((n) => n.id === run.needle)?.hooks ?? {}, threadById(run.thread).hooks(), ...run.bindings.map((b) => bindingById(b)?.hooks?.() ?? {}), looseHooks(run)];
 
 interface Tot { n: number; t: number; hit: number; died: number; stuck: number; pulls: number; sum: number; max: number; strain: number }
 const zero = (): Tot => ({ n: 0, t: 0, hit: 0, died: 0, stuck: 0, pulls: 0, sum: 0, max: 0, strain: 0 });
@@ -49,7 +50,7 @@ for (const name of skills) {
       d.use(w);
       return true;
     };
-    if (run.looseThreads) w.hpScale *= 1 + run.looseThreads * 0.045;
+    loosen(w, run.looseThreads, w.boss !== null);
     const bot = new Bot(sk, seed);
     let by = '', i = 0;
     while (!w.cleared && w.player.state !== 'dead' && i++ < 120 * limit) {
@@ -99,16 +100,16 @@ for (const name of skills) {
     while (!run.over && guard++ < 80) {
       const b = currentBand(run), opts = reachable(run), inBand = run.squares.filter((o) => o.state === 'mended' && bandOf(o.r) === b);
       // Spend the night evenly: what is left, less the seams still to cross, over the bands still to do.
-      const spare = NIGHT - run.clock - SEAM_COST * (4 - run.seams), want = Math.max(3, Math.min(6, Math.floor(spare / (4 - run.seams) / 25)));
+      const spare = nightOf(run) - run.clock - SEAM_COST * (4 - run.seams), want = Math.max(3, Math.min(6, Math.floor(spare / (4 - run.seams) / 25)));
       if (seamOpen(run) && (inBand.length >= want || !opts.length)) {
         const boss = [...BOSSES.values()].find((q) => q.band === run.seams);
         reach[run.seams]!++;
         if (boss) {
-          const w = buildBoss(boss, seamDepth(run, run.seams), s + 1, ENEMIES);
+          const w = buildBoss(boss, seamDepth(run, run.seams) + raised(run.looseThreads), s + 1, ENEMIES);
           equip(w, activePatches(run, PATCHES), kit(run));
           fight(w, run, s * 7 + 1, bosses[run.seams]!, 300);
           if (run.over) break;
-          run.hp = Math.min(run.hpMax, run.hp + MERCY.seam);
+          run.hp = Math.min(run.hpMax, run.hp + mercy(run).seam);
           const c = rng.pick(BINDINGS.filter((q) => !run.bindings.includes(q.id)));
           run.bindings.push(c.id);
           c.take?.(run);
@@ -120,16 +121,16 @@ for (const name of skills) {
       const top = Math.max(-1, ...inBand.map((q) => q.r % 3)), climb = want - inBand.length <= 2 - top;
       const q = opts.filter((o) => bandOf(o.r) === b || run.hp <= 2).map((o) => ({ o, s: (o.patch ? 1 : 0) + (o.patch && previewLink(run, o, wild).matched ? 1.4 : 0) + (climb && o.r % 3 > top ? 5 : 0) + (o.type === 'snarl' ? 0.2 : 0) + (o.type === 'tea' ? (run.hp <= 3 ? 4 : -1) : 0) + (o.type === 'stall' ? (run.buttons > 40 ? 0.8 : -0.6) : 0) + rng.next() * 0.8 })).sort((x, y) => y.s - x.s)[0]?.o ?? opts[0]!;
       if (q.type === 'tea' || q.type === 'stall' || q.type === 'keepsake' || q.type === 'onepull') {
-        if (q.type === 'tea') run.hp = Math.min(run.hpMax, run.hp + MERCY.tea);
+        if (q.type === 'tea') run.hp = Math.min(run.hpMax, run.hp + mercy(run).tea);
         else if (q.type === 'stall') {
-          if (run.buttons >= 18 && run.hp < run.hpMax) (run.buttons -= 18), (run.hp = Math.min(run.hpMax, run.hp + MERCY.mushroom));
+          if (run.buttons >= 18 && run.hp < run.hpMax) (run.buttons -= 18), (run.hp = Math.min(run.hpMax, run.hp + mercy(run).mushroom));
           if (run.buttons >= 18 && run.notions.length < 2) (run.buttons -= 18), run.notions.push(rng.pick(NOTIONS).id);
         }
         const four = mendSquare(run, q, q.type === 'onepull').four;
         if (four) four.forEach((z) => (z.block = true));
         continue;
       }
-      const biome = BIOMES[BAND_ORDER[bandOf(q.r)]!], rule = RULES.get(q.rule), spec = makeRoom(q.seed, q.type, depthAt(run, q.r), roomSource(biome), q.rule, run.looseThreads), w = buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
+      const biome = BIOMES[BAND_ORDER[bandOf(q.r)]!], rule = RULES.get(q.rule), spec = makeRoom(q.seed, q.type, depthAt(run, q.r), roomSource(biome), q.rule), w = buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
       if (rule) {
         w.pay = rule.pay ?? 1;
         rule.start?.(w, spec);
