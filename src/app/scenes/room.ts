@@ -48,6 +48,8 @@ export interface RoomOpts {
   /** One Pull: counted strokes, no danger, and leave to give up. */
   puzzle?: { name: string; strokes: number; hint?: string };
   onLeave?: () => void;
+  /** What grows here (BiomeDef.blooms). */
+  blooms?: readonly string[];
   /** Ends the moment it is over: no caption, no lingering. */
   cut?: boolean;
 }
@@ -59,6 +61,9 @@ export interface RoomResult {
   /** A tear was shut with the figure it asked for: that alone counts as quick work. */
   quick: boolean;
 }
+
+/** How nearly a still life is strung: what the trial's second band plays to. */
+const w0 = (w: World): number => 0.25 + 0.75 * Math.min(1, w.thread.beads.length / Math.max(1, w.enemies.filter((e) => !e.dead).length));
 
 export class RoomScene implements Scene {
   readonly view: WorldView;
@@ -86,6 +91,8 @@ export class RoomScene implements Scene {
   constructor(private readonly app: App, readonly world: World, private readonly o: RoomOpts) {
     app.r.mood = { ...o.mood };
     this.view = new WorldView(app.r, world, o.palette, o.seed);
+    const posies = o.blooms?.filter((n) => app.r.atlas.has(n));
+    if (posies?.length) this.view.posies = posies;
     this.view.shakeScale = app.settings.shake;
     this.view.aimLine = app.settings.aimLine;
     this.view.outline = app.settings.outline;
@@ -212,6 +219,8 @@ export class RoomScene implements Scene {
   private tipFor = '';
   /** What there is to say about a still life: its name, what is left of the thread, and after a while, a hint. */
   private puzzling(): void {
+    // The band leans in as the thread fills up.
+    this.app.audio.mix({ main: 1, lift: w0(this.world) }, 0.5);
     const q = this.o.puzzle!, w = this.world, left = w.n['left'] ?? 0, tries = w.n['tries'] ?? 0, key = `${left}|${tries}|${w.cleared}|${this.app.input.device}`;
     if (key !== this.tipFor) {
       this.tipFor = key;

@@ -96,6 +96,8 @@ export class WorldView {
   aimLine = true;
   /** How far the next lunge is asked to carry; undefined for all the way. */
   aimReach: number | undefined;
+  /** What comes up where something is mended: each place has its own. */
+  posies: readonly string[] = ['deco/flowerA', 'deco/flowerB', 'deco/flowerC', 'deco/leafs', 'deco/leafs'];
   /** Figures sewn before; the others show as a question. */
   known: ReadonlySet<string> | null = null;
   private anchorId = 0;
@@ -499,12 +501,12 @@ export class WorldView {
 
   /** Flowers along a line, as if something had been mended there. */
   sproutAt(x: number, y: number, w: number, n: number): void {
-    const kinds = ['deco/flowerA', 'deco/flowerB', 'deco/flowerC', 'deco/leafs'];
+    const kinds = this.posies;
     for (let i = 0; i < n; i++) this.flowers.push({ sprite: this.rng.pick(kinds), x: x + this.rng.spread(w / 2), y: y + this.rng.pick([-1, 1]) * this.rng.range(44, 66), rot: this.rng.spread(0.5), size: this.rng.range(0.6, 1), t: -this.rng.next() * 0.5 });
   }
 
   private sprout(t: Tear, n: number): void {
-    const kinds = ['deco/flowerA', 'deco/flowerB', 'deco/flowerC', 'deco/leafs', 'deco/leafs'];
+    const kinds = this.posies;
     for (let i = 0; i < n; i++) {
       const u = this.rng.spread(t.len * 0.62), v = this.rng.spread(1);
       const off = Math.sign(v) * (13 + Math.abs(v) ** 1.6 * 62);
@@ -659,11 +661,13 @@ export class WorldView {
       if (hz.dead) continue;
       if (hz.kind === 'mat') {
         const k = hz.r / 60, left = hz.dur - hz.t, z = Math.min(1, hz.t / 0.16) * (left < 0.4 ? left / 0.4 : 1);
-        b.draw('fx/mat', hz.x, hz.y, { sx: k * (0.7 + 0.3 * z), a: z, rot: 0.2 });
+        const [mx, my] = this.onCloth(hz.x, hz.y);
+        b.draw('fx/mat', mx, my, { sx: k * (0.7 + 0.3 * z), a: z, rot: 0.2 });
         continue;
       }
       if (!art) continue;
-      this.rig.at(b, hz.x, hz.y, 1, 1, 0, {});
+      const [hx, hy] = this.onCloth(hz.x, hz.y);
+      this.rig.at(b, hx, hy, 1, 1, 0, {});
       art.draw(this.rig, hz, this.t, w);
     }
     b.flush(cv);

@@ -362,7 +362,7 @@ export class Night {
     this.app.go(() => {
       this.app.warm(cast, [...spritesOf(biome.id), ...(rule ? spritesOf('rule') : [])]);
       return new RoomScene(this.app, w, {
-        ...this.common(w), palette: biome.floor, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory), memory: q.memory,
+        ...this.common(w), palette: biome.floor, blooms: biome.blooms, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory), memory: q.memory,
         onClear: (r) => {
           this.bank(r);
           q.stitch = r.stitch;
@@ -378,6 +378,7 @@ export class Night {
   private async block(four: Square[] | null): Promise<void> {
     if (!four) return;
     for (const s of four) s.block = true;
+    void this.app.audio.sting('sting_clear', 0.45, 1.6);
     const s = await this.pickPatch('Four-Patch', 'Four squares, mended together. The corners hold. One of them can be reinforced: its numbers double.', (q) => four.includes(q) && q.level < 2);
     if (s) s.level = 2;
   }
@@ -588,7 +589,7 @@ export class Night {
     this.app.audio.play(b.music);
     void this.app.audio.sting('sting_boss', 0.3, 1.8);
     this.app.go(() => (this.app.warm(w.props.map((q) => q.def.id), spritesOf(b.id, true)), new RoomScene(this.app, w, {
-      ...this.common(w), palette: b.floor ?? biome.floor, mood: { ...(b.mood ?? biome.mood) }, seed: run.seams + 40, card: words.saying, lines: words.lines,
+      ...this.common(w), palette: b.floor ?? biome.floor, blooms: biome.blooms, mood: { ...(b.mood ?? biome.mood) }, seed: run.seams + 40, card: words.saying, lines: words.lines,
       onClear: (r) => {
         if (this.roomHurt === 0) feats(run)['cleanBoss'] = (feats(run)['cleanBoss'] ?? 0) + 1;
         if (!feats(run)['band']) feats(run)['cleanBand'] = (feats(run)['cleanBand'] ?? 0) + 1;

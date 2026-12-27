@@ -557,7 +557,8 @@ export class World {
         best = da;
       }
     };
-    for (const e of this.enemies) if (!e.dead && !e.hidden && !e.yank) test(e.x, e.y, e.r, e.strung ? 0.12 : 0);
+    // Never toward the points of something.
+    for (const e of this.enemies) if (!e.dead && !e.hidden && !e.yank && !(e.spiky && !e.strung)) test(e.x, e.y, e.r, e.strung ? 0.12 : 0);
     for (const t of this.tears)
       if (t.open && !t.mending)
         for (let i = 0; i < t.eyelets.length; i++)
@@ -694,7 +695,7 @@ export class World {
 
   /** What figure would the thread make if she lunged from here along `ang`? For the aiming line, and for bots. */
   foresee(ang: number, dist: number, hits?: number): { shape: ShapeId | null; better: boolean; x: number; y: number } {
-    const p = this.player, th = this.thread, c = Math.cos(ang), n = Math.sin(ang), L = this.leap(p.x, p.y, c, n, dist);
+    const p = this.player, th = this.thread, c = Math.cos(ang), n = Math.sin(ang), L = this.leap(p.x, p.y, c, n, clamp(dist, HOP, this.stats.lungeDist));
     const x = p.x + c * L, y = p.y + n * L;
     let h = hits ?? 0;
     if (hits === undefined) for (const list of [this.enemies, this.props] as (Enemy | Prop)[][]) for (const e of list) {
