@@ -130,7 +130,7 @@ export const holds = (m: Meta, c: Cond | undefined): boolean => {
     (c.needle === undefined || (l?.needle ?? m.needle) === c.needle) && (c.thread === undefined || (l?.thread ?? m.thread) === c.thread) &&
     (c.hurt === undefined || (l !== null && inR(l.hurt, c.hurt))) && (c.done === undefined || c.done === m.done) && (c.coat === undefined || c.coat === m.coat) &&
     (c.beat === undefined || (l?.beat ?? []).includes(c.beat)) && (c.since === undefined || (m.done && inR(m.nights - m.doneOn, c.since))) &&
-    (c.leant === undefined || c.leant === Object.values(m.leant).some((n) => n > 0));
+    (c.moved === undefined || c.moved === ((l?.beat?.[0] ?? 'scarecrow') !== 'scarecrow')) && (c.leant === undefined || c.leant === Object.values(m.leant).some((n) => n > 0));
 };
 
 /** From this weight up it is part of somebody's story, and is heard on top of the evening's ordinary conversation. */

@@ -351,7 +351,7 @@ export class WorldView {
         this.toasts = this.toasts.filter((q) => !q.small);
         lines.forEach((l, i) => this.toasts.push({ ...l, x: px, y: py - i * 30, t: -i * 0.09, life: 1.25, small: false }));
         // And underneath, the sum: what it was all worth, times what. It adds up while the thread winds in.
-        if (this.sums && e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / Math.max(1, e.sum.chips), up: lines.length };
+        if (this.sums && e.mine && e.n >= 2) this.adding = { x: px, y: py + (lines.length ? 25 : 0), t: 0, dur: (ci?.taut ?? 0.07) + (ci?.dur ?? 0.2), chips: e.sum.chips, mult: (e.sum.tear?.felt ?? e.total) / Math.max(1, e.sum.chips) };
         break;
       }
       case 'cross':
@@ -608,7 +608,7 @@ export class WorldView {
   /** Whether sums are any use to anybody yet. */
   sums = false;
   /** What the last pull came to: so many, times so much. */
-  private adding: { x: number; y: number; t: number; dur: number; chips: number; mult: number; up: number } | null = null;
+  private adding: { x: number; y: number; t: number; dur: number; chips: number; mult: number } | null = null;
   private drawSum(b: Renderer['batch'], dt: number, down: number): void {
     const q = this.adding;
     if (!q) return;
@@ -1235,9 +1235,9 @@ export class WorldView {
     }
   }
 
-  /** Swatches pinned beside choosy tears, and the knot on whatever the thread ends on. */
   /** Which end of its tear each card is at. The stubborn kind keeps out from under whatever is holding the tear. */
   private readonly ends = new Map<number, { side: number; x: number; y: number }>();
+  /** Swatches pinned beside choosy tears, and the knot on whatever the thread ends on. */
   private drawTags(b: Renderer['batch'], stubborn: boolean): void {
     const th = this.w.thread, a = th.anchor();
     for (const t of this.w.tears) {

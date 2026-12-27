@@ -42,6 +42,8 @@ export interface Cond {
   since?: Range;
   /** Something at a seam has said it leaning on another word (content/leans.ts). */
   leant?: boolean;
+  /** Whether the first thing she met last night was somebody other than the scarecrow. */
+  moved?: boolean;
 }
 
 /** A plain string is spoken by the conversation's owner. */

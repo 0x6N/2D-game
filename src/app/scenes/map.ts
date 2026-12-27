@@ -112,7 +112,7 @@ export class MapScene implements Scene {
     const prev = app.input.onUi;
     this.restore = () => (app.input.onUi = prev);
     app.input.onUi = (a, card) => {
-      if (app.ui.modal || !this.nav(a)) prev?.(a, card);
+      if (app.ui.modal || !this.nav(card ?? a)) prev?.(a, card);
     };
     app.canvas.addEventListener('pointerup', this.click);
     app.canvas.addEventListener('pointerdown', this.grab);

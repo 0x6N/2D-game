@@ -43,7 +43,7 @@ export const LEAN_TALK: Convo[] = [
     ['pocket', 'How many is it now?'],
     'Twelve, if you count how they say it. And I do, so it\'s twelve. I\'ve had to go up the margin.',
   ] },
-  { id: 'agnes.anywhere', who: 'agnes', weight: 5, when: { since: [2], last: [1] }, lines: [
+  { id: 'agnes.anywhere', who: 'agnes', weight: 5, when: { since: [2], last: [1], moved: true }, lines: [
     ['pocket', 'They\'ve moved.'],
     'Who has?',
     ['pocket', 'All of them. The scarecrow\'s not where the scarecrow *is*.'],
