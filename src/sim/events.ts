@@ -30,27 +30,27 @@ export type SimEvent =
   | { e: 'swell'; ent: Ent; x: number; y: number; r: number }
   | { e: 'held'; ent: Ent; x: number; y: number }
   | { e: 'snag'; ent: Ent; x: number; y: number; n: number }
-  | { e: 'slip'; x: number; y: number; lost: number }
+  | { e: 'slip'; x: number; y: number; lost: number; /** The strokes that went, two points each, oldest first. */ pts?: number[] }
   | { e: 'snap'; x: number; y: number; lost: number; cause: 'hit' | 'cut' | 'break'; pts: number[] }
   | { e: 'pull'; id: number; n: number; total: number; chips: number; mult: number; patterns: PatternHit[]; ax: number; ay: number; anchor: 'ent' | 'tear' | 'tack'; closes: boolean; flying: boolean; heft: number }
-  | { e: 'land'; id: number; ent: Ent; x: number; y: number; i: number; n: number; speed: number }
-  | { e: 'knot'; id: number; x: number; y: number; n: number; total: number; heft: number; r: number; anchor: 'ent' | 'tear' | 'tack' }
+  | { e: 'land'; id: number; ent: Ent; x: number; y: number; i: number; n: number; speed: number; heft: number }
+  | { e: 'knot'; id: number; x: number; y: number; n: number; total: number; heft: number; r: number; anchor: 'ent' | 'tear' | 'tack'; /** It ended on a tear, and the tear held. */ failed: boolean }
   | { e: 'cross'; x: number; y: number; r: number }
   | { e: 'star'; x: number; y: number }
-  | { e: 'emptyPull'; x: number; y: number }
+  | { e: 'emptyPull'; x: number; y: number; /** What had been laid, two points a stroke. */ pts: number[] }
   | { e: 'hit'; ent: Ent; x: number; y: number; amount: number; src: DamageSource; kill: boolean; big: boolean }
   | { e: 'die'; ent: Ent; x: number; y: number; vx: number; vy: number; src: DamageSource; sewn: boolean }
   | { e: 'spawn'; ent: Ent; x: number; y: number; tear: number }
   | { e: 'tearOpen'; ent: Ent }
   | { e: 'tearHit'; ent: Ent; amount: number; left: number }
-  | { e: 'mend'; ent: Ent; x: number; y: number; clean: boolean; sewn: number; last: boolean; swatch?: boolean }
+  | { e: 'mend'; ent: Ent; x: number; y: number; clean: boolean; sewn: number; last: boolean; swatch?: boolean; /** Finished with a whipstitch. */ whip?: boolean }
   | { e: 'shot'; x: number; y: number; kind: string }
   | { e: 'shotEnd'; x: number; y: number; kind: string; vx: number; vy: number }
   | { e: 'chalk'; x: number; y: number }
   | { e: 'strike'; x: number; y: number; kind: string; r: number }
   | { e: 'blast'; x: number; y: number; r: number; kind: string }
   | { e: 'slam'; x: number; y: number; power: number }
-  | { e: 'hurt'; x: number; y: number; amount: number; hp: number; dx: number; dy: number; sx: number; sy: number }
+  | { e: 'hurt'; x: number; y: number; amount: number; /** What of it got through the padding. */ took: number; hp: number; dx: number; dy: number; sx: number; sy: number }
   | { e: 'guard'; x: number; y: number }
   | { e: 'heal'; amount: number; hp: number }
   | { e: 'die!'; x: number; y: number }

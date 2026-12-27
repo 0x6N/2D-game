@@ -41,6 +41,10 @@ export interface Cinch {
   dx: number;
   dy: number;
   forms: Partial<Record<PatternId, number>>;
+  /** How much of an occasion it is, 0 to 1 (World.heft). */
+  heft: number;
+  /** The reel checks for an instant on every landing. Only the reel: nobody else has to stop for it. */
+  hold: number;
   popped: number;
   landed: number;
   started: boolean;
@@ -51,6 +55,10 @@ export interface Cinch {
 }
 
 export const stepCinch = (w: World, c: Cinch, dt: number): void => {
+  if (c.hold > 0) {
+    c.hold -= dt;
+    return;
+  }
   c.t += dt;
   if (c.t < c.taut) return;
   const rt = c.t - c.taut, st = w.stats, ae = c.anchor.ent;
@@ -172,7 +180,7 @@ const strike = (w: World, c: Cinch, f: Flight, ox: number, oy: number): void => 
 const land = (w: World, c: Cinch, f: Flight): void => {
   f.landed = true;
   const i = c.landed++, e = f.ent, a = c.anchor;
-  w.emit({ e: 'land', id: c.id, ent: e, x: e.x, y: e.y, i, n: c.flights.length, speed: f.len / Math.max(0.01, f.at) });
+  w.emit({ e: 'land', id: c.id, ent: e, x: e.x, y: e.y, i, n: c.flights.length, speed: f.len / Math.max(0.01, f.at), heft: c.heft });
   const sealing = c.tear !== null && c.tear.closes;
   if (e === a.ent) return; // a lone hooked thing: the knot deals with it
   if (a.ent && !a.ent.dead) {
@@ -204,7 +212,7 @@ const land = (w: World, c: Cinch, f: Flight): void => {
     e.y = q.y;
     pr.def.onLand?.(pr, w, a.ent ?? pr, c.total);
   } else w.endShot(e as Shot);
-  w.freeze(0.012);
+  c.hold = 0.012;
   for (const h of w.hooks) h.land?.(w, c, f);
 };
 
@@ -219,8 +227,9 @@ const knot = (w: World, c: Cinch): void => {
   let over = 0;
   if (a.ent?.etype === 'enemy' && !a.ent.dead) over = Math.max(0, c.total - (a.ent as Enemy).hp) / Math.max(1, (a.ent as Enemy).maxHp);
   const r = st.knotRadius + Math.min(70, c.n * 7) + Math.min(110, Math.log2(1 + over) * 42);
-  const heft = w.heft(c.total);
-  w.emit({ e: 'knot', id: c.id, x: c.ax, y: c.ay, n: c.n, total: c.total, heft, r, anchor: a.kind });
+  // Straining at something that will not give is not an occasion.
+  const failed = c.tear !== null && !c.tear.closes && !c.tear.tear.dead, heft = c.heft * (failed ? 0.45 : 1);
+  w.emit({ e: 'knot', id: c.id, x: c.ax, y: c.ay, n: c.n, total: c.total, heft, r, anchor: a.kind, failed });
   if (a.ent) {
     a.ent.yank = 0;
     if (a.ent.etype === 'enemy' && !a.ent.dead) {
@@ -236,12 +245,12 @@ const knot = (w: World, c: Cinch): void => {
     w.player.charges = st.pins;
     w.emit({ e: 'charge', n: st.pins });
   }
-  w.freeze(0.02 + heft * 0.105);
+  w.freeze(0.02 + heft * 0.075);
   const t = c.tear;
   if (t && !t.tear.dead) {
     if (t.closes) {
       const spare = t.net - t.tear.strain;
-      w.mend(t.tear, t.clean, c.sewn, t.swatch);
+      w.mend(t.tear, t.clean, c.sewn, t.swatch, c.forms.whipstitch !== undefined);
       if (spare > 0) spill(w, t.tear, spare * 0.3);
     } else w.strain(t.tear, t.net);
   }

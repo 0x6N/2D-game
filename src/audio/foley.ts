@@ -13,6 +13,11 @@ export class Foley {
   private step = 0;
   private calm = false;
   private beatT = 0;
+  /** 1 on the beat of her heart, when it can be heard, and falling. The edges of the picture go by it. */
+  heart = 0;
+  private run = { t: -9, n: 0 };
+  /** How many the colour has undone so far. */
+  private tail = 0;
 
   constructor(private readonly a: Audio, private readonly w: World, private readonly center: () => number, private readonly halfW: () => number) {
     a.mix({ base: 1, main: 1, tune: 1, drive: 0 }, 0.6);
@@ -31,12 +36,15 @@ export class Foley {
     const want = this.calm ? 0 : clamp(near * 0.055 + beads * 0.1 + w.tears.filter((t) => t.open && !t.dead).length * 0.14 + (w.player.hp <= 2 ? 0.25 : 0), 0, 1);
     this.heat = damp(this.heat, want, want > this.heat ? 1.6 : 0.6, dt);
     a.mix({ base: 1, tune: this.calm ? 0 : 0.95, drive: clamp((this.heat - 0.22) * 1.9, 0, 1) }, 0.35);
+    this.heart = Math.max(0, this.heart - dt * 1.5);
     // One stuffing left: a slow heartbeat.
     if (w.player.hp === 1 && !this.calm && w.player.state !== 'dead') {
       this.beatT -= dt;
       if (this.beatT <= 0) {
         this.beatT = 1.15;
-        a.sfx('low', { gain: 0.9 });
+        this.heart = 1;
+        a.sfx('low', { gain: 1 });
+        a.sfx('low', { gain: 0.6, delay: 0.2, rate: 1.12, min: 0 });
       }
     }
   }
@@ -72,7 +80,8 @@ export class Foley {
         break;
       }
       case 'thread':
-        if (e.what === 'dropped') a.sfx('slip', { gain: 1.2, rate: 0.8 });
+        // (After the blow that did it, or nobody would hear it go.)
+        if (e.what === 'dropped') a.sfx('slip', { gain: 2, rate: 0.8, delay: 0.17 });
         else if (e.what === 'regrabbed') {
           a.sfx('taut', { rate: 1.25 });
           for (let i = 0; i < Math.min(5, e.n); i++) a.note(i + 1, 0.6, this.pan(e.x));
@@ -82,14 +91,21 @@ export class Foley {
       case 'spear': a.sfx('swipe', { pan: this.pan(e.x), rate: 1.25 }); break;
       case 'spill': a.sfx('stitch', { pan: this.pan(e.x2), rate: 1.2 }); break;
       case 'mat': a.sfx('bloom', { pan: this.pan(e.x), rate: 0.8, gain: 0.7 }); break;
-      case 'swell': a.sfx('fray', { pan: this.pan(e.x), gain: 0.8 }); break;
+      // It climbs for as long as the chalk does, and the music makes room for it.
+      case 'swell':
+        a.sfx('inhale', { pan: this.pan(e.x), gain: 1.15, jitter: 0, min: 0.2 });
+        a.dip(0.55, 0.9, 0.2);
+        break;
       case 'exhale': a.sfx('spawn', { pan: this.pan(e.ent.x), rate: 0.8, gain: 1.1 }); break;
-      case 'held': a.sfx('dry', { rate: 0.8 }); break;
+      case 'held': a.sfx('refuse', { pan: this.pan(e.x), rate: 0.85, min: 0.2 }); break;
       case 'snag': a.sfx('snag', { pan: this.pan(e.x), min: 0.05 }); a.note(Math.max(0, e.n - 1), 0.45, this.pan(e.x)); break;
-      case 'slip': a.sfx('slip'); break;
+      case 'slip': a.sfx('slip', { pan: this.pan(e.x), gain: e.lost ? 1.1 : 0.5 }); break;
       case 'snap': a.sfx('snap', { pan: this.pan(e.x), gain: e.cause === 'hit' ? 1 : 0.85 }); a.dip(0.55, 0.35); break;
       case 'deflect': a.sfx('pierce_steel', { pan: this.pan(e.x), gain: 1.2, rate: 0.85 }); break;
-      case 'emptyPull': a.sfx('dry', { gain: 0.6, rate: 1.2 }); break;
+      case 'emptyPull':
+        a.sfx('slip', { gain: 1.3, rate: 1.15 });
+        a.sfx('dry', { gain: 0.6, rate: 1.2, delay: 0.09 });
+        break;
       case 'pull': {
         a.sfx('taut', { gain: 0.5 + e.heft * 0.7, rate: 1.1 - e.heft * 0.22 });
         a.sfx('reel', { gain: 0.42 + Math.min(0.2, e.n * 0.03) + e.heft * 0.4, delay: 0.05 });
@@ -114,21 +130,51 @@ export class Foley {
       case 'star': a.sfx('star'); break;
       case 'die': {
         const en = e.ent as Enemy;
+        // Undone by the colour, one after another, as it gets to them: up the chord they go.
+        if (this.calm && e.src === 'mend') {
+          a.note(2 + this.tail++, 0.7, this.pan(e.x));
+          a.sfx('sewn', { pan: this.pan(e.x), gain: 0.45, rate: 1.1 + Math.min(0.5, this.tail * 0.04), min: 0.03 });
+          break;
+        }
         if (en.boss) a.sfx('boss_die', { jitter: 0 });
         else a.sfx(e.sewn ? 'sewn' : en.r > 19 ? 'die_big' : 'die', { pan: this.pan(e.x), min: 0.03 });
         break;
       }
       case 'spawn': if (e.tear) a.sfx('spawn', { pan: this.pan(e.x), min: 0.07 }); break;
       case 'tearOpen': a.sfx('tear_open', { pan: this.pan(e.ent.x) }); a.dip(0.6, 0.5); break;
-      case 'tearHit': a.sfx('tear_hit', { pan: this.pan(e.ent.x) }); break;
-      case 'mend': a.sfx('mend', { pan: this.pan(e.x) }); a.sfx('bloom', { delay: 0.25, gain: 0.9 }); break;
+      case 'tearHit':
+        a.sfx('tear_hit', { pan: this.pan(e.ent.x), gain: 0.8 });
+        a.sfx('refuse', { pan: this.pan(e.ent.x), gain: 1.1, delay: 0.1 });
+        break;
+      case 'mend':
+        a.sfx('mend', { pan: this.pan(e.x), gain: e.whip ? 0.6 : 1 });
+        a.sfx('bloom', { delay: e.whip ? 0.42 : 0.25, gain: 0.9 });
+        if (e.whip) {
+          a.sfx('whip', { pan: this.pan(e.x) * 0.5, gain: 1.15, jitter: 0, rate: a.inKey() });
+          a.dip(0.45, 0.6);
+        }
+        // The last of them. The whole square breathes out.
+        if (e.last) {
+          a.sfx('swell', { delay: 0.1, gain: 0.95, jitter: 0, rate: a.inKey(), min: 0 });
+          a.sfx('bloom', { delay: 0.5, gain: 1, rate: 0.8, min: 0 });
+          a.dip(0.35, 1.2);
+        }
+        // The one it asked for: snipped off its card, and there is something extra in it.
+        if (e.swatch) {
+          a.sfx('snip', { pan: this.pan(e.x), delay: 0.1 });
+          a.sfx('matched', { delay: 0.2, rate: a.inKey(), jitter: 0 });
+        }
+        break;
       case 'shot': a.sfx(e.kind === 'pin' ? 'pins' : 'shot', { pan: this.pan(e.x), min: 0.09 }); break;
       case 'shotEnd': a.sfx('shot_end', { pan: this.pan(e.x), min: 0.05 }); break;
       case 'chalk': a.sfx('chalk', { pan: this.pan(e.x), min: 0.08 }); break;
       case 'strike': a.sfx(STRIKES[e.kind] ?? 'slam', { pan: this.pan(e.x) }); break;
       case 'slam': a.sfx('slam', { pan: this.pan(e.x), gain: clamp(e.power / 600, 0.25, 0.7) }); break;
       case 'blast':
-        if (e.kind === 'breath') a.sfx('tear_open', { pan: this.pan(e.x), gain: 0.85, rate: 0.8 });
+        if (e.kind === 'breath') {
+          a.sfx('tear_open', { pan: this.pan(e.x), gain: 1.3, rate: 0.8 });
+          a.sfx('slam', { pan: this.pan(e.x), gain: 0.7, rate: 0.8 });
+        }
         else {
           a.sfx('blast', { pan: this.pan(e.x) });
           a.dip(0.5, 0.3);
@@ -138,11 +184,27 @@ export class Foley {
       case 'twang': a.sfx('twang'); break;
       case 'shatter': a.sfx('ice', { pan: this.pan(e.x) }); break;
       case 'notion': a.sfx('notion'); break;
-      case 'hurt': a.sfx('hurt', { gain: 1.1 }); a.dip(0.25, 0.7, 0.03); break;
+      case 'hurt':
+        if (e.took <= 0) {
+          a.sfx('puff', { gain: 1.1, rate: 0.8 });
+          a.sfx('guard', { gain: 0.6, rate: 0.85 });
+          break;
+        }
+        a.sfx('hurt', { gain: 1.7 });
+        a.sfx('slam', { gain: 0.6, rate: 0.7 });
+        a.dip(0.14, 0.9, 0.02);
+        break;
       case 'guard': a.sfx('guard'); break;
       case 'heal': a.sfx('heal'); break;
       case 'die!': a.sfx('fall', { jitter: 0 }); a.dip(0.12, 3, 0.1); break;
-      case 'pickup': a.sfx(e.kind === 'button' ? (e.value >= 5 ? 'button5' : 'button') : 'heal', { pan: this.pan(e.x), min: 0.03, rate: 0.95 + Math.random() * 0.2 }); break;
+      // A handful of them goes up the scale.
+      case 'pickup': {
+        const now = performance.now() / 1000;
+        this.run = now - this.run.t < 0.45 ? { t: now, n: Math.min(9, this.run.n + 1) } : { t: now, n: 0 };
+        const step = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][this.run.n]!;
+        a.sfx(e.kind === 'button' ? (e.value >= 5 ? 'button5' : 'button') : 'heal', { pan: this.pan(e.x), min: 0.03, jitter: 0.012, gain: 1.15, rate: e.kind === 'button' ? 0.86 * 2 ** (step / 12) : 1 });
+        break;
+      }
       case 'clear': this.calm = true; break;
       case 'sfx': a.sfx(e.id === 'swipe' ? 'swipe' : e.id, { pan: this.pan(e.x), gain: e.power ?? 1 }); break;
       default: break;

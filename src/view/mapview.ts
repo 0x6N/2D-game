@@ -63,6 +63,15 @@ export class MapView {
   sleeping = false;
   /** Diving into a square, or coming back up out of one: 0 the whole map, 1 all the way in. */
   dive: { x: number; y: number; k: number } | null = null;
+  /** 1 when somebody has asked for a square that cannot be reached, and falling. */
+  refused = 0;
+  /** A square has been chosen: the needle goes in, and the cloth goes down with it. */
+  press(x: number, y: number): void {
+    this.cloth.poke(x, y, 150, -620);
+    this.cloth.pinch(x, y, 240, 760);
+    this.fx.stitchRing(x, y, 14, 110, [RED, 0xf3e6cf], 0.42, 1.2);
+    this.fx.burst(x, y, 10, [0xf3e6cf, RED, 0xe9b44c], 230, { up: 120 });
+  }
   hideDoll = false;
   /** Near enough to need the finely sewn doll. */
   closeUp = false;
@@ -293,9 +302,10 @@ export class MapView {
       const s = seamPos(run.seams), hot = this.hover?.kind === 'seam' && this.hover.band === run.seams;
       box(s.x, s.y, COLS * SQ * 0.5, SEAM / 2 - 2, hot ? 0xfff0cf : RED, hot ? 3 : 2.3, 0.1);
     }
+    this.refused = Math.max(0, this.refused - dt * 2.6);
     if (this.hover?.kind === 'square' && !can.includes(this.hover.q)) {
       const p = squarePos(this.hover.q.c, this.hover.q.r);
-      box(p.x, p.y, SQ / 2 - 3, SQ / 2 - 3, 0x9c94ad, 1.6, 0);
+      box(p.x + Math.sin(this.t * 46) * 7 * this.refused, p.y, SQ / 2 - 3, SQ / 2 - 3, this.refused > 0 ? 0xe6dff0 : 0x9c94ad, 1.6 + this.refused * 1.4, 0);
     }
     // Coming loose: it lifts at the edges, and ends come out of it.
     if (!this.cine) for (const q of run.squares) if (q.state === 'loose') {

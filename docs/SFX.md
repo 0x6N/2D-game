@@ -36,6 +36,9 @@ player's are warm and full. Sounds that repeat a lot (lunge, pierce, land) must 
 | tear_hit | 3 | .30 | -11 | strained seam creaks |
 | mend | 3 | .90 | -8 | the lacing draws tight, zip, then a warm settling |
 | bloom | 2 | 1.4 | -14 | many small leaves of cloth opening |
+| inhale | 2 | .96 | -7 | a tear drawing breath: climbs for as long as the chalk does and stops dead at the top |
+| refuse | 2 | .42 | -11 | the pull was not enough: up, a stop, and all the way down again |
+| whip | 2 | .84 | -6 | finishing with WHIPSTITCH: over and over, five times, higher and quicker, then one good pull |
 | hurt | 3 | .40 | -6 | she is hit: padded thud, a seam pops, breathless |
 | low | 1 | .60 | -16 | one stuffing left: a single slow heartbeat of cloth |
 | fall | 1 | 1.6 | -8 | she comes apart: seams, stuffing, one button rolling to a stop |
@@ -81,4 +84,4 @@ player's are warm and full. Sounds that repeat a lot (lunge, pierce, land) must 
 | pluck.c3 pluck.c4 pluck.c5 pluck.c6 | 1 | 1.2 | -10 | pitched notes for the pierce melody: pizzicato string doubled softly by music box, tuned C3/C4/C5/C6 (render through lib.py instruments and trim to the attack) |
 | swell | 1 | 1.6 | -14 | string-section C major swell used under big pulls, very soft attack |
 
-**Delivery:** `tools/music/sfx.py` generates everything into one 32 kHz mono 16-bit WAV, `assets/audio/sfx.wav`, with 40 ms of silence between sounds, and an index `assets/audio/sfx.json`: `{ "lunge": [[startSec, durSec], ...], ... }`. Start times must hit the attack within 2 ms. Deterministic seeds. Under 8 MB.
+**Delivery:** `tools/music/sfx.py` generates everything into one 32 kHz mono strip with a tick at 0.1 s and 40 ms of silence between sounds, checks it, and packs it as `assets/audio/sfx.mp3` with an index `assets/audio/sfx.json`: `{ "lunge": [[startSec, durSec], ...], ... }`. The game looks for the tick to learn what the decoder has put in front. Start times must hit the attack within 2 ms. Deterministic seeds.

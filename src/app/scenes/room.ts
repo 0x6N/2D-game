@@ -24,6 +24,8 @@ export interface RoomOpts {
   buttons: number;
   /** Shown once the square is mended. */
   caption?: string;
+  /** Nobody has read that line before. */
+  fresh?: boolean;
   /** Memory whose picture is sewn into the floor at the same time. */
   memory?: string;
   /** The moment the last tear shuts: write it down. */
@@ -172,12 +174,14 @@ export class RoomScene implements Scene {
     this.hud.timer = app.settings.showTimer;
     this.hud.showStrip = app.settings.strip;
     if (live && app.input.take('quilt') && !this.done && w.player.state !== 'dead') this.o.onPatches?.();
+    // Nobody puts a card away and is ready in the same instant: things pick up again over half a second.
+    this.back = live ? Math.min(1, this.back + dt / 0.55) : 0;
     if (live) {
       app.hands(this.inp, w);
       this.view.aimReach = this.inp.reach;
       this.pad.update();
       this.asked = this.inp.notion;
-      this.acc += dt * app.settings.speed;
+      this.acc += dt * app.settings.speed * (0.22 + 0.78 * this.back * this.back);
       let n = 0;
       while (this.acc >= DT && n++ < 12) {
         this.acc -= DT;
@@ -213,6 +217,7 @@ export class RoomScene implements Scene {
         }
       }
       this.foley.update(dt);
+      this.view.heart = this.foley.heart;
       if (this.o.puzzle) this.puzzling();
       this.flow(dt);
     }
@@ -245,7 +250,8 @@ export class RoomScene implements Scene {
       }
     }
     if (e.e === 'patch') this.hud.fired(e.id);
-    if (e.e === 'hurt') app_rumble(this.app, 0.9, 0.5, 170);
+    if (e.e === 'hurt') app_rumble(this.app, e.took > 0 ? 0.9 : 0.35, 0.5, e.took > 0 ? 170 : 90);
+    else if (e.e === 'mend' && e.last) app_rumble(this.app, 0.8, 0.4, 260);
     else if (e.e === 'knot') app_rumble(this.app, 0.12 + e.heft * 0.88, 0.2 + e.heft * 0.5, 80 + e.heft * 190);
     else if (e.e === 'pierce') app_rumble(this.app, 0, 0.25, 30);
   }
@@ -315,6 +321,8 @@ export class RoomScene implements Scene {
   }
 
   private hurry = false;
+  /** How far the fight has got going again after somebody put it down, 0 to 1. */
+  private back = 1;
   private flow(dt: number): void {
     // On the way to somewhere else already.
     if (this.app.busy) return;
@@ -333,8 +341,10 @@ export class RoomScene implements Scene {
         this.caption = h('div', { class: 'caption rise' }, rich(this.o.caption));
         this.app.ui.root.append(this.caption);
       }
-      const skip = this.hurry || (this.endT > 1.5 && (this.inp.lunge || this.app.input.take('interact'))), w = this.world;
-      if (!this.done && (this.endT > (this.o.caption ? 4.2 : 1.8) || skip) && (!w.pickups.length || this.hurry)) {
+      // Long enough to read it: the first time for certain, and after that until she has had enough.
+      const text = this.o.caption?.length ?? 0, read = text ? 0.7 + Math.max(3.2, 1.2 + text * 0.056) : 1.8, sure = text && this.o.fresh ? 0.7 + (read - 0.7) * 0.55 : 1.5;
+      const skip = this.hurry || (this.endT > sure && (this.inp.lunge || this.app.input.take('interact'))), w = this.world;
+      if (!this.done && (this.endT > read || skip) && (!w.pickups.length || this.hurry)) {
         this.done = true;
         // Nothing is left on the floor for being in a hurry.
         for (const k of w.pickups) if (k.kind === 'button') w.n['buttons'] = (w.n['buttons'] ?? 0) + k.value;

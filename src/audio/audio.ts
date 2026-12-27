@@ -28,6 +28,8 @@ interface Playing {
 
 /** Loops start this far into the file: safely past any encoder padding. */
 const LEAD = 0.25;
+/** The effects are one long strip, and there is a tick at this point of it (tools/music/sfx.py). Wherever the tick turns up tells us what the decoder has put in front. */
+const SHEET = 'sfx.mp3', MARK = 0.1;
 
 export class Audio {
   ctx: AudioContext | null = null;
@@ -40,6 +42,10 @@ export class Audio {
   private manifest: Record<string, CueInfo> = {};
   private index: Record<string, [number, number][]> = {};
   private sheet: AudioBuffer | null = null;
+  private shift = 0;
+  /** Files on their way, or here but not unpacked yet. */
+  private readonly raw = new Map<string, Promise<ArrayBuffer | null>>();
+  private lists: Promise<void> | null = null;
   private readonly buffers = new Map<string, Promise<AudioBuffer | null>>();
   private playing: Playing | null = null;
   private wanted: string | null = null;
@@ -112,7 +118,39 @@ export class Audio {
     return b;
   }
 
-  private async load(): Promise<void> {
+  /** Sends for the effects, and for the cue that will be wanted first, before anybody has touched anything: fetching needs no permission, only playing does. */
+  prime(cue: string): void {
+    void this.fetched(SHEET);
+    void this.manifests().then(() => {
+      for (const s of this.manifest[cue]?.stems ?? []) void this.fetched(`${cue}.${s}.mp3`);
+    });
+  }
+
+  private fetched(f: string): Promise<ArrayBuffer | null> {
+    const hit = this.raw.get(f);
+    if (hit) return hit;
+    const p = fetch(this.root + f).then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
+    this.raw.set(f, p);
+    return p;
+  }
+
+  private load(): Promise<void> {
+    // The music does not wait for the effects, nor the effects for the music.
+    void this.decode(SHEET).then((b) => {
+      if (!b) return;
+      const d = b.getChannelData(0), n = Math.min(d.length, Math.floor(b.sampleRate * 0.28));
+      let at = 0;
+      for (let i = 1; i < n; i++) if (Math.abs(d[i]!) > Math.abs(d[at]!)) at = i;
+      this.shift = Math.abs(d[at]!) > 0.3 ? at / b.sampleRate - MARK : 0;
+      this.sheet = b;
+    });
+    return this.manifests();
+  }
+
+  private manifests(): Promise<void> {
+    return (this.lists ??= this.readLists());
+  }
+  private async readLists(): Promise<void> {
     const json = async <T>(f: string): Promise<T | null> => {
       try {
         const r = await fetch(this.root + f);
@@ -123,10 +161,7 @@ export class Audio {
     };
     const [m, i] = await Promise.all([json<Record<string, CueInfo>>('music.json'), json<Record<string, [number, number][]>>('sfx.json')]);
     if (m) this.manifest = m;
-    if (i) {
-      this.index = i;
-      this.sheet = await this.decode('sfx.wav');
-    }
+    if (i) this.index = i;
   }
 
   private decode(f: string): Promise<AudioBuffer | null> {
@@ -134,9 +169,9 @@ export class Audio {
     if (hit) return hit;
     const p = (async (): Promise<AudioBuffer | null> => {
       try {
-        const r = await fetch(this.root + f);
-        if (!r.ok || !this.ctx) return null;
-        return await this.ctx.decodeAudioData(await r.arrayBuffer());
+        const r = await this.fetched(f);
+        this.raw.delete(f);
+        return r && this.ctx ? await this.ctx.decodeAudioData(r) : null;
       } catch {
         return null;
       }
@@ -196,7 +231,7 @@ export class Audio {
     }
     // A decoded cue is some 25 MB a stem: keep only this one, the last one, whatever is expected next, and the stingers.
     const keep = new Set([name, old?.name, this.next]);
-    for (const k of [...this.buffers.keys()]) if (k.endsWith('.mp3') && !k.startsWith('sting_') && !keep.has(k.slice(0, k.indexOf('.')))) this.buffers.delete(k);
+    for (const k of [...this.buffers.keys()]) if (k !== SHEET && !k.startsWith('sting_') && !keep.has(k.slice(0, k.indexOf('.')))) this.buffers.delete(k);
     if (!info || !name) return;
     const out = c.createGain(), t0 = Math.max(c.currentTime + 0.06, due);
     // A room lasts twenty seconds and a cue seventy. Each room comes in by the next door, or nobody would ever hear the second verse.
@@ -317,7 +352,7 @@ export class Audio {
       this.voices--;
       p.disconnect();
     };
-    s.start(now + (o.delay ?? 0), at, dur);
+    s.start(now + (o.delay ?? 0), at + this.shift, dur);
   }
 
   /** Sustained effect loops (purr, rain). */
@@ -333,7 +368,7 @@ export class Audio {
       return;
     }
     if (!c || !this.sheet || !v?.length || cur) return;
-    const [at, dur] = v[0]!, src = c.createBufferSource(), g = c.createGain();
+    const [from, dur] = v[0]!, at = from + this.shift, src = c.createBufferSource(), g = c.createGain();
     src.buffer = this.sheet;
     src.loop = true;
     src.loopStart = at + 0.02;

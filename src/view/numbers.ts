@@ -67,6 +67,13 @@ export class Numbers {
     }
     this.pops.push({ text, x, y, vx: 0, vy: -46, t: 0, life: 0.85, size, color, rot: 0, punch: 1, ...o });
   }
+  /** Anything big near here has been read: off it goes. */
+  quit(x: number, y: number, r: number, soon = 0.12): void {
+    for (const p of this.pops) if (p.size > 22 && Math.abs(p.x - x) < r && Math.abs(p.y - y) < r) {
+      p.life = Math.min(p.life, p.t + soon);
+      p.vy = Math.min(p.vy, -160);
+    }
+  }
   clear(): void {
     this.pops.length = 0;
   }

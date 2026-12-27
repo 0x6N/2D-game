@@ -57,7 +57,11 @@ export class App {
       if (a === 'back' || a === 'pause') this.scene?.pause?.();
     };
     for (const t of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(t, () => this.audio.unlock());
-    this.ui.onSound = (id) => this.audio.sfx(id, { bus: 'ui' });
+    this.audio.prime('title');
+    this.ui.onSound = (id) => {
+      this.ui.heard = performance.now();
+      this.audio.sfx(id, { bus: 'ui' });
+    };
     this.apply();
     this.resize();
     window.addEventListener('resize', () => this.resize());

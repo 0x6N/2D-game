@@ -64,6 +64,8 @@ const surface = (color: number, weave: Weave, edge: number, stitch: 'run' | 'bla
 export class UI {
   readonly root: HTMLElement;
   private nav: { el: HTMLElement; back: (() => void) | null; since: number; latest: number }[] = [];
+  /** When the last sound of the interface's was made. */
+  heard = -1000;
   onSound: (id: string) => void = () => undefined;
 
   constructor(host: HTMLElement, readonly snaps: Snapshots, readonly atlas: Atlas) {
@@ -124,7 +126,8 @@ export class UI {
 
   /** Shows a layer and gives it keyboard/pad focus until closed. */
   push(el: HTMLElement, back: (() => void) | null = null, focus?: HTMLElement, calm = 260): () => void {
-    // In front of the curtain, whatever is going on behind it.
+    // In front of the curtain, whatever is going on behind it. Cards make a noise when they are put down, unless whatever brought this one already did.
+    if (performance.now() - this.heard > 90) this.onSound('ui.page');
     el.style.zIndex = '4';
     this.root.append(el);
     // Whatever was being hammered when this came up was not meant for it.

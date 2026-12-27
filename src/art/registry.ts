@@ -9,6 +9,10 @@ import * as S from './shape.ts';
 import { mix } from '../core/color.ts';
 import { defineWords } from '../view/sewnwords.ts';
 import { defineFigures } from './figures.ts';
+import { defineStall } from './places/stall.ts';
+import { TEA_ART } from './places/tea.ts';
+
+export const CRY = 'WHIPSTITCH', CRY_SIZE = 66;
 
 export const registerArt = (a: Atlas): void => {
   // Twice over: once at playing size, once closely enough sewn to be looked at with a face full of screen.
@@ -43,5 +47,9 @@ export const registerArt = (a: Atlas): void => {
   defineGlyphs(a);
   defineWords(a);
   defineFigures(a);
+  defineStall(a);
+  for (const [name, r, k] of TEA_ART) a.define(name, r, k);
+  // The name of the game, a letter at a time, for whoever finishes with the stitch it is named after.
+  for (const ch of new Set(CRY)) a.define(`cry/${ch}`, (e) => letter(e, FONT, ch, 0, CRY_SIZE * 0.355, { size: CRY_SIZE, color: 0xd2332e, outline: 0x7d1a1e, under: 0x7d1a1e, align: 'center', angle: -0.35, w: 2.5, outlineW: 2.6 }));
   for (const p of Object.values(PATTERNS)) a.define(`w/${p.id}`, (e) => letter(e, FONT, p.name, 0, 0, { size: 27, color: 0xf6ead2, outline: 0x2a1822, outlineW: 2.4, angle: -0.35, w: 1.5, under: 0x2a1822, align: 'center' }));
 };

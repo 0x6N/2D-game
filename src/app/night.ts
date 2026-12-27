@@ -121,7 +121,6 @@ export class Night {
       memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, learned: this.meta.learned, intro: this.meta.nights === 0 && !run.seams ? STAKES : undefined,
       onPause: () => this.onPause(), onPatches: () => this.onPatches(),
       onGo: (p) => {
-        this.app.audio.sfx('map_go');
         if (p.kind === 'seam') this.seam();
         else this.enter(p.q);
       },
@@ -393,7 +392,7 @@ export class Night {
     this.app.go(() => {
       this.app.warm(cast, [...spritesOf(biome.id), ...(rule ? spritesOf('rule') : [])]);
       return new RoomScene(this.app, w, {
-        ...this.common(w), palette: biome.floor, blooms: biome.blooms, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory), memory: q.memory,
+        ...this.common(w), palette: biome.floor, blooms: biome.blooms, mood: { ...biome.mood }, seed: q.seed & 0xffff, caption: memoryLine(q.memory), memory: q.memory, fresh: !this.meta.memories.includes(q.memory),
         onWon: (r) => {
           this.bank(r);
           q.stitch = r.stitch;
@@ -461,7 +460,7 @@ export class Night {
     if (!list.length) return null;
     const i = await choose(this.app, { title, text, options: [...list.map((s) => {
       const d = PATCHES.get(s.patch!)!;
-      return { label: d.name + (s.level > 1 ? ' (reinforced)' : ''), note: say(d.text, as ?? s.level), icon: this.app.ui.icon(`patch.${s.patch}.${s.fabric}`, patchThumb(s.patch!, s.fabric), 1.5) };
+      return { label: d.name + (s.level > 1 ? ' (reinforced)' : ''), note: `${say(d.text, as ?? s.level)}\n*Beside its own cloth:* ${say(d.matched, as ?? s.level)}`, icon: this.app.ui.icon(`patch.${s.patch}.${s.fabric}`, patchThumb(s.patch!, s.fabric), 1.5) };
     }), { label: 'Never mind' }] });
     return list[i] ?? null;
   }

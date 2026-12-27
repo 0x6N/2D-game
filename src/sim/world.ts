@@ -77,6 +77,10 @@ export const materialOf = (e: Ent): Material | null =>
 
 /** How long a tear draws breath before it bursts. */
 export const SWELL = 0.95;
+/** How fast the colour goes over a square when it is all mended, in units a second. */
+export const BLOOM = 900;
+/** How long a blow goes on throwing her before she hangs in the air. */
+const SHOVE = 0.08;
 
 export class World {
   t = 0;
@@ -106,6 +110,7 @@ export class World {
   hitstop = 0;
   slow = 1;
   slowT = 0;
+  private slowHer = true;
   /** Everything except the doll runs slow for a moment after each new catch. */
   hushT = 0;
   /** How many small things may be winding up to strike at once. */
@@ -295,7 +300,7 @@ export class World {
     const dt = (this.dt = DT * this.slow);
     this.t += dt;
     this.savePrev();
-    this.stepPlayer(input, dt);
+    this.stepPlayer(input, this.slowHer ? dt : DT);
     for (const h of this.hooks) h.tick?.(this, dt);
     if (this.timers.length) {
       const due = this.timers.filter((q) => q.t <= this.t);
@@ -363,18 +368,31 @@ export class World {
   freeze(sec: number): void {
     this.hitstop = Math.max(this.hitstop, sec);
   }
-  slowmo(scale: number, sec: number): void {
+  /** `her`: whether it happens to her too. */
+  slowmo(scale: number, sec: number, her = true): void {
     if (this.slowT <= 0 || scale <= this.slow) {
+      this.slowHer = her;
       this.slow = scale;
       this.slowT = sec;
     }
   }
 
+  /** Where the last tear was that shut. */
+  private shutAt: { x: number; y: number } | null = null;
   clear(): void {
     if (this.cleared) return;
     this.cleared = true;
     this.emit({ e: 'clear' });
-    for (const e of this.enemies) if (!e.dead && !e.boss) this.kill(e, 'mend');
+    // Harmless at once, every one of them; but it is the colour that undoes them, when it gets there.
+    const from = this.shutAt;
+    for (const e of this.enemies) if (!e.dead && !e.boss) {
+      const d = from ? dist(e.x, e.y, from.x, from.y) / BLOOM : 0;
+      if (d < 0.03 || e.strung || e.yank) this.kill(e, 'mend');
+      else {
+        e.stun = 9;
+        this.after(d, () => void (e.dead || this.kill(e, 'mend')));
+      }
+    }
     for (const s of this.shots) this.endShot(s);
     for (const h of this.hazards) h.dead = true;
     this.chalks = [];
@@ -450,8 +468,10 @@ export class World {
       p.face = Math.atan2(my, mx);
       p.walk += len(p.vx, p.vy) * dt;
     }
-    p.kx = damp(p.kx, 0, 9, dt);
-    p.ky = damp(p.ky, 0, 9, dt);
+    // Knocked flying, and then hanging there.
+    const drag = p.hurtT < SHOVE ? 18 : 9;
+    p.kx = damp(p.kx, 0, drag, dt);
+    p.ky = damp(p.ky, 0, drag, dt);
     p.x += (p.vx + p.kx) * dt;
     p.y += (p.vy + p.ky) * dt;
     this.collidePlayer();
@@ -534,9 +554,9 @@ export class World {
   }
 
   private slip(n: number): void {
-    const th = this.thread, x = th.strokes[0]!.x1, y = th.strokes[0]!.y1, lost = th.drop(n, this.levels);
+    const th = this.thread, x = th.strokes[0]!.x1, y = th.strokes[0]!.y1, pts = th.strokes.slice(0, n).flatMap((s) => [s.x0, s.y0, s.x1, s.y1]), lost = th.drop(n, this.levels);
     this.release(lost);
-    if (lost.length) this.emit({ e: 'slip', x, y, lost: lost.length });
+    this.emit({ e: 'slip', x, y, lost: lost.length, pts });
   }
 
   /** Nudges the aim toward something worth piercing if it is nearly on target already. */
@@ -930,12 +950,12 @@ export class World {
     this.thread.drawing = false;
     const dx = p.x - x, dy = p.y - y, d = len(dx, dy) || 1;
     // Far enough that the thread she drops is out of reach until she goes back for it.
-    p.kx = (dx / d) * 600;
-    p.ky = (dy / d) * 600;
+    p.kx = (dx / d) * 1250;
+    p.ky = (dy / d) * 1250;
     p.vx = p.vy = 0;
-    this.freeze(0.11);
-    this.slowmo(0.4, 0.22);
-    this.emit({ e: 'hurt', x: p.x, y: p.y, amount: c.amount, hp: p.hp, dx: dx / d, dy: dy / d, sx: x, sy: y });
+    this.freeze(0.075);
+    this.after(SHOVE, () => this.slowmo(0.4, 0.2));
+    this.emit({ e: 'hurt', x: p.x, y: p.y, amount: c.amount, took: left, hp: p.hp, dx: dx / d, dy: dy / d, sx: x, sy: y });
     if (!c.keepThread) this.fumble();
     if (p.hp <= 0) {
       p.state = 'dead';
@@ -1180,9 +1200,10 @@ export class World {
       if (mine) {
         // Laces with nothing on them: the tear tugs back.
         if (anchor?.kind === 'tear') this.emit({ e: 'held', ent: anchor.ent!, x: anchor.x, y: anchor.y });
+        const pts = th.strokes.flatMap((s) => [s.x0, s.y0, s.x1, s.y1]);
         this.thread = new Thread();
         this.syncLaces();
-        this.emit({ e: 'emptyPull', x: p.x, y: p.y });
+        this.emit({ e: 'emptyPull', x: p.x, y: p.y, pts });
       }
       return null;
     }
@@ -1210,7 +1231,7 @@ export class World {
     const z = th.strokes[Math.min(anchor.k, th.strokes.length - 1)]!, zl = dist(z.x0, z.y0, z.x1, z.y1) || 1;
     const c: Cinch = {
       id: this.id(), t: 0, taut: 0.07, dur: 0, flights: [], still: [], anchor, ax: anchor.x, ay: anchor.y, n: tally.beads, tally, total: tally.total, pts,
-      dx: (z.x1 - z.x0) / zl, dy: (z.y1 - z.y0) / zl, forms, popped: 0, landed: 0, started: false, tear: this.strikes(th, tally, anchor), sewn: 0, done: false,
+      dx: (z.x1 - z.x0) / zl, dy: (z.y1 - z.y0) / zl, forms, popped: 0, landed: 0, started: false, tear: this.strikes(th, tally, anchor), sewn: 0, done: false, heft: this.heft(tally.total), hold: 0,
     };
     if (c.tear?.closes) c.tear.tear.mending = true;
     // Lay out what flies.
@@ -1246,10 +1267,11 @@ export class World {
     }
     launch(this, c);
     this.cinches.push(c);
-    const heft = this.heft(c.total);
+    const heft = c.heft;
     this.emit({ e: 'pull', id: c.id, n: c.n, total: c.total, chips: tally.chips, mult: tally.mult * tally.final, patterns: tally.patterns, ax: c.ax, ay: c.ay, anchor: anchor.kind, closes: c.tear?.closes ?? false, flying, heft });
-    this.freeze(0.022 + heft * 0.06);
-    if (heft > 0.5 || (c.tear?.closes && c.n >= 3)) this.slowmo(0.48 - heft * 0.16, 0.1 + heft * 0.17);
+    this.freeze(0.022 + heft * 0.028);
+    // Everything holds its breath but her: her feet are her own.
+    if (heft > 0.5 || (c.tear?.closes && c.n >= 3)) this.slowmo(0.48 - heft * 0.16, 0.1 + heft * 0.17, false);
     for (const h of this.hooks) h.pull?.(this, c, th);
     if (mine) this.thread = new Thread();
     this.syncLaces();
@@ -1372,15 +1394,16 @@ export class World {
     for (const h of this.hooks) h.kill?.(this, { enemy: e, src, sewn });
   }
 
-  mend(t: Tear, clean: boolean, sewn: number, swatch = false): void {
+  mend(t: Tear, clean: boolean, sewn: number, swatch = false, whip = false): void {
     if (t.dead) return;
     t.dead = true;
     t.mending = false;
     if (t.swell > 0) this.hushTear(t);
     this.tearsShut++;
+    this.shutAt = { x: t.x, y: t.y };
     this.calmT = 1.6;
     const last = this.tearTotal > 0 ? this.tearsShut >= this.tearTotal : this.tears.every((q) => q.dead);
-    this.emit({ e: 'mend', ent: t, x: t.x, y: t.y, clean, sewn, last, swatch });
+    this.emit({ e: 'mend', ent: t, x: t.x, y: t.y, clean, sewn, last, swatch, whip });
     // Sewing pays; standing about does not.
     this.dropButtons(t.x, t.y, 1 + (clean ? 3 : 0) + (swatch ? 3 : 0) + Math.min(6, sewn));
     for (const h of this.hooks) h.mend?.(this, { tear: t, clean, sewn, last, swatch });

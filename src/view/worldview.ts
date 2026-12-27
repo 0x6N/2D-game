@@ -13,7 +13,8 @@ import { TAU, clamp, clamp01, damp, dist, lerp, smoothstep } from '../core/math.
 import { type Rgb, mix } from '../core/color.ts';
 import { Rng, hash1, noise1 } from '../core/rng.ts';
 import { Particles } from './particles.ts';
-import { Numbers, drawText, textWidth } from './numbers.ts';
+import { FONT, Numbers, drawText, textWidth } from './numbers.ts';
+import { CRY, CRY_SIZE } from '../art/registry.ts';
 import { Rig, drawDoll, type DollPose } from './rigs.ts';
 import { CREATURE_ART, HAZARD_ART, PROP_ART, SHOT_ART } from '../art/creatures/index.ts';
 import { type FloorPalette, quiltFloor } from '../art/floors.ts';
@@ -23,6 +24,8 @@ import type { Thread } from '../sim/thread.ts';
 export const RED: Rgb = 0xd2332e;
 const HOT: Rgb = 0xff8a5c;
 const COLD: Rgb = 0xbfe6ff;
+
+const CRY_WIDE = [...CRY].map((ch) => ((FONT.g[ch]?.a ?? 60) * CRY_SIZE) / 100 + 3);
 
 interface Flower {
   sprite: string;
@@ -94,6 +97,10 @@ export class WorldView {
   motif: { id: string; k: number; stages: number; x: number; y: number } | null = null;
   /** Where the camera would rather look, and how much it wants to. */
   gaze: { x: number; y: number; k: number } | null = null;
+  /** Real seconds since she was hit, whatever time has been doing. */
+  private struck = 9;
+  /** Her heart, when it can be heard (src/audio/foley.ts): 1 on the beat. */
+  heart = 0;
   /** Very big pulls go out through the cloth as a slow ring. */
   private swells: { x: number; y: number; t: number; k: number }[] = [];
   /** Where the boss was last seen. */
@@ -217,8 +224,16 @@ export class WorldView {
       case 'dry':
         this.dryT = 1;
         break;
+      case 'emptyPull':
+        // Everything she had laid comes back at once with nothing on it.
+        this.pull = 0.6;
+        for (let i = 0; i + 3 < e.pts.length; i += 4) this.looseStrand(e.pts[i]!, e.pts[i + 1]!, e.pts[i + 2]!, e.pts[i + 3]!, 1.3);
+        if (e.pts.length) fx.fluff(e.x, e.y - 6, 4, 0xf3e6cf, 120, 0.7);
+        this.bump(0.08);
+        break;
       case 'slip':
-        fx.burst(e.x, e.y, 5, [RED, 0x8f1d22], 110, { life: 0.8 });
+        for (let i = 0; e.pts && i + 3 < e.pts.length; i += 4) this.going.push({ x0: e.pts[i]!, y0: e.pts[i + 1]!, x1: e.pts[i + 2]!, y1: e.pts[i + 3]!, t: 0 });
+        if (e.lost) fx.burst(e.x, e.y, 5, [RED, 0x8f1d22], 110, { life: 0.8 });
         if (e.lost) this.numbers.add(`-${e.lost}`, e.x, e.y - 20, 22, 0xe9b7a4, { life: 1 });
         break;
       case 'snag':
@@ -313,7 +328,7 @@ export class WorldView {
         // Announce the hand: above the knot if there is room under the top of the frame, below it if not.
         const vw = this.r.viewW / this.cam.zoom / 2, vh = this.r.viewH / this.cam.zoom / 2, n = e.patterns.length;
         void n;
-        const lines = this.callLines(e.patterns);
+        const lines = this.callLines(e.patterns).filter((l) => !(e.closes && l.id === 'whipstitch'));
         const half = lines.reduce((q, l) => Math.max(q, textWidth(PATTERNS[l.id].name + (l.and ? PATTERNS[l.and].name + '  ' : ''), 0.62) / 2 + 46), 60);
         const px = clamp(e.ax, this.cam.x - vw + half, this.cam.x + vw - half);
         let py = Math.min(e.ay - 112, this.cam.y + vh - 90);
@@ -330,16 +345,23 @@ export class WorldView {
         this.bump(0.08);
         break;
       case 'land': {
-        const k = (e.i + 1) / Math.max(1, e.n);
         fx.fluff(e.x, e.y, 2, 0xfff6e4, 130, 0.9);
         fx.burst(e.x, e.y, 5, e.ent.etype === 'enemy' ? this.colors(e.ent as Enemy) : [0xffffff, RED], 260);
         c.poke(e.x, e.y, 80, -150);
-        this.bump(0.1 + k * 0.08);
+        this.bump(0.02 + e.heft * 0.06);
         break;
       }
       case 'knot': {
         // A tug, a good pull, and the kind that people tell each other about: not the same thing with a different number on it.
         const k = e.heft;
+        // The tear held. Everything lands, and there is nothing to celebrate.
+        if (e.failed) {
+          fx.burst(e.x, e.y, 5 + Math.min(10, e.n), [RED, 0x8f1d22, 0xf3e6cf], 170 + k * 160, { up: 120, life: 0.7 });
+          fx.fluff(e.x, e.y, 4, 0xd9d0c0, 150);
+          c.pinch(e.x, e.y, 150 + k * 120, 300 + k * 300);
+          this.bump(0.1 + k * 0.3);
+          break;
+        }
         fx.spark({ kind: Glow.Disc, x: e.x, y: e.y, w0: 22 + k * 62, w1: 8, color: 0xffd9a8, life: 0.09 + k * 0.07, a: 0.8, hdr: 1.2 + k * 1.6 });
         fx.stitchRing(e.x, e.y, 10, e.r * (0.72 + k * 0.4), [RED, 0xf3e6cf, 0xe9b44c], 0.4 + k * 0.14, 0.8 + k * 0.7);
         if (k > 0.34) fx.stitchRing(e.x, e.y, 6, e.r * 0.62, [0xe9b44c, 0xf3e6cf], 0.38, 0.9);
@@ -378,10 +400,12 @@ export class WorldView {
         if (e.tear) fx.burst(e.x, e.y, 5, [0x57506a, 0x2b2438], 120);
         break;
       case 'tearHit': {
-        const t = e.ent as Tear;
-        this.numbers.add(String(e.amount), t.x, t.y - 30, 26, 0xffc46a, { life: 0.9 });
-        c.pinch(t.x, t.y, t.len, 500);
-        this.bump(0.2);
+        // It gives, thinks better of it, and springs open wider than it was; and there is one number to read, going down.
+        const t = e.ent as Tear, was = this.counts.get(t.id)?.now ?? e.left + e.amount;
+        this.counts.set(t.id, { from: was, to: e.left, now: was, t: -0.06, big: e.amount >= t.maxStrain * 0.05 ? 1 : 0.35 });
+        this.kicks.set(t.id, 1);
+        this.numbers.quit(t.x, t.y, 90);
+        for (let q = 0; q < 4; q++) fx.spark({ kind: Glow.Glint, x: t.x + t.dx * (q - 1.5) * 24, y: t.y + t.dy * (q - 1.5) * 24, w0: 14, w1: 2, rot: 0.4, color: COLD, life: 0.24, delay: 0.06 + q * 0.03, hdr: 1.6 });
         break;
       }
       case 'tearOpen': {
@@ -407,6 +431,11 @@ export class WorldView {
         c.pinch(t.x, t.y, t.len * 1.1, 900);
         this.bump(e.last ? 0.55 : 0.35);
         if (e.last) this.aber = 0.05;
+        if (e.whip) {
+          this.whips.push({ x: t.x, y: t.y, dx: t.dx, dy: t.dy, len: t.len, t: 0, n: 0 });
+          this.toasts = this.toasts.filter((q) => q.id !== 'whipstitch');
+        }
+        if (e.swatch && t.swatch) this.snipped.push({ n: `swatch/${t.swatch}`, x: this.tagX, y: this.tagY, t: 0 });
         break;
       }
       case 'shotEnd':
@@ -473,12 +502,21 @@ export class WorldView {
         this.bump(0.12);
         break;
       case 'hurt':
+        c.poke(e.x, e.y, 130, -420);
+        // Padding took it: a great deal of wool, and no harm done.
+        if (e.took <= 0) {
+          this.bump(0.34, e.dx * 10, e.dy * 10);
+          fx.fluff(e.x, e.y, 20, 0xb9c48a, 250, 1.1);
+          fx.stitchRing(e.x, e.y, 8, 64, [0xb9c48a, 0xf3e6cf], 0.42, 1.1);
+          break;
+        }
         this.hurt = 1;
         this.aber = 0.09;
         this.bump(0.6, e.dx * 16, e.dy * 16);
-        fx.fluff(e.x, e.y, 12, 0xffffff, 210, 1);
-        fx.burst(e.x, e.y, 10, [0xf3e6cf, 0x9fc4e8, 0xd2332e], 240);
-        c.poke(e.x, e.y, 130, -420);
+        // (The wadding flies clear of her: she has to be seen.)
+        this.struck = 0;
+        fx.fluff(e.x + e.dx * 22, e.y + e.dy * 22, 8, 0xffffff, 330, 0.85);
+        fx.burst(e.x, e.y, 10, [0xf3e6cf, 0x9fc4e8, 0xd2332e], 300);
         break;
       case 'die!':
         this.bump(0.8);
@@ -516,16 +554,20 @@ export class WorldView {
 
   /** A length of thread that has come off: it whips once and lies down. */
   looseStrand(x0: number, y0: number, x1: number, y1: number, k: number, color: Rgb = RED): void {
-    const m = clamp(Math.round(dist(x0, y0, x1, y1) / 12), 4, 24), p = new Float32Array(m * 2), v = new Float32Array(m * 2);
+    const d = dist(x0, y0, x1, y1) || 1, m = clamp(Math.round(d / 12), 4, 24), p = new Float32Array(m * 2), v = new Float32Array(m * 2);
+    // One flick for the whole length of it: every bit shares the same wave, the free end most.
+    const nx = -(y1 - y0) / d, ny = (x1 - x0) / d, tx = (x1 - x0) / d, ty = (y1 - y0) / d, A = this.rng.pick([-1, 1]) * this.rng.range(340, 520) * k, B = this.rng.range(180, 320) * k, ph = this.rng.range(-0.6, 0.6);
     for (let i = 0; i < m; i++) {
-      const u = i / (m - 1);
-      p[i * 2] = lerp(x0, x1, u);
-      p[i * 2 + 1] = lerp(y0, y1, u) - 6;
-      v[i * 2] = this.rng.spread(120 * k);
-      v[i * 2 + 1] = this.rng.spread(120 * k);
+      const u = 1 - i / (m - 1), wave = A * Math.sin(1.5 * Math.PI * u + ph) * (0.3 + u);
+      p[i * 2] = lerp(x0, x1, 1 - u);
+      p[i * 2 + 1] = lerp(y0, y1, 1 - u) - 6;
+      v[i * 2] = nx * wave + tx * B * u + this.rng.spread(26);
+      v[i * 2 + 1] = ny * wave + ty * B * u + this.rng.spread(26);
     }
     this.strands.push({ p, v, n: m, t: 0, life: 0.9, color });
   }
+  /** The far end of the thread, running off toward what is left of it. */
+  private going: { x0: number; y0: number; x1: number; y1: number; t: number }[] = [];
 
   /** Flowers along a line, as if something had been mended there. */
   sproutAt(x: number, y: number, w: number, n: number): void {
@@ -569,6 +611,7 @@ export class WorldView {
     this.land = damp(this.land, 0, 9, dt);
     this.pull = damp(this.pull, 0, 6, dt);
     this.hurt = damp(this.hurt, 0, 2.6, dt);
+    this.struck += dt;
     this.aber = damp(this.aber, 0, 7, dt);
     this.loopFlash = damp(this.loopFlash, 0, 3, dt);
     this.lean = damp(this.lean, this.leaning ? this.leaning.by : clamp(p.vx / 252, -1, 1) * 0.12, this.leaning ? 4 : 10, dt);
@@ -579,6 +622,7 @@ export class WorldView {
     // Somebody underneath: the cloth goes up over him.
     for (const h of w.hazards) if (h.kind === 'garden-hump' && !h.dead) this.cloth.weigh(h.x, h.y, 60, -8 * h.data, dt);
     if (lunging) this.cloth.drag(px, py, 60, p.ldx * 2600 * dt, p.ldy * 2600 * dt);
+    this.stepTears(dt);
     for (const q of this.swells) {
       q.t += dt;
       const R = 120 + q.t * 1500, n = 14;
@@ -683,7 +727,7 @@ export class WorldView {
     c.sx = noise1(this.t * 27, 1) * sh + this.kickX;
     c.sy = noise1(this.t * 27, 2) * sh + this.kickY;
     r.post.aberration = this.aber * (this.calm ? 0 : this.flashes);
-    r.post.hurt = this.hurt * 0.85 * (0.25 + 0.75 * this.flashes) + (p.hp <= 1 && p.state !== 'dead' ? 0.28 + 0.1 * this.flashes * Math.sin(this.t * 5) : 0);
+    r.post.hurt = this.hurt * 0.85 * (0.25 + 0.75 * this.flashes) + (p.hp <= 1 && p.state !== 'dead' ? 0.24 + 0.17 * this.flashes * this.heart ** 1.5 : 0);
 
     // ---- materials
     const cv = r.camVec(), b = r.batch, rb = this.ribbons;
@@ -714,7 +758,7 @@ export class WorldView {
     this.ground?.(b, this.t, this.onCloth);
     b.flush(cv);
 
-    for (const t of w.tears) rb.drawTear(cv, t.x, t.y, t.ang, t.len, t.gape * (1 + (t.swell > 0 ? 0.75 * (1 - t.swell / SWELL) + 0.1 * Math.sin(this.t * 40) : 0)), t.id * 7.3, this.t, 0xe8dcc0, 0x140d22, 0x5a4a8a);
+    for (const t of w.tears) rb.drawTear(cv, t.x, t.y, t.ang, t.len, t.gape * (1 + this.gulp(t.id) + (t.swell > 0 ? 0.75 * (1 - t.swell / SWELL) + 0.1 * Math.sin(this.t * 40) : 0)), t.id * 7.3, this.t, 0xe8dcc0, 0x140d22, 0x5a4a8a);
     this.drawEyelets(b);
     b.flush(cv);
     const mark = this.pale ? 0x2f5cc0 : 0xe4f4ff;
@@ -791,6 +835,7 @@ export class WorldView {
     for (const l of list) l.f();
     b.flush(cv);
     this.drawStitchMarks(rb);
+    this.drawWhips(rb);
     this.drawStrands(rb, dt);
     this.strings?.(rb, this.t);
     rb.flush(cv);
@@ -804,6 +849,7 @@ export class WorldView {
       this.drawTally(b, px, py, dt);
     }
     this.drawToasts(b, dt);
+    this.drawCry(b, dt);
     this.overlay?.(b, this.t);
     b.flush(cv);
 
@@ -888,7 +934,7 @@ export class WorldView {
     q.t = this.t;
     q.lean = this.lean;
     const blink = p.iframes > 0 && p.hurtT < 1.2 && Math.sin(this.t * 38) > 0.2 ? 0.45 : 1;
-    const o = drawDoll(this.rig, this.r.batch, q, { a: blink, flash: p.hurtT < 0.09 ? 0.9 : 0 });
+    const o = drawDoll(this.rig, this.r.batch, q, { a: this.struck < 0.12 ? 1 : blink, flash: this.struck < 0.07 ? 0.9 : 0 });
     this.tipX = o.eyeX;
     this.tipY = o.eyeY;
   }
@@ -1092,16 +1138,50 @@ export class WorldView {
     }
   }
 
+  /** Strain on its way from one figure to the next, by tear. */
+  private readonly counts = new Map<number, { from: number; to: number; now: number; t: number; big: number }>();
+  /** Tears that have just been struck and held: 1, and falling. */
+  private readonly kicks = new Map<number, number>();
+  /** How much wider, or narrower, than it is a tear is drawn just after being struck: shut for an instant, then open too far. */
+  private gulp(id: number): number {
+    const k = this.kicks.get(id);
+    return k === undefined ? 0 : k > 0.66 ? -0.5 * ((1 - k) / 0.34) : 0.42 * (k / 0.66) * Math.cos((1 - k / 0.66) * 7);
+  }
+  private stepTears(dt: number): void {
+    for (const t of this.w.tears) {
+      // Drawing breath: the quilt is drawn in after it, more and more, until it all comes back out.
+      if (t.swell > 0) this.cloth.pinch(t.x, t.y, Math.max(150, this.w.breath * 1.5), 1500 * dt * (1 + 2.4 * (1 - t.swell / SWELL)));
+      const k = this.kicks.get(t.id);
+      if (k !== undefined) {
+        const next = k * Math.exp(-7 * dt);
+        // (The first of it is the pull still pulling.)
+        if (k > 0.66 && next <= 0.66) this.cloth.pinch(t.x, t.y, t.len * 1.4, -760);
+        if (next < 0.01 || t.dead) this.kicks.delete(t.id);
+        else this.kicks.set(t.id, next);
+      }
+      const c = this.counts.get(t.id);
+      if (!c) continue;
+      c.t += dt;
+      const u = clamp01(c.t / 0.36);
+      c.now = Math.round(lerp(c.from, c.to, 1 - (1 - u) ** 2));
+      if (c.t > 0.75 || t.dead) this.counts.delete(t.id);
+    }
+  }
+
   /** Swatches pinned beside choosy tears, and the knot on whatever the thread ends on. */
   private drawTags(b: Renderer['batch']): void {
     const th = this.w.thread, a = th.anchor();
     for (const t of this.w.tears) {
-      if (!t.swatch || !t.open || t.dead || t.gape < 0.2) continue;
+      if (!t.swatch || !t.open || t.dead || (t.gape < 0.2 && !t.mending)) continue;
       const side = t.dy > 0 ? -1 : 1, d = t.len / 2 + 34, on = th.shape?.id === t.swatch;
       let x = t.x + t.dx * d * side, y = t.y + t.dy * d * side;
       const q = this.w.arena.resolve(x, y, 26);
       x = q.x;
       y = q.y;
+      if (t.mending) {
+        this.tagX = x;
+        this.tagY = y;
+      }
       b.shadow(`swatch/${t.swatch}`, x + 4, y + 6, {}, 0.4, 2);
       b.draw(`swatch/${t.swatch}`, x, y, { rot: Math.sin(this.t * 1.3 + t.id) * 0.05, sx: on ? 1.14 + 0.05 * Math.sin(this.t * 14) : 1, glow: on ? 0.35 : 0.1 });
     }
@@ -1204,17 +1284,29 @@ export class WorldView {
   }
 
   private drawStrands(rb: Ribbons, dt: number): void {
+    for (const q of this.going) {
+      q.t += dt;
+      const u = clamp01(q.t / 0.18), e = u * u, d = dist(q.x0, q.y0, q.x1, q.y1) * (1 - e), m = clamp(Math.ceil(d / 14), 2, 18);
+      for (let i = 0; i <= m; i++) {
+        const w = e + (1 - e) * (i / m), o = Math.sin((i / m) * Math.PI * 2 + q.t * 40) * 9 * u * (1 - i / m);
+        this.buf[i * 2] = lerp(q.x0, q.x1, w) + ((q.y1 - q.y0) / (dist(q.x0, q.y0, q.x1, q.y1) || 1)) * o;
+        this.buf[i * 2 + 1] = lerp(q.y0, q.y1, w) - ((q.x1 - q.x0) / (dist(q.x0, q.y0, q.x1, q.y1) || 1)) * o - 6;
+      }
+      rb.strandShadow(this.buf, m + 1, 1.7, 3, 7, 0.24);
+      rb.strand(this.buf, m + 1, 1.8, this.threadColor, 1, 0.04);
+    }
+    if (this.going.length) this.going = this.going.filter((q) => q.t < 0.18);
     for (const s of this.strands) {
       s.t += dt;
-      const k = Math.exp(-3.6 * dt);
+      const k = Math.exp(-5 * dt);
       for (let i = 0; i < s.n * 2; i++) {
         s.v[i]! *= k;
         s.p[i]! += s.v[i]! * dt;
       }
       for (let it = 0; it < 2; it++)
         for (let i = 0; i + 1 < s.n; i++) {
-          const dx = s.p[i * 2 + 2]! - s.p[i * 2]!, dy = s.p[i * 2 + 3]! - s.p[i * 2 + 1]!, d = Math.hypot(dx, dy) || 1, o = (d - 9) * 0.45;
-          if (d < 9) continue;
+          const dx = s.p[i * 2 + 2]! - s.p[i * 2]!, dy = s.p[i * 2 + 3]! - s.p[i * 2 + 1]!, d = Math.hypot(dx, dy) || 1, o = (d - 8) * 0.45;
+          if (d < 8) continue;
           s.p[i * 2]! += (dx / d) * o;
           s.p[i * 2 + 1]! += (dy / d) * o;
           s.p[i * 2 + 2]! -= (dx / d) * o;
@@ -1254,9 +1346,10 @@ export class WorldView {
   private drawStrains(b: Renderer['batch']): void {
     for (const t of this.w.tears) {
       if (!t.open || t.gape < 0.05 || t.mending || t.dead) continue;
-      const s = 0.56 * (1 + 0.5 * t.flash) * (t.ready ? 1.12 + 0.06 * Math.sin(this.t * 16) : 1), txt = String(t.need(this.w.stats.bite)), a = clamp01((t.gape - 0.2) * 3);
+      const c = this.counts.get(t.id), up = c ? c.big * clamp01((0.75 - c.t) / 0.25) : 0;
+      const s = 0.56 * (1 + 0.62 * up) * (t.ready ? 1.12 + 0.06 * Math.sin(this.t * 16) : 1), txt = String(t.need(this.w.stats.bite) + (c ? c.now - c.to : 0)), a = clamp01((t.gape - 0.2) * 3);
       this.backing(b, t.x, t.y - 2, textWidth(txt, s), s, a * 0.62);
-      drawText(b, txt, t.x, t.y + 9, s, t.ready ? 0xffd27a : 0xe9f4ff, a, 0, t.ready ? 0.8 : 0.35);
+      drawText(b, txt, t.x, t.y + 9, s, t.ready ? 0xffd27a : c ? 0xffffff : 0xe9f4ff, a, 0, t.ready ? 0.8 : 0.35 + up * 0.5);
     }
   }
   /** A bit of dark behind a number, so that it can be read off anything. */
@@ -1328,6 +1421,8 @@ export class WorldView {
     this.tallyShown = this.tallyShown < v ? Math.min(v, this.tallyShown + Math.max(1, (v - this.tallyShown) * 14 * dt)) : v;
     const heat = clamp01((t.beads - 2) / 7), s = 0.58 + heat * 0.28 + this.tallyPunch * 0.24 + (closes ? 0.08 + 0.05 * Math.sin(this.t * 14) : 0);
     const col = closes ? 0xffd27a : mix(0xfff1d6, 0xffb14a, heat), y = py - 64 - heat * 8, txt = String(Math.round(this.tallyShown)), tw = textWidth(txt, s);
+    // The last one has been read.
+    this.numbers.quit(px, y, 74, 0.18);
     this.backing(b, px, y - 9, tw, s, 0.5);
     drawText(b, txt, px, y, s, col, 1, Math.sin(this.t * 9) * 0.02 * heat, closes ? 0.9 : 0.25 + heat * 0.4);
     const id = t.shape?.id ?? '';
@@ -1342,6 +1437,62 @@ export class WorldView {
     const gap = Math.min(11, 96 / n);
     let x = px - ((n - 1) * gap) / 2;
     for (const m of MATERIALS) for (let i = 0; i < t.kinds[m]; i++, x += gap) b.draw(`mat/${m}`, x, y + 11, { sx: t.set ? 1.15 : 0.95, glow: t.set ? 0.45 : 0.15 });
+  }
+
+  /** Tears that were finished with a whipstitch: it is sewn, over and over, and then the word goes up. */
+  private whips: { x: number; y: number; dx: number; dy: number; len: number; t: number; n: number }[] = [];
+  /** Cards off tears that got what they asked for. */
+  private snipped: { n: string; x: number; y: number; t: number }[] = [];
+  private tagX = 0;
+  private tagY = 0;
+  private drawWhips(rb: Ribbons): void {
+    for (const q of this.whips) {
+      const N = 7, a = q.t > 1.8 ? Math.max(0, 1 - (q.t - 1.8) / 0.5) : 1;
+      if (a <= 0) continue;
+      for (let i = 0; i < N; i++) {
+        const k = clamp01((q.t - i * 0.055) / 0.07);
+        if (k <= 0) break;
+        const u = (i / (N - 1) - 0.5) * q.len * 0.9, cx = q.x + q.dx * u, cy = q.y + q.dy * u, h = 30, l = 13;
+        const x0 = cx - q.dy * h - q.dx * l, y0 = cy + q.dx * h - q.dy * l, x1 = cx + q.dy * h + q.dx * l, y1 = cy - q.dx * h + q.dy * l;
+        this.buf.set([x0, y0, lerp(x0, x1, k * 0.5), lerp(y0, y1, k * 0.5) - 5 * k, lerp(x0, x1, k), lerp(y0, y1, k)]);
+        rb.strandShadow(this.buf, 3, 4.4, 4, 6, 0.4 * a);
+        rb.strand(this.buf, 3, 4.4, RED, a, 0.15 + 0.9 * Math.max(0, 1 - (q.t - i * 0.055) * 3.2));
+      }
+    }
+  }
+  private drawCry(b: Renderer['batch'], dt: number): void {
+    const on = this.shown();
+    for (const q of this.whips) {
+      q.t += dt;
+      while (q.n < 7 && q.t > q.n * 0.055 + 0.05) {
+        const u = (q.n++ / 6 - 0.5) * q.len * 0.9;
+        this.fx.spark({ kind: Glow.Glint, x: q.x + q.dx * u, y: q.y + q.dy * u, w0: 26, w1: 4, rot: 0.6, color: 0xffd98a, life: 0.24, hdr: 2.2 });
+        this.cloth.pinch(q.x + q.dx * u, q.y + q.dy * u, 90, 420);
+      }
+      // Seventy across for a W and thirty for an I: they stand as they do on the title.
+      const wide = CRY_WIDE.map((w) => w * 0.98), all = wide.reduce((a, w) => a + w, 0), s = Math.min(1, (on.x1 - on.x0 - 40) / all), cx = clamp(q.x, on.x0 + (all * s) / 2 + 16, Math.max(on.x0 + (all * s) / 2 + 16, on.x1 - (all * s) / 2 - 16));
+      let x = cx - (all * s) / 2;
+      // Over the tear where there is room for it, and well under it, clear of the numbers, where there is not.
+      const cy = q.y - 176 > on.y0 + 44 ? q.y - 176 : Math.min(q.y + 196, on.y1 - 60);
+      for (let i = 0; i < CRY.length; i++) {
+        const w = wide[i]! * s, u = i / (CRY.length - 1), at = q.t - 0.4 - i * 0.032, off = q.t - 1.5 - i * 0.026;
+        x += w;
+        if (at <= 0 || off > 0.34) continue;
+        const k = clamp01(at / 0.085), pop = (1.9 - 0.9 * k) * (1 + 0.16 * Math.sin(clamp01(at / 0.2) * Math.PI)), go = off > 0 ? (off / 0.34) ** 2 : 0;
+        const lx = x - w / 2 + go * 190, ly = cy - Math.sin(u * Math.PI) * 20 * s + (i % 2 ? 4 : -4) - go * 240, a = Math.min(1, k * 1.6) * (1 - go), rot = (u - 0.5) * 0.14 + (i % 3 - 1) * 0.035 + go * 1.6;
+        b.shadow(`cry/${CRY[i]!}`, lx + 5, ly + 8, { sx: pop * s, rot }, 0.5 * a, 1.8);
+        b.draw(`cry/${CRY[i]!}`, lx, ly, { sx: pop * s, a, rot, glow: 0.12 + 0.6 * (1 - clamp01(at / 0.3)) });
+      }
+    }
+    this.whips = this.whips.filter((q) => q.t < 2.3);
+    for (const q of this.snipped) {
+      q.t += dt;
+      const p = this.w.player, k = clamp01((q.t - 0.34) / 0.3), e = k * k, x = lerp(q.x, p.x, e), y = lerp(q.y, p.y - 20, e) - Math.sin(k * Math.PI) * 60 - 16 * clamp01(q.t / 0.2), s = (1 + 0.5 * Math.sin(clamp01(q.t / 0.34) * Math.PI)) * (1 - 0.65 * e);
+      b.shadow(q.n, x + 5, y + 9, { sx: s }, 0.35 * (1 - k), 2);
+      b.draw(q.n, x, y, { sx: s * Math.cos(clamp01(q.t / 0.34) * TAU), sy: s, glow: 0.5 * (1 - k), rot: k * 0.6 });
+      if (q.t > 0.64) this.fx.burst(p.x, p.y - 20, 8, [0xe9b44c, 0xf3e6cf], 170, { up: 120 });
+    }
+    this.snipped = this.snipped.filter((q) => q.t <= 0.64);
   }
 
   private drawToasts(b: Renderer['batch'], dt: number): void {

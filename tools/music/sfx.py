@@ -5,12 +5,13 @@ clicks whose rate follows its speed. Steel, brass, wood and buttons are struck m
 depends on how long the two things touch. Stuffed cloth is a low mode that sags as it gives, with the air pushed out of
 it on top. Ropes and seams creak by sticking and slipping. Then everything stands in the same small furnished room.
 
-    python3 sfx.py                 writes assets/audio/sfx.wav and sfx.json, then reads them back and checks every sound
-    python3 sfx.py --check         only the check
+    python3 sfx.py                 writes tools/music/out/sfx.wav and assets/audio/sfx.json, reads them back and checks every sound,
+                                   and then makes the file that is delivered, assets/audio/sfx.mp3
+    python3 sfx.py --check         only the checks
 """
 import os, sys
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
-import json, re, struct
+import json, re, struct, subprocess
 import numpy as np
 from scipy.signal import butter, fftconvolve, lfilter, resample_poly, sosfilt
 
@@ -1551,6 +1552,48 @@ def fray(v, r):
     return mix(0.70, (0, 0, y), (-13, 0, dust), (-13, 0.12, sag), (-9, 0.41, thud(0.2, 98 * p, r, 0.04, 1.6, 0.9, attack=0.004)))
 
 
+@cue('inhale', 2, 0.96, -7, 'cold', -14, 80)
+def inhale(v, r):
+    """A torn edge drawing breath. Everything in it climbs, and it stops dead at the top, which is your cue to be somewhere else."""
+    p, d = (1.0, 0.92)[v], 0.95
+    e = env(d, (0, -24), (0.05, -13), (0.42, -8.5), (0.72, -3.5), (0.915, 0), (0.948, -36))
+    pops = np.zeros(ln(0.96))
+    for q in train(d - 0.02, [(0, 14), (0.5, 46), (1, 210)], r, 0.55):
+        add(pops, q, unit(crack(0.02, r, r.uniform(0.7, 1.3) / p)), np.interp(q * SR, np.arange(len(e)), e) * db(r.uniform(-8, 0)))
+    lungs = air(d, r, ([(0, 260 * p), (0.5, 620 * p), (1, 1650 * p)], 0.5, 1), ([(0, 1500 * p), (1, 5200 * p)], 0.8, 0.34), grit=0.5, gz=120) * e
+    groan = creak(d, [(0, 38), (0.6, 84), (1, 190)], [(420 * p, 0.02, 1), (760 * p, 0.016, 0.9), (1380 * p, 0.011, 0.7), (2400 * p, 0.007, 0.4)], r, 0.25, e, 0.45, 0.4)
+    return mix(0.96, (0, 0, lungs), (-3, 0, pops), (-5, 0, groan))
+
+
+@cue('refuse', 2, 0.42, -11, None, -15, 60)
+def refuse(v, r):
+    """It was not enough. The seam gives, thinks better of it, and takes its thread back: up, a stop, and all the way down again."""
+    p = (1.0, 0.9)[v]
+    m = [(600 * p, 0.010, 1), (1080 * p, 0.009, 1), (1950 * p, 0.006, 0.8), (3100 * p, 0.004, 0.5)]
+    up = creak(0.12, [(0, 70), (1, 200)], m, r, 0.26, env(0.12, (0, -9), (0.11, 0), (0.119, -20)), 0.5, 0.12)
+    down = creak(0.24, [(0, 170), (1, 38)], m, r, 0.3, env(0.24, (0, -2), (0.05, -3), (0.238, -34)), 0.5, 0.12)
+    line = string(0.27, 148 * p, r, 0.30, 0.2, 0.7, 0.10, 1.62, 0.085, 0.0002)
+    return mix(0.42, (-4, 0, up), (0, 0.118, line), (-3, 0.118, thud(0.18, 76 * p, r, 0.032, 1.8, 0.8)), (-6, 0.13, down))
+
+
+@cue('whip', 2, 0.84, -6, 'warm', -12, 85, drive=2.0)
+def whip(v, r):
+    """The stitch the whole thing is named after. Over and over the two edges, five times, each higher and quicker than the last; then one good pull."""
+    p = (1.0, 1.08)[v]
+    y, at = np.zeros(ln(0.84)), 0.0
+    for i in range(5):
+        z, q = (0.080, 0.070, 0.062, 0.055, 0.049)[i], p * 2 ** ((0, 4, 7, 12, 16)[i] / 12)
+        e = env(z, (0, -12), (z * 0.6, -4), (z - 0.004, 0), (z, -34))
+        add(y, at, unit(rasp(z, [(0, 520 * q), (1, 1900 * q)], [(0, 1700 * q), (1, 3400 * q)], e, r, 0.14, 0.26, 0.35)), 0.46 + 0.06 * i)
+        add(y, at + z * 0.25, unit(string(0.13, 262 * q, r, 0.17, 0.2, 0.5, 0.08)), 0.36 + 0.05 * i)
+        add(y, at + z, unit(thud(0.05, 140 * q ** 0.5, r, 0.012, 1.5)), 0.4 + 0.05 * i)
+        at += z + 0.012
+    add(y, at, unit(both(crack(0.03, r, 1.3 / p, False), crack(0.03, r, 0.9 / p, False), 0.8)), 0.85)
+    add(y, at, unit(string(0.36, 131 * p, r, 0.42, 0.05, 0.3, 0.08, 1.35, 0.012, 0.0008)), 0.72)
+    add(y, at, unit(thud(0.3, 66 * p, r, 0.06, 2.0, 0.8, 0.013, 1.6)), 0.95)
+    return add(y, at + 0.03, unit(settle(0.3, r, 1050, 0)), 0.14)
+
+
 # ---------------------------------------------------------------- voices
 
 
@@ -2006,10 +2049,15 @@ def build(names=None):
     return out
 
 
+MARK = 0.1   # one tick here, and nothing else for a quarter of a second: audio.ts finds it again and so knows what the encoder added in front
+
+
 def pack(sounds):
     """One long strip, 40 ms of nothing between things."""
     gap = np.zeros(int(0.04 * OUT))
-    parts, idx, at = [gap], {}, len(gap)
+    head = np.zeros(int(0.3 * OUT))
+    head[int(MARK * OUT)] = 0.9
+    parts, idx, at = [head], {}, len(head)
     for k, xs in sounds.items():
         for x in xs:
             idx.setdefault(k, []).append([round(at / OUT, 6), round(len(x) / OUT, 6)])
@@ -2028,7 +2076,7 @@ def check(wavfile, index):
     say = lambda k, m: bad.append(f'{k}: {m}')
     if (fmt, ch, sr, bits) != (1, 1, OUT, 16):
         say('file', f'format {fmt} {ch}ch {sr}Hz {bits}bit')
-    if len(raw) >= 8_000_000:
+    if len(raw) >= 9_000_000:
         say('file', f'{len(raw)} bytes')
     for k, (n, d, _) in want.items():
         if len(idx.get(k, [])) != n:
@@ -2041,7 +2089,7 @@ def check(wavfile, index):
         for v, (a, d) in enumerate(vs):
             if a - end < 0.0399:
                 say(k, f'only {1000 * (a - end):.0f} ms after the sound before it')
-            if np.abs(x[int(round(end * OUT)):int(round(a * OUT))]).max() > 0:
+            if end > 0 and np.abs(x[int(round(end * OUT)):int(round(a * OUT))]).max() > 0:
                 say(k, 'gap before it is not silent')
             end = a + d
             y = x[int(round(a * OUT)):int(round((a + d) * OUT))]
@@ -2067,12 +2115,33 @@ def check(wavfile, index):
     return not bad
 
 
+def deliver(wavfile, index, mp3):
+    """A quarter of the size, so that the first lunge anybody makes can be heard. Reads it back the way audio.ts will: finds the tick, and
+    then every sound has to be where it should be and close to what it was."""
+    if not os.path.exists(mp3) or os.path.getmtime(mp3) < os.path.getmtime(wavfile):
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wavfile, '-c:a', 'libmp3lame', '-b:a', '128k', '-ac', '1', '-ar', str(OUT), '-cutoff', '15500', mp3], check=True)
+    raw = subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', mp3, '-f', 's16le', '-ac', '1', '-ar', str(OUT), '-'], check=True, capture_output=True).stdout
+    x, w = np.frombuffer(raw, '<i2').astype(float), np.frombuffer(open(wavfile, 'rb').read()[44:], '<i2').astype(float)
+    off = int(np.argmax(np.abs(x[:int(0.28 * OUT)]))) - int(MARK * OUT)
+    bad = []
+    for k, vs in json.load(open(index)).items():
+        s = n = 0.0
+        for a, d in vs:
+            i, j = round(a * OUT), round((a + d) * OUT)
+            s, n = s + np.sum(w[i:j] ** 2), n + np.sum((x[i + off:j + off] - w[i:j]) ** 2)
+        if 10 * np.log10(s / (n + 1e-9)) < 9:
+            bad.append(f'{k}: {10 * np.log10(s / (n + 1e-9)):.1f} dB of it left')
+    print(f'{os.path.basename(mp3)}: {os.path.getsize(mp3) / 1e6:.2f} MB, begins {off} samples late')
+    print('\n'.join('  FAIL ' + b for b in bad) or '  everything survived the packing')
+    return not bad
+
+
 if __name__ == '__main__':
-    WAV, IDX = (os.path.join(ROOT, 'assets', 'audio', f) for f in ('sfx.wav', 'sfx.json'))
+    WAV, IDX, MP3 = (os.path.join(ROOT, *f) for f in (('tools', 'music', 'out', 'sfx.wav'), ('assets', 'audio', 'sfx.json'), ('assets', 'audio', 'sfx.mp3')))
     if '--check' not in sys.argv:
         x, idx = pack(build())
         os.makedirs(os.path.dirname(WAV), exist_ok=True)
         wav(WAV, x)
         with open(IDX, 'w') as f:
             f.write('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(q)}' for k, q in idx.items()) + '\n}\n')
-    sys.exit(0 if check(WAV, IDX) else 1)
+    sys.exit(0 if check(WAV, IDX) and deliver(WAV, IDX, MP3) else 1)

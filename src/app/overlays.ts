@@ -311,12 +311,12 @@ export type PauseTab = 'figures' | 'patches' | 'pockets';
 let lastTab: PauseTab = 'figures';
 export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; onAbandon?: () => void; tab?: PauseTab }): void => {
   const u = app.ui, run = o.run;
-  const figures = (): Node[] => PATTERN_IDS.map((id) => {
+  const figures = (): Node[] => [h('p', { class: 'small lead' }, rich('A pull is worth everything on the thread, added up, times your **multiplier**. A **figure** is a shape your lunges make; a **set** is several of a kind on one thread. Either adds this much to the multiplier.')), ...PATTERN_IDS.map((id) => {
     const p = PATTERNS[id], lv = o.run?.slips[id] ?? 0;
     return h('div', { class: 'hand' }, h('b', null, p.name, lv ? h('span', { class: 'red' }, ` +${lv}`) : null), h('span', { class: 'mult' }, id === 'whipstitch' ? `×${(1.33 + lv * 0.165).toFixed(2)}` : `+${(p.base * (1 + lv * 0.5)).toFixed(1).replace(/\.0$/, '')}`), h('p', null, p.how, ' ', h('em', null, p.does)));
-  });
+  })];
   const n = run ? run.squares.filter((q) => q.state === 'mended' && q.patch).length : 0;
-  const tabs: [PauseTab, string, () => Node[]][] = [['figures', 'What a thread can say', figures]];
+  const tabs: [PauseTab, string, () => Node[]][] = [['figures', 'Figures and sets', figures]];
   if (run) tabs.push(['patches', `Patches (${n})`, () => patchList(app, run)], ['pockets', 'Pockets', () => pockets(run, app.input.device === 'touch' ? 'The pocket button' : `[[${app.input.label('notion')}]]`)]);
   const bar = h('div', { class: 'tabs' }), body = h('div', { class: 'scroll on hands' });
   const show = (id: PauseTab): void => {

@@ -225,7 +225,17 @@ export class MapScene implements Scene {
 
   private go(p: Pick): void {
     // Whatever was still being pressed when the map came up was not a choice.
-    if (this.gone || !p || !this.view.canGo(p) || this.app.busy) return;
+    if (this.gone || !p || this.app.busy) return;
+    if (!this.view.canGo(p)) {
+      // Not from here. (If it is mended there is nothing to refuse.)
+      if (this.t < this.deaf || (p.kind === 'square' ? p.q.state === 'mended' : this.run.seams > p.band)) return;
+      this.view.refused = 1;
+      this.app.ui.onSound('ui.no');
+      this.card.classList.remove('nope');
+      void this.card.offsetWidth;
+      this.card.classList.add('nope');
+      return;
+    }
     if (this.t < this.deaf) {
       // Still hammering away? Then not yet.
       this.deaf = Math.max(this.deaf, Math.min(2.2, this.t + 0.35));
@@ -233,11 +243,17 @@ export class MapScene implements Scene {
     }
     this.gone = true;
     // Down into the cloth, and the room comes up to meet you.
-    if (!this.app.settings.calm) this.view.dive = { ...(p.kind === 'seam' ? seamPos(p.band) : squarePos(p.q.c, p.q.r)), k: 0 };
+    const at = p.kind === 'seam' ? seamPos(p.band) : squarePos(p.q.c, p.q.r);
+    this.view.press(at.x, at.y);
+    this.app.audio.sfx('map_go');
     this.el.classList.add('leave');
     this.tip?.remove();
-    this.o.onGo(p);
+    if (this.app.settings.calm) return this.o.onGo(p);
+    this.view.dive = { ...at, k: 0 };
+    this.going = p;
   }
+  /** Where she is on her way to. The lights do not go down until the picture has begun to fall. */
+  private going: NonNullable<Pick> | null = null;
 
   /** What the picture is centred on, up and down. Null is wherever she is. */
   private lookY: number | null = null;
@@ -270,6 +286,7 @@ export class MapScene implements Scene {
       if (!p) return;
       this.view.hover = p;
       this.show(p);
+      this.app.ui.onSound('ui.move');
       return;
     }
     this.go(p);
@@ -323,6 +340,7 @@ export class MapScene implements Scene {
     l.t = 0;
     this.view.hover = p;
     this.show(p);
+    this.app.ui.onSound('ui.move');
   }
   private towardsCard(x: number, y: number, vx: number, vy: number): boolean {
     const r = this.card.getBoundingClientRect(), m = 50;
@@ -354,7 +372,12 @@ export class MapScene implements Scene {
     if (!this.app.ui.modal && !this.gone && this.app.input.take('quilt')) this.o.onPatches();
     const d = this.view.dive;
     if (d) {
-      d.k = this.gone ? Math.min(1, d.k + dt * 2.6) : Math.max(0, d.k - dt * 1.7);
+      d.k = this.gone ? Math.min(1, d.k + dt * 2.9) : Math.max(0, d.k - dt * 1.7);
+      if (this.going && d.k > 0.52) {
+        const p = this.going;
+        this.going = null;
+        this.o.onGo(p);
+      }
       if (!this.gone && d.k <= 0) this.view.dive = null;
     }
     const inp = this.app.input, m = `${inp.mouseX},${inp.mouseY}`;
