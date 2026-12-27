@@ -43,6 +43,8 @@ export interface TouchZone {
   x0: number; y0: number;
   x: number; y: number;
   t: number;
+  /** The same, by the browser's own account of when it happened. (Not every browser starts counting at the same moment, so this is only good for comparing with another of its kind.) */
+  at: number;
   /** Where the last swipe-lunge fired from. */
   sx: number; sy: number;
   fired: boolean;
@@ -368,7 +370,7 @@ export class Input {
       this.presses++;
       for (const t of Array.from(e.changedTouches)) {
         const left = (this.lefty ? window.innerWidth - t.clientX : t.clientX) < window.innerWidth * 0.42 && !this.touches.some((q) => q.role === 'move');
-        this.touches.push({ id: t.identifier, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: e.timeStamp || performance.now(), fired: false, role: left ? 'move' : 'swipe' });
+        this.touches.push({ id: t.identifier, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: performance.now(), at: e.timeStamp, fired: false, role: left ? 'move' : 'swipe' });
       }
     }, { passive: false });
     el.addEventListener('touchmove', (e) => {
@@ -405,7 +407,8 @@ export class Input {
         if (!q) continue;
         // (By when the finger was lifted, and not by when somebody got round to hearing about it.)
         // A tap is a tap wherever it lands. (On the left it might have been a thumb coming down to walk, but then it would have gone somewhere.)
-        if (!q.fired && !q.leaned && (e.timeStamp || performance.now()) - q.t < (this.lean && q.role === 'move' ? 320 : 500)) this.tapAt = [q.x, q.y];
+        const long = Math.min(performance.now() - q.t, e.timeStamp - q.at);
+        if (!q.fired && !q.leaned && long < (this.lean && q.role === 'move' ? 320 : 500)) this.tapAt = [q.x, q.y];
         this.touches = this.touches.filter((z) => z !== q);
       }
     };

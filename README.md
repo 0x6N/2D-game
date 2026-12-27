@@ -30,13 +30,16 @@ flies to the last thing you went through. End on a rip in the cloth, and the rip
 
 It is a complete action roguelite with a beginning, a middle and an end: about ten hours to the last telephone call, and a good deal to do after that.
 
-* **To build a night from:** seven needles, eight threads, ninety-six patches, thirteen bindings, twelve pins and ten notions. Whatever a pull was worth, a page will tell you who put in what.
+* **To build a night from:** seven needles, eight threads, ninety-six patches, thirteen bindings, thirteen pins and ten notions. Whatever a pull was worth, a page will tell you who put in what.
 * **To meet:** fifty-two creatures in four places, a dozen things a square can have wrong with it, and four bosses who can each say their one sentence in three different ways.
+* **To climb again:** what is said at the top of one quilt is there, somehow or other, in the next one.
 * **To find:** a hundred and twenty small embroidered memories, thirty-two keepsakes with three things to be done about each, eighty-four buttons, eighteen coats.
 * **To talk to:** eight neighbours, with some four hundred and sixty conversations between them, about what you did last night among other things.
 * **For afterwards:** a puzzle book, a shared quilt every day, a night that never gets light, a chart with a cross to be sewn for every needle and every thread, and ten loose threads for people who thought it was easy.
 
 ## Playing
+
+<img src="docs/pictures/upright.webp" width="250" align="right" alt="The same game on a telephone held upright: a long square of the Harbour standing on its end, the tide coming in across it, a thread being pulled tight and WHIPSTITCH in red letters">
 
 | | Keyboard and mouse | Gamepad | Touch |
 |---|---|---|---|
@@ -44,9 +47,11 @@ It is a complete action roguelite with a beginning, a middle and an end: about t
 | Lunge | Left click, J or Shift | A, RB or RT | Tap the cloth, or swipe |
 | Pull | Right click, Space or K | X, LT or B | The Pull button |
 | Use a notion | Q | Y or LB | Pocket button |
-| Talk, confirm | E or Enter | A | Tap |
+| Talk, confirm | E or Enter, or click on them | A | Tap on them |
 | Tonight's patches | Tab | Select | on the map |
 | Pause | Esc | Start | II |
+
+On a telephone it can be held either way up: a quilt has no top, so upright the long squares stand on end. The thumbs can be swapped over, and the buttons made larger.
 
 Every key and every button can be changed. Under *Settings, Help* there are gentle nights (five steps, down to not being hurt at all), a thread that survives being hurt, game speed, an aiming line and
 aim help; under *Picture*, text size, screen shake, flashes and calmer motion. Nothing is locked away for using any of it. The game saves itself, and *Settings, Save* gives you the whole

@@ -89,6 +89,8 @@ Tea, the stall and the keepsakes: `src/app/scenes/place.ts` is the base (what is
 
 ## Biomes and bosses
 
+**Layouts** (`src/content/layouts.ts`, and each biome's own) are drawn as rows of letters and mirrored at random. On glass that is held upright, one that is wider than five squares and wider than it is high is laid out *standing up* (`RoomSource.tall`, in `makeRoom`): so nothing in `furnish` may take for granted which way is long. The washing is the exception, since it has to hang.
+
 **Leaning on another word.** `BossDef.leans`: the same sentence, letter for letter, with the weight on another word, is another way of fighting it, from the second meeting on. Which one it is tonight is in `w.n['lean']` (0 is plain and must stay exactly as it was; 1 is `leans[0]`), decided in `src/content/leans.ts`.
 Each asks one new question about the thread that follows from the stressed word, in every act of the fight, and can be seen to stand differently from its first second. `LEAN=1 node tools/run.mjs tools/boss.ts <id>` measures one, `tools/film.mjs ... lean=1` films it.
 

@@ -253,6 +253,9 @@ thread that is lying about, or a loop closing round them. Everything up there al
 * A warning is a shape that grows: the breath of a tear climbs, in the ear and in the cloth, until the instant it bursts, and the music makes room for it.
 * The cloth answers everything: steps dent it, lunges drag it, knots gather it.
 
+### Thumbs
+A quilt has no top. Held upright, long squares stand on end and fill the glass; the camera keeps the cloth clear of the thumbs, and the buttons go sheer when somebody is behind one. A tap is a lunge wherever it lands, a finger that stays down goes on lunging, a swipe is a lunge that way, and a finger that is pointing at something for sale is only pointing until it does it again. Turning the telephone round stops the clock.
+
 ## 8. Audio
 
 Chamber folk in three. Real sampled instruments: harp, music box, solo violin, clarinet, cello, bandoneon, pizzicato
