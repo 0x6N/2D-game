@@ -320,13 +320,12 @@ export const COTTON: PatchDef[] = [
         strung: (_w, b) => void (b.ent.etype === 'enemy' && settle(b.ent as Enemy)),
         tick: (w, dt) => {
           if (w.cleared) return;
-          const full = w.enemies.length >= 20;
           for (const e of w.enemies.slice()) {
             // Only the smallest: a Bobble has plans of its own, and two Pantomime Horses would be a stampede.
             if (!loose(e) || e.emerge > 0 || e.fixed || e.tough || e.def.cost !== 1 || materialOf(e) !== 'fluff') continue;
             let t = (left.get(e) ?? 0) + dt;
             // Nobody has any more room for them than this. They wait.
-            if (full) t = Math.min(t, due - SWELL);
+            if (w.enemies.length >= 20) t = Math.min(t, due - SWELL);
             left.set(e, t);
             if (t <= due - SWELL) continue;
             const k = (t - due) / SWELL + 1;
