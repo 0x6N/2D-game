@@ -25,7 +25,8 @@ import { PIN_DEFS } from '../src/content/pins.ts';
 import { PUZZLES, puzzleWorld } from '../src/content/trials.ts';
 import '../src/content/load.ts';
 import { BUTTON_LIST, CONVOS, KEEPSAKE_LIST, MEMORY_LIST } from '../src/content/words.ts';
-import { holds, newMeta, nextConvo } from '../src/run/meta.ts';
+import { bank, holds, newMeta, nextConvo } from '../src/run/meta.ts';
+import { seamOrder } from '../src/content/leans.ts';
 import { Rng } from '../src/core/rng.ts';
 import { BADGES, earn } from '../src/run/badges.ts';
 import { FIRST_ROW, inBag, newScraps } from '../src/run/ragbag.ts';
@@ -418,6 +419,19 @@ test('the ragbag', () => {
   }
   check(inBag(m, PATCHES).size === PATCHES.size && new Set(m.rag).size === m.rag.length, 'some never turn up');
   check(newScraps(m, PATCHES, 2).length === 0, 'more than there are');
+});
+test('who is at which seam', () => {
+  check(seamOrder(false, 77).join() === '0,1,2,3', 'while there is a story each of them has its own');
+  const seen = new Set<string>();
+  for (let i = 0; i < 80; i++) { const o = seamOrder(true, i * 7919); seen.add(o.join()); check([...o].sort().join() === '0,1,2,3' && o.join() === seamOrder(true, i * 7919).join(), `seams ${i}: ${o.join()}`); }
+  check(seen.size > 15, `only ${seen.size} ways of standing`);
+  for (const c of CONVOS) if (c.when?.beat !== undefined) check(BOSSES.has(c.when.beat), `${c.id}: nobody called ${c.when.beat} holds a seam`);
+  const m = newMeta(), run = newRun({ seed: 3, night: 1 }, { patch: () => null, memory: () => '', rule: () => '' });
+  m.done = true; m.doneOn = m.nights + 1; run.over = 'finished'; run.beat = ['smother'];
+  bank(m, run, '');
+  check(holds(m, { since: [0] }) && !holds(m, { since: [1] }), 'the morning after the end is not a night since');
+  bank(m, run, '');
+  check(holds(m, { since: [1], beat: 'smother' }) && !holds(m, { beat: 'shears' }), 'one night since, and it was the coat');
 });
 test('loose threads', () => {
   const src = { patch: () => null, memory: () => '', rule: () => '' };

@@ -402,6 +402,7 @@ export class Game {
         this.app.go(() => new TogetherScene(this.app, { words: m.words, thread, onPause, onDone: () => {
           this.app.go(() => new PhoneScene(this.app, { onPause, onDone: () => {
             m.done = true;
+            m.doneOn = m.nights + 1;
             this.settle(run, '');
             this.credits(true);
           } }), 0.35);

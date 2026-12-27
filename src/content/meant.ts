@@ -16,8 +16,8 @@ export const said = (b: BossDef, done: boolean): { saying: string; lines: string
 
 /** The box has noticed. */
 export const MEANT_TALK: Convo[] = [
-  { id: 'agnes.meant', who: 'agnes', weight: 6, when: { done: true, last: [1] }, lines: [
-    ['pocket', 'It said something else this time. The one on the first seam.'],
+  { id: 'agnes.meant', who: 'agnes', weight: 6, when: { since: [1], beat: 'scarecrow' }, lines: [
+    ['pocket', 'It said something else this time. The scarecrow.'],
     'It\'s said the same thing for twenty years.',
     ['pocket', 'It said it was frightened.'],
     ['narr', 'Dame Agnes looks at the pins for some time. The pins look at the floor.'],
@@ -26,7 +26,7 @@ export const MEANT_TALK: Convo[] = [
     'Gently?',
     ['pocket', '*Fairly* gently.'],
   ] },
-  { id: 'tin.meant', who: 'tin', weight: 6, when: { done: true, last: [2] }, lines: [
+  { id: 'tin.meant', who: 'tin', weight: 6, when: { since: [1], beat: 'smother' }, lines: [
     'Malcolm\'s been on that coat again. He says it was a lovely evening.',
     ['pocket', 'He had me by the neck.'],
     'He says that was a *hug*. He says there\'s a knack to it.',
@@ -34,15 +34,15 @@ export const MEANT_TALK: Convo[] = [
     ['pocket', 'I have. It\'s on the hook.'],
     'We\'ll tell him. He\'ll be *thrilled*.',
   ] },
-  { id: 'inch.meant', who: 'inch', weight: 6, when: { done: true, last: [3] }, lines: [
+  { id: 'inch.meant', who: 'inch', weight: 6, when: { since: [1], beat: 'puppeteer' }, lines: [
     'I\'ve had to start a new page for the seams. They\'ve changed what they say.',
     ['pocket', 'You write down what they *say*?'],
     'Every night for twenty years. It used to be a very short job. I used to put *ditto*.',
     ['pocket', 'And now?'],
     'Now I have to listen.',
   ] },
-  { id: 'unwin.meant', who: 'unwin', weight: 6, when: { done: true, last: [4] }, lines: [
-    'I happened to be near the top last night, miss. I overheard the shears.',
+  { id: 'unwin.meant', who: 'unwin', weight: 6, when: { since: [1], beat: 'shears' }, lines: [
+    'I happened to be passing a seam last night, miss. I overheard the shears.',
     ['pocket', 'What did they say?'],
     '\'Ring when you get there.\'',
     ['pocket', 'That isn\'t what they used to say.'],

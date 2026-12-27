@@ -43,7 +43,7 @@ import { lessonWorld } from '../content/lesson.ts';
 import { spritesOf } from '../art/creatures/index.ts';
 import { dress } from '../art/coats.ts';
 import { said } from '../content/meant.ts';
-import { leanOf } from '../content/leans.ts';
+import { leanOf, seamOrder } from '../content/leans.ts';
 import type { BossDef } from '../content/biomes/types.ts';
 import { LOOSE, looseHooks, loosen, raised } from '../run/loose.ts';
 import { bindingIcon } from '../art/bindings.ts';
@@ -163,8 +163,9 @@ export class Night {
     const b = this.bossFor(band), l = b?.leans?.[this.lean(b) - 1];
     return !b || !l ? '' : this.meta.met.includes(`lean.${b.id}.${l.id}`) ? l.about : this.meta.done ? 'It has another way of standing tonight.' : 'The same words. It is leaning on a different one tonight.';
   }
-  private bossFor(band: number) {
-    return [...BOSSES.values()].find((b) => b.band === band);
+  private bossFor(band: number): BossDef | undefined {
+    const run = this.run, at = seamOrder(run.mode === 'daily' || (this.meta.done && run.mode === 'night') || (run.quilts ?? 0) > 0, run.seed, run.quilts)[band];
+    return [...BOSSES.values()].find((b) => b.band === at);
   }
 
   /** Every hook that is not a patch: needle, thread, pins, bindings, help settings. */
@@ -731,6 +732,7 @@ export class Night {
         feats(run)['band'] = 0;
         this.bank(r);
         this.meta.foes[b.id] = (this.meta.foes[b.id] ?? 0) + 1;
+        (run.beat ??= []).push(b.id);
         if (way) this.meta.foes[`${b.id}/${way.id}`] = (this.meta.foes[`${b.id}/${way.id}`] ?? 0) + 1;
         cross();
       },

@@ -14,6 +14,8 @@ export interface Meta {
   /** Furthest seam ever crossed (0-4). */
   best: number;
   done: boolean;
+  /** Which night that was. */
+  doneOn: number;
   buttons: number;
   heard: Record<string, number>;
   /** Night on which each neighbour last had something ordinary to say. */
@@ -76,6 +78,8 @@ export interface LastNight {
   hurt: number;
   needle: string;
   thread: string;
+  /** What was holding the seams she crossed. */
+  beat?: string[];
 }
 
 export interface QuiltRecord {
@@ -99,7 +103,7 @@ export interface QuiltRecord {
 }
 
 export const newMeta = (): Meta => ({
-  v: 1, nights: 0, full: 0, words: [], best: 0, done: false, buttons: 0, heard: {}, talked: {}, said: {}, tin: [], memories: [], patterns: {}, book: {}, patches: [], rag: [], foes: {},
+  v: 1, nights: 0, full: 0, words: [], best: 0, done: false, doneOn: 0, buttons: 0, heard: {}, talked: {}, said: {}, tin: [], memories: [], patterns: {}, book: {}, patches: [], rag: [], foes: {},
   needles: ['sharp'], threads: ['cotton'], pins: [], worn: [], coats: [], coat: '', needle: 'sharp', thread: 'cotton', pack: null, looseThreads: 0, maxLoose: 0, trials: {}, medals: [], learned: [], met: [], leant: {}, petted: 0, last: null,
   bestPull: 0, bestHand: '', totals: { kills: 0, pulls: 0, beads: 0, hurt: 0, mended: 0, time: 0, sewn: 0, buttons: 0 }, gallery: [], chart: {}, kept: {}, hanging: null, daily: {}, sleepless: 0, seed: 1 + Math.floor(Math.random() * 2e9),
 });
@@ -125,6 +129,7 @@ export const holds = (m: Meta, c: Cond | undefined): boolean => {
     list(c.after).every((i) => m.heard[i] !== undefined) && list(c.before).every((i) => m.heard[i] === undefined) &&
     (c.needle === undefined || (l?.needle ?? m.needle) === c.needle) && (c.thread === undefined || (l?.thread ?? m.thread) === c.thread) &&
     (c.hurt === undefined || (l !== null && inR(l.hurt, c.hurt))) && (c.done === undefined || c.done === m.done) && (c.coat === undefined || c.coat === m.coat) &&
+    (c.beat === undefined || (l?.beat ?? []).includes(c.beat)) && (c.since === undefined || (m.done && inR(m.nights - m.doneOn, c.since))) &&
     (c.leant === undefined || c.leant === Object.values(m.leant).some((n) => n > 0));
 };
 
@@ -190,7 +195,7 @@ export const bank = (m: Meta, run: RunState, by: string): void => {
     m.bestPull = s.best;
     m.bestHand = s.bestHand;
   }
-  m.last = { end: run.over === '' ? 'dawn' : run.over, seams: run.seams, mended: s.mended, by, pull: s.best, hurt: s.hurt, needle: run.needle, thread: run.thread };
+  m.last = { end: run.over === '' ? 'dawn' : run.over, seams: run.seams, mended: s.mended, by, pull: s.best, hurt: s.hurt, needle: run.needle, thread: run.thread, beat: [...(run.beat ?? [])] };
   if (run.mode === 'daily') {
     // The day it was begun, whenever it was finished.
     const day = run.day ?? new Date().toISOString().slice(0, 10);

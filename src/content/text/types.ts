@@ -18,6 +18,8 @@ export interface Cond {
   best?: Range;
   /** Seams crossed last night. */
   last?: Range;
+  /** Something that was holding a seam last night, and was talked out of it: a boss id. */
+  beat?: string;
   /** How last night ended. */
   end?: 'fell' | 'dawn' | 'finished';
   /** What finished you off last night: creature or boss id. */
@@ -36,6 +38,8 @@ export interface Cond {
   hurt?: Range;
   /** Story finished. */
   done?: boolean;
+  /** Nights played since it was: 0 on the morning after. */
+  since?: Range;
   /** Something at a seam has said it leaning on another word (content/leans.ts). */
   leant?: boolean;
 }

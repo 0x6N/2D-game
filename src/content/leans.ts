@@ -13,6 +13,12 @@ export const leanOf = (b: BossDef, beaten: number, last: number, seed: number): 
   return new Rng((seed ^ hashString(`lean/${b.id}`)) >>> 0).pick(Array.from({ length: n + 1 }, (_, i) => i).filter((i) => i !== last));
 };
 
+/**
+ * Which of the four is at which seam, bottom to top. While there is still a story each has its own. Once they have been talked over they stand where they like;
+ * and nobody minds which is which on the second quilt of a night that does not end, nor in the post.
+ */
+export const seamOrder = (free: boolean, seed: number, quilts = 0): number[] => (free ? new Rng((seed ^ hashString(`seams/${quilts}`)) >>> 0).shuffle([0, 1, 2, 3]) : [0, 1, 2, 3]);
+
 export const LEAN_TALK: Convo[] = [
   { id: 'agnes.stress', who: 'agnes', weight: 5, when: { leant: true, done: false }, lines: [
     ['pocket', 'It said it differently.'],
@@ -36,6 +42,14 @@ export const LEAN_TALK: Convo[] = [
     'What they *say*. Four sentences. It\'s been four sentences for twenty years. I ruled the page for four.',
     ['pocket', 'How many is it now?'],
     'Twelve, if you count how they say it. And I do, so it\'s twelve. I\'ve had to go up the margin.',
+  ] },
+  { id: 'agnes.anywhere', who: 'agnes', weight: 5, when: { since: [2], last: [1] }, lines: [
+    ['pocket', 'They\'ve moved.'],
+    'Who has?',
+    ['pocket', 'All of them. The scarecrow\'s not where the scarecrow *is*.'],
+    'They\'ve been let off. They can stand where they like.',
+    ['pocket', 'I was used to them where they were.'],
+    'Yes. So was she.',
   ] },
   { id: 'agnes.watching', who: 'agnes', weight: 3, when: { best: [2] }, lines: [
     ['pocket', 'One of them got out of the way.'],

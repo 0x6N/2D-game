@@ -95,6 +95,8 @@ export interface RunState {
   day?: string;
   gentle: number;
   stats: RunStats;
+  /** What was holding the seams that have been crossed tonight. */
+  beat?: string[];
   /** Sleepless nights: how many quilts are already folded under this one, and what they still do. */
   quilts?: number;
   folded?: { patch: string; level: number }[];
