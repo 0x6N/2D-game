@@ -330,6 +330,9 @@ export class Tear implements Ent {
   warden: Enemy | null = null;
   /** Last figure it threw its brood in. */
   dealt = '';
+  /** Drawing breath: seconds until it bursts (0 when it is not), and what it will throw. */
+  swell = 0;
+  held: string[] = [];
   mending = false;
   /** True while the live thread would close it. */
   ready = false;

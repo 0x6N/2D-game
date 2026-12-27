@@ -75,6 +75,9 @@ const pointIn = pointInPolygon;
 export const materialOf = (e: Ent): Material | null =>
   e.etype === 'enemy' ? ((e as Enemy).def.kind ?? ((e as Enemy).def.flying ? 'wing' : 'fluff')) : e.etype === 'prop' ? ((e as Prop).def.pin ? null : ((e as Prop).def.kind ?? 'button')) : null;
 
+/** How long a tear draws breath before it bursts. */
+export const SWELL = 0.95;
+
 export class World {
   t = 0;
   ticks = 0;
@@ -107,6 +110,8 @@ export class World {
   hushT = 0;
   /** How many small things may be winding up to strike at once. */
   nerve = 2;
+  /** How far the burst reaches when a tear breathes out. 0: only a breath. */
+  breath = 0;
   /** How briskly loose creatures get about, against how they were made. */
   pace = 1;
   private strikers: { e: Enemy; until: number }[] = [];
@@ -302,7 +307,7 @@ export class World {
     this.hushT = Math.max(0, this.hushT - dt);
     this.calmT = Math.max(0, this.calmT - dt);
     const others = this.hushT > 0 ? dt * 0.55 : dt;
-    this.stepTears(dt);
+    this.stepTears(dt, others);
     for (const e of this.enemies) this.stepEnemy(e, others);
     this.separate();
     this.stepShots(others);
@@ -1354,6 +1359,7 @@ export class World {
     if (t.dead) return;
     t.dead = true;
     t.mending = false;
+    if (t.swell > 0) this.hushTear(t);
     this.tearsShut++;
     this.calmT = 1.6;
     const last = this.tearTotal > 0 ? this.tearsShut >= this.tearTotal : this.tears.every((q) => q.dead);
@@ -1365,7 +1371,7 @@ export class World {
 
   // ------------------------------------------------------------------ others
 
-  private stepTears(dt: number): void {
+  private stepTears(dt: number, others: number): void {
     let loose = 0;
     for (const e of this.enemies) if (!e.dead && !e.strung && !e.yank && e.def.cost < 3) loose++;
     for (const t of this.tears) {
@@ -1389,7 +1395,14 @@ export class World {
         t.strain = Math.min(full, Math.max(t.strain, 1) + t.maxStrain * 0.03 * dt * (t.strain < full ? 1 : 0));
       }
       t.gape = damp(t.gape, t.mending ? 0.15 : 0.45 + 0.55 * (t.strain / t.maxStrain), t.mending ? 20 : 7, dt);
-      if (t.mending || this.cleared) continue;
+      if (t.mending || this.cleared) {
+        if (t.swell > 0) this.hushTear(t);
+        continue;
+      }
+      if (t.swell > 0) {
+        this.breathe(t, others);
+        continue;
+      }
       t.spawnT -= dt;
       const first = t.burst.length > 0;
       // When the room runs short of things to string, the next breath comes early.
@@ -1408,8 +1421,51 @@ export class World {
       }
       t.spawnT = first ? t.first : t.every;
       loose += ids.length;
-      this.exhale(t, ids, !first);
+      if (first || this.breath <= 0) this.exhale(t, ids, !first);
+      else {
+        t.held = ids;
+        t.swell = SWELL;
+        this.chalkCircle(t.id, t.x, t.y, this.breath, SWELL);
+        this.emit({ e: 'swell', ent: t, x: t.x, y: t.y, r: this.breath });
+      }
     }
+  }
+
+  private hushTear(t: Tear): void {
+    t.swell = 0;
+    t.held = [];
+    this.dropChalk(t.id);
+  }
+
+  /**
+   * In, and then out. While a tear draws breath whatever is small and loose is drawn toward it and bunches up, which
+   * is the best moment there is to go straight through the lot. When it lets go, nobody wants to be standing there.
+   */
+  private breathe(t: Tear, dt: number): void {
+    const r = this.breath;
+    t.swell -= dt;
+    for (const e of this.enemies) {
+      if (e.dead || e.strung || e.yank || e.boss || e.fixed || e.hidden || e.emerge > 0 || e.def.cost >= 3) continue;
+      const dx = t.x - e.x, dy = t.y - e.y, d = len(dx, dy);
+      if (d > r + 120 || d < 34) continue;
+      const k = (1400 * dt) / d;
+      e.kx += dx * k;
+      e.ky += dy * k;
+    }
+    if (t.swell > 0) return;
+    t.swell = 0;
+    this.emit({ e: 'blast', x: t.x, y: t.y, r, kind: 'breath' });
+    for (const e of this.enemies) {
+      if (e.dead || e.strung || e.yank || e.boss || e.fixed || e.hidden || e.emerge > 0) continue;
+      const dx = e.x - t.x, dy = e.y - t.y, d = len(dx, dy) || 1;
+      if (d > r) continue;
+      e.kx += (dx / d) * 420;
+      e.ky += (dy / d) * 420;
+      if (!e.tough) e.stun = Math.max(e.stun, 0.35);
+    }
+    const p = this.player;
+    if (dist(p.x, p.y, t.x, t.y) < r) this.hurt(1, t.x, t.y);
+    this.exhale(t, t.held.splice(0), true);
   }
 
   /** A tear breathes out: everything at once, thrown well into the room, laid out like an offer. */

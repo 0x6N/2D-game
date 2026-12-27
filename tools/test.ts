@@ -139,6 +139,29 @@ test('a bigger hand beats a tear a smaller one cannot', () => {
   for (let k = 0; k < 120; k++) w.step(noInput());
   check(!t.dead && t.strain <= before, 'the tear should still be open');
 });
+test('a tear breathes in, then out', () => {
+  const w = bench(), t = w.addTear({ x: 0, y: 0, ang: 0, eyelets: 3, strain: 500, opensAt: 0, brood: ['lint'], every: 1, cap: 8, gust: 4, first: 0.5 });
+  w.breath = 100;
+  w.player.x = 60; w.player.y = 40;
+  let swelled = false, hurt = 0, n = 0;
+  for (let k = 0; k < 360 && !hurt; k++) {
+    w.step(noInput());
+    if (t.swell > 0) {
+      if (!swelled) check(w.chalks.some((c) => c.owner === t.id), 'no ring drawn');
+      swelled = true;
+      n = w.enemies.length;
+    }
+    for (const e of w.events) if (e.e === 'hurt') hurt++;
+    w.events.length = 0;
+  }
+  check(swelled && hurt === 1 && w.enemies.length === n + 4, `swelled ${swelled}, hurt ${hurt}, ${w.enemies.length - n} came out`);
+  const v = bench(), u = v.addTear({ x: 0, y: 0, ang: 0, eyelets: 3, strain: 500, opensAt: 0, brood: ['lint'], every: 1, cap: 8, gust: 4, first: 0.5 });
+  v.breath = 100;
+  while (u.swell <= 0) v.step(noInput());
+  v.mend(u, true, 0);
+  v.step(noInput());
+  check(v.chalks.length === 0 && v.enemies.length === 0, 'it went on after it was shut');
+});
 test('nothing dies on the thread', () => {
   const w = bench();
   still(w, 'lint', 60, 0);

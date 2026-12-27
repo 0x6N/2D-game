@@ -40,7 +40,7 @@ export interface FilmOpts {
 }
 
 export const demoInput = noInput();
-/** Staged moments: id=star|basket|snowflake|fallen|loop. A few creatures and a fixed list of lunges. */
+/** Staged moments: id=star|basket|snowflake|fallen|loop|breath. A few creatures and a fixed list of lunges. */
 const demo = (o: FilmOpts): World => {
   const w = new World(new Arena(['########', '########', '########', '########', '########'], 160), o.seed, ENEMIES);
   w.autoClear = false;
@@ -54,6 +54,15 @@ const demo = (o: FilmOpts): World => {
   const p = paths[o.id] ?? star;
   w.player.x = w.player.px = p[0]![0];
   w.player.y = w.player.py = p[0]![1];
+  if (o.id === 'breath') {
+    // A tear drawing breath with company all round it: film from about a second in.
+    w.player.x = w.player.px = -190;
+    w.player.y = w.player.py = 120;
+    w.breath = 96;
+    for (let i = 0; i < 9; i++) w.spawn(i % 4 === 3 ? 'moth' : 'lint', Math.cos(i * 0.7) * 170, Math.sin(i * 0.7) * 170);
+    w.addTear({ x: 0, y: 0, ang: 0.5, eyelets: 4, strain: 300, opensAt: 0, brood: ['lint', 'lint', 'snippet', 'moth'], every: 2.4, cap: 20, gust: 5, first: 0.8 });
+    return w;
+  }
   const ids = ['lint', 'lint', 'moth', 'lint', 'snippet', 'lint', 'lint'];
   for (let i = 0; i + 1 < p.length; i++) {
     const e = w.spawn(ids[i % ids.length]!, (p[i]![0] + p[i + 1]![0]) / 2, (p[i]![1] + p[i + 1]![1]) / 2);

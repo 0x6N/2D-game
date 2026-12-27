@@ -30,6 +30,8 @@ export interface RoomSpec {
   nerve: number;
   /** How briskly they walk. */
   pace: number;
+  /** Reach of a tear's breath, 0 for harmless. */
+  breath: number;
   rule: string;
   /** Seconds for a quick mend. */
   par: number;
@@ -67,7 +69,10 @@ export const PRESS = {
   pace: 0,
   /** One in this many of what keeps coming has teeth, down to `teethMin` at the top. */
   teeth: 8, teethMin: 8,
+  /** From this depth a tear's breath knocks you down, out to this far, and a little farther with every step up. */
+  breathFrom: 2.4, breath: 88, breathMore: 1.4,
 };
+export const breathAt = (d: number): number => (d < PRESS.breathFrom ? 0 : PRESS.breath + PRESS.breathMore * d);
 export const nerveAt = (d: number): number => PRESS.nerve + Math.floor(d / PRESS.nerveEvery);
 export const paceAt = (d: number): number => 1 + PRESS.pace * d;
 
@@ -177,7 +182,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
   void EYELET_GAP;
   return {
     id: lay.id, biome: src.biome, type, seed, mask, start, props, furniture, tears, concurrency: d < 1 ? 1 : d < 9 ? 2 : 3,
-    hpScale: hpAt(d) * (1 + hard * 0.08), nerve: nerveAt(d), pace: paceAt(d), rule, par: 8 + count * 8,
+    hpScale: hpAt(d) * (1 + hard * 0.08), nerve: nerveAt(d), pace: paceAt(d), breath: breathAt(d), rule, par: 8 + count * 8,
   };
 };
 
@@ -203,6 +208,7 @@ export const buildWorld = (spec: RoomSpec, defs: Map<string, EnemyDef>, props: R
   w.hpScale = spec.hpScale;
   w.nerve = spec.nerve;
   w.pace = spec.pace;
+  w.breath = spec.breath;
   w.autoClear = false;
   w.tearTotal = spec.tears.length;
   const p = w.player;

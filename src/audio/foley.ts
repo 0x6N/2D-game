@@ -79,6 +79,7 @@ export class Foley {
       case 'spear': a.sfx('swipe', { pan: this.pan(e.x), rate: 1.25 }); break;
       case 'spill': a.sfx('stitch', { pan: this.pan(e.x2), rate: 1.2 }); break;
       case 'mat': a.sfx('bloom', { pan: this.pan(e.x), rate: 0.8, gain: 0.7 }); break;
+      case 'swell': a.sfx('fray', { pan: this.pan(e.x), gain: 0.8 }); break;
       case 'exhale': a.sfx('spawn', { pan: this.pan(e.ent.x), rate: 0.8, gain: 1.1 }); break;
       case 'held': a.sfx('dry', { rate: 0.8 }); break;
       case 'snag': a.sfx('snag', { pan: this.pan(e.x), min: 0.05 }); a.note(Math.max(0, e.n - 1), 0.45, this.pan(e.x)); break;
@@ -117,7 +118,13 @@ export class Foley {
       case 'chalk': a.sfx('chalk', { pan: this.pan(e.x), min: 0.08 }); break;
       case 'strike': a.sfx(e.kind === 'sweep' ? 'swipe' : 'slam', { pan: this.pan(e.x) }); break;
       case 'slam': a.sfx('slam', { pan: this.pan(e.x), gain: clamp(e.power / 600, 0.25, 0.7) }); break;
-      case 'blast': a.sfx('blast', { pan: this.pan(e.x) }); a.dip(0.5, 0.3); break;
+      case 'blast':
+        if (e.kind === 'breath') a.sfx('tear_open', { pan: this.pan(e.x), gain: 0.85, rate: 0.8 });
+        else {
+          a.sfx('blast', { pan: this.pan(e.x) });
+          a.dip(0.5, 0.3);
+        }
+        break;
       case 'arc': a.sfx('arc', { pan: this.pan(e.x), min: 0.06 }); break;
       case 'twang': a.sfx('twang'); break;
       case 'shatter': a.sfx('ice', { pan: this.pan(e.x) }); break;

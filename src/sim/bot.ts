@@ -35,6 +35,8 @@ export const BOTS: Record<string, BotSkill> = {
   // The same machinery with a person's attention: for judging whole nights rather than single fights.
   newcomer: { name: 'newcomer', react: 0.45, aim: 0.12, greed: 0.35, care: 0.45, tempo: 0.62, flair: 0.05, notice: 0.58 },
   player: { name: 'player', react: 0.34, aim: 0.08, greed: 0.55, care: 0.62, tempo: 0.46, flair: 0.35, notice: 0.74 },
+  /** Sees the thread and nothing else. */
+  careless: { name: 'careless', react: 0.34, aim: 0.08, greed: 0.55, care: 0, tempo: 0.46, flair: 0.35, notice: 0 },
   veteran: { name: 'veteran', react: 0.26, aim: 0.05, greed: 0.8, care: 0.8, tempo: 0.33, flair: 0.75, notice: 0.88 },
 };
 

@@ -26,6 +26,8 @@ export type SimEvent =
   | { e: 'mat'; x: number; y: number; r: number }
   | { e: 'zip'; x: number; y: number }
   | { e: 'exhale'; ent: Ent; n: number }
+  /** A tear is drawing breath: in a moment it will burst, out to r. */
+  | { e: 'swell'; ent: Ent; x: number; y: number; r: number }
   | { e: 'held'; ent: Ent; x: number; y: number }
   | { e: 'snag'; ent: Ent; x: number; y: number; n: number }
   | { e: 'slip'; x: number; y: number; lost: number }

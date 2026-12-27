@@ -3,7 +3,7 @@ import type { Renderer, FloorTex } from '../gfx/renderer.ts';
 import { Glow } from '../gfx/renderer.ts';
 import { Cloth } from '../gfx/cloth.ts';
 import { Ribbons } from '../gfx/ribbon.ts';
-import type { World } from '../sim/world.ts';
+import { SWELL, type World } from '../sim/world.ts';
 import type { Cinch } from '../sim/cinch.ts';
 import { type Stroke, pieces } from '../sim/patterns.ts';
 import type { Enemy, Prop, Shot, Tear } from '../sim/ents.ts';
@@ -245,6 +245,12 @@ export class WorldView {
         c.drag(e.x, e.y, 90, 0, -200);
         fx.fluff(e.x, e.y + 10, 5, 0xe9e0cc, 120, 0.8);
         break;
+      case 'swell': {
+        const t = e.ent as Tear;
+        c.pinch(t.x, t.y, e.r * 1.5, 420);
+        fx.fluff(t.x, t.y, 5, 0x6a5f86, 90, 0.8);
+        break;
+      }
       case 'exhale': {
         const t = e.ent as Tear;
         c.pinch(t.x, t.y, t.len, -520);
@@ -382,6 +388,15 @@ export class WorldView {
         this.bump(0.3);
         break;
       case 'blast':
+        if (e.kind === 'breath') {
+          // Out it comes: torn ends whipping round, and the cloth jumps.
+          fx.spark({ kind: Glow.Ring, x: e.x, y: e.y, w0: e.r * 0.35, w1: e.r * 1.05, color: COLD, life: 0.32, a: 0.95, p: 0.2, hdr: 2 });
+          fx.stitchRing(e.x, e.y, e.r * 0.3, e.r, [0x6a5f86, 0xd9d0c0, 0x3a3148], 0.42, 1.3);
+          fx.fluff(e.x, e.y, 14, 0x6a5f86, 300, 1.3);
+          c.poke(e.x, e.y, e.r * 1.8, 560);
+          this.bump(0.26);
+          break;
+        }
         fx.spark({ kind: Glow.Disc, x: e.x, y: e.y, w0: e.r * 1.3, w1: e.r * 0.5, color: 0xffd9a0, life: 0.25, a: 1, hdr: 4 });
         fx.spark({ kind: Glow.Ring, x: e.x, y: e.y, w0: e.r * 0.3, w1: e.r * 1.2, color: HOT, life: 0.4, a: 1, p: 0.18, hdr: 2 });
         fx.fluff(e.x, e.y, 14, 0x57506a, 260, 1.4);
@@ -626,7 +641,7 @@ export class WorldView {
     this.ground?.(b, this.t, this.onCloth);
     b.flush(cv);
 
-    for (const t of w.tears) rb.drawTear(cv, t.x, t.y, t.ang, t.len, t.gape, t.id * 7.3, this.t, 0xe8dcc0, 0x140d22, 0x5a4a8a);
+    for (const t of w.tears) rb.drawTear(cv, t.x, t.y, t.ang, t.len, t.gape * (1 + (t.swell > 0 ? 0.75 * (1 - t.swell / SWELL) + 0.1 * Math.sin(this.t * 40) : 0)), t.id * 7.3, this.t, 0xe8dcc0, 0x140d22, 0x5a4a8a);
     this.drawEyelets(b);
     b.flush(cv);
     const mark = this.pale ? 0x2f5cc0 : 0xe4f4ff;
