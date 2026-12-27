@@ -137,7 +137,9 @@ export class RoomScene implements Scene {
   }
 
   pause(): void {
-    if (!this.done && this.world.player.state !== 'dead') this.o.onPause();
+    // The square is mended and only the caption is up: go on to the map, where everything has been put away, and stop there.
+    if (this.endT >= 0) this.hurry = true;
+    else if (!this.done && this.world.player.state !== 'dead') this.o.onPause();
   }
 
   private result(): RoomResult {
@@ -284,7 +286,10 @@ export class RoomScene implements Scene {
     }
   }
 
+  private hurry = false;
   private flow(dt: number): void {
+    // On the way to somewhere else already.
+    if (this.app.busy) return;
     if (this.endT >= 0 && this.o.cut) {
       this.endT += dt;
       if (!this.done && this.endT > 0.3) {
@@ -300,9 +305,12 @@ export class RoomScene implements Scene {
         this.caption = h('div', { class: 'caption rise' }, rich(this.o.caption));
         this.app.ui.root.append(this.caption);
       }
-      const skip = this.endT > 1.5 && (this.inp.lunge || this.app.input.take('interact'));
-      if (!this.done && (this.endT > (this.o.caption ? 4.2 : 1.8) || skip) && !this.world.pickups.length) {
+      const skip = this.hurry || (this.endT > 1.5 && (this.inp.lunge || this.app.input.take('interact'))), w = this.world;
+      if (!this.done && (this.endT > (this.o.caption ? 4.2 : 1.8) || skip) && (!w.pickups.length || this.hurry)) {
         this.done = true;
+        // Nothing is left on the floor for being in a hurry.
+        for (const k of w.pickups) if (k.kind === 'button') w.n['buttons'] = (w.n['buttons'] ?? 0) + k.value;
+        w.pickups.length = 0;
         this.o.onClear(this.result());
       }
     }

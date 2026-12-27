@@ -12,6 +12,8 @@ export interface Coat {
   /** Kept back until this many full nights, or until the story is over. */
   full?: number;
   gift?: boolean;
+  /** ...or until this has been heard: whose it was is somebody else's story. */
+  after?: string;
 }
 
 export const COATS: readonly Coat[] = [
@@ -24,12 +26,12 @@ export const COATS: readonly Coat[] = [
   { id: 'school', name: 'School Green', cost: 270, text: 'Two sizes up, so that she\'d grow into it. She grew past it, some time around the February.' },
   { id: 'pirate', name: 'The Third Pirate', cost: 330, text: 'Three pirates in the script, two in the budget. This one was finished anyway.' },
   { id: 'tweed', name: 'Travelling Tweed', cost: 390, text: 'For a lady who was going to Canada. She came in every spring to have the hem looked at.' },
-  { id: 'harlequin', name: 'Harlequin', cost: 460, text: 'Ninety-one diamonds. He put his knee through one on the first night, and there were ninety.' },
+  { id: 'harlequin', name: 'Harlequin', cost: 460, text: 'Every diamond cut by hand. He put his knee through one on the first night, and took his bow sideways.' },
   { id: 'velvet', name: 'Front of House', cost: 540, text: 'The bottom yard of a theatre curtain. It has been bowed at by everybody.' },
   { id: 'fairisle', name: 'Fair Isle', cost: 620, text: 'I\'m in that eleven times, if you know where to look. I do know where to look.' },
-  { id: 'gown', name: 'The Dressing-Gown', cost: 710, text: 'The plum. Mr. Ormerod\'s. There was just enough left over to be asked if it\'s comfortable.' },
-  { id: 'airy', name: 'The Airy One', cost: 800, text: 'There was more of it before Wick\'s mother.' },
-  { id: 'goingaway', name: 'Going-Away Silk', cost: 900, text: 'Duck-egg. It\'s what was left after Miss Pike. There was never very much left after Miss Pike.' },
+  { id: 'gown', name: 'The Dressing-Gown', cost: 710, after: 'reel.plum', text: 'The plum. Mr. Ormerod\'s. There was just enough left over to be asked if it\'s comfortable.' },
+  { id: 'airy', name: 'The Airy One', cost: 800, text: 'There was rather more of it before the moths.' },
+  { id: 'goingaway', name: 'Going-Away Silk', cost: 900, after: 'reel.duckegg', text: 'Duck-egg. It\'s what was left after Miss Pike. There was never very much left after Miss Pike.' },
   { id: 'stars', name: 'Act Three, Night', cost: 1000, text: 'The sky over Verona. It\'s meant to be seen from forty feet. You might stand back a little.' },
   { id: 'linen', name: 'Good Linen', cost: 1200, full: 1, text: 'White. *Nobody breathe.*' },
   { id: 'offcuts', name: 'Everybody\'s', cost: 0, gift: true, text: 'We all put something in. Don\'t look at the back.' },
@@ -70,20 +72,25 @@ export const COAT_TALK: Convo[] = [
     ['pocket', 'No.'],
     'Only you\'re dressed for Norway.',
     ['pocket', 'It was in the bag.'],
-    'I\'ve a hatpin here had a brother in the lifeboats. She\'s had to turn round.',
+    'I\'ve a tie pin here had a brother in the lifeboats. He\'s had to turn round.',
   ] },
   { id: 'inch.stars', who: 'inch', weight: 7.2, when: { coat: 'stars' }, lines: [
     'Sixty stars.',
     ['pocket', 'There are fourteen.'],
     'I\'ve allowed for the ones that aren\'t out yet.',
   ] },
-  { id: 'wick.airy', who: 'wick', weight: 7.2, when: { coat: 'airy' }, lines: [
-    ['narr', 'Wick cannot look at it. Then he can\'t look at anything else.'],
-    'That\'s Mum.',
-    ['pocket', 'It\'s all right. It\'s cooler.'],
-    'She said she never touched the front.',
+  { id: 'wick.airy', who: 'wick', weight: 7.2, when: { coat: 'airy', before: 'wick.sleeve' }, lines: [
+    'Don\'t look at me.',
+    ['pocket', 'I wasn\'t.'],
+    'It was like that when I got here.',
+  ] },
+  { id: 'wick.airy2', who: 'wick', weight: 7.2, when: { coat: 'airy', after: 'wick.sleeve' }, lines: [
+    ['narr', 'Wick looks at the holes for some time.'],
+    'That\'s me, that is. All down the front.',
     ['pocket', 'It\'s very even.'],
-    '...It is, isn\'t it? She\'d a *lovely* bite.',
+    'I was only little.',
+    ['pocket', 'It\'s a good coat, Wick.'],
+    '...I remember the *elbow*.',
   ] },
   { id: 'tin.pirate', who: 'tin', weight: 7.2, when: { coat: 'pirate' }, lines: [
     'It\'s the third pirate! There wasn\'t a third pirate. There *was*, he had a line. They cut the line. They cut the *pirate*.',
@@ -94,9 +101,9 @@ export const COAT_TALK: Convo[] = [
     'He\'d have been *very* good.',
   ] },
   { id: 'unwin.harlequin', who: 'unwin', weight: 7.2, when: { coat: 'harlequin' }, lines: [
-    'Ninety diamonds, I believe, miss.',
-    ['pocket', 'You counted?'],
-    'I met them one at a time. It was let out twice.',
+    'I know this one, miss.',
+    ['pocket', 'From the theatre?'],
+    'From the inside. It was let out twice.',
   ] },
   { id: 'pomfret.gown', who: 'pomfret', weight: 7.2, when: { coat: 'gown' }, lines: [
     'Mr. Ormerod! We weren\'t expecting...',

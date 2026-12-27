@@ -1022,3 +1022,13 @@ export const quaver = (e: Emb, x: number, y: number, s = 1, c: Rgb = C.ink, pair
   e.back(S.pts(x + 28 * s, y - 6 * s, x + 29 * s, y - 31 * s), c, { w: 2 * s, len: 7 });
   e.satinPath(S.pts(x + 5 * s, y - 26 * s, x + 30 * s, y - 30 * s), 5 * s, c, { w: 1.8, slant: 0 });
 };
+
+// ------------------------------------------------------------------------------------------------ two things that have to match
+
+/** Linnet's number, wherever it is written down: an L, and eleven figures. The same one is on the wall in art/nell.ts. It is out of the range kept back for stories. */
+export const NUMBER = '01632 960417';
+/** The colour of Nell's scarf, `d` units along it: brick, and whatever was left over from something else. A stripe is 9.4 long; the fringe is 0xefe4cb. `r` is the usual tremble. */
+export const scarfAt = (d: number, r = 0.5): Rgb => {
+  const k = Math.floor(d / 9.4);
+  return shade(k % 4 === 1 ? 0xefe4cb : k % 8 === 3 ? 0xd9a03c : k % 8 === 7 ? 0x3f7568 : 0xa9503f, (r - 0.5) * 0.05);
+};

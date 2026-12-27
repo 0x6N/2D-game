@@ -190,7 +190,7 @@ export class Input {
     };
     const far: Record<string, number> = { PageDown: 0.85, PageUp: -0.85, End: 1e4, Home: -1e4 };
     if (far[code]) this.onScroll?.(far[code]! * window.innerHeight * 0.6);
-    const a = m[code];
+    const a = this.binds.pause.includes(code) && code !== 'Escape' ? 'pause' : m[code];
     if (a && (!repeat || a === 'up' || a === 'down' || a === 'left' || a === 'right')) f(a);
   }
 

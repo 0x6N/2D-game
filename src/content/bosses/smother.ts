@@ -79,7 +79,9 @@ export interface Smother {
   len: number;
   /** 0..1 how far off the floor she is holding it. */
   lift: number;
-  swing: { a: number; dir: number; half: number; R: number; t: number } | null;
+  swing: { a: number; dir: number; half: number; R: number; t: number; T: number } | null;
+  /** Phrases since the last layer came off. Every other one she goes all the way round. */
+  phrase: number;
   tail: Enemy | null;
   caughtT: number;
   // ---- mittens
@@ -116,13 +118,13 @@ const trail = (from: number, step: number): number[] => Array.from({ length: ROP
 const fresh = (e: Enemy): Smother => ({
   e, ph: 0, begun: false, shed: -1, turning: false, hold: null, hug: -1, grace: 0, bundle: null, mood: '', moodT: 0,
   scarf: 'home', rx: trail(e.x, 5.6), ry: trail(e.y, 1.5), rpx: trail(e.x, 5.6), rpy: trail(e.y, 1.5),
-  len: 90, lift: 0, swing: null, tail: null, caughtT: 0,
+  len: 90, lift: 0, swing: null, phrase: 0, tail: null, caughtT: 0,
   hands: { mode: 'none', t: 0, x: 0, y: 0, ax: 1, ay: 0, m: [null, null], pairs: 0, back: 0, help: 0, next: 1.2, pinned: 0, ring: null },
   air: [], wool: [], flags: [], taut: 0, sewn: [], watch: [], yanked: false, seen: 0, lintT: 2.5, hat: 0, hugs: 0, lonely: 0, wrap: null, over: false,
 });
 
 /** How much of her there is, in tears of her own depth. One place, so that it can be measured and moved. */
-export const STUFFED = 24;
+export const STUFFED = 28;
 /** What her own things do to her, as shares of all there is of her: however poor the sewing, the right answer is worth having. */
 const BITE = { coat: 0.022, greatcoat: 0.045, scarf: 0.012, cuffs: 0.045, trip: 0.045 } as const;
 /** Her size under each layer. */
@@ -297,21 +299,27 @@ const stepHold = (w: World, s: Smother, dt: number): void => {
   interrupt(w, s, 'hug', 9);
 };
 
+/** How long she will put up with the hat, in seconds. */
+export const HAT = 14;
+/** How far in front of her the doll is held, under each layer. */
+const HELD = [11, 6, 9] as const;
+
 /** In she goes. Pat, pat, and then the squeeze. */
 const stepHug = (w: World, s: Smother, dt: number): void => {
   if (s.hug < 0) return;
   const p = w.player, e = s.e, was = s.hug;
   s.hug += dt;
-  // Inside the coats; or, at the very last, held in front, the way a small child holds a doll.
+  // Held in front, with her feet off the floor, the way a small child holds a doll.
   p.x = damp(p.x, e.x, 14, dt);
-  p.y = damp(p.y, s.ph === 2 ? e.y + 9 : e.y - 6 + e.r * 0.16, 14, dt);
+  p.y = damp(p.y, e.y + HELD[s.ph], 14, dt);
   p.aim = Math.PI / 2;
   for (const t of [0.3, 0.52]) if (was < t && s.hug >= t) sfx(w, 'lunge_end', e.x, e.y, 1.4);
+  if (was < 0.7 && s.hug >= 0.7) sfx(w, 'heal', e.x, e.y, 0.7);
   if (s.hug < 0.84) return;
   s.hug = -1;
   s.hugs++;
   // There is always a hat to spare, until there isn't.
-  s.hat = s.ph < 2 ? 14 : 0;
+  s.hat = s.ph < 2 ? HAT : 0;
   p.state = 'free';
   p.iframes = 0;
   // Out in front, facing away, wearing a hat.
@@ -584,17 +592,17 @@ const coatBrain = (big: boolean) => function* (e: Enemy, w: World): Brain {
 };
 
 export const coat: EnemyDef = {
-  id: 'coat', name: 'Somebody\'s Coat', kind: 'button', hp: 24, r: 21, mass: 1.6, speed: 58, weight: 9, contact: 0, cost: 3, loot: 0.6, armor: 6,
+  id: 'coat', name: 'Somebody\'s Coat', about: 'Goes on whoever it lands on. You, the lint, or her.', kind: 'button', hp: 24, r: 21, mass: 1.6, speed: 58, weight: 9, contact: 0, cost: 3, loot: 0.6, armor: 6,
   brain: coatBrain(false), onLand: onto('coat'),
 };
 export const greatcoat: EnemyDef = {
-  id: 'greatcoat', name: 'The Good Coat', kind: 'button', hp: 60, r: 34, mass: 5, speed: 50, weight: 16, contact: 0, cost: 7, loot: 4, armor: 12,
+  id: 'greatcoat', name: 'The Good Coat', about: 'Heavy, and wants somebody in it. It will settle for her.', kind: 'button', hp: 60, r: 34, mass: 5, speed: 50, weight: 16, contact: 0, cost: 7, loot: 4, armor: 12,
   brain: coatBrain(true), onLand: onto('greatcoat'),
 };
 
 /** A wire hanger. All it has ever wanted is a rail, and your thread looks very like one. Coats follow it. */
 export const hanger: EnemyDef = {
-  id: 'hanger', name: 'Wire Hanger', kind: 'steel', hp: 10, r: 14, mass: 0.5, speed: 150, weight: 5, contact: 0, cost: 2, loot: 0.4,
+  id: 'hanger', name: 'Wire Hanger', about: 'Takes your thread for a rail. Coats follow it.', kind: 'steel', hp: 10, r: 14, mass: 0.5, speed: 150, weight: 5, contact: 0, cost: 2, loot: 0.4,
   *brain(e, w) {
     while (true) {
       e.setAnim('stand');
@@ -617,7 +625,7 @@ export const hanger: EnemyDef = {
 
 /** Lint that has been told to wrap up. */
 export const tot: EnemyDef = {
-  id: 'tot', name: 'Lint, Wrapped Up Warm', kind: 'button', hp: 18, r: 17, mass: 1.5, speed: 64, weight: 8, contact: 0, cost: 3, loot: 1, armor: 8,
+  id: 'tot', name: 'Lint, Wrapped Up Warm', about: 'Ordinary lint in a coat. Worth far more on a thread.', kind: 'button', hp: 18, r: 17, mass: 1.5, speed: 64, weight: 8, contact: 0, cost: 3, loot: 1, armor: 8,
   *brain(e, w) {
     yield* wander(e, w, w.rng.range(0.1, 0.5));
     while (true) {
@@ -642,7 +650,7 @@ export const tot: EnemyDef = {
 
 /** The far end of the scarf. Only there to be caught. */
 export const scarfend: EnemyDef = {
-  id: 'scarfend', name: 'The End of the Scarf', kind: 'fluff', hp: 30, r: 15, mass: 1, speed: 0, weight: 8, contact: 0, cost: 0, loot: 0, thread: 'catch',
+  id: 'scarfend', name: 'The End of the Scarf', about: 'Catches on any line you leave out. Pull before she does.', kind: 'fluff', hp: 30, r: 15, mass: 1, speed: 0, weight: 8, contact: 0, cost: 0, loot: 0, thread: 'catch',
   *brain() {
     while (true) yield;
   },
@@ -663,8 +671,8 @@ const endSwing = (w: World, s: Smother, to: ScarfMode): void => {
 const SWING = 0.5, LAG = 0.15, HAUL = 0.55;
 
 /** Where along the sweep a point of the scarf is: the far end follows the near end, as scarves do. */
-const swingAngle = (q: { a: number; dir: number; half: number; t: number }, u: number): number =>
-  q.a + q.dir * q.half * (2 * smoothstep(0, 1, clamp01((q.t - LAG * u) / SWING)) - 1);
+const swingAngle = (q: { a: number; dir: number; half: number; t: number; T: number }, u: number): number =>
+  q.a + q.dir * q.half * (2 * smoothstep(0, 1, clamp01((q.t - LAG * u) / q.T)) - 1);
 
 const stepScarf = (w: World, s: Smother, dt: number): void => {
   const e = s.e, p = w.player, n = ROPE, x = s.rx, y = s.ry;
@@ -790,7 +798,7 @@ const sweepHits = (w: World, s: Smother): void => {
 // ---------------------------------------------------------------------------------------------- mittens on a string
 
 export const mitten: EnemyDef = {
-  id: 'mitten', name: 'Mitten on a String', kind: 'wing', hp: 64, r: 16, mass: 0.7, speed: 0, weight: 7, contact: 0, cost: 3, loot: 0.5, flying: true, thread: 'catch',
+  id: 'mitten', name: 'Mitten on a String', about: 'Catch one and the other comes to help. Catch both, and pull.', kind: 'wing', hp: 64, r: 16, mass: 0.7, speed: 0, weight: 7, contact: 0, cost: 3, loot: 0.5, flying: true, thread: 'catch',
   *brain(e, w) {
     // Belongs to somebody. Without them it only drifts about.
     while (true) {
@@ -836,6 +844,7 @@ const stepHands = (w: World, s: Smother, dt: number): void => {
   if (tied && h.mode !== 'tied') {
     h.mode = 'tied';
     h.t = 0;
+    sfx(w, 'tear_hit', e.x, e.y, 0.8);
     interrupt(w, s, 'tied', 9);
   }
   if (h.mode === 'tied') {
@@ -1050,6 +1059,7 @@ function* bundled(e: Enemy, w: World, s: Smother): Brain {
   }
   e.setAnim('strain');
   e.animT = 0;
+  sfx(w, 'tear_hit', e.x, e.y, 0.9);
   yield* wait(e, 0.6);
   s.bundle = null;
   e.setAnim('burst');
@@ -1092,15 +1102,15 @@ function* shuffle(e: Enemy, w: World, s: Smother, sec: number): Brain {
   stop(e);
 }
 
-/** The long scarf, all the way round. */
-function* sweep(e: Enemy, w: World, s: Smother, dir: number, half: number, R: number, wind: number): Brain {
+/** The long scarf, across you. It takes hold of the first thing it meets. */
+function* sweep(e: Enemy, w: World, s: Smother, dir: number, half: number, R: number, wind: number, T = SWING): Brain {
   stop(e);
   const p = w.toPlayer(e), a = Math.atan2(p.y, p.x);
   e.face = a;
   e.n['dir'] = dir;
   e.setAnim('wind');
   e.animT = 0;
-  s.swing = { a, dir, half, R, t: 0 };
+  s.swing = { a, dir, half, R, t: 0, T };
   s.scarf = 'wind';
   const c = w.chalkCone(e.id, e.x, e.y, R + 8, a, half, wind);
   if (!(yield* windUp(e, w, c, wind))) return;
@@ -1108,9 +1118,9 @@ function* sweep(e: Enemy, w: World, s: Smother, dir: number, half: number, R: nu
   s.scarf = 'swing';
   s.swing.t = 0;
   sfx(w, 'swipe', e.x, e.y);
-  while (s.scarf === 'swing' && s.swing && s.swing.t < SWING + LAG) {
+  while (s.scarf === 'swing' && s.swing && s.swing.t < T + LAG) {
     // It rubs the mark out as it goes: what is left of it is what is still to come.
-    const k = smoothstep(0, 1, clamp01((s.swing.t - LAG) / SWING)), left = half * (1 - k);
+    const k = smoothstep(0, 1, clamp01((s.swing.t - LAG) / T)), left = half * (1 - k);
     linger(c);
     if (c.kind === 'cone') (c.half = Math.max(0.02, left)), (c.ang = a + dir * (half - left));
     yield;
@@ -1128,6 +1138,9 @@ function* sweep(e: Enemy, w: World, s: Smother, dir: number, half: number, R: nu
   yield* wait(e, 0.95);
   endSwing(w, s, 'home');
 }
+
+/** All the way round, and nowhere to stand but outside it, or behind a line of your own. */
+const whirl = (e: Enemy, w: World, s: Smother, dir: number): Brain => sweep(e, w, s, dir, Math.PI, s.ph ? 272 : 286, s.ph ? 0.78 : 0.9, s.ph ? 1.05 : 1.2);
 
 /** Turns out her pockets. */
 function* pockets(e: Enemy, w: World, s: Smother, n: number): Brain {
@@ -1218,6 +1231,10 @@ function* heap(e: Enemy, w: World, s: Smother): Brain {
     yield* shuffle(e, w, s, 0.4);
     if (near()) yield* cuddle(e, w, s);
   }
+  if (++s.phrase % 2 === 0) {
+    yield* shuffle(e, w, s, 0.3);
+    yield* whirl(e, w, s, -dir);
+  }
   yield* rest(e, w, s, 0.6);
 }
 
@@ -1226,7 +1243,8 @@ function* jumper(e: Enemy, w: World, s: Smother): Brain {
   yield* shuffle(e, w, s, w.rng.range(0.4, 0.7));
   if (rolling(w) < 6 && w.rng.chance(0.75)) yield* pockets(e, w, s, 6);
   yield* near() ? cuddle(e, w, s) : sweep(e, w, s, dir, 0.95, 275, 0.54);
-  if (loose(w) + s.air.length < 2 && w.rng.chance(0.4)) yield* toss(e, w, s, 2);
+  if (++s.phrase % 2 === 0) yield* whirl(e, w, s, -dir);
+  else if (loose(w) + s.air.length < 2 && w.rng.chance(0.5)) yield* toss(e, w, s, 2);
   else {
     yield* shuffle(e, w, s, 0.3);
     yield* near() ? cuddle(e, w, s) : sweep(e, w, s, -dir, 0.95, 275, 0.5);
@@ -1325,11 +1343,16 @@ function* undress(e: Enemy, w: World, s: Smother): Brain {
   e.setAnim(first ? 'unbutton' : 'overhead');
   e.animT = 0;
   const T = first ? 1.0 : 1.35;
+  // Three buttons; or two goes at getting it over her head.
+  const pops = first ? [0.34, 0.6, 0.82] : [0.1, 0.75];
   while (s.shed < T) {
+    const was = s.shed;
     s.shed += w.dt;
+    for (const t of pops) if (was < t && s.shed >= t) sfx(w, first ? 'button' : 'flutter', e.x, e.y, first ? 1.6 : 1);
     yield;
   }
   s.ph = first ? 1 : 2;
+  s.phrase = 0;
   s.turning = false;
   e.r = GIRTH[s.ph];
   w.boss!.phase = s.ph;
@@ -1359,7 +1382,7 @@ function* undress(e: Enemy, w: World, s: Smother): Brain {
 }
 
 export const smother: EnemyDef = {
-  id: 'smother', name: 'You\'ll Catch Your Death', hp: 100, r: GIRTH[0], mass: 80, speed: PACE[0], weight: 0, contact: 0, cost: 99, loot: 40, rank: 'boss', thread: 'over', kind: 'fluff',
+  id: 'smother', name: 'You\'ll Catch Your Death', about: 'She throws you a coat. String it, finish on her, and pull.', hp: 100, r: GIRTH[0], mass: 80, speed: PACE[0], weight: 0, contact: 0, cost: 99, loot: 40, rank: 'boss', thread: 'over', kind: 'fluff',
   *brain(e, w) {
     const s = STATE.get(w);
     if (!s) return void (yield* wait(e, 1));
@@ -1367,7 +1390,9 @@ export const smother: EnemyDef = {
     if (!s.begun) {
       s.begun = true;
       e.setAnim('pile');
-      yield* wait(e, 1.0);
+      yield* wait(e, 0.72);
+      sfx(w, 'flutter', e.x, e.y);
+      yield* wait(e, 0.28);
       e.setAnim('rise');
       sfx(w, 'puff', e.x, e.y);
       yield* wait(e, 0.9);
@@ -1459,8 +1484,10 @@ const oversee = (w: World, s: Smother, real: number): void => {
   stepAir(w, s, dt);
   stepString(w, s, dt);
   if (s.wrap) {
-    s.wrap.x = p.x;
-    s.wrap.y = p.y + 11;
+    // Drawn just in front of the doll; or, while there is a hug on, just in front of the hug.
+    const arms = s.hug >= 0 && s.ph < 2;
+    s.wrap.x = arms ? e.x : p.x;
+    s.wrap.y = arms ? e.y + 26 : p.y + 11;
   }
   // One of them always comes back for it.
   if (s.ph === 2 && s.shed < 0 && !s.bundle && loose(w) + s.air.length === 0) {
@@ -1536,7 +1563,6 @@ export const SMOTHER: BossDef = {
     s.sewn = [];
     if (s.tail) s.tail.dead = true;
     w.emit({ e: 'die', ent: e, x: e.x, y: e.y, vx: 0, vy: 0, src: 'cinch', sewn: false });
-    w.dropButtons(e.x, e.y, e.def.loot * 0.5);
     for (const h of w.hooks) h.kill?.(w, { enemy: e, src: 'cinch', sewn: false });
     // Still in the room, so that nobody looks away from it.
     e.brain = null;
@@ -1561,6 +1587,8 @@ export const SMOTHER: BossDef = {
     say(w, 3);
     while (w.t < t + 1.5) yield;
     w.emit({ e: 'mend', ent: new Tear(w.id(), { x: c.x, y: c.y, ang: 0, eyelets: 2 }), x: c.x, y: c.y, clean: true, sewn: 0, last: true });
+    // It had these in its pocket.
+    w.dropButtons(c.x, c.y, e.def.loot * 0.5);
     w.clear();
   },
 };

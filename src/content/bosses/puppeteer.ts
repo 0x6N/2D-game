@@ -301,6 +301,11 @@ export class Stage {
   strollT = 4;
   cueT = 0.5;
   bowT = 1;
+  /** How long this act has gone on. Past three quarters of a minute he starts to flag, and everything tells on him more. */
+  actT = 0;
+  get tired(): number {
+    return 1 + clamp01((this.actT - 45) / 50) * 1.5;
+  }
   private quick = false;
   private caught = new Map<number, number>();
 
@@ -324,8 +329,11 @@ export class Stage {
   }
   /** The thread goes through this hand, on that stroke. */
   hang(e: Enemy, s: Stroke, x: number, y: number): void {
+    const was = this.both();
     this.on = this.on.filter((o) => o.e !== e || o.s !== s);
     this.on.push({ e, s, x: x - e.x, y: y - e.y });
+    // That is both of them. Places, please.
+    if (!was && this.both()) this.w.emit({ e: 'sfx', id: 'bell', x, y, power: 0.55 });
   }
   /** It has slipped the thread, and the thread no longer ends on it. */
   slip(e: Enemy): void {
@@ -340,7 +348,7 @@ export class Stage {
   limp(e: Enemy): boolean {
     return e.n['limp'] === 1;
   }
-  /** What each hand is about; read by tests and by nothing else. */
+  /** What each hand is about. */
   readonly doing: Record<number, string> = {};
   task(e: Enemy, s: string): void {
     this.doing[e.id] = s;
@@ -982,7 +990,7 @@ function* slam(e: Enemy, w: World, st: Stage, n: number): Brain {
   busy(e, 1.5);
   yield* wait(e, 0.16);
   if (!st.strung(e)) e.setAnim('drum');
-  yield* rest(e, w, st, [1.75, 1.55, 1.4][act]!);
+  yield* rest(e, w, st, [1.75, 1.45, 1.3][act]!);
   yield* rise(e, w);
   e.n['floor'] = 0;
 }
@@ -1673,6 +1681,13 @@ export const glove: EnemyDef = {
         continue;
       }
       if (heightOf(e) < HIGH - 40) yield* rise(e, w, 0.4);
+      // Somebody has seen to his strings.
+      const own = st.ownOf(e);
+      if (!st.limp(e) && own.every((l) => !l.whole)) for (const l of own) {
+        l.cut = -1;
+        l.hum = 1;
+      }
+      st.task(e, 'hover');
       yield* hover(e, w, [0.36, 0.2, 0.12][st.act]!);
       yield* pick(e, w, st);
     }
@@ -1736,10 +1751,11 @@ export const finger: EnemyDef = {
     let cool = clock(e) + w.rng.range(0.8, 1.6);
     while (true) {
       const p = w.toPlayer(e), row = stageOf(w)?.rows[e.n['row'] ?? -1];
-      if (row && row.cue > (e.n['cued'] ?? 0) && !e.strung) {
+      const cued = row !== undefined && row.cue > (e.n['cued'] ?? 0);
+      if (cued) e.n['cued'] = row.cue;
+      if (cued && w.t - row.cue < 0.2 && !e.strung) {
         // Five, six, seven, eight. All of them, straight ahead: a wall, for whoever does not sew it up first.
         const a = row.dir > 0 ? 0 : Math.PI;
-        e.n['cued'] = row.cue;
         stop(e);
         e.face = a;
         e.setAnim('ready');
@@ -1811,6 +1827,9 @@ const hooksFor = (st: Stage): Hooks => ({
     if (t.beads < 1 || t.thread !== w.thread) return;
     t.chips += st.tufts.length * 2;
     if (st.both()) t.final *= CLAP;
+  },
+  damage: (_w, c) => {
+    if (c.ent === st.L || c.ent === st.R) c.amount *= st.tired;
   },
   pull: (w, c, th) => {
     if (th === w.thread) st.onPull(c);
@@ -2001,7 +2020,7 @@ export const PUPPETEER: BossDef | null = {
     w.hazard({ kind: 'pup-boards', x: 0, y: 0, dur: Infinity, dmg: 0 });
     for (let i = -3; i <= 3; i++) place(w, FOOTLIGHT, i * 176, 398);
     const L = w.spawn('puppeteer', -170, -60), R = w.spawn('puppeteer', 170, -60);
-    const hp = Math.round(strainAt(d) * 18);
+    const hp = Math.round(strainAt(d) * 20);
     for (const [e, s] of [[L, -1], [R, 1]] as const) {
       e.maxHp = e.hp = hp;
       e.n['side'] = s;
@@ -2044,6 +2063,7 @@ export const PUPPETEER: BossDef | null = {
       // One act at a time, however hard he was hit.
       if (st.act < 2 && k <= (st.act ? 0.33 : 0.66)) {
         const now = (st.act = b.phase = st.act + 1);
+        st.actT = 0;
         say(w, now);
         w.slowmo(0.35, 0.5);
         for (const s of w.shots) if (!s.strung) w.endShot(s);
@@ -2060,6 +2080,7 @@ export const PUPPETEER: BossDef | null = {
         st.duetT = now === 1 ? 6 : 5;
         for (const q of st.pups) if (q.state === 'gone') q.back = Math.min(q.back, 0.8);
       }
+      st.actT += w.dt;
       manage(w, st, w.dt);
       yield;
     }
@@ -2082,6 +2103,12 @@ function* finale(w: World, st: Stage): Brain {
     e.stun = 0;
   }
   for (const r of st.ropes.slice()) st.drop(r);
+  // Nobody goes on performing at her once he is beaten.
+  for (const q of st.pups) {
+    q.turn = 0;
+    if (q.foe) q.foe.brain = hang();
+    if (q.state === 'up') q.act('hang');
+  }
   for (const e of w.enemies) if (e.def.id === 'pup-finger') w.kill(e, 'mend');
   const from = [L, R].map((e) => [e.x, e.y, heightOf(e)] as const);
   L.setAnim('ouch');
@@ -2152,8 +2179,10 @@ function* finale(w: World, st: Stage): Brain {
   // Nobody in them.
   const x = L.x, y = L.y;
   L.yank = R.yank = 0;
+  // One of him, for the record: there was only ever the one.
   w.kill(L, 'cinch');
-  w.kill(R, 'cinch');
+  R.dead = true;
+  R.brain = null;
   place(w, EMPTY, x + 17, y);
   bouquet(w, x + 17, y + 10, true);
   w.dropButtons(x, y, 34);

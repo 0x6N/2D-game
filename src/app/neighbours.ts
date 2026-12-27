@@ -64,7 +64,7 @@ export const pinShop = async (app: App, m: Meta): Promise<void> => {
 const wardrobe = async (app: App, m: Meta): Promise<void> => {
   let i = Math.max(0, COATS.findIndex((c) => c.id === m.coat));
   while (true) {
-    const list = COATS.filter((c) => (!c.gift || m.heard['reel.everybody'] !== undefined) && m.full >= (c.full ?? 0)), own = (c: Coat): boolean => !c.cost || m.coats.includes(c.id);
+    const list = COATS.filter((c) => (!c.gift || m.heard['reel.everybody'] !== undefined) && (!c.after || m.heard[c.after] !== undefined) && m.full >= (c.full ?? 0)), own = (c: Coat): boolean => !c.cost || m.coats.includes(c.id);
     i = await choose(app, {
       at: i, title: 'Over the coat', cls: 'wide linen', text: `It changes nothing but how you feel about it. ${purse(m)}`,
       options: [...list.map((c) => ({ label: `${c.name}${m.coat === c.id ? ' - *wearing*' : ''}`, note: `${own(c) ? '' : `**${c.cost}** buttons. `}${c.text}`, disabled: !own(c) && m.buttons < c.cost, icon: app.ui.icon(`coat.${c.id}`, pocketIn(c.id), 3, 'ic tall') })), { label: 'Done' }],

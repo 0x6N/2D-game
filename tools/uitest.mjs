@@ -1,0 +1,142 @@
+// The things around the game: menus, keys, saves, stopping at awkward moments. Every check here was once a real fault.
+//   node tools/build.mjs --dev && node tools/e2e.mjs tools/uitest.mjs 960 540        (ONLY=pause,tabs to run some of them)
+const ONLY = (process.env.ONLY ?? '').split(',').filter(Boolean);
+
+export default async (page, api) => {
+  let bad = 0, good = 0;
+  const ok = (v, what, got = '') => { if (v) good++; else { bad++; console.log(`  FAIL ${what}${got === '' ? '' : ` (${typeof got === 'string' ? got : JSON.stringify(got)})`}`); } };
+  const ff = (s) => page.evaluate((s) => { for (let t = 0; t < s; t += 0.05) window.app.frame(0.05); }, s);
+  const wait = (ms) => page.waitForTimeout(ms);
+  const layers = () => page.evaluate(() => [...document.querySelectorAll('.layer h1,.layer h2')].map((e) => e.textContent));
+  const scene = () => page.evaluate(() => window.app.scene.constructor.name);
+  const key = async (k, ms = 330) => { await page.keyboard.press(k); await wait(ms); await ff(0.1); };
+  const fresh = async (save = {}) => {
+    await page.evaluate((s) => { localStorage.clear(); for (const [k, v] of Object.entries(s)) localStorage.setItem(`whipstitch.${k}`, v); }, save);
+    await page.reload();
+    await page.waitForFunction(() => window.app?.scene, null, { timeout: 60000 });
+    await api.manual();
+    await ff(1.2);
+  };
+  const jump = async (what, n) => { await page.evaluate(([w, k]) => window.jump(w, k), [what, n]); await ff(2.6); };
+  const centre = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+  const button = (text) => page.evaluate((t) => { const b = [...document.querySelectorAll('button')].filter((e) => e.offsetParent && e.textContent.trim().startsWith(t)).at(-1); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, text);
+  const click = async (text) => { const at = await button(text); if (!at) { ok(false, `no button "${text}"`, await layers()); return; } await page.mouse.click(at[0], at[1]); await wait(330); await ff(0.1); };
+
+  const tests = {
+    async title() {
+      await fresh();
+      const at = await centre('.corner');
+      await page.mouse.click(at[0], at[1]);
+      await wait(300);
+      ok((await layers()).includes('Settings'), 'Settings can be clicked on the very first screen', await layers());
+      await key('Escape');
+      await page.evaluate(() => { const i = window.app.input; i.mouseT = -1e9; });
+      await key('Space'); await ff(1);
+      const tip = await page.evaluate(() => document.querySelector('.prompt').textContent);
+      ok(!/click/i.test(tip), 'somebody on the keyboard is told a key', tip);
+      await page.evaluate(() => { const p = document.querySelector('.prompt'); p.classList.add('on', 'tapme'); });
+      ok(await page.evaluate(() => getComputedStyle(document.querySelector('.prompt')).pointerEvents === 'auto'), 'the Pull prompt can be tapped');
+    },
+    async lists() {
+      await fresh(); await jump('box'); await page.evaluate(() => void window.visit('inch')); await wait(400);
+      for (let i = 0; i < 14 && !(await page.locator('.tabs').count()); i++) await key('Enter', 260);
+      await key('Tab'); await key('Tab');
+      const at = () => page.evaluate(() => ({ tab: document.querySelector('.tab.sel')?.textContent, top: document.querySelector('.panel .scroll')?.scrollTop, on: document.querySelector('.panel')?.contains(document.activeElement) }));
+      let a = await at();
+      ok(/Patches/.test(a.tab ?? '') && a.on, 'Tab turns the pages and keeps the focus', a);
+      await key('ArrowDown', 60); await key('ArrowDown', 60);
+      ok((await at()).top > 0, 'a long page can be read from the keyboard', await at());
+      await key('End', 60); await key('ArrowDown', 60);
+      ok(await page.evaluate(() => document.activeElement?.textContent === 'Close'), 'and leaves by the button at the bottom');
+      await key('Escape');
+    },
+    async pause() {
+      await fresh(); await jump('map', 1); await page.evaluate(() => window.square('patch')); await ff(2.2);
+      await key('KeyP');
+      ok((await layers()).includes('Paused'), 'P pauses', await layers());
+      await key('KeyQ'); await key('Escape'); await ff(0.3);
+      ok(await page.evaluate(() => window.app.run.notions.length === 2), 'a key pressed in the menu is not played back into the fight');
+      await key('Escape'); await page.mouse.click(12, 300); await wait(60); await key('Escape');
+      const was = await page.evaluate(() => { const p = window.app.scene.world.player; return [p.x, p.y]; }); await ff(0.3);
+      ok(await page.evaluate(([x, y]) => { const p = window.app.scene.world.player; return Math.hypot(p.x - x, p.y - y) < 60; }, was), 'nor is a click beside it');
+    },
+    async caption() {
+      await fresh(); await jump('map', 1); await page.evaluate(() => window.square('patch')); await ff(2.2);
+      const n = await page.evaluate(() => window.app.run.stats.mended);
+      await page.evaluate(() => { const w = window.app.scene.world; w.script = null; for (const t of w.tears) t.dead = true; w.clear(); });
+      await ff(1.2); await key('Escape'); await ff(2.5);
+      for (let i = 0; i < 6 && (await layers()).length; i++) await key('Enter');
+      await ff(2);
+      ok((await scene()) === 'MapScene' && (await page.evaluate(() => window.app.run.stats.mended)) === n + 1, 'stopping while the caption is up keeps the square', [await scene(), await page.evaluate(() => window.app.run?.stats.mended), n]);
+      ok(await page.evaluate((k) => JSON.parse(localStorage.getItem('whipstitch.run')).stats.mended === k, n + 1), 'and it is saved');
+    },
+    async giveup() {
+      await fresh(); await jump('map', 1); const n = await page.evaluate(() => window.game.meta.nights);
+      await key('Escape'); await click('Give up'); await click('End'); await ff(1); await wait(300);
+      for (let i = 0; i < 5; i++) await key('Enter');
+      await ff(3);
+      ok((await page.evaluate(() => window.game.meta.nights)) === n + 1, 'a night given up is counted once', [n, await page.evaluate(() => window.game.meta.nights), await scene()]);
+      ok((await scene()) === 'BoxScene', 'Enter on the morning card goes on to the morning', await scene());
+    },
+    async rebind() {
+      await fresh(); await jump('box'); await key('Escape'); await click('Settings'); await click('Controls');
+      const keys = await page.evaluate(() => { const b = [...document.querySelectorAll('.keys')].at(-1), r = b.getBoundingClientRect(); b.scrollIntoView({ block: 'center' }); const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; });
+      await page.mouse.dblclick(keys[0], keys[1], { delay: 30 }); await wait(500);
+      ok(await page.evaluate(() => window.app.settings.binds.lunge.includes('Mouse0') && !window.app.settings.binds.pause.includes('Mouse0')), 'a double click does not steal the left button', await page.evaluate(() => window.app.settings.binds));
+      await page.keyboard.press('KeyF'); await wait(300);
+      ok(await page.evaluate(() => window.app.settings.binds.pause[0] === 'KeyF'), 'a key pressed is the key bound', await page.evaluate(() => window.app.settings.binds.pause));
+      await key('Escape'); await key('Escape'); await jump('map', 1); await page.evaluate(() => window.square('patch')); await ff(2.2); await key('KeyF');
+      ok((await layers()).includes('Paused'), 'and works', await layers());
+    },
+    async saves() {
+      await fresh();
+      const code = await page.evaluate(() => { const s = window.app.settings; s.gentle = 3; s.textScale = 1.3; window.app.apply(); window.game.meta.nights = 6; window.game.save(); return btoa(JSON.stringify({ whipstitch: 1, meta: window.game.meta, settings: s })); });
+      await fresh({ meta: JSON.stringify({ v: 1, nights: 3 }) });
+      await click('Settings'); await click('Save'); await page.locator('.savebox').fill(code); await click('Restore'); await ff(2);
+      ok(await page.evaluate(() => window.game.meta.nights === 6 && window.app.settings.gentle === 3 && window.app.settings.textScale === 1.3), 'a save brings its settings with it', await page.evaluate(() => [window.game.meta.nights, window.app.settings.gentle]));
+      await fresh({ meta: '{"v":1,"nights":7,"words":null,"gallery":null,"buttons":"lots"}', run: '{"v":1}', settings: '{"binds":null,"master":0.4}' });
+      ok((await scene()) === 'TitleScene' && (await page.evaluate(() => window.game.meta.nights === 7 && Array.isArray(window.game.meta.words) && window.app.settings.binds.lunge.length > 0)), 'a save with holes in it still opens');
+      await fresh({ meta: '{"v":1,"nights":12,"words":["LINN' });
+      ok(await page.evaluate(() => localStorage.getItem('whipstitch.meta.torn')?.includes('LINN')), 'a torn one is kept by');
+    },
+    async pad() {
+      await fresh();
+      await page.evaluate(() => { window.pad = { connected: true, mapping: 'standard', id: 'test', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.pad]; });
+      const press = async (i) => { await page.evaluate((k) => { window.pad.buttons[k] = { pressed: true, value: 1 }; }, i); await ff(0.1); await page.evaluate((k) => { window.pad.buttons[k] = { pressed: false, value: 0 }; }, i); await ff(0.1); await wait(320); };
+      await jump('map', 1); await page.evaluate(() => window.square('tea')); await ff(0.6); await wait(400);
+      await press(9);
+      ok((await layers()).join() === 'Tea', 'Start does not open the menu over a question', await layers());
+      await press(13); await press(13); await press(0); await ff(1.5);
+      ok((await scene()) === 'MapScene' && !(await layers()).includes('Tea'), 'and the question can be answered', [await scene(), await layers()]);
+      await press(9);
+      ok((await layers()).includes('Paused'), 'Start pauses on the map', await layers());
+      await press(5); await wait(100);
+      const top = () => page.evaluate(() => document.querySelector('.panel .scroll')?.scrollTop ?? -1);
+      await page.evaluate(() => { window.pad.axes[3] = 1; }); await ff(0.7); await page.evaluate(() => { window.pad.axes[3] = 0; });
+      ok((await top()) > 0, 'the right stick turns the page', await top());
+    },
+    async wick() {
+      await fresh(); await jump('map', 2); await page.evaluate(() => { window.game.night.save(); window.game.meta.full = 1; window.game.box(false); }); await ff(3);
+      await page.evaluate(() => void window.game.nightShift()); await wait(350); await click('Tonight'); await wait(100);
+      ok((await layers()).includes('A night half done'), 'Wick asks before a half-done night is thrown away', await layers());
+    },
+    async letters() {
+      await fresh(); await jump('word', 0); await ff(8);
+      const err = [];
+      page.on('pageerror', (e) => err.push(e.message));
+      for (let i = 0; i < 8; i++) {
+        await page.evaluate(() => { const a = window.app, s = a.scene, w = s.w, q = w.props.find((p) => p.def.id === 'story-letter' && !p.strung && !p.n.sewn); if (!q) return; const [x, y] = a.toScreen(q.x, q.y); a.input.mouseX = x; a.input.mouseY = y; a.input.press('Mouse0'); a.frame(0.016); a.frame(0.016); a.input.press('Mouse2'); });
+        await ff(0.5);
+      }
+      ok(!err.length, 'pulling in mid-air in the last square', err[0] ?? '');
+    },
+  };
+  for (const [n, f] of Object.entries(tests)) {
+    if (ONLY.length && !ONLY.includes(n)) continue;
+    const was = bad;
+    try { await f(); } catch (e) { bad++; console.log(`  FAIL ${n} threw: ${String(e.message ?? e).split('\n')[0]}`); }
+    console.log(`${bad === was ? 'ok  ' : 'FAIL'} ${n}`);
+  }
+  console.log(`${good} checks passed, ${bad} failed`);
+  if (bad) process.exitCode = 1;
+};

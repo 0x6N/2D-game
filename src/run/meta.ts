@@ -14,8 +14,10 @@ export interface Meta {
   done: boolean;
   buttons: number;
   heard: Record<string, number>;
-  /** Night on which each neighbour last had something new to say. */
+  /** Night on which each neighbour last had something ordinary to say. */
   talked: Record<string, number>;
+  /** The last night each of them said anything new at all, and how many things. */
+  said: Record<string, [night: number, n: number]>;
   tin: string[];
   memories: string[];
   patterns: Record<string, number>;
@@ -80,7 +82,7 @@ export interface QuiltRecord {
 }
 
 export const newMeta = (): Meta => ({
-  v: 1, nights: 0, full: 0, words: [], best: 0, done: false, buttons: 0, heard: {}, talked: {}, tin: [], memories: [], patterns: {}, book: {}, patches: [], rag: [], foes: {},
+  v: 1, nights: 0, full: 0, words: [], best: 0, done: false, buttons: 0, heard: {}, talked: {}, said: {}, tin: [], memories: [], patterns: {}, book: {}, patches: [], rag: [], foes: {},
   needles: ['sharp'], threads: ['cotton'], pins: [], worn: [], coats: [], coat: '', needle: 'sharp', thread: 'cotton', pack: null, looseThreads: 0, maxLoose: 0, trials: {}, medals: [], learned: [], met: [], petted: 0, last: null,
   bestPull: 0, bestHand: '', totals: { kills: 0, pulls: 0, beads: 0, hurt: 0, mended: 0, time: 0, sewn: 0, buttons: 0 }, gallery: [], hanging: null, daily: {}, sleepless: 0, seed: 1 + Math.floor(Math.random() * 2e9),
 });
@@ -108,25 +110,35 @@ export const holds = (m: Meta, c: Cond | undefined): boolean => {
     (c.hurt === undefined || (l !== null && inR(l.hurt, c.hurt))) && (c.done === undefined || c.done === m.done) && (c.coat === undefined || c.coat === m.coat);
 };
 
+/** From this weight up it is part of somebody's story, and is heard on top of the evening's ordinary conversation. */
+const ARC = 7;
+/** What this neighbour could still tell you this evening. After the ending there is no hurry: two things each, and the rest will keep. */
+const fresh = (m: Meta, all: readonly Convo[], who: NpcId): Convo[] => {
+  const s = m.said[who], n = s && s[0] === m.nights ? s[1] : 0;
+  if (m.done && n >= 2) return [];
+  const already = m.talked[who] === m.nights;
+  return all.filter((c) => c.who === who && !c.again && m.heard[c.id] === undefined && (!already || (c.weight ?? 1) >= ARC) && holds(m, c.when));
+};
+/** Remembers that this was said tonight. */
+export const spoke = (m: Meta, c: Convo): void => {
+  const s = m.said[c.who];
+  m.said[c.who] = [m.nights, (s && s[0] === m.nights ? s[1] : 0) + 1];
+  if ((c.weight ?? 1) < ARC) m.talked[c.who] = m.nights;
+};
+
 /** The best thing this neighbour could say now. New conversations first; repeatable barks as a fallback. */
 export const nextConvo = (m: Meta, all: readonly Convo[], who: NpcId, rng: Rng): Convo | null => {
-  const ok = all.filter((c) => c.who === who && holds(m, c.when));
-  const fresh = ok.filter((c) => !c.again && m.heard[c.id] === undefined);
-  // One fresh conversation per neighbour per evening, except the really important ones.
-  const already = m.talked[who] === m.nights;
-  const pool = fresh.filter((c) => !already || (c.weight ?? 1) >= 7);
+  const pool = fresh(m, all, who);
   if (pool.length) {
     const top = Math.max(...pool.map((c) => c.weight ?? 1));
-    const best = pool.filter((c) => (c.weight ?? 1) >= top - 0.01);
-    return rng.pick(best);
+    return rng.pick(pool.filter((c) => (c.weight ?? 1) >= top - 0.01));
   }
-  const barks = ok.filter((c) => c.again);
+  const barks = all.filter((c) => c.who === who && c.again && holds(m, c.when));
   if (!barks.length) return null;
   const least = Math.min(...barks.map((c) => m.heard[c.id] ?? -1));
   return rng.pick(barks.filter((c) => (m.heard[c.id] ?? -1) <= least + 2));
 };
-export const hasNews = (m: Meta, all: readonly Convo[], who: NpcId): boolean =>
-  all.some((c) => c.who === who && !c.again && m.heard[c.id] === undefined && holds(m, c.when) && (m.talked[who] !== m.nights || (c.weight ?? 1) >= 7));
+export const hasNews = (m: Meta, all: readonly Convo[], who: NpcId): boolean => fresh(m, all, who).length > 0;
 
 /** What a night of Tonight's Post is worth: how far, how well, how fast, how whole. */
 export const score = (run: RunState): number => run.stats.mended * 100 + run.seams * 400 + (run.over === 'finished' ? 2000 + Math.max(0, 600 - run.clock) * 4 : 0) + Math.min(3000, Math.round(Math.sqrt(run.stats.best) * 25)) + run.hp * 60;

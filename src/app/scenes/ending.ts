@@ -297,7 +297,7 @@ export class TogetherScene extends LastStage {
     a.play('ending', 0.6);
     this.light(mixMood(LINEN_NIGHT, LINEN_DAWN, 0.45), 9);
     this.also(this.tween(9, (k) => (this.window = k * 0.5)));
-    yield* this.line('You were not left behind. You were *posted*.', 4.6);
+    yield* this.line('You had always thought it was a handkerchief.', 4.2);
     yield* this.wait(0.8);
     this.view.asleep = false;
     yield* this.wait(0.8);

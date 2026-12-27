@@ -89,6 +89,8 @@ const scenery = (w: World, def: PropDef, x: number, y: number): Prop => {
   p.yank = -1;
   return p;
 };
+/** How far up the quilt this room is: 0 at the hem, 18 or so at the top. */
+const depthOf = (spec: RoomSpec): number => Math.log(Math.max(1, spec.hpScale)) / Math.log(1.1);
 const everyTear = (spec: RoomSpec, f: (t: TearSpec, i: number) => void): void => spec.tears.forEach(f);
 const sfx = (w: World, id: string, x: number, y: number, power?: number): void => w.emit({ e: 'sfx', id, x, y, ...(power === undefined ? {} : { power }) });
 /** Something other than a pull takes strain off a tear: it shows, but does not count as a tug. */
@@ -579,7 +581,7 @@ const patience = rule('patience', 'Patience', 'One tear, the size of a door. It 
     return Array.from({ length: n }, () => rng.pick(pool.length ? pool : src[0]!.burst));
   };
   const swatch = src.find((t) => t.swatch)?.swatch ?? null;
-  spec.tears.splice(0, src.length, { ...src[0]!, ...at, eyelets, strain: Math.round(mean * 2.15), burst: src[0]!.burst.slice(), brood: src.flatMap((t) => t.brood ?? []), cap: 10, gust: 5, swatch });
+  spec.tears.splice(0, src.length, { ...src[0]!, ...at, eyelets, strain: Math.round(mean * lerp(3.5, 2.1, clamp01((depthOf(spec) - 2) / 9))), burst: src[0]!.burst.slice(), brood: src.flatMap((t) => t.brood ?? []), cap: 10, gust: 5, swatch });
   spec.concurrency = 1;
   w.tearTotal = 1;
   st.big = null;
@@ -724,7 +726,7 @@ const looseThreads = rule('loose-threads', 'Loose Threads', 'The tears crawl abo
 // ------------------------------------------------------------------ spring clean
 
 const springClean = rule('spring-clean', 'Spring Clean', 'Lint, nothing but lint, and no end of it. It weighs half what it should, and somebody is sweeping.', [0, 3], 1.2, 1, (w, spec, st, rng) => {
-  const id = w.defs.has('lint') ? 'lint' : null, deep = clamp01((Math.log(Math.max(1, spec.hpScale)) / Math.log(1.1) - 2) / 13);
+  const id = w.defs.has('lint') ? 'lint' : null, deep = clamp01((depthOf(spec) - 2) / 13);
   everyTear(spec, (t) => {
     if (id) {
       const elite = t.burst.filter((q) => q.startsWith('*'));
@@ -1032,7 +1034,7 @@ const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'So
     },
     pull: (_w, c, th) => {
       // Hers, and not some old thread letting go by itself. The number is the one she can read off the needle.
-      if (th !== w.thread) return;
+      if (th !== w.thread || w.cleared) return;
       const said = c.tear ? c.tear.dmg : c.total;
       if (said < s.limit) {
         // Close enough to twitch an ear.
@@ -1052,7 +1054,7 @@ const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'So
     lungeEnd: () => {
       // Nobody has ever got away with this.
       const z = w.thread.strokes[w.thread.strokes.length - 1];
-      if (!z || w.t < sore || ![0.25, 0.5, 0.75, 1].some((u) => under(lerp(z.x0, z.x1, u), lerp(z.y0, z.y1, u), -14))) return;
+      if (!z || w.cleared || w.t < sore || ![0.25, 0.5, 0.75, 1].some((u) => under(lerp(z.x0, z.x1, u), lerp(z.y0, z.y1, u), -14))) return;
       sore = w.t + 3;
       s.awake = s.ear = 1;
       sfx(w, 'purr', s.x, s.y, 1);

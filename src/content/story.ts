@@ -13,6 +13,10 @@ export const SLOTS: readonly Slot[] = [
   { options: ['ANYWAY', 'FIRST', 'TONIGHT'] },
 ];
 
+/** What may be said next depends a little on what has been said. */
+const THIRD: Record<string, readonly string[]> = { MISSES: ['YOU', 'HOME', 'THE CAT'], REMEMBERS: ['YOU', 'HOME', 'EVERYTHING'], FORGIVES: ['YOU', 'THE SOUP', 'EVERYTHING'] };
+export const optionsFor = (i: number, words: readonly string[]): readonly string[] => (i === 2 ? THIRD[words[1] ?? ''] : undefined) ?? SLOTS[i]!.options;
+
 /** What Nell leaves beside each word. */
 export const ANSWERS: readonly string[] = ['', '?', 'NO', 'I CAN’T', 'I’M FINE'];
 
@@ -95,7 +99,8 @@ export const EPILOGUE = [
 ];
 
 export const AFTER = {
-  enter: ['The last square is taken. There is a small brown bird on it.', 'You sit with her until it gets light.'],
+  enter: ['She sews the last square first, these days.', 'A small brown bird, and somebody with red hair.'],
+  sat: 'You keep them company until it gets light.',
   dawn: ['She has started another one. She says it is to use up the scraps.', 'She says that every time.'],
 };
 

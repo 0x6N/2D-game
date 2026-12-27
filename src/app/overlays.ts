@@ -2,7 +2,7 @@
 import type { App } from './app.ts';
 import { h, rich } from '../ui/kit.ts';
 import { DEFAULT_BINDS, keyName, type Action } from './input.ts';
-import { exportSave, importSave, wipeSave } from './settings.ts';
+import { loadSettings, exportSave, importSave, wipeSave } from './settings.ts';
 import { patchList, pockets } from './tonight.ts';
 import type { Line, Speaker } from '../content/text/types.ts';
 import { PATTERN_IDS, PATTERNS } from '../sim/patterns.ts';
@@ -175,12 +175,21 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
         const keys = h('button', { class: 'keys on', onclick: () => listen() });
         const paint = (): void => keys.replaceChildren(...s.binds[a].map((k) => h('span', { class: 'key' }, keyName(k))));
         const listen = (): void => {
-          keys.replaceChildren(h('em', null, 'press a key...'));
+          if (keys.dataset['asking']) return;
+          keys.dataset['asking'] = '1';
+          keys.replaceChildren(h('em', null, 'press a key, or click here'));
+          const from = performance.now();
           const take = (code: string): void => {
             window.removeEventListener('keydown', kd, true);
             window.removeEventListener('mousedown', md, true);
+            // (Until the click that did it is quite over.)
+            setTimeout(() => delete keys.dataset['asking'], 250);
             if (code !== 'Escape') {
-              for (const o of Object.keys(s.binds) as Action[]) if (o !== a) s.binds[o] = s.binds[o].filter((k) => k !== code);
+              for (const o of Object.keys(s.binds) as Action[]) if (o !== a) {
+                s.binds[o] = s.binds[o].filter((k) => k !== code);
+                // Nobody is left with nothing: they get back one of their own, or what this one had.
+                if (!s.binds[o].length) s.binds[o] = [DEFAULT_BINDS[o].find((k) => k !== code && !Object.values(s.binds).some((l) => l.includes(k))) ?? s.binds[a][0]!];
+              }
               s.binds[a] = [code, ...s.binds[a].filter((k) => k !== code)].slice(0, 3);
             }
             app.apply();
@@ -192,9 +201,12 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
             take(e.code);
           };
           const md = (e: MouseEvent): void => {
+            // Clicked somewhere else: changed your mind.
+            if (!keys.contains(e.target as Node)) return take('Escape');
             e.preventDefault();
             e.stopImmediatePropagation();
-            take(`Mouse${e.button}`);
+            // The second half of a double click is not an answer.
+            if (performance.now() - from > 450) take(`Mouse${e.button}`);
           };
           setTimeout(() => {
             window.addEventListener('keydown', kd, true);
@@ -227,6 +239,7 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
             app.audio.sfx('ui.no', { bus: 'ui' });
             return;
           }
+          app.settings = loadSettings();
           back();
           onRestore();
         }, { class: 'quiet small' })),
@@ -302,6 +315,7 @@ export const morningCard = (app: App, o: { /** The quilt in a few lines, for sho
     close();
     done();
   };
+  const on = u.button('Morning', end);
   const show = u.button('Show somebody', () => void copyOut(app, o.share!, show), { class: 'quiet' });
   const panel = h('div', { class: 'panel morning linen drop' }, h('div', { class: 'row top' }, h('div', { class: 'pic pop' }, o.picture),
     h('div', { class: 'grow' }, h('h1', null, o.name), h('p', { class: 'how' }, rich(o.how)), h('div', { class: 'stitch' }),
@@ -309,8 +323,8 @@ export const morningCard = (app: App, o: { /** The quilt in a few lines, for sho
       o.best ? h('p', { class: 'red small' }, 'Your best single pull so far.') : null,
       o.found.length ? h('p', { class: 'small' }, `In your pocket: a button off ${o.found.join('; one off ')}.`) : null)),
     o.scraps?.length ? h('div', { class: 'scraps' }, h('h2', { class: 'fabhead' }, 'New in the ragbag', h('small', null, ' may turn up in any quilt from now on')), h('div', { class: `grid ${o.scraps.length > 2 ? 'three' : 'two'}` }, ...o.scraps.map((p) => h('div', { class: 'cell' }, p.icon, h('b', null, p.name), h('small', null, h('i', null, `${p.cloth}. `), ...rich(p.text)))))) : null,
-    h('div', { class: 'row end' }, o.share ? show : null, u.button('Morning', end)));
-  const close = u.push(h('div', { class: 'layer veil on center' }, panel), end);
+    h('div', { class: 'row end' }, o.share ? show : null, on));
+  const close = u.push(h('div', { class: 'layer veil on center' }, panel), end, on);
 });
 
 export const confirm = (app: App, title: string, text: string, yes: string, go: () => void): void => {

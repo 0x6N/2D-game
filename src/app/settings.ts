@@ -40,10 +40,13 @@ export const defaultSettings = (): Settings => ({
 const mem = new Map<string, string>();
 export const store = {
   get(k: string): string | null {
+    // What was written this time is never older than what is on the shelf, which may have been full.
+    const now = mem.get(k);
+    if (now !== undefined) return now;
     try {
-      return localStorage.getItem(`whipstitch.${k}`) ?? mem.get(k) ?? null;
+      return localStorage.getItem(`whipstitch.${k}`);
     } catch {
-      return mem.get(k) ?? null;
+      return null;
     }
   },
   set(k: string, v: string): void {
@@ -60,16 +63,28 @@ export const store = {
   },
 };
 
+/** Is this the same sort of thing as that? */
+const alike = (a: unknown, b: unknown): boolean => (a === null ? true : Array.isArray(a) ? Array.isArray(b) : typeof a === 'number' ? typeof b === 'number' && Number.isFinite(b) : typeof a === typeof b && b !== null && !Array.isArray(b));
+/** Whatever is on the shelf, laid over a fresh one. Anything torn or of the wrong sort is left as new rather than allowed to spoil the rest. */
 export const loadJson = <T extends object>(k: string, fallback: () => T): T => {
-  const f = fallback();
+  const f = fallback() as Record<string, unknown>, s = store.get(k);
+  if (!s) return f as T;
   try {
-    const s = store.get(k);
-    if (!s) return f;
-    const v = JSON.parse(s) as Partial<T>;
-    return { ...f, ...v };
+    const v = JSON.parse(s) as Record<string, unknown>, out = { ...f };
+    if (!alike({}, v)) throw new Error('not one of ours');
+    for (const [n, x] of Object.entries(v)) if (!(n in f) || alike(f[n], x)) out[n] = x;
+    return out as T;
   } catch {
-    return f;
+    // Unreadable. Keep it by, in case somebody can make something of it.
+    if (k !== 'run') store.set(`${k}.torn`, s);
+    return f as T;
   }
+};
+export const loadSettings = (): Settings => {
+  const s = loadJson('settings', defaultSettings);
+  // Every action keeps at least one key.
+  s.binds = { ...structuredClone(DEFAULT_BINDS), ...Object.fromEntries(Object.entries(s.binds).filter(([, v]) => Array.isArray(v) && v.length > 0 && v.every((c) => typeof c === 'string'))) } as Bindings;
+  return s;
 };
 export const saveJson = (k: string, v: unknown): void => store.set(k, JSON.stringify(v));
 

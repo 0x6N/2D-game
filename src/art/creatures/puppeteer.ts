@@ -795,6 +795,22 @@ const drawBar = (g: Rig, q: Pup): void => {
   g.part('pup/bar', b.x, b.y - b.h, b.tilt, k * q.dir, k);
 };
 
+/** Both of them on one thread, and anybody can see what is about to happen: gold all round the pair of them, and running in between. */
+const beckon = (g: Rig, st: Stage, t: number): void => {
+  if (st.clap || st.over || !st.both()) return;
+  const [ax, ay, bx, by] = [st.L, st.R].flatMap((e) => [e.x, e.y - heightOf(e) + 14]) as [number, number, number, number], mx = (ax + bx) / 2, my = (ay + by) / 2;
+  const gold: DrawOpts = { r: 1.06, g: 0.84, b: 0.38, glow: 0.75 }, d = Math.hypot(mx - ax, my - ay) || 1;
+  for (const [x, y] of [[ax, ay], [bx, by]] as const) {
+    const ux = (mx - x) / d, uy = (my - y) / d;
+    for (let u = 52 + ((t * 90) % 28); u + 15 < d; u += 28) strand(g, 'pup/cord', x + ux * u, y + uy * u, x + ux * (u + 15), y + uy * (u + 15), 2.4, gold);
+  }
+  const k = (t * 1.7) % 1, r = 1 - (1 - k) ** 3;
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * TAU + 0.1, c = Math.cos(a), s = Math.sin(a), rx = Math.abs(mx - ax) + 72 + r * 22, ry = Math.abs(my - ay) + 96 + r * 22, l = i % 2 ? 12 : 22;
+    strand(g, 'pup/cord', mx + c * rx, my + s * ry, mx + c * (rx + l), my + s * (ry + l), 2.8 * (1 - k * 0.5), { ...gold, a: 1 - k * k });
+  }
+};
+
 const drawFlies = (g: Rig, t: number, w: World): void => {
   const st = stageOf(w);
   if (!st) return;
@@ -833,6 +849,7 @@ const drawFlies = (g: Rig, t: number, w: World): void => {
   }
   // ends of his string, on hers
   for (const q of st.tufts) g.part('pup/fray', q.x, q.y + 2, q.r, 0.72);
+  beckon(g, st, t);
 };
 
 /** A hand up over the stage: nearer to us, so bigger; and it thins out if she is behind it. */

@@ -5,7 +5,7 @@ import { Snapshots } from '../gfx/snapshot.ts';
 import { registerArt } from '../art/registry.ts';
 import { UI, h } from '../ui/kit.ts';
 import { Input } from './input.ts';
-import { type Settings, defaultSettings, loadJson, saveJson } from './settings.ts';
+import { type Settings, loadSettings, saveJson } from './settings.ts';
 import type { RunState } from '../run/types.ts';
 import { damp } from '../core/math.ts';
 import { Audio } from '../audio/audio.ts';
@@ -42,13 +42,14 @@ export class App {
   autopilot: ((w: World) => PlayerInput) | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly host: HTMLElement) {
-    this.settings = loadJson('settings', defaultSettings);
+    this.settings = loadSettings();
     this.r = new Renderer(canvas, 2.25);
     registerArt(this.r.atlas);
     this.snaps = new Snapshots(this.r.gl, this.r.stitch);
     this.ui = new UI(host, this.snaps, this.r.atlas);
     this.input = new Input(canvas);
     this.input.onScroll = (px) => void this.ui.scroll(px);
+    this.ui.onClear = () => this.input.flush();
     this.input.onUi = (a) => {
       if (this.ui.action(a)) return;
       if (a === 'back' || a === 'pause') this.scene?.pause?.();

@@ -6,7 +6,7 @@ import type { Cinch } from '../../sim/cinch.ts';
 import type { Rng } from '../../core/rng.ts';
 import type { Layout } from '../layouts.ts';
 import { PROPS } from '../props.ts';
-import { THEATRE, THEATRE_PROPS, rope, sandbag, stageOf } from '../enemies/theatre.ts';
+import { THEATRE, THEATRE_PROPS, guarded, rope, sandbag, stageOf } from '../enemies/theatre.ts';
 import { THEATRE_FLOOR, THEATRE_MOOD } from '../../art/floors_theatre.ts';
 import { clamp, damp, dist, len, lerp } from '../../core/math.ts';
 
@@ -132,7 +132,7 @@ export const PANE = { at: 67, w: 25, h: 24 };
 const falling: PropDef = { id: 'th-flatfalling', r: 1, solid: false, fixed: true, weight: 0, mass: 1 };
 
 export const flat: PropDef = {
-  id: 'th-flat', name: 'Flat', about: 'Pull on it and it comes down. The safe place is the window.', r: 25, solid: true, fixed: true, weight: 4, mass: 1e6,
+  id: 'th-flat', name: 'Flat', about: 'Pull on it and it comes down. The safe place is the window.', kind: 'button', r: 25, solid: true, fixed: true, weight: 4, mass: 1e6,
   onStruck: (p, w, by, power) => topple(p, w, by.y - by.py, power),
 };
 
@@ -196,7 +196,7 @@ const topple = (p: Prop, w: World, dy: number, power: number): void => {
 /** What goes under the stage has to come up somewhere: a good part of the pull arrives at the nearest tear, from below. */
 const beneath = (w: World, x: number, y: number, power: number): void => {
   let best: World['tears'][number] | null = null, bd = Infinity;
-  for (const t of w.tears) if (t.open && !t.dead && !t.mending && dist(t.x, t.y, x, y) < bd) {
+  for (const t of w.tears) if (t.open && !t.dead && !t.mending && !guarded(t) && dist(t.x, t.y, x, y) < bd) {
     bd = dist(t.x, t.y, x, y);
     best = t;
   }
@@ -207,7 +207,7 @@ const beneath = (w: World, x: number, y: number, power: number): void => {
 
 /** Finish on it and the floor gives way: whatever you caught is not in this scene any more. Takes a while to bolt again. */
 export const trapdoor: PropDef = {
-  id: 'th-trap', name: 'Trapdoor', about: 'End a pull on it: they go under the stage, and tug at a tear.', r: 23, solid: false, fixed: true, weight: 2, mass: 1e6,
+  id: 'th-trap', name: 'Trapdoor', about: 'End a pull on it: they go under the stage, and tug at a tear.', kind: 'button', r: 23, solid: false, fixed: true, weight: 2, mass: 1e6,
   onStruck: (p, w, by, power) => {
     if (!p.yank || by.etype !== 'enemy' || (p.n['bolt'] ?? 0) > w.t) return;
     const e = w.enemies.find((q) => q.id === by.id);
@@ -228,7 +228,7 @@ export const trapdoor: PropDef = {
 
 /** Papier mache, four foot across, and hollow. Sweeps the stage on its way past. */
 export const moon: PropDef = {
-  id: 'th-moon', name: 'Paper Moon', about: 'Hollow, and four foot wide. Clears the stage where it lands.', r: 28, solid: false, fixed: false, weight: 8, mass: 1.4,
+  id: 'th-moon', name: 'Paper Moon', about: 'Hollow, and four foot wide. Clears the stage where it lands.', kind: 'button', r: 28, solid: false, fixed: false, weight: 8, mass: 1.4,
   onLand: (p, w, _into, power) => {
     w.emit({ e: 'slam', x: p.x, y: p.y, power: 460 });
     w.areaDamage(p.x, p.y, 104, power * 0.35, 'impact', 0, 340);
@@ -246,7 +246,7 @@ export const bulb: PropDef = {
 };
 
 /** What the rope on a rigged bag is tied to. */
-export const cleat: PropDef = { id: 'th-cleat', name: 'Cleat', about: 'Holds a bag up. Lunge across the rope and it lands on the X.', r: 13, solid: true, fixed: true, weight: 2, mass: 1e6 };
+export const cleat: PropDef = { id: 'th-cleat', name: 'Cleat', about: 'Holds a bag up. Lunge across the rope and it lands on the X.', kind: 'button', r: 13, solid: true, fixed: true, weight: 2, mass: 1e6 };
 
 const footlights = (w: World, rng: Rng): void => {
   const a = w.arena, spots: { x: number; y: number }[] = [];

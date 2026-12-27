@@ -55,7 +55,7 @@ const surface = (color: number, weave: Weave, edge: number, stitch: 'run' | 'bla
 
 export class UI {
   readonly root: HTMLElement;
-  private nav: { el: HTMLElement; back: (() => void) | null }[] = [];
+  private nav: { el: HTMLElement; back: (() => void) | null; since: number }[] = [];
   onSound: (id: string) => void = () => undefined;
 
   constructor(host: HTMLElement, readonly snaps: Snapshots, readonly atlas: Atlas) {
@@ -104,10 +104,16 @@ export class UI {
     } }, label);
   }
 
+  /** The last layer has gone. */
+  onClear: (() => void) | null = null;
+
   /** Shows a layer and gives it keyboard/pad focus until closed. */
   push(el: HTMLElement, back: (() => void) | null = null, focus?: HTMLElement): () => void {
     this.root.append(el);
-    const entry = { el, back };
+    // Whatever was being hammered when this came up was not meant for it.
+    const entry = { el, back, since: performance.now() };
+    el.classList.add('fresh');
+    setTimeout(() => el.classList.remove('fresh'), 260);
     this.nav.push(entry);
     const prev = document.activeElement as HTMLElement | null;
     queueMicrotask(() => (focus ?? this.focusables(el)[0])?.focus({ preventScroll: true }));
@@ -118,6 +124,7 @@ export class UI {
       this.nav = this.nav.filter((n) => n !== entry);
       el.remove();
       if (prev?.isConnected) prev.focus({ preventScroll: true });
+      if (!this.nav.length) this.onClear?.();
     };
   }
   get modal(): boolean {
@@ -153,9 +160,11 @@ export class UI {
         top.back();
         return true;
       }
-      return a === 'back';
+      // Something here wants an answer first.
+      return true;
     }
     if (a === 'ok') {
+      if (performance.now() - top.since < 260) return true;
       if (inside) inside.click();
       else this.focusables(top.el)[0]?.focus({ preventScroll: true });
       return true;

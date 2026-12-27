@@ -16,7 +16,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#100e1c;color:var(--cr
 #ui{position:fixed;inset:0;pointer-events:none;z-index:2}
 /* (No weight of its own, so that .on always wins.) */
 :where(#ui>*){pointer-events:none}
-.layer{position:absolute;inset:0;display:flex}
+.layer{position:absolute;inset:0;display:flex} .layer.fresh .on,.layer.fresh button{pointer-events:none}
 .on{pointer-events:auto}
 h1,h2,h3,.disp{font-family:'Caprasimo',Georgia,serif;font-weight:400;line-height:1.08;margin:0;letter-spacing:.005em}
 p{margin:0 0 .6em} p:last-child{margin-bottom:0}
@@ -162,7 +162,7 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 
 /* ---- story */
 .caption.story{bottom:7%;font-size:calc(30*var(--u)*var(--text))} .caption.leave{transition:opacity .38s;opacity:0}
-.prompt.story{bottom:15%}
+.prompt.story{bottom:20%}
 .caption.ink{color:#38222d;text-shadow:0 0 calc(5*var(--u)) #fbf5e8,0 0 calc(14*var(--u)) #fbf5e8,0 0 calc(26*var(--u)) #fbf5e8}
 .skiptag{position:absolute;right:calc(26*var(--u) + env(safe-area-inset-right));bottom:calc(20*var(--u));font-size:calc(17*var(--u));opacity:.7;text-shadow:0 1px 3px #150e20} .skiptag i{display:block;height:calc(3*var(--u));margin-top:calc(5*var(--u));background:var(--red);transform:scaleX(0);transform-origin:0 50%;border-radius:9px}
 

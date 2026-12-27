@@ -24,6 +24,8 @@ export interface BoxOpts {
   news: (id: NpcId) => boolean;
   names: Record<NpcId, string>;
   onTalk: (id: NpcId) => void;
+  /** What there is to do with them once they have had their say, or ''. */
+  trade: (id: NpcId) => string;
   onQuilt: () => void;
   onPause: () => void;
   /** Asleep on arrival: the morning after. */
@@ -39,6 +41,7 @@ export class BoxScene implements Scene {
   private acc = 0;
   private t = 0;
   private near: NpcId | 'quilt' | null = null;
+  private tagged = '';
   private news = new Set<NpcId>();
   private newsT = 0;
   /** Leaning on the cat. */
@@ -159,13 +162,15 @@ export class BoxScene implements Scene {
         }
       }
       if (busy) best = null;
-      if (best !== this.near) {
+      const said = `${best}${best && best !== 'quilt' && this.news.has(best)}${app.input.hands}`;
+      if (said !== this.tagged) {
+        this.tagged = said;
         this.near = best;
         this.tag.classList.remove('rise');
         void this.tag.offsetWidth;
         this.tag.classList.add('rise');
         const d = app.input.device, k = d === 'pad' ? 'A' : d === 'touch' ? 'Tap' : app.input.label('interact');
-        this.tag.replaceChildren(...(best ? rich(best === 'quilt' ? `[[${k}]] Go to bed` : best === 'cat' ? `[[${k}]] Pet Herringbone` : `[[${k}]] ${this.o.names[best]}`) : []));
+        this.tag.replaceChildren(...(best ? rich(best === 'quilt' ? `[[${k}]] Go to bed` : best === 'cat' ? `[[${k}]] Pet Herringbone` : `[[${k}]] ${this.o.names[best]}${this.news.has(best) || !this.o.trade(best) ? '' : `: *${this.o.trade(best)}*`}`) : []));
         this.tag.style.display = best ? '' : 'none';
         this.tag.onclick = () => this.act();
         this.tag.classList.toggle('on', d === 'touch');

@@ -37,6 +37,15 @@ export const defineWords = (a: Atlas): void => {
       for (const s of o) e.back(s, SLATE_DARK, { w: 2.1, len: 6, closed: true, shadow: 0.5 });
     });
   }
+  // Where one length of thread ran out and another begins: two ends, not quite hidden.
+  a.define(`lt/hers/${JOIN}`, (e) => {
+    e.stem(S.curve(S.pts(-7, 5, -2, 1.5, 4, 3.4, 9, -0.6)), SLATE, { w: 2.1, len: 5 });
+    e.stem(S.curve(S.pts(-5, -1.4, 1, 3.2, 6, 0.8)), mix(SLATE, 0x8a97ad, 0.5), { w: 2, len: 5 });
+    e.stem(S.curve(S.pts(4, 3, 9, 8.4, 11.6, 14)), SLATE, { w: 1.5, len: 4 });
+    e.stem(S.curve(S.pts(-4, 2, -8.4, 8, -7.6, 13)), mix(SLATE, 0x8a97ad, 0.5), { w: 1.4, len: 4 });
+  });
+  // What she marks things with, when they want seeing to.
+  a.define(`lt/hers/${STOP}`, (e) => void e.line(-4.6, 0.8, 4.6, -0.8, RED, { w: 3.6, shadow: 0.8, gloss: 0.8 }));
 };
 
 /** Needle holes, a little stretched, where something has been sewn and unpicked many times. */
@@ -51,11 +60,32 @@ const pricked = (e: Emb, shapes: S.Shape[]): void => {
 export interface Glyph {
   ch: string;
   x: number;
+  /** Off the line, and off the straight. */
+  y?: number;
+  rot?: number;
 }
+const JOIN = '~', STOP = '.';
 /** Letter centres for a word, left- or right-aligned at x. Spaces are skipped. */
 export const spell = (word: string, x: number, size: number, align: 'left' | 'right' | 'center' = 'left'): Glyph[] => {
   const w = measure(FONT, word, size), x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2, out: Glyph[] = [];
   for (const g of layout(FONT, word, x0, 0, size)) out.push({ ch: g.ch, x: g.x + ((FONT.g[g.ch]?.a ?? 0) * size) / 200 });
+  return out;
+};
+/**
+ * One of Nell's answers, the way she actually sewed it. The box notices all of this (text/hub_b.ts: inch.no, reel.cant, inch.gap, reel.stop):
+ * NO slopes, by two degrees; she ran out of thread after the C of I CAN'T, and went and found some more; the space in I'M FINE is an inch and
+ * a quarter where the last one was a half; and there is one stitch after it, in the red.
+ */
+export const spellHers = (word: string): Glyph[] => {
+  const out: Glyph[] = spell(word, RIGHT, HERS, 'right');
+  if (word === 'NO') {
+    const t = -0.042, mid = (out[0]!.x + out[1]!.x) / 2;
+    for (const g of out) [g.rot, g.y] = [t, (g.x - mid) * t * 1.6];
+  } else if (word === 'I’M FINE') {
+    for (const g of out) g.x -= 24;
+    for (const g of out.slice(0, 3)) g.x -= 34;
+    out.push({ ch: STOP, x: RIGHT - 6, y: HERS * 0.31, rot: 0 });
+  } else if (word === 'I CAN’T') out.splice(2, 0, { ch: JOIN, x: (out[1]!.x + out[2]!.x) / 2, y: HERS * 0.27 });
   return out;
 };
 export const wordWidth = (word: string, size: number): number => measure(FONT, word, size);
@@ -77,6 +107,6 @@ export const sewLast = (words: readonly string[], answers: readonly string[], y:
     const ry = y + ROW_Y[i]! * k + BIG * k * 0.355;
     if (i > 0 || words.length > 1) letter(e, FONT, w, LEFT * k, ry, { size: BIG * k, color: RED, outline: RED_DARK, outlineW: 0.9, align: 'left', angle: -0.35, w: 1 });
     const a = bird ? undefined : answers[i];
-    if (a) letter(e, FONT, a, RIGHT * k, ry, { size: HERS * k * 1.15, color: SLATE, outline: SLATE_DARK, outlineW: 0.8, align: 'right', angle: -0.35, w: 0.9 });
+    if (a) letter(e, FONT, a.replace('M F', 'M  F'), RIGHT * k, ry, { size: HERS * k * 1.15, color: SLATE, outline: SLATE_DARK, outlineW: 0.8, align: 'right', angle: -0.35, w: 0.9 });
   });
 };

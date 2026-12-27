@@ -658,7 +658,7 @@ const AGNES: Convo[] = [
 
   // ------------------------------------------------------------------ drill
   {
-    id: 'agnes.carpet', who: 'agnes', when: { nights: [1, 12], pull: [0, BIG] }, weight: 5.38,
+    id: 'agnes.carpet', who: 'agnes', when: { nights: [1, 12], pull: [0, BIG] }, weight: 5.63,
     lines: [
       "You had a good string of them last night. Where did you finish?",
       pocket("I just stopped."),
@@ -681,7 +681,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.nine', who: 'agnes', when: { nights: [1, 16], hurt: [4] }, weight: 5.36,
+    id: 'agnes.nine', who: 'agnes', when: { nights: [1, 16], hurt: [4] }, weight: 5.62,
     lines: [
       "How many did you have on that thread?",
       pocket("Nine."),
@@ -693,7 +693,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.washing', who: 'agnes', when: { nights: [4, 18], pull: [0, BIG], after: 'agnes.nine' }, weight: 4.6,
+    id: 'agnes.washing', who: 'agnes', when: { nights: [3, 18], pull: [0, BIG], after: 'agnes.nine' }, weight: 5.6,
     lines: [
       "You pulled at two.",
       pocket("You said not to be greedy."),
@@ -702,7 +702,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.lost', who: 'agnes', when: { nights: [3, 16] }, weight: 5.32,
+    id: 'agnes.lost', who: 'agnes', when: { nights: [2, 16] }, weight: 5.61,
     lines: [
       pocket("I went over my own thread last night. I thought I'd done it wrong."),
       "What happened?",
@@ -713,7 +713,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.sheepdog', who: 'agnes', when: { nights: [6], after: 'agnes.lost' }, weight: 4.55,
+    id: 'agnes.sheepdog', who: 'agnes', when: { nights: [4], after: 'agnes.lost' }, weight: 5.59,
     lines: [
       "What does a sheepdog do?",
       pocket("Barks."),
@@ -725,7 +725,7 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.whipstitch', who: 'agnes', when: { nights: [6] }, weight: 3,
+    id: 'agnes.whipstitch', who: 'agnes', when: { nights: [5] }, weight: 5.58,
     lines: [
       "Every hole down the tear, five on the thread, and finish on the tear itself. What would you call that?",
       pocket("Showing off."),
@@ -1040,9 +1040,9 @@ const AGNES: Convo[] = [
     ],
   },
   {
-    id: 'agnes.gap', who: 'agnes', when: { hurt: [12] }, weight: 4.4,
+    id: 'agnes.gap', who: 'agnes', when: { hurt: [8] }, weight: 5.64,
     lines: [
-      "I stopped counting at twelve.",
+      "I stopped counting at eight.",
       pocket("I was waiting for a gap."),
       "Don't wait for one. Lunge. Nobody can lay a finger on you halfway through a lunge.",
       pocket("What about when I stop?"),

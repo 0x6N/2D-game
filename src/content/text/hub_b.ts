@@ -260,7 +260,7 @@ const REEL: Convo[] = [
     ],
   },
   {
-    id: 'reel.heart', who: 'reel', weight: 7, when: { nights: [6], after: 'reel.red', done: false },
+    id: 'reel.heart', who: 'reel', weight: 7, when: { nights: [8], after: 'reel.red', done: false },
     lines: [
       "That's workroom red, round your heart.",
       ['pocket', "It's a patch."],

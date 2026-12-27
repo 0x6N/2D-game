@@ -1026,7 +1026,7 @@ const TIN: Convo[] = [
     id: 'tin.warm', who: 'tin', when: { words: [4, 4], after: 'tin.first' }, weight: 8,
     lines: [
       "Nell had us all out on the table last night. In the dark. She does us by feel.",
-      "She got as far as forty, and she picked one of us up, and she never went on.",
+      "She was up to forty. Then she picked one of us up, and she never went on.",
       pocket("Which one?"),
       narr("A big one, off a winter coat. The others have made room for him."),
       "I'm still warm.",

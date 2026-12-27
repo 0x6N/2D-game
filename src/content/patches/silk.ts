@@ -18,7 +18,7 @@ import { clamp, dist, segDist2, segIntersect } from '../../core/math.ts';
  * A stat that moves during the fight. The sheet is made afresh whenever the build changes, so this remembers which sheet it is
  * writing on and what it has already written there.
  */
-const live = (key: 'lungeDist' | 'lungeTime' | 'speed'): ((w: World, k: number) => void) => {
+const live = (key: 'lungeDist' | 'lungeTime'): ((w: World, k: number) => void) => {
   let sheet: Stats | null = null, on = 1;
   return (w, k) => {
     if (w.stats !== sheet) {
@@ -172,26 +172,31 @@ export const SILK: PatchDef[] = [
     },
   },
   {
-    // COMFORT, FIGURES, LACING, and time to see the next one. The room stays slow for exactly as long as she keeps finding new
-    // things to go through; matched, she can also stroll out of trouble while it does.
-    id: 'nimble', name: 'Stocking Feet', fabric: 'silk', rarity: 'plain',
-    text: 'Every new thing you lunge through slows everything but you to half speed for 0.4 seconds.', matched: 'And you walk half as fast again while it lasts.',
+    // BUTTONS, QUICK. Shut something, run over whatever falls out of it, and throw the next one while your pockets are still ringing.
+    id: 'nimble', name: 'Pearly Queen', fabric: 'silk', rarity: 'plain',
+    text: 'Buttons you pick up add +0.1 multiplier each to your next pull.', matched: '+0.2 each.',
     make: (c) => {
-      const m = might(c), walk = live('speed');
-      let quiet = -9;
+      let had = 0, got = 0, rang = -9;
       return {
-        roomStart: m.on,
-        pierce: (w, q) => {
-          if (q.again) return;
-          w.hushT = Math.max(w.hushT, 0.4 * m.n());
-          // Said once at the start of a quiet spell, not at every step.
-          if (w.t - quiet > 1.2) {
-            w.emit({ e: 'patch', id: 'nimble', x: q.x, y: q.y });
-            w.emit({ e: 'sfx', id: 'hush', x: q.x, y: q.y, power: 0.3 });
-          }
-          quiet = w.t;
+        roomStart: (w) => void (had = w.n['buttons'] ?? 0),
+        tick: (w) => {
+          const now = w.n['buttons'] ?? 0, n = now - had, p = w.player;
+          had = now;
+          if (n <= 0 || w.cleared) return;
+          got += n;
+          // They come in by the handful: one ring for each handful, a little wider every time.
+          if (w.t - rang < 0.2) return;
+          rang = w.t;
+          w.emit({ e: 'darn', x: p.x, y: p.y, r: 22 + Math.min(20, got) * 2 });
+          w.emit({ e: 'patch', id: 'nimble', x: p.x, y: p.y });
         },
-        tick: (w) => void (c.matched && walk(w, w.hushT > 0 ? 1 + Math.min(1, 0.5 * m.n()) : 1)),
+        tally: (w, t) => void (t.thread === w.thread && t.beads > 0 && (t.mult += got * (c.matched ? 0.2 : 0.1) * c.lv)),
+        pull: (w, k, th) => {
+          if (th !== w.thread || !got) return;
+          got = 0;
+          w.emit({ e: 'spill', x: w.player.x, y: w.player.y, x2: k.ax, y2: k.ay });
+          w.emit({ e: 'patch', id: 'nimble', x: k.ax, y: k.ay });
+        },
       };
     },
   },

@@ -12,9 +12,9 @@ import { DEFAULT_MOOD, type Mood, type Renderer } from '../../gfx/renderer.ts';
 import { LINEN_FLOOR } from '../../art/floors.ts';
 import { PROP_ART } from '../../art/creatures/index.ts';
 import { Hand } from '../../view/hand.ts';
-import { BIG, HERS, LEFT, RIGHT, ROW_Y, type Look, SLATE, drawLetter, spell, wordWidth } from '../../view/sewnwords.ts';
+import { BIG, LEFT, RIGHT, ROW_Y, type Look, SLATE, drawLetter, spell, spellHers, wordWidth } from '../../view/sewnwords.ts';
 import { Foley } from '../../audio/foley.ts';
-import { AFTER, ANSWERS, FIRST_NIGHT, LAST_NIGHT, PUT_BACK, SLOTS, WORD_NIGHTS } from '../../content/story.ts';
+import { AFTER, ANSWERS, FIRST_NIGHT, LAST_NIGHT, PUT_BACK, SLOTS, WORD_NIGHTS, optionsFor } from '../../content/story.ts';
 import { HAND_POSES } from '../../content/bosses/nell.ts';
 import { letter } from '../../art/lettering.ts';
 import { FONT } from '../../view/numbers.ts';
@@ -71,7 +71,7 @@ const tag = (word: string) => (e: Emb): void => {
 
 /** The correspondence on the floor of the last fight, coming undone a row at a time, and the hand that is doing it. */
 export const dressLinen = (v: WorldView, w: World, words: readonly string[]): void => {
-  const rows = words.map((word, i) => ({ i, l: spell(word, LEFT, BIG), a: ANSWERS[i] ? spell(ANSWERS[i]!, RIGHT, HERS, 'right') : [] })), hand = new Hand();
+  const rows = words.map((word, i) => ({ i, l: spell(word, LEFT, BIG), a: ANSWERS[i] ? spellHers(ANSWERS[i]!) : [] })), hand = new Hand();
   v.faded = 0;
   v.ground = (b, _t, at) => {
     for (const r of rows) {
@@ -81,8 +81,8 @@ export const dressLinen = (v: WorldView, w: World, words: readonly string[]): vo
         drawLetter(b, r.l.length - 1 - j < gone ? 'holes' : 'sewn', g.ch, x, y);
       });
       for (const g of r.a) {
-        const [x, y] = at(g.x, ROW_Y[r.i]!);
-        drawLetter(b, 'hers', g.ch, x, y);
+        const [x, y] = at(g.x, ROW_Y[r.i]! + (g.y ?? 0));
+        drawLetter(b, 'hers', g.ch, x, y, { rot: g.rot ?? 0 });
       }
     }
   };
@@ -106,7 +106,7 @@ interface Row {
   word: string;
   hers: boolean;
   /** Look of each letter, and a pop as it changes. */
-  l: { ch: string; x: number; look: Look | null; pop: number }[];
+  l: { ch: string; x: number; y?: number; rot?: number; look: Look | null; pop: number }[];
   y: number;
 }
 
@@ -146,8 +146,8 @@ export abstract class LastStage extends Directed {
     this.foley = new Foley(app.audio, w, () => 0, () => 640);
     this.view.ground = (b, _t, at) => {
       for (const r of this.rows) for (const g of r.l) if (g.look) {
-        const [x, y] = at(g.x, r.y);
-        drawLetter(b, g.look, g.ch, x, y, { sx: 1 + g.pop * 0.25, glow: g.pop * 0.35 });
+        const [x, y] = at(g.x, r.y + (g.y ?? 0));
+        drawLetter(b, g.look, g.ch, x, y, { sx: 1 + g.pop * 0.25, glow: g.pop * 0.35, rot: g.rot ?? 0 });
       }
     };
     this.view.overlay = (b, t) => this.hand.draw(b, t);
@@ -168,7 +168,7 @@ export abstract class LastStage extends Directed {
   }
 
   protected put(word: string, i: number, look: Look | null, hers = false): Row {
-    const r: Row = { word, hers, y: ROW_Y[i]!, l: spell(word, hers ? RIGHT : LEFT, hers ? HERS : BIG, hers ? 'right' : 'left').map((g) => ({ ...g, look, pop: 0 })) };
+    const r: Row = { word, hers, y: ROW_Y[i]!, l: (hers ? spellHers(word) : spell(word, LEFT, BIG)).map((g) => ({ ...g, look, pop: 0 })) };
     this.rows.push(r);
     return r;
   }
@@ -197,6 +197,11 @@ export abstract class LastStage extends Directed {
     // Pulling here tightens things where they stand: letters do not fly.
     if (this.inp.pull) {
       this.inp.pull = false;
+      this.pulling = true;
+    }
+    // Not in mid-air: when she lands.
+    if (this.pulling && w.player.state !== 'lunge') {
+      this.pulling = false;
       this.tighten();
     }
     this.acc += dt;
@@ -218,6 +223,8 @@ export abstract class LastStage extends Directed {
   }
 
   // ------------------------------------------------------------------ moves
+
+  private pulling = false;
 
   /** She goes over there by herself, in no hurry. */
   protected *stroll(x: number, y: number, max = 6): Beat {
@@ -405,7 +412,7 @@ export class LastSquare extends LastStage {
   }
 
   private *choose(i: number): Generator<void, string, void> {
-    const opts = SLOTS[i]!.options, w = this.w;
+    const opts = optionsFor(i, this.o.words), w = this.w;
     TAG_NAMES = opts.map((q) => `tag/${q}`);
     opts.forEach((q) => this.app.r.atlas.define(`tag/${q}`, tag(q)));
     const ps = opts.map((q, j) => {
@@ -491,7 +498,7 @@ export class LastSquare extends LastStage {
       yield* this.tween(0.4, (k) => (this.card = 1 - k));
     }
     this.also(this.line(W.sew, 5));
-    const word = SLOTS[n]!.options.length > 1 ? yield* this.choose(n) : SLOTS[n]!.options[0]!;
+    const word = optionsFor(n, this.o.words).length > 1 ? yield* this.choose(n) : SLOTS[n]!.options[0]!;
     yield* this.sew(n, word, n === 0);
     yield* this.line(W.tight, 3.4);
     yield* this.sit();
@@ -583,6 +590,16 @@ export class LastSquare extends LastStage {
       g.pop = 1;
     }.bind(this);
     for (const g of r.l) {
+      // One stitch in the red: that comes last, by itself, once she has seen what it says.
+      if (g.ch === '.') continue;
+      if (g.ch === '~') {
+        // That was the end of the thread. She could have left it there.
+        yield* this.wait(0.9);
+        yield* this.leave(1.3);
+        yield* this.wait(3.2);
+        enter('needle', g.x, y + (g.y ?? 0));
+        yield* this.reach(g.x, y + (g.y ?? 0), 1.7);
+      }
       yield* stitch(g, firm ? 0.62 : n === 1 ? 1.5 : 1);
       if (g.ch === '’' && n === 3) for (let k = 0; k < 2; k++) {
         // Not there. Not there either.
@@ -604,6 +621,22 @@ export class LastSquare extends LastStage {
       yield* this.reach(RIGHT - 250, y + 14, 1.7);
       h.leaning = 0;
       yield* this.wait(0.8);
+      const z = r.l.find((g) => g.ch === '.');
+      if (z) {
+        yield* this.leave(1.2);
+        yield* this.wait(1.5);
+        h.cotton = 'red';
+        enter('needle', z.x, y + (z.y ?? 0));
+        yield* this.reach(z.x, y + (z.y ?? 0), 1.6);
+        h.leaning = 1;
+        yield* this.wait(0.35);
+        z.look = 'hers';
+        z.pop = 1;
+        this.app.audio.sfx('stitch', { gain: 0.6, rate: 0.7, pan: 0.6 });
+        this.view.cloth.pinch(z.x, y + (z.y ?? 0), 50, 110);
+        h.leaning = 0;
+        yield* this.wait(0.7);
+      }
     }
     yield* this.leave(firm ? 0.9 : 1.7);
   }
@@ -614,6 +647,7 @@ export class LastSquare extends LastStage {
     yield* this.wait(1);
     for (const l of AFTER.enter) yield* this.line(l, 3.6);
     yield* this.sit();
+    this.also(this.line(AFTER.sat, 4));
     this.app.audio.play('dawn', 4);
     this.light(LINEN_DAWN, 9);
     this.also(this.tween(9, (k) => (this.window = k)));

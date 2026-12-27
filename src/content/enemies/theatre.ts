@@ -8,7 +8,7 @@
 //   Prompter          two of them are talking, and the words go in a line
 //   Stagehand         whose rope is that?
 //   Critic            yes, but what shape is it?
-import type { Enemy, EnemyDef, Prop, PropDef, Shot } from '../../sim/ents.ts';
+import type { Enemy, EnemyDef, Prop, PropDef, Shot, Tear } from '../../sim/ents.ts';
 import type { Brain, Ent, Hazard } from '../../sim/types.ts';
 import type { Hooks } from '../../sim/hooks.ts';
 import type { World } from '../../sim/world.ts';
@@ -151,7 +151,8 @@ const setStage = (): Stage => {
       land: (w, c, f) => unwind(f.ent, w, c),
       knot: (w, c) => {
         if (c.anchor.ent) unwind(c.anchor.ent, w, c);
-        const on = [...c.flights.map((f) => f.ent), c.anchor.ent].filter((q): q is Enemy => !!q && q.etype === 'enemy' && !q.dead && (q as Enemy).n['pair'] === c.id);
+        // Even if they have just been sewn in, or gone through the floor. You cannot keep a good horse down.
+        const on = [...c.flights.map((f) => f.ent), c.anchor.ent].filter((q): q is Enemy => !!q && q.etype === 'enemy' && (q as Enemy).n['pair'] === c.id);
         for (const [f, b] of pairs(on)) exeunt(f, b, w, c);
       },
       damage: (_w, c) => {
@@ -161,7 +162,9 @@ const setStage = (): Stage => {
       },
       clear: (w) => {
         for (const p of w.props) if (p.def === sandbag && p.yank < 0) letGo(p, 0, false);
-        else if (p.def === steed || p.def === gaze) p.dead = true;
+        else if (p.def === gaze) p.dead = true;
+        // The horse finishes its exit, whatever else has finished.
+        for (const h of w.hazards.slice()) if (h.kind === 'th-stampede' && h.t < 2) w.hazard({ ...h, dead: false });
       },
     },
   };
@@ -244,6 +247,9 @@ function* windup(e: Enemy, w: World, sec: number): Generator<void, boolean, void
   }
   return !e.strung;
 }
+
+/** Tied to somebody who is still loose: nothing done to it from the side will hold. */
+export const guarded = (t: Tear): boolean => t.warden !== null && !t.warden.dead;
 
 const sfx = (w: World, id: string, x: number, y: number, power = 1): void => w.emit({ e: 'sfx', id, x, y, power });
 const free = (e: Enemy): boolean => !e.dead && !e.strung && !e.yank && !e.hidden && e.emerge <= 0;
@@ -542,7 +548,7 @@ export const dove: EnemyDef = {
       const vx = p.x * k - p.y * dir * 0.8 + Math.cos(t * 2.7 + ph) * 0.5, vy = p.y * k + p.x * dir * 0.8 + Math.sin(t * 3.4 + ph) * 0.5;
       go(e, w, vx, vy, e.def.speed * 0.62, 4);
       yield;
-      if (clock(e) < fed || !inView(w, e) || !w.mayStrike(e, 1.1)) continue;
+      if (clock(e) < fed || p.d > 330 || !inView(w, e) || !w.mayStrike(e, 1.1)) continue;
       fed = clock(e) + w.rng.range(2.4, 3.6);
       stop(e);
       e.setAnim('fold');
@@ -1093,7 +1099,7 @@ const exeunt = (f: Enemy, b: Enemy, w: World, c: Cinch): void => {
         ww.emit({ e: 'slam', x: e.x, y: e.y, power: 380 });
       }
       for (const t of ww.tears) {
-        if (!t.open || t.dead || t.mending || done.has(t.id) || segDist2(t.x, t.y, ox, oy, h.x, h.y) > 46 ** 2) continue;
+        if (!t.open || t.dead || t.mending || guarded(t) || done.has(t.id) || segDist2(t.x, t.y, ox, oy, h.x, h.y) > 46 ** 2) continue;
         done.add(t.id);
         ww.strain(t, Math.round(h.data * 0.5));
       }
@@ -1477,7 +1483,7 @@ const opinion = (h: Hazard, w: World, c: Cinch): void => {
  * unless there is a pattern in it. Show him one he has not seen and he is speechless.
  */
 export const critic: EnemyDef = {
-  id: 'critic', name: 'Critic', about: 'Plain work counts for half where he is looking. Draw something.', kind: 'steel', hp: 28, r: 18, mass: 2.4, speed: 62, weight: 12, contact: 0, cost: 5, loot: 3, thread: 'over',
+  id: 'critic', name: 'Critic', about: 'Plain work counts for half where he is looking. Draw something.', kind: 'fluff', hp: 28, r: 18, mass: 2.4, speed: 62, weight: 12, contact: 0, cost: 5, loot: 3, thread: 'over',
   *brain(e, w) {
     stageOf(w);
     while (true) {

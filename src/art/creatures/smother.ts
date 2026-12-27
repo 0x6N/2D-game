@@ -8,7 +8,7 @@ import type { Rig } from '../../view/rigs.ts';
 import type { DrawOpts } from '../../gfx/batch.ts';
 import type { Enemy } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
-import { type Smother, smotherIn } from '../../content/bosses/smother.ts';
+import { HAT, type Smother, smotherIn } from '../../content/bosses/smother.ts';
 import { FRAY } from '../fray.ts';
 
 const BONE = 0xd9d0c0 as Rgb, INK = 0x2b2438 as Rgb, DARK = 0x17111f as Rgb;
@@ -646,7 +646,11 @@ const mood = (e: Enemy, s: Smother | undefined, t: number): { p: Pose; eyes: Eye
     case 'offer': arms(2.5); p.sy = 1.05; p.y = -4; p.hat = 3; break;
     case 'throw': arms(1.05); p.sy = 0.94; p.lean = side * 0.1; break;
     case 'wind': { const d = e.n['dir'] ?? 1, w = clamp01(T * 2.6); p.lean = -d * 0.13 * w * (Math.sin(look) > 0 ? -1 : 1); if (Math.cos(look - d) > 0) arms(0.5, 0.5 + 1.8 * w); else arms(0.5 + 1.8 * w, 0.5); p.sy = 1.03; p.hat = 2; break; }
-    case 'swing': { const d = e.n['dir'] ?? 1; p.lean = d * 0.15 * (Math.sin(look) > 0 ? -1 : 1); arms(1.1); p.sy = 0.97; eyes = 'narrow'; break; }
+    case 'swing': {
+      // Goes round after it, eyes and all.
+      const n = (s?.rx.length ?? 1) - 1, tx = s ? s.rx[n]! - e.x : 1, ty = s ? s.ry[n]! - e.y : 0, d = Math.hypot(tx, ty) || 1;
+      p.lean = (tx / d) * 0.15; p.fx = (tx / d) * (heavy ? 7 : 5); p.fy = (ty / d) * (heavy ? 4 : 3); arms(1.1 - (tx / d) * 0.5, 1.1 + (tx / d) * 0.5); p.sy = 0.97 - (ty / d) * 0.02; eyes = 'narrow'; break;
+    }
     case 'spent': p.lean = side * 0.07; lead(1.15, 0.5); p.sy = 0.95; p.sx = 1.02; break;
     case 'tug': { const j = e.n['jerk'] ?? 0; p.lean = -side * (0.09 + j * 0.16); lead(1.25, -0.7); p.y = j * 5; eyes = 'wide'; shake = 0.25; break; }
     case 'open': { const w = clamp01(T * 3.4); arms(0.3 + 1.75 * w); p.sy = 1 + 0.06 * w; p.y = -4 * w; p.open = 0.14 + 0.5 * w; p.hat = 5 * w; eyes = 'shut'; break; }
@@ -654,7 +658,9 @@ const mood = (e: Enemy, s: Smother | undefined, t: number): { p: Pose; eyes: Eye
     case 'cuddle': arms(-0.95); p.kl = p.kr = 0.94; p.lean = wob(t, 7, 0.05); p.sy = 0.96; eyes = 'shut'; break;
     case 'hug': {
       const h = s?.hug ?? 0, pat = Math.max(0, 1 - Math.abs(h - 0.27) / 0.09, 1 - Math.abs(h - 0.49) / 0.09), sq = h > 0.7 ? 1 : 0;
-      arms(-0.95, -0.95 + pat * 0.55); p.kl = p.kr = 0.94; p.sy = 0.95 - sq * 0.1; p.sx = 1.03 + sq * 0.08; p.lean = wob(t, 5, 0.03); eyes = 'shut'; break;
+      // Round the doll, not across her: one sleeve each side, and the odd pat.
+      const a = small ? -0.95 : heavy ? -0.5 : -0.3;
+      arms(a - sq * 0.14, a + pat * 0.42 - sq * 0.14); p.kl = p.kr = 0.94; p.sy = 0.96 - sq * 0.09; p.sx = 1.03 + sq * 0.07; p.lean = wob(t, 5, 0.03); eyes = 'shut'; break;
     }
     case 'content': arms(-0.8); p.lean = wob(t, 4.6, 0.075); p.sy = 0.98; p.hat = 2; eyes = 'shut'; break;
     case 'reel': { const g = Math.sin(t * 10); arms(0.9 + g * 0.5, 0.9 - g * 0.5); p.kl = 0.85 - g * 0.12; p.kr = 0.85 + g * 0.12; p.lean = -side * 0.08; p.sy = 0.98 + Math.abs(g) * 0.03; break; }
@@ -700,6 +706,20 @@ const face = (g: Rig, q: View, x: number, y: number, rot: number, eyes: Eyes, ga
 
 const HALF = Math.PI / 2;
 
+/** Has she somebody in her arms? Then the arms are drawn in front of whoever it is, by `drawEmbrace`. */
+const hugging = (e: Enemy, s: Smother | undefined): boolean => !!s && s.hug >= 0 && s.ph < 2 && e.anim === 'hug';
+
+/** Both sleeves round the doll. She keeps her head out of it, and her feet off the floor. */
+const drawEmbrace = (g: Rig, e: Enemy, s: Smother, dy: number): void => {
+  const p = VIEWS.get(e)?.p;
+  if (!p) return;
+  const big = s.ph === 0, K = big ? 0.88 : 0.9, F = e.r * (big ? 0.56 : 0.62), sx = p.sx * K, sy = p.sy * K, c = Math.cos(p.lean), n = Math.sin(p.lean);
+  for (const sd of [-1, 1]) {
+    const u = sd * (big ? 72 : 35), v = big ? -101 : -77, a = sd < 0 ? p.l : p.r;
+    g.part(big ? 'smother/sleeve' : 'smother/wsleeve', (u * c - v * n) * sx, (u * n + v * c) * sy + p.y + F + dy, HALF - sd * a + p.lean, (sd < 0 ? p.kl : p.kr) * sx, sd * sy);
+  }
+};
+
 /** The heap. */
 const drawHeap = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void => {
   const m = mood(e, s, t), q = settle(e, m.p, t, 150, 15), p = q.p;
@@ -740,8 +760,10 @@ const drawHeap = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void => 
   const f = at(0, -140);
   face(g, q, f[0], f[1], lean, m.eyes, 13, 1.06);
   put('smother/muffler', 0, -116, 0, 1.04, 1.04);
-  if (p.l <= -0.25) arm(true);
-  if (p.r <= -0.25) arm(false);
+  if (!hugging(e, s)) {
+    if (p.l <= -0.25) arm(true);
+    if (p.r <= -0.25) arm(false);
+  }
   if (e.anim === 'offer') {
     const c = at(0, -214 - Math.min(1, e.animT * 7) * 14);
     drawCoat(g, e.n['coat'] ?? 0, c[0], c[1], lean + Math.sin(t * 17) * 0.06, 1.06, { l: 0.2, r: 0.2 });
@@ -843,7 +865,7 @@ const drawJumper = (g: Rig, e: Enemy, s: Smother | undefined, t: number): void =
   const cuffs: [number, number][] = [];
   const arm = (left: boolean): void => {
     const a = left ? p.l : p.r, sd = left ? -1 : 1, up = smoothstep(0.6, 1.5, a), k = left ? p.kl : p.kr, rot = HALF - sd * a, u = sd * (35 - up * 4), v = -77 + lift - up * 7;
-    put('smother/wsleeve', u, v, rot, k, sd);
+    if (!hugging(e, s)) put('smother/wsleeve', u, v, rot, k, sd);
     const o = c.at(u, v), L = 73 * k * c.sx;
     cuffs[left ? 0 : 1] = [o[0] + Math.cos(rot + lean) * L, o[1] + Math.sin(rot + lean) * L];
   };
@@ -1063,6 +1085,7 @@ const drawWrap = (g: Rig, t: number, w: World): void => {
   const s = smotherIn(w), p = w.player;
   if (!s || p.state === 'dead') return;
   g.flip = 1;
+  if (hugging(s.e, s)) return drawEmbrace(g, s.e, s, s.e.y - s.wrap!.y);
   // The prop stands eleven below her so as to be drawn just in front.
   const h = s.hold, base = -15, lun = p.state === 'lunge', a = Math.atan2(p.ldy, p.ldx);
   const spot = (up: number): [number, number, number] => (lun ? [Math.cos(a) * (up - 12), base - 6 + Math.sin(a) * (up - 12), a + HALF] : [0, base + 8 - up, 0]);
@@ -1088,8 +1111,9 @@ const drawWrap = (g: Rig, t: number, w: World): void => {
     for (const sd of [-1, 1]) g.part('smother/lsleeve', sd * (17 - sq * 2), base + 2, HALF + sd * lerp(-0.4, 1.02 + sq * 0.12, k) + j, 1.12, sd * 1.12);
   }
   if (s.hat > 0 && !h && s.hug < 0 && !lun && p.sinceLunge > 0.12) {
-    const k = clamp01(s.hat * 2.5), run = p.moving ? Math.abs(Math.cos(p.walk * 0.092)) * 3.2 : 0;
-    g.part('smother/bobble', Math.sin(t * 3) * 0.4, base - 12 - run + (1 - k) * -18, Math.sin(p.walk * 0.092) * 0.08 + (1 - k) * 0.6, 0.62, 0.62, { a: k });
+    // It comes down over her eyes. She pushes it up.
+    const k = clamp01(s.hat * 2.5), run = p.moving ? Math.abs(Math.cos(p.walk * 0.092)) * 3.2 : 0, u = clamp01((HAT - 1 - s.hat) / 0.3), up = u * (1 + Math.sin(u * Math.PI) * 0.35);
+    g.part('smother/bobble', Math.sin(t * 3) * 0.4, base - 12 - up * 13 - run + (1 - k) * -18, Math.sin(p.walk * 0.092) * 0.08 + (1 - k) * 0.6 + up * 0.07, 0.62 - up * 0.05, 0.62 - up * 0.08, { a: k });
   }
 };
 

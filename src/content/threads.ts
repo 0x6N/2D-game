@@ -32,7 +32,7 @@ const GOLD: Record<string, number> = { running: 1, cross: 1, zigzag: 2, snowflak
 // One law for all of them: nothing on the thread is spoiled before you pull it. Whatever a thread
 // does, it does along the line, at the pull.
 export const THREADS: ThreadDef[] = [
-  { id: 'cotton', name: 'Red Cotton', cost: 0, color: 0xd2332e, glow: 0, text: 'Workroom red. On the reel since anyone can remember.', how: 'Holds. Knocked out of your hand, it waits twice as long to be picked up.', hooks: () => ({ stats: (s) => void (s.dropTime *= 2) }) },
+  { id: 'cotton', name: 'Red Cotton', cost: 0, color: 0xd2332e, glow: 0, text: 'Workroom red, off the end of your own hair. It has not run out yet.', how: 'Holds. Knocked out of your hand, it waits twice as long to be picked up.', hooks: () => ({ stats: (s) => void (s.dropTime *= 2) }) },
   {
     id: 'fuse', name: 'Fuse Cord', cost: 50, color: 0xf08a3c, glow: 0.2, text: 'Off a firework that was never let off.', how: 'The longer the thread, the bigger the bang: +7% for every hundred paces of it. Tears and tough things along the line are scorched.',
     hooks: () => ({

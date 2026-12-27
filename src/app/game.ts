@@ -4,8 +4,8 @@ import { TitleScene } from './scenes/title.ts';
 import { BoxScene } from './scenes/box.ts';
 import { Night } from './night.ts';
 import { award, pause, settings, talk, choose, morningCard, type ChoiceOpt, type PauseTab } from './overlays.ts';
-import { defaultSettings, loadJson, saveJson, store } from './settings.ts';
-import { bank, hasNews, newMeta, nextConvo, score, type Meta } from '../run/meta.ts';
+import { loadJson, loadSettings, saveJson, store } from './settings.ts';
+import { spoke, bank, hasNews, newMeta, nextConvo, score, type Meta } from '../run/meta.ts';
 import type { RunState } from '../run/types.ts';
 import type { NpcId } from '../content/text/types.ts';
 import { BUTTON_LIST, CONVOS } from '../content/words.ts';
@@ -70,7 +70,7 @@ export class Game {
       onBegin: () => (fresh ? this.setOut(true) : this.box(false)),
       onContinue: () => this.resume(),
       onSettings: () => settings(this.app, () => {
-        this.app.settings = loadJson('settings', defaultSettings);
+        this.app.settings = loadSettings();
         this.app.apply();
         this.app.resize();
         this.meta = loadJson('meta', newMeta);
@@ -86,6 +86,7 @@ export class Game {
     if (!s) return this.box(false);
     try {
       const run = JSON.parse(s) as RunState;
+      if (run.v !== 1 || !Array.isArray(run.squares) || !run.stats || !Array.isArray(run.cloths)) throw new Error('not a night');
       this.begin(run);
     } catch {
       store.del('run');
@@ -113,6 +114,7 @@ export class Game {
       present: this.present(), names: NAMES, waking,
       news: (id) => hasNews(m, CONVOS, id),
       onTalk: (id) => void this.visit(id),
+      trade: (id) => this.trade(id),
       onQuilt: () => void this.bedtime(),
       onPause: () => this.pause(),
     }));
@@ -151,21 +153,34 @@ export class Game {
     return new Rng((this.meta.seed ^ hashString(`${label}:${this.meta.nights}:${Object.keys(this.meta.heard).length}`)) >>> 0);
   }
 
+  /** What each of them does, once you know them. */
+  private trade(id: NpcId): string {
+    const m = this.meta;
+    return id === 'pomfret' ? (m.nights >= 1 ? 'pins, on loan' : '') : id === 'agnes' ? (m.nights >= 2 ? 'trials' : '') : id === 'reel' ? 'needles and thread' : id === 'inch' ? 'records'
+      : id === 'tin' ? 'have a rummage' : id === 'unwin' ? (m.maxLoose > 0 && (m.done || m.heard['unwin.loose'] !== undefined) ? 'loose threads' : '') : id === 'wick' ? 'other nights' : '';
+  }
+
   private async visit(id: NpcId): Promise<void> {
     const m = this.meta, c = nextConvo(m, CONVOS, id, this.rng(id));
     if (c) {
       await talk(this.app, id, c.lines);
       m.heard[c.id] = m.nights;
-      if (!c.again) m.talked[id] = m.nights;
+      if (!c.again) {
+        spoke(m, c);
+        // A scene ends where it ends. Whatever they do for a living will still be there when you come back.
+        award(this.app, earn(m, null));
+        return this.save();
+      }
     } else if (id !== 'cat' && !CONVOS.length) await talk(this.app, id, ['...']);
     if (id === 'cat') await petCat(this.app, m);
     // Their trade, once you know them.
-    else if (id === 'pomfret' && m.nights >= 1) await pinShop(this.app, m);
-    else if (id === 'agnes' && m.nights >= 2) await trials(this.app, m, (p, then) => this.trial(p, then));
+    else if (!this.trade(id)) return this.save();
+    else if (id === 'pomfret') await pinShop(this.app, m);
+    else if (id === 'agnes') await trials(this.app, m, (p, then) => this.trial(p, then));
     else if (id === 'reel') await needles(this.app, m);
     else if (id === 'inch') await records(this.app, m);
     else if (id === 'tin') await tin(this.app, m);
-    else if (id === 'unwin' && m.maxLoose > 0) await looseThreads(this.app, m);
+    else if (id === 'unwin') await looseThreads(this.app, m);
     else if (id === 'wick') await this.nightShift();
     award(this.app, earn(m, null));
     this.save();
@@ -179,13 +194,22 @@ export class Game {
       { label: 'Sleepless', note: `It does not get light. When you finish a quilt there is another one underneath.${m.sleepless ? ` You have managed **${m.sleepless}** squares.` : ''}` },
       { label: 'Just an ordinary night, thank you' },
     ] });
+    if (i < 2 && this.halfDone) {
+      const k = await choose(this.app, { title: 'A night half done', text: 'There is a needle still in the other one, where you put it down. It cannot be two places at once.', options: [{ label: 'Go back to it' }, { label: 'Leave it', note: 'What is not finished by morning comes undone.' }, { label: 'Neither, for now' }] });
+      if (k === 0) return this.resume();
+      if (k === 2) return;
+    }
     if (i === 0) this.start(new Night(this.app, m, { seed: hashString(`post:${day}`), night: m.nights + 1, mode: 'daily', looseThreads: 2 }));
     else if (i === 1) this.start(new Night(this.app, m, { seed: Math.floor(this.rng('sleepless').next() * 2e9), night: m.nights + 1, mode: 'sleepless', needle: m.needle, thread: m.thread, pins: [...m.worn], hanging: null }));
   }
 
+  private get halfDone(): boolean {
+    return loadJson<{ v?: number }>('run', () => ({})).v === 1;
+  }
+
   private async bedtime(): Promise<void> {
     const m = this.meta, u = this.app.ui;
-    if (loadJson<{ v?: number }>('run', () => ({})).v === 1) {
+    if (this.halfDone) {
       const i = await choose(this.app, { title: 'A night half done', text: 'There is a needle still in it, where you put it down.', options: [{ label: 'Go back to it' }, { label: 'Leave it, and start another', note: 'What is not finished by morning comes undone anyway.' }, { label: 'Not yet' }] });
       if (i === 0) return this.resume();
       if (i === 2) return;
