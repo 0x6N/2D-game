@@ -5,7 +5,8 @@ import type { Speaker } from '../content/text/types.ts';
 import { mix, ramp, shade, type Rgb } from '../core/color.ts';
 import { TAU, lerp, pointInPolygon } from '../core/math.ts';
 import { HOUSEHOLD, place } from './box.ts';
-import { dollBody, dollKnot } from './doll.ts';
+import { dollArm, dollBody, dollHead, dollKnot, dollLeg } from './doll.ts';
+import { inDress } from './coats.ts';
 
 type Face = (e: Emb) => void;
 const CREAM: Rgb = 0xf3e6cf;
@@ -248,6 +249,17 @@ const cat = bust(0x4f7a80, 0xf0dfba, (_q, put) => {
   }
   put('cat/whisk', X(26), Y(38), k * 0.86, 0.02);
 }, PORTHOLE);
+
+/** All of her, in one of the things from the bag: for looking at before buying. */
+export const pocketIn = (id: string) => (q: Emb): void => inDress(id, () => {
+  let n = 0;
+  const at = (f: (p: Emb) => void, x: number, y: number, r = 0): void => { const p = new Emb(400 + n++); f(p); place(q, p, x, y, r, 1); };
+  for (const s of [-1, 1]) at(dollLeg, s * 4.6, 12);
+  for (const s of [-1, 1]) at(dollArm, s * 10, -5, s * -0.32);
+  at((p) => dollBody(p), 0, 4);
+  at(dollKnot, 0, -34);
+  at((p) => dollHead(p), 0, -19);
+});
 
 export const PORTRAITS: Partial<Record<Speaker, Face>> = { pocket, pomfret, agnes, reel, inch, tin, unwin, wick, cat };
 export const portrait = (s: Speaker): Face | null => PORTRAITS[s] ?? null;

@@ -36,6 +36,7 @@ import { Thread } from '../sim/thread.ts';
 import { lessonWorld } from '../content/lesson.ts';
 import { spritesOf } from '../art/creatures/index.ts';
 import { MOTIFS } from '../art/motifs/index.ts';
+import { dress } from '../art/coats.ts';
 import { said } from '../content/meant.ts';
 import { inBag } from '../run/ragbag.ts';
 import { segIntersect } from '../core/math.ts';
@@ -603,7 +604,7 @@ export class Night {
     this.prepare(w);
     this.app.audio.play(NELL.music);
     void this.app.audio.sting('sting_boss', 0.3, 1.8);
-    this.app.go(() => (this.app.warm([], spritesOf('nell', true)), new RoomScene(this.app, w, {
+    this.app.go(() => (dress(this.app.r.atlas, ''), this.app.warm([], spritesOf('nell', true)), new RoomScene(this.app, w, {
       ...this.common(w), palette: NELL.floor!, mood: { ...NELL.mood! }, seed: 404, card: NELL.saying, lines: NELL.lines, cut: true,
       dress: (v) => dressLinen(v, w, words),
       onClear: (r) => {

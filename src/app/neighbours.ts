@@ -25,6 +25,9 @@ import { emblem } from '../art/emblems.ts';
 import { Weave } from '../art/emb.ts';
 import * as S from '../art/shape.ts';
 import { CREATURE_ART } from '../art/creatures/index.ts';
+import { COATS, coatById, type Coat } from '../content/coats.ts';
+import { dress } from '../art/coats.ts';
+import { pocketIn } from '../art/portraits.ts';
 
 const purse = (m: Meta): string => `You have **${m.buttons}** buttons.`;
 
@@ -55,13 +58,39 @@ export const pinShop = async (app: App, m: Meta): Promise<void> => {
   }
 };
 
+/** Reel's bag of off-cuts. Looks and nothing else. */
+const wardrobe = async (app: App, m: Meta): Promise<void> => {
+  while (true) {
+    const list = COATS.filter((c) => (!c.gift || m.heard['reel.everybody'] !== undefined) && m.full >= (c.full ?? 0)), own = (c: Coat): boolean => !c.cost || m.coats.includes(c.id);
+    const i = await choose(app, {
+      title: 'Over the coat', cls: 'wide linen', text: `It changes nothing but how you feel about it. ${purse(m)}`,
+      options: [...list.map((c) => ({ label: `${c.name}${m.coat === c.id ? ' - *wearing*' : ''}`, note: `${own(c) ? '' : `**${c.cost}** buttons. `}${c.text}`, disabled: !own(c) && m.buttons < c.cost, icon: app.ui.icon(`coat.${c.id}`, pocketIn(c.id), 1.5, 'ic tall') })), { label: 'Done' }],
+    });
+    const c = list[i];
+    if (!c) return;
+    if (!own(c)) {
+      m.buttons -= c.cost;
+      m.coats.push(c.id);
+      app.audio.sfx('ui.buy');
+    }
+    m.coat = app.coat = c.id;
+    dress(app.r.atlas, c.id);
+  }
+};
+
 export const needles = async (app: App, m: Meta): Promise<void> => {
+  const coats = m.heard['reel.over'] !== undefined;
   while (true) {
     const t = await choose(app, {
       title: 'What are you taking?', text: `A needle decides the shape of the line. A thread decides what it does. ${purse(m)}`,
-      options: [{ label: `Needle: ${NEEDLES.find((n) => n.id === m.needle)!.name}`, note: 'Change' }, { label: `Thread: ${THREADS.find((n) => n.id === m.thread)!.name}`, note: 'Change' }, { label: 'That will do' }],
+      options: [{ label: `Needle: ${NEEDLES.find((n) => n.id === m.needle)!.name}`, note: 'Change' }, { label: `Thread: ${THREADS.find((n) => n.id === m.thread)!.name}`, note: 'Change' },
+        ...(coats ? [{ label: `Over the coat: ${m.coat ? coatById(m.coat)!.name : 'nothing'}`, note: 'Change' }] : []), { label: 'That will do' }],
     });
-    if (t === 2) return;
+    if (coats && t === 2) {
+      await wardrobe(app, m);
+      continue;
+    }
+    if (t > 1) return;
     const list = t === 0 ? NEEDLES.map((n) => ({ id: n.id, name: n.name, text: n.text, how: n.how, cost: n.cost })) : THREADS.map((n, i) => ({ id: n.id, name: n.name, text: n.text, how: n.how, cost: i === 0 ? 0 : 40 + i * 25 }));
     const own = t === 0 ? m.needles : m.threads;
     const i = await choose(app, {

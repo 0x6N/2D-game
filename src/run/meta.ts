@@ -29,6 +29,9 @@ export interface Meta {
   threads: string[];
   pins: string[];
   worn: string[];
+  /** Over the coat: what is owned, and what is on. */
+  coats: string[];
+  coat: string;
   needle: string;
   thread: string;
   /** The cloth packed last time. */
@@ -76,7 +79,7 @@ export interface QuiltRecord {
 
 export const newMeta = (): Meta => ({
   v: 1, nights: 0, full: 0, words: [], best: 0, done: false, buttons: 0, heard: {}, talked: {}, tin: [], memories: [], patterns: {}, book: {}, patches: [], rag: [], foes: {},
-  needles: ['sharp'], threads: ['cotton'], pins: [], worn: [], needle: 'sharp', thread: 'cotton', pack: null, looseThreads: 0, maxLoose: 0, trials: {}, medals: [], learned: [], met: [], petted: 0, last: null,
+  needles: ['sharp'], threads: ['cotton'], pins: [], worn: [], coats: [], coat: '', needle: 'sharp', thread: 'cotton', pack: null, looseThreads: 0, maxLoose: 0, trials: {}, medals: [], learned: [], met: [], petted: 0, last: null,
   bestPull: 0, bestHand: '', totals: { kills: 0, pulls: 0, beads: 0, hurt: 0, mended: 0, time: 0, sewn: 0, buttons: 0 }, gallery: [], hanging: null, daily: {}, sleepless: 0, seed: 1 + Math.floor(Math.random() * 2e9),
 });
 
@@ -100,7 +103,7 @@ export const holds = (m: Meta, c: Cond | undefined): boolean => {
     (c.by === undefined || (l !== null && list(c.by).includes(l.by))) && (c.pull === undefined || (l !== null && inR(l.pull, c.pull))) &&
     list(c.after).every((i) => m.heard[i] !== undefined) && list(c.before).every((i) => m.heard[i] === undefined) &&
     (c.needle === undefined || (l?.needle ?? m.needle) === c.needle) && (c.thread === undefined || (l?.thread ?? m.thread) === c.thread) &&
-    (c.hurt === undefined || (l !== null && inR(l.hurt, c.hurt))) && (c.done === undefined || c.done === m.done);
+    (c.hurt === undefined || (l !== null && inR(l.hurt, c.hurt))) && (c.done === undefined || c.done === m.done) && (c.coat === undefined || c.coat === m.coat);
 };
 
 /** The best thing this neighbour could say now. New conversations first; repeatable barks as a fallback. */

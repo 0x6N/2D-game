@@ -7,6 +7,7 @@ import { h, rich } from '../../ui/kit.ts';
 import { keyName, type Action } from '../input.ts';
 import { clamp01, lerp } from '../../core/math.ts';
 import { mix } from '../../core/color.ts';
+import { dress } from '../../art/coats.ts';
 
 export type Beat = Generator<void, void, void>;
 
@@ -48,6 +49,8 @@ export abstract class Directed implements Scene {
   constructor(protected readonly app: App, mood: Mood) {
     this.mood = { ...mood };
     app.r.mood = this.mood;
+    // Just the coat, for anything that matters. It is the one she was found in.
+    dress(app.r.atlas, '');
   }
 
   protected begin(b: Beat): void {

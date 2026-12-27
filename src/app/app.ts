@@ -1,4 +1,5 @@
 // Boot, the frame loop, and which scene is on.
+import { dress } from '../art/coats.ts';
 import { Renderer } from '../gfx/renderer.ts';
 import { Snapshots } from '../gfx/snapshot.ts';
 import { registerArt } from '../art/registry.ts';
@@ -119,6 +120,9 @@ export class App {
     this.r.atlas.warm((n) => names.has(n) || n.startsWith('doll/') || n.startsWith('fx/') || n.startsWith('deco/'));
   }
 
+  /** What Pocket has on over the coat (art/coats.ts). Story scenes take it off again. */
+  coat = '';
+
   /** Fade out, swap, fade in. */
   go(make: () => Scene, speed = 1): void {
     this.fadeTo = 1;
@@ -129,6 +133,7 @@ export class App {
       // Between scenes is the time to clear the sewing table.
       if (this.r.atlas.fill > 0.42) this.r.atlas.reset();
       this.input.flush();
+      dress(this.r.atlas, this.coat);
       this.scene = make();
       this.fadeTo = 0;
     };

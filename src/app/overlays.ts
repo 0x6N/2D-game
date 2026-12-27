@@ -52,7 +52,7 @@ export const talk = (app: App, owner: Speaker, lines: readonly Line[]): Promise<
     who.textContent = NAMES[speaker];
     box.classList.toggle('narr', speaker === 'narr');
     const p = speaker === 'narr' ? null : portrait(speaker);
-    face.replaceChildren(...(p ? [app.ui.icon(`face.${speaker}`, p, 2)] : []));
+    face.replaceChildren(...(p ? [app.ui.icon(`face.${speaker}${speaker === 'pocket' ? app.coat : ''}`, p, 2)] : []));
     face.style.display = p ? '' : 'none';
     face.classList.remove('pop');
     void face.offsetWidth;

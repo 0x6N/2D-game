@@ -60,6 +60,7 @@ export class Game {
   // ------------------------------------------------------------------ title
 
   title(): void {
+    this.app.coat = this.meta.coat;
     const m = this.meta, resume = loadJson<{ v?: number }>('run', () => ({}));
     const fresh = m.nights === 0 && !m.learned.includes('pull');
     this.app.audio.play('title');
@@ -103,6 +104,7 @@ export class Game {
 
   box(waking: boolean): void {
     const m = this.meta;
+    this.app.coat = m.coat;
     this.app.run = null;
     this.save();
     this.app.audio.play('box');

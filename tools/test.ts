@@ -1,4 +1,8 @@
 // Everything about the rules that can be checked without looking at it. node tools/run.mjs tools/test.ts [part of a name]
+import { COATS, COAT_TALK, coatById } from '../src/content/coats.ts';
+import { DRESS, inDress } from '../src/art/coats.ts';
+import { dollArm, dollBody, dollKnot, dollLeg } from '../src/art/doll.ts';
+import { Emb } from '../src/art/emb.ts';
 import { World, materialOf } from '../src/sim/world.ts';
 import { Arena } from '../src/sim/arena.ts';
 import { Bot, BOTS } from '../src/sim/bot.ts';
@@ -322,6 +326,18 @@ test('the ragbag', () => {
   check(inBag(m, PATCHES).size === PATCHES.size && new Set(m.rag).size === m.rag.length, 'some never turn up');
   check(newScraps(m, PATCHES, 2).length === 0, 'more than there are');
 });
+test('the wardrobe', () => {
+  check(COATS.every((c) => c.id === '' || DRESS[c.id] !== undefined), 'something in the bag has never been sewn');
+  check(Object.keys(DRESS).every((id) => coatById(id)), 'something was sewn that is not in the bag');
+  check(new Set(COATS.map((c) => c.name)).size === COATS.length, 'two things in the bag have the same name');
+  for (const c of COATS) for (const back of [false, true]) {
+    const e = new Emb(1);
+    inDress(c.id, () => { dollBody(e, back); dollArm(e); dollLeg(e); dollKnot(e); });
+    check(e.n > 0 && e.data.subarray(0, e.n * 12).every((v) => Number.isFinite(v)), `${c.name} has a hole in it that nobody put there`);
+  }
+  check(COAT_TALK.every((c) => c.when?.coat === undefined || coatById(c.when.coat) !== undefined), 'somebody admires a coat that does not exist');
+});
+
 test('badges', () => {
   const m = newMeta(), run = newRun({ seed: 3, night: 1 }, src);
   check(earn(m, null).length === 0 && earn(m, run).length === 0, 'a badge for nothing');

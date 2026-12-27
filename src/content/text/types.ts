@@ -30,6 +30,8 @@ export interface Cond {
   before?: string | readonly string[];
   needle?: string;
   thread?: string;
+  /** What she is wearing over the coat now (content/coats.ts). */
+  coat?: string;
   /** Hits taken last night. */
   hurt?: Range;
   /** Story finished. */

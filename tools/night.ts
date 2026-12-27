@@ -35,6 +35,7 @@ const zero = (): Tot => ({ n: 0, t: 0, hit: 0, died: 0, stuck: 0, pulls: 0, sum:
 for (const name of skills) {
   const sk = BOTS[name]!, rooms = [0, 1, 2, 3].map(zero), bosses = [0, 1, 2, 3].map(zero), ends: Record<string, number> = {}, killers: Record<string, number> = {}, ruled: Record<string, Tot> = {};
   let seams = 0, mended = 0, clock = 0, real = 0;
+  const home: number[] = [];
   const reach = [0, 0, 0, 0, 0];
 
   /** One fight to its end. Returns the thing that did the damage last. */
@@ -160,11 +161,13 @@ for (const name of skills) {
     seams += run.seams;
     mended += run.stats.mended;
     clock += run.clock;
+    home.push(Math.round(run.buttons));
   }
   const row = (n: string, r: Tot): string => `  ${n.padEnd(22)} ${String(r.n).padStart(3)}  time ${(r.t / Math.max(1, r.n)).toFixed(0).padStart(4)}s  hits ${(r.hit / Math.max(1, r.n)).toFixed(2)}  died ${String(r.died).padStart(2)}  stuck ${r.stuck}  pulls ${(r.pulls / Math.max(1, r.n)).toFixed(1).padStart(5)}  avg ${(r.sum / Math.max(1, r.pulls)).toFixed(0).padStart(6)}  best ${String(r.max).padStart(7)}${r.strain ? `  strain ${(r.strain / r.n).toFixed(0)}` : ''}`;
   console.log(`\n== ${name}: ${JSON.stringify(ends)} of ${N}; seams ${(seams / N).toFixed(1)}, squares ${(mended / N).toFixed(1)}, clock ${(clock / N).toFixed(0)}/${NIGHT}, fighting ${(real / N / 60).toFixed(1)} min a night; reached seam 1-4 and the top: ${reach.join(' ')}`);
   rooms.forEach((r, i) => r.n && console.log(row(BIOMES[BAND_ORDER[i]!].name, r)));
   bosses.forEach((r, i) => r.n && console.log(row(`"${[...BOSSES.values()].find((q) => q.band === i)?.saying}"`.slice(0, 22), r)));
   if (Object.keys(ruled).length) console.log('  rules: ' + Object.entries(ruled).map(([k, r]) => `${k} ${r.n}x ${(r.t / r.n).toFixed(0)}s${r.died ? ` died ${r.died}` : ''}${r.stuck ? ` STUCK ${r.stuck}` : ''}`).join(', '));
+  console.log(`  buttons brought home: ${home.join(' ')}`);
   if (Object.keys(killers).length) console.log('  ended by: ' + Object.entries(killers).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${n}`).join(', '));
 }

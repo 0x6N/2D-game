@@ -7,5 +7,6 @@ import { MEMORIES } from './text/memories.ts';
 import { BUTTONS } from './text/buttons.ts';
 import { KEEPSAKES } from './text/keepsakes.ts';
 import { MEANT_TALK } from './meant.ts';
+import { COAT_TALK } from './coats.ts';
 
-addWords({ convos: [...HUB_A, ...HUB_B, ...HUB_C, ...MEANT_TALK], memories: MEMORIES, buttons: BUTTONS, keepsakes: KEEPSAKES });
+addWords({ convos: [...HUB_A, ...HUB_B, ...HUB_C, ...MEANT_TALK, ...COAT_TALK], memories: MEMORIES, buttons: BUTTONS, keepsakes: KEEPSAKES });
