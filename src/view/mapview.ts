@@ -85,7 +85,7 @@ export class MapView {
     this.h = SQ / 2 + 120 - this.y0;
     this.x0 = -this.w / 2;
     this.cloth = new Cloth(r.gl, this.x0 - 30, this.y0 - 30, this.w + 60, this.h + 60, 24);
-    this.ribbons = new Ribbons(r.gl);
+    this.ribbons = Ribbons.of(r.gl);
     this.mask = createTexture(r.gl, { w: 1, h: 1, filter: 'linear' });
     for (const q of run.squares) this.alive[idx(q.c, q.r)] = q.state === 'mended' ? 1 : 0;
     this.rebake();

@@ -28,7 +28,13 @@ export class Portraits {
   private readonly rig = new Rig();
   private readonly cache = new Map<string, HTMLCanvasElement>();
 
-  constructor(private readonly r: Renderer) {
+  private static one: Portraits | null = null;
+  /** The one studio. */
+  static of(r: Renderer): Portraits {
+    return (Portraits.one ??= new Portraits(r));
+  }
+
+  private constructor(private readonly r: Renderer) {
     this.prog = new Program(r.gl, FULLSCREEN_VS, FS, 'portrait');
     this.vao = r.gl.createVertexArray()!;
   }

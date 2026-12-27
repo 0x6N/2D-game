@@ -26,7 +26,6 @@ import { Weave } from '../art/emb.ts';
 import * as S from '../art/shape.ts';
 import { CREATURE_ART } from '../art/creatures/index.ts';
 
-let portraits: Portraits | null = null;
 const purse = (m: Meta): string => `You have **${m.buttons}** buttons.`;
 
 export const pinShop = async (app: App, m: Meta): Promise<void> => {
@@ -145,7 +144,7 @@ export const records = (app: App, m: Meta): Promise<void> => page(app, 'Inch kee
       const q = todo.shift();
       if (!q) return;
       if (q[0].isConnected) {
-        const c = (portraits ??= new Portraits(app.r)).take(q[1]);
+        const c = Portraits.of(app.r).take(q[1]);
         if (c) {
           const mine = h('canvas', { class: 'ic', width: c.width, height: c.height });
           mine.getContext('2d')!.drawImage(c, 0, 0);

@@ -26,7 +26,7 @@ export abstract class Tableau extends Directed {
     recipe(e);
     this.floor = app.r.bakeFloor(e, x, y, w, h, ppu);
     this.cloth = new Cloth(app.r.gl, x - 30, y - 30, w + 60, h + 60);
-    this.rb = new Ribbons(app.r.gl);
+    this.rb = Ribbons.of(app.r.gl);
     app.input.flush();
   }
 

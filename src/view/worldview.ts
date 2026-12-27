@@ -110,7 +110,7 @@ export class WorldView {
   constructor(readonly r: Renderer, readonly w: World, readonly pal: FloorPalette, seed = 1) {
     const a = w.arena, m = 40;
     this.cloth = new Cloth(r.gl, a.x0 - m, a.y0 - m, a.w + m * 2, a.h + m * 2);
-    this.ribbons = new Ribbons(r.gl);
+    this.ribbons = Ribbons.of(r.gl);
     this.floor = r.bakeFloor(quiltFloor(a, pal, seed), a.x0 - 16, a.y0 - 16, a.w + 32, a.h + 32, 1.9);
     this.pale = pal.pale === true;
     this.cam.x = w.player.x;

@@ -116,7 +116,16 @@ export class Ribbons {
   private readonly empty: WebGLVertexArrayObject;
   private readonly buf: WebGLBuffer;
 
-  constructor(private readonly gl: GL) {
+  private static readonly made = new WeakMap<GL, Ribbons>();
+  /** One set of programs and buffers for every scene there will ever be. Only one draws at a time. */
+  static of(gl: GL): Ribbons {
+    let r = Ribbons.made.get(gl);
+    if (!r) Ribbons.made.set(gl, (r = new Ribbons(gl)));
+    r.n = 0;
+    return r;
+  }
+
+  private constructor(private readonly gl: GL) {
     this.prog = new Program(gl, RIB_VS, RIB_FS, 'ribbon');
     this.tear = new Program(gl, TEAR_VS, TEAR_FS, 'tear');
     this.chalk = new Program(gl, CHALK_VS, CHALK_FS, 'chalk');

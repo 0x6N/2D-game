@@ -66,7 +66,6 @@ export class CreditsScene extends Tableau {
   private y = 0;
   private done = false;
   private readonly sitters: [HTMLElement, string][] = [];
-  private studio: Portraits | null = null;
 
   constructor(app: App, private readonly meta: Meta, private readonly o: { onDone: () => void; first: boolean }) {
     // No cloth at all: only the dark, going by.
@@ -142,7 +141,7 @@ export class CreditsScene extends Tableau {
     // Everybody sits for their portrait, one a frame, before they are wanted.
     const q = this.sitters.shift();
     if (q) {
-      const c = (this.studio ??= new Portraits(this.app.r)).take(q[1]);
+      const c = Portraits.of(this.app.r).take(q[1]);
       if (c) {
         const mine = h('canvas', { width: c.width, height: c.height });
         mine.getContext('2d')!.drawImage(c, 0, 0);
