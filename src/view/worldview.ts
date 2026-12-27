@@ -902,6 +902,7 @@ export class WorldView {
     this.fx.drawBits(b, false);
     for (const l of list) l.f();
     b.flush(cv);
+    this.drawLengths(rb);
     this.drawStitchMarks(rb);
     this.drawWhips(rb);
     this.drawStrands(rb, dt);
@@ -1334,6 +1335,15 @@ export class WorldView {
       x0 = x1;
       y0 = y1;
     });
+  }
+
+  /** Thread that is in somebody else's hands: whole lengths of it, point by point. (For the story.) */
+  lengths: readonly (readonly number[])[] = [];
+  private drawLengths(rb: Ribbons): void {
+    for (const p of this.lengths) {
+      rb.strandShadow(p, p.length / 2, 4.2, 3, 5, 0.42);
+      rb.strand(p, p.length / 2, 4.2, this.threadColor, 1, 0.12);
+    }
   }
 
   /** Bright stitches over each strung body so what is caught is never in doubt. */

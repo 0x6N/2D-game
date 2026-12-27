@@ -24,6 +24,8 @@ export const mixMood = (a: Mood, b: Mood, k: number): Mood => ({
 });
 
 export abstract class Directed implements Scene {
+  /** Whatever this is, it is being told. Badges and the like can wait until it has been. */
+  readonly tense = true;
   /** Seconds since the scene began, and the length of this frame. */
   t = 0;
   dt = 0;

@@ -539,26 +539,72 @@ export class LastSquare extends LastStage {
       h.leaning = 0;
     };
     if (n === 0) {
-      // She unpicks it, as she has unpicked everything. But slowly, and she winds the thread.
+      // She unpicks it, as she has unpicked everything. But slowly, and in one length, from the last letter to the first: nothing is cut. And she winds it up as she goes.
       enter('ripper', end + 40, y);
       yield* this.reach(end + 40, y, 2.6);
       yield* this.wait(1.9);
-      const r = this.rows.find((q) => !q.hers && q.y === y)!;
+      const r = this.rows.find((q) => !q.hers && q.y === y)!, last = r.l[r.l.length - 1]!, out: { x: number; y: number; turns: number; hx: number; hy: number; slack: number } = { x: last.x, y, turns: 0, hx: Math.min(end + 84, 520), hy: y + 70, slack: 1 };
+      // The end that is still in the cloth, the slack of it, and what has been wound up so far.
+      const lay = (): void => {
+        const p: number[] = [], my = Math.max(out.y, out.hy) + 34 * out.slack, d = Math.hypot(out.hx - out.x, out.hy - out.y);
+        if (d > 4) for (let i = 0; i <= 14; i++) {
+          const k = i / 14, u = 1 - k;
+          p.push(u * u * out.x + 2 * u * k * (out.x + out.hx) * 0.5 + k * k * out.hx, u * u * out.y + 2 * u * k * my + k * k * out.hy);
+        }
+        for (let i = 0; i <= out.turns * 12; i++) {
+          // No two turns of it alike: wider and narrower, a little to one side and the other, and leaning.
+          const a = (i / 12) * Math.PI * 2, q = i / 12, rx = 27 + 8 * Math.sin(q * 2.4 + 1), ry = 12 + 4.5 * Math.cos(q * 3.1), px = Math.sin(a) * rx + 5 * Math.sin(q * 1.7), py = -Math.cos(a) * ry + 3.5 * Math.cos(q * 2.7), l = 0.16 * Math.sin(q * 1.3) - 0.12, w = Math.min(1, i / 9);
+          p.push(out.hx + (px * Math.cos(l) - py * Math.sin(l)) * w, out.hy + 14 * w + (px * Math.sin(l) + py * Math.cos(l)) * w);
+        }
+        this.view.lengths = p.length >= 4 ? [p] : [];
+      };
       for (let j = r.l.length - 1; j >= 0; j--) {
-        const g = r.l[j]!;
+        const g = r.l[j]!, x0 = out.x, t0 = out.turns;
         yield* this.reach(g.x + 16, y + 14, 0.42);
         h.leaning = 1;
         yield* this.wait(0.22);
-        this.app.audio.sfx('snip', { gain: 0.5, rate: 0.8, pan: clamp(g.x / 640, -0.7, 0.7) });
+        this.app.audio.sfx('slip', { gain: 0.8, rate: 0.72 + 0.03 * j, pan: clamp(g.x / 640, -0.7, 0.7) });
         g.look = 'holes';
-        this.view.looseStrand(g.x - 26, y - 20, g.x + 26, y + 24, 0.5, this.o.thread.color);
         this.view.cloth.poke(g.x, y, 80, -120);
-        yield* this.wait(0.2);
         h.leaning = 0;
-        yield* this.wait(j === 0 ? 1.4 : 0.12);
+        yield* this.tween(0.34, (k) => {
+          out.x = lerp(x0, g.x, k);
+          out.turns = t0 + 1.4 * k;
+          lay();
+        });
+        yield* this.wait(j === 0 ? 1.5 : 0.1);
       }
-      yield* this.leave(1.6);
-      yield* this.wait(1.3);
+      // The last of it comes out of the cloth.
+      const x0 = out.x, t0 = out.turns;
+      this.app.audio.sfx('slip', { gain: 1, rate: 0.62, pan: clamp(x0 / 640, -0.7, 0.7) });
+      yield* this.tween(1.1, (k) => {
+        const u = k * k;
+        out.x = lerp(x0, out.hx, u);
+        out.y = lerp(y, out.hy, u);
+        out.slack = 1 - u;
+        out.turns = t0 + 2 * u;
+        lay();
+      });
+      yield* this.leave(1.5);
+      yield* this.wait(0.9);
+      // And that she takes with her.
+      enter('pinch', out.hx, out.hy);
+      yield* this.reach(out.hx + 6, out.hy - 26, 1.9);
+      h.leaning = 1;
+      yield* this.wait(0.7);
+      this.app.audio.sfx('slip', { gain: 0.4, rate: 0.9 });
+      h.leaning = 0;
+      this.also((function* (s: LastSquare): Beat {
+        while (h.on) {
+          out.x = out.hx = h.x - 6;
+          out.y = out.hy = h.y + 26;
+          lay();
+          yield;
+        }
+        s.view.lengths = [];
+      })(this));
+      yield* this.leave(1.7);
+      yield* this.wait(1.1);
       this.placeCard();
       enter('pinch', this.cardAt.x, this.cardAt.y);
       this.also(this.tween(2, () => (this.card = 0)));

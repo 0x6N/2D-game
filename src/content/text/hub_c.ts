@@ -972,7 +972,7 @@ const TIN: Convo[] = [
     ],
   },
   {
-    id: 'tin.messages', who: 'tin', when: { done: false, after: ['tin.first', 'unwin.confession'], before: 'unwin.fourwords' }, weight: 6.9,
+    id: 'tin.messages', who: 'tin', when: { done: false, after: ['tin.first', 'unwin.confession'], before: ['unwin.queue', 'unwin.fourwords'] }, weight: 6.9,
     lines: [
       "Mr. Unwin says good evening.",
       pocket("He's standing next to you."),
