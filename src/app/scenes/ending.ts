@@ -460,7 +460,7 @@ export class PhoneScene extends Tableau {
     yield* other(cx - 14, cy - 112, 0.8);
     lf.leaning = 1;
     yield* this.wait(0.35);
-    a.sfx('ui.ok', { gain: 0.7, rate: 0.62 });
+    a.sfx('cradle', { gain: 0.9 });
     this.held = true;
     const gx = lf.x, gy = lf.y, carry = (x: number, y: number, rot: number, s: number): Beat => {
       const r = this.rx, x0 = r.x, y0 = r.y, r0 = r.rot;
@@ -495,13 +495,14 @@ export class PhoneScene extends Tableau {
       yield* this.until(() => this.wheel <= 0.001);
       hd.leaning = 1;
       yield* this.wait(0.1);
-      a.sfx('reel', { gain: 0.55, rate: 0.62 + d * 0.02 });
+      a.sfx('dial.wind', { rate: 0.31 / ((0.22 + d * 0.045) * brisk), jitter: 0 });
       yield* this.tween((0.22 + d * 0.045) * brisk, (k) => {
         [hd.x, hd.y] = at(k);
         this.wheel = (stop - a0) * k;
       });
       hd.leaning = 0;
-      a.sfx('reel', { gain: 0.35, rate: 0.95 });
+      // It clicks as many times as the figure. You could write her number down.
+      a.sfx(`dial.${d % 10}`, { jitter: 0 });
       const wound = stop - a0;
       this.also(this.tween(0.16 + wound * 0.15, (k) => (this.wheel = wound * (1 - k)), (k) => k));
       yield* reach(cx + 82, cy - 40, (0.3 + d * 0.02) * brisk);
@@ -518,7 +519,7 @@ export class PhoneScene extends Tableau {
       a.sfx('phone', { gain: 0.75, jitter: 0 });
       yield* this.wait(i === 2 ? 1.5 : 2.7);
     }
-    a.sfx('ui.ok', { gain: 0.8, rate: 0.7 });
+    a.sfx('cradle', { gain: 0.8, rate: 1.06 });
     yield* this.wait(1.1);
     yield* this.spoken('Hello?', 3.2);
     yield* this.wait(2.3);

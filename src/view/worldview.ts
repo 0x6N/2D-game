@@ -72,6 +72,8 @@ export class WorldView {
   asleep = false;
   /** Sat down, watching. */
   sitting = false;
+  /** Pale floor: danger is marked in blue chalk, because white would not show. */
+  pale = false;
   /** Leaning on somebody: which way, and how far over. */
   leaning: { aim: number; by: number } | null = null;
   /** Extra sprites drawn above everything in the world. */
@@ -106,6 +108,7 @@ export class WorldView {
     this.cloth = new Cloth(r.gl, a.x0 - m, a.y0 - m, a.w + m * 2, a.h + m * 2);
     this.ribbons = new Ribbons(r.gl);
     this.floor = r.bakeFloor(quiltFloor(a, pal, seed), a.x0 - 16, a.y0 - 16, a.w + 32, a.h + 32, 1.9);
+    this.pale = pal.pale === true;
     this.cam.x = w.player.x;
     this.cam.y = w.player.y;
   }
@@ -624,11 +627,12 @@ export class WorldView {
     for (const t of w.tears) rb.drawTear(cv, t.x, t.y, t.ang, t.len, t.gape, t.id * 7.3, this.t, 0xe8dcc0, 0x140d22, 0x5a4a8a);
     this.drawEyelets(b);
     b.flush(cv);
+    const mark = this.pale ? 0x2f5cc0 : 0xe4f4ff;
     for (const ch of w.chalks) {
       const k = clamp01(ch.t / ch.dur);
-      if (ch.kind === 'line') rb.drawChalk(cv, 0, [ch.x, ch.y, ch.x2, ch.y2], [ch.w, 0], k, this.t, 0xe4f4ff);
-      else if (ch.kind === 'circle') rb.drawChalk(cv, 1, [ch.x, ch.y, ch.r, 0], [0, 0], k, this.t, 0xe4f4ff);
-      else rb.drawChalk(cv, 2, [ch.x, ch.y, ch.r, 0], [ch.ang, ch.half], k, this.t, 0xe4f4ff);
+      if (ch.kind === 'line') rb.drawChalk(cv, 0, [ch.x, ch.y, ch.x2, ch.y2], [ch.w, 0], k, this.t, mark, this.pale);
+      else if (ch.kind === 'circle') rb.drawChalk(cv, 1, [ch.x, ch.y, ch.r, 0], [0, 0], k, this.t, mark, this.pale);
+      else rb.drawChalk(cv, 2, [ch.x, ch.y, ch.r, 0], [ch.ang, ch.half], k, this.t, mark, this.pale);
     }
 
     for (const hz of w.hazards) {
@@ -657,6 +661,8 @@ export class WorldView {
       b.shadow('blob', X(e) + (e.def.flying ? 9 : 3), Y(e) + e.r * 0.62 + (e.def.flying ? 9 : 0), { sx: s * f, sy: s * f }, e.def.flying ? 0.26 : 0.4, 1.6);
     }
     for (const s of w.shots) b.shadow('blob', X(s) + 4, Y(s) + 9, { sx: s.r / 17, sy: s.r / 15 }, 0.3, 1.4);
+    // On pale cloth a cold light shows nothing: ring each one in its own shade.
+    if (this.pale) for (const s of w.shots) if (!s.strung) b.shadow('blob', X(s), Y(s) - 6, { sx: s.r / 7.5, sy: s.r / 7.5, }, 0.62, 1.1);
     for (const k of w.pickups) b.shadow('blob', X(k) + 2, Y(k) + 6, { sx: 0.45 }, 0.3, 1.2);
     b.shadow('blob', px + 3, py + 21, { sx: 1.05 + this.lunge * 0.5, sy: 1.0 }, 0.42, 1.6);
     b.flush(cv);
@@ -1158,7 +1164,7 @@ export class WorldView {
     r.light(px, py + 10, 130, 430, 0xffd9a0, 0.62);
     
     for (const t of w.tears) if (t.gape > 0.05) r.light(t.x, t.y, 34, t.len * 1.25, 0x8a7cff, 0.95 * t.gape);
-    for (const s of w.shots) if (!s.strung) r.light(s.x, s.y, 26, 96, COLD, 1.05);
+    for (const s of w.shots) if (!s.strung) r.light(s.x, s.y, 26, 96, COLD, this.pale ? 0.12 : 1.05);
     const n = w.thread.tally?.beads ?? 0;
     if (n > 2) for (const q of w.thread.beads) r.light(q.ent.x, q.ent.y, 30, 110, 0xff6a3c, 0.25 + n * 0.04);
     for (const y of this.yanks) r.light(y.c.ax, y.c.ay, 70, 260, 0xffc890, 0.7);
@@ -1166,12 +1172,12 @@ export class WorldView {
       const l = PROP_ART.get(q.def.id)?.light;
       if (l && !q.dead) r.light(q.x, q.y - 14, 60, l[0], l[1], l[2]);
     }
-    for (const c of w.chalks) if (c.kind !== 'line') r.light(c.x, c.y, 40, c.r * 1.7, COLD, 0.5 * (c.t / c.dur));
+    if (!this.pale) for (const c of w.chalks) if (c.kind !== 'line') r.light(c.x, c.y, 40, c.r * 1.7, COLD, 0.5 * (c.t / c.dur));
   }
 
   private worldGlow(px: number, py: number): void {
     const r = this.r, w = this.w;
-    for (const s of w.shots) if (!s.strung) r.glow(Glow.Disc, s.x, s.y - 6, s.r * 3.1, s.r * 3.1, 0, COLD, 0.34);
+    for (const s of w.shots) if (!s.strung) r.glow(Glow.Disc, s.x, s.y - 6, s.r * 3.1, s.r * 3.1, 0, COLD, this.pale ? 0.06 : 0.34);
     for (const e of w.enemies) if (e.stun > 0 && !e.yank && !e.dead) for (let i = 0; i < 3; i++) {
       const a = this.t * 5 + (i * TAU) / 3;
       r.glow(Glow.Glint, e.x + Math.cos(a) * e.r * 0.9, e.y - e.r - 12 + Math.sin(a) * 5, 6, 6, 0.4, 0xffe2a0, 0.9, 0, 1, 2);

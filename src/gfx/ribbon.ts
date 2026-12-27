@@ -80,7 +80,7 @@ precision highp float;
 uniform vec4 u_cam; uniform vec4 u_box; out vec2 v_w;
 void main(){ vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)); v_w=mix(u_box.xy,u_box.zw,q); gl_Position=vec4(v_w*u_cam.xy+u_cam.zw,0.,1.); }`;
 const CHALK_FS = `
-precision highp float; in vec2 v_w; uniform vec4 u_a,u_b; uniform float u_kind,u_k,u_time; uniform vec3 u_col;
+precision highp float; in vec2 v_w; uniform vec4 u_a,u_b; uniform float u_kind,u_k,u_time,u_ink; uniform vec3 u_col;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
@@ -99,7 +99,9 @@ void main(){
   a*=smoothstep(0.,.12,u_k)*(1.+.8*smoothstep(.82,1.,u_k));
   a=clamp(a,0.,1.);
   if(a<.004) discard;
-  o0=vec4(u_col*a*.6,a*.6); o1=vec4(vec2(.5)*a*.3,0.,a*.3); o2=vec4(u_col*a*.75,a*.6);
+  // White chalk glows a little on dark cloth; blue chalk on pale cloth covers instead.
+  a=mix(a,clamp(a*1.55,0.,1.),u_ink); float cov=mix(.6,.95,u_ink), lit=mix(.75,.1,u_ink);
+  o0=vec4(u_col*a*cov,a*cov); o1=vec4(vec2(.5)*a*.3,0.,a*.3); o2=vec4(u_col*a*lit,a*cov);
 }`;
 
 const FL = 12;
@@ -207,14 +209,14 @@ export class Ribbons {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  drawChalk(cam: readonly [number, number, number, number], kind: 0 | 1 | 2, a: [number, number, number, number], b: [number, number], k: number, time: number, color: Rgb): void {
+  drawChalk(cam: readonly [number, number, number, number], kind: 0 | 1 | 2, a: [number, number, number, number], b: [number, number], k: number, time: number, color: Rgb, ink = false): void {
     const gl = this.gl, p = this.chalk.use();
     let box: [number, number, number, number];
     if (kind === 0) {
       const m = b[0] + 8;
       box = [Math.min(a[0], a[2]) - m, Math.min(a[1], a[3]) - m, Math.max(a[0], a[2]) + m, Math.max(a[1], a[3]) + m];
     } else box = [a[0] - a[2] - 6, a[1] - a[2] - 6, a[0] + a[2] + 6, a[1] + a[2] + 6];
-    p.f('u_cam', ...cam).f('u_box', ...box).f('u_a', ...a).f('u_b', b[0], b[1], 0, 0).f('u_kind', kind).f('u_k', k).f('u_time', time);
+    p.f('u_cam', ...cam).f('u_box', ...box).f('u_a', ...a).f('u_b', b[0], b[1], 0, 0).f('u_kind', kind).f('u_k', k).f('u_time', time).f('u_ink', ink ? 1 : 0);
     p.f('u_col', r8(color) / 255, g8(color) / 255, b8(color) / 255);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

@@ -81,4 +81,4 @@ player's are warm and full. Sounds that repeat a lot (lunge, pierce, land) must 
 | pluck.c3 pluck.c4 pluck.c5 pluck.c6 | 1 | 1.2 | -10 | pitched notes for the pierce melody: pizzicato string doubled softly by music box, tuned C3/C4/C5/C6 (render through lib.py instruments and trim to the attack) |
 | swell | 1 | 1.6 | -14 | string-section C major swell used under big pulls, very soft attack |
 
-**Delivery:** `tools/music/sfx.py` generates everything into one 32 kHz mono 16-bit WAV, `assets/audio/sfx.wav`, with 40 ms of silence between sounds, and an index `assets/audio/sfx.json`: `{ "lunge": [[startSec, durSec], ...], ... }`. Start times must hit the attack within 2 ms. Deterministic seeds. Under 3.5 MB.
+**Delivery:** `tools/music/sfx.py` generates everything into one 32 kHz mono 16-bit WAV, `assets/audio/sfx.wav`, with 40 ms of silence between sounds, and an index `assets/audio/sfx.json`: `{ "lunge": [[startSec, durSec], ...], ... }`. Start times must hit the attack within 2 ms. Deterministic seeds. Under 8 MB.

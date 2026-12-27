@@ -256,6 +256,20 @@ export class Audio {
     return c[1].length ? c[1] : [2, 5, 9];
   }
 
+  /** Playback rate that brings something recorded in C major into the chord that is sounding (over a minor chord, its relative major). */
+  inKey(): number {
+    const pcs = this.chord(), has = (p: number): boolean => pcs.includes(((p % 12) + 12) % 12);
+    let root = pcs[0] ?? 0;
+    for (const r of pcs) if (has(r + 4) && has(r + 7)) return Audio.shift(r);
+    for (const r of pcs) if (has(r + 3) && has(r + 7)) return Audio.shift(r + 3);
+    for (const r of pcs) if (has(r + 4)) root = r;
+    return Audio.shift(root);
+  }
+  private static shift(pc: number): number {
+    const s = ((pc % 12) + 12) % 12;
+    return Math.pow(2, (s > 6 ? s - 12 : s) / 12);
+  }
+
   /** The n-th note up the current chord from about G4. */
   note(n: number, vel = 1, pan = 0): void {
     const pcs = this.chord().slice().sort((a, b) => a - b), notes: number[] = [];

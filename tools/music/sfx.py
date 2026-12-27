@@ -5,14 +5,12 @@ clicks whose rate follows its speed. Steel, brass, wood and buttons are struck m
 depends on how long the two things touch. Stuffed cloth is a low mode that sags as it gives, with the air pushed out of
 it on top. Ropes and seams creak by sticking and slipping. Then everything stands in the same small furnished room.
 
-    python3 sfx.py                 writes assets/audio/sfx.wav and sfx.json, checks them against the cue sheet
-    python3 sfx.py --pcm16         same timeline and index, samples as plain 16-bit instead of 8-bit mu-law (twice the size)
-    python3 sfx.py --only caw,die  just print those (nothing is written)
+    python3 sfx.py                 writes assets/audio/sfx.wav and sfx.json, then reads them back and checks every sound
+    python3 sfx.py --check         only the check
 """
 import os, sys
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import json, re, struct
-from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from scipy.signal import butter, fftconvolve, lfilter, resample_poly, sosfilt
 
@@ -83,7 +81,7 @@ def bp(x, lo, hi, o=2):
     return sosfilt(_f('band', (lo, hi), o), x)
 
 
-def bell(x, f, gain, q=0.9):
+def eq(x, f, gain, q=0.9):
     """Peaking EQ."""
     a, w = 10 ** (gain / 40), 2 * np.pi * f / SR
     s, c = np.sin(w) / (2 * q), np.cos(w)
@@ -186,8 +184,6 @@ def body(f, ratios, t60s, gains):
 
 
 ROD = (1, 2.756, 5.404, 8.933)            # a needle, free at both ends
-REED = (1, 6.267, 17.55, 34.39)           # a strip held at one end
-DISC = (1, 1.73, 2.33, 3.91, 4.11)        # a button
 CUP = (1, 2.83, 5.42)                     # a thimble
 BLOCK = (1, 2.42, 4.05, 5.9)              # a cotton reel
 BELL = (1, 2.57, 4.31, 6.34, 8.3)         # a telephone gong
@@ -810,14 +806,15 @@ def tear_open(v, r):
 
 @cue('tear_hit', 3, 0.30, -11, None, -15, 60)
 def tear_hit(v, r):
-    """A strained seam, asked again."""
-    p, k = spread(v, 3, 5, r), r.uniform(0.10, 0.13)
-    m = [(620 * p, 0.016, 1), (1120 * p, 0.013, 0.9), (1980 * p, 0.009, 0.6), (3100 * p, 0.006, 0.3)]
-    a = creak(0.095, [(0, 105 * p), (1, 215 * p)], m, r, 0.10, env(0.095, (0, -6), (0.03, 0), (0.094, -26)), 0.3, 0.2)
-    b = creak(0.12, [(0, 175 * p), (0.5, 230 * p), (1, 120 * p)], m, r, 0.12, env(0.12, (0, -12), (0.04, 0), (0.118, -30)), 0.3, 0.2)
-    y = mix(0.30, (0, 0, thud(0.12, 98 * p, r, 0.028, 1.8, 0.6)), (-6, 0, pat(0.04, r, 1200, 0.8, 0.006)), (-5, 0.014, a), (-8, k, b))
-    for q in r.uniform(0.02, 0.2, 3):
-        add(y, q, unit(crack(0.02, r, 0.8)), db(r.uniform(-16, -9)))
+    """A strained seam, asked again: a tug, then the long complaint of thread under load, and one or two that have had enough."""
+    p, k = spread(v, 3, 5, r), r.uniform(0.095, 0.12)
+    m = [(640 * p, 0.010, 1), (1150 * p, 0.009, 1), (2050 * p, 0.006, 0.8), (3300 * p, 0.004, 0.5)]
+    ea, eb = env(0.10, (0, -6), (0.03, 0), (0.099, -26)), env(0.14, (0, -12), (0.045, 0), (0.138, -30))
+    a = creak(0.10, [(0, 80 * p), (1, 180 * p)], m, r, 0.26, ea, 0.5, 0.12)
+    b = creak(0.14, [(0, 150 * p), (0.5, 210 * p), (1, 95 * p)], m, r, 0.28, eb, 0.5, 0.12)
+    y = mix(0.30, (-3, 0, thud(0.12, 102 * p, r, 0.022, 1.8, 1.0)), (-6, 0, pat(0.05, r, 1150, 0.9, 0.008)), (-1, 0.010, a), (-10, 0.010, rasp(0.10, 700, [(0, 1900), (1, 3000)], ea, r, 0.5, 0.4, 0.7)), (-2, k, b), (-11, k, rasp(0.14, 700, [(0, 2900), (1, 1900)], eb, r, 0.5, 0.4, 0.7)))
+    for q in r.uniform(0.03, 0.2, 3):
+        add(y, q, unit(crack(0.02, r, 0.8)), db(r.uniform(-14, -7)))
     return y
 
 
@@ -1142,7 +1139,7 @@ def burn(v, r):
     y = mix(0.40, (-4, 0, flare), (-9, 0, foomp))
     for q in np.concatenate([[0], np.sort(r.beta(1.5, 1.4, 34)) * 0.355]):
         s = r.uniform(0.4, 1.5) / p
-        add(y, q, unit(both(crack(0.014, r, s, False), bite(0.014, r, 4200 * p / s ** 0.5, 1.0, -18), 0.8)), 0.6 if q == 0 else 0.95 * db(-r.exponential(8)))
+        add(y, q, unit(both(crack(0.014, r, s, False), bite(0.014, r, 4200 * p / s ** 0.5, 1.0, -18), 0.8)), 0.28 if q == 0 else 0.95 * np.interp(q, [0, 0.1], [0.35, 1]) * db(-r.exponential(8)))
     return y
 
 
@@ -1235,6 +1232,250 @@ def boss_die(v, r):
     return add(y, 0, rain_of(2.4, [(2.09, 0.085)] + bounces(2.165, 0.042, 0.7, 3, 0.032, 0.6), r, tap(1800, 610)))
 
 
+# ---------------------------------------------------------------- everybody else: the harbour, the theatre, the kitchen
+
+
+def throat(d, r, f0, mouth, e, breath=0.1, shake=0.01, open_=0.62, then=None):
+    """A voice, of a sort. Puffs of air that open slowly and shut fast, f0 of them a second (an array of Hz), sent round a mouth:
+    [(Hz, bandwidth, level)], sliding into the mouth `then` by the end. The shutting is where all the brightness comes from."""
+    n = ln(d)
+    f = np.interp(np.linspace(0, len(f0) - 1, n), np.arange(len(f0)), f0)
+    w = lp(r.standard_normal(n + 4000), 28, 1)[4000:]
+    q = np.cumsum(f * (1 + shake * w / w.std())) / SR
+    q = q % 1
+    flow = np.where(q < open_, np.sin(np.pi * np.minimum(1, q / open_) ** 1.7) ** 1.25, 0)
+    src = np.diff(flow, prepend=0) * SR / f / 6
+    src = (src + breath * r.standard_normal(n) * (0.25 + flow)) * e
+
+    def round_(m):
+        y = np.zeros(n)
+        for i, (hz, bw, g) in enumerate(m):
+            w_, k = 2 * np.pi * hz / SR, np.exp(-np.pi * bw / SR)
+            y += (-1) ** i * g * lfilter([(1 - k) * 2], [1, -2 * k * np.cos(w_), k * k], src) * np.sin(w_)
+        return y
+    if then is None:
+        return round_(mouth)
+    u = np.linspace(0, 1, n)
+    return round_(mouth) * (1 - u) + round_(then) * u
+
+
+VOWELS = dict(ah=(680, 1100, 2600), uh=(560, 1180, 2550), aw=(520, 860, 2500), eh=(560, 1800, 2600), ih=(400, 2000, 2650), oo=(340, 950, 2350), oh=(470, 960, 2450))
+
+
+@cue('applause', 1, 1.85, -13, None, None, drive=1.0)
+def applause(v, r):
+    """A small house, on its feet. Forty people never clap at random: half of them have fallen into step without noticing, four
+    to the second, and there are half a dozen near the front that you could pick out by their hands."""
+    d = 1.80
+    y = np.zeros(ln(1.85))
+    for i in range(42):
+        near, step_ = i < 6, i % 2 == 0
+        f, z = 1250 * 2 ** r.normal(0, 0.36), 0.045
+        hand = unit(air(z, r, (f, 0.8, 1), (f * 2.8, 0.8, 0.45), (f * 0.4, 0.5, 0.5), grit=0.2, gz=200) * env(z, (0, -9), (0.0009, 0), (0.004, -5), (0.010, -14), (0.022, -26), (z - 0.001, -44)))
+        rate, t = 4.05 if step_ else r.uniform(3.5, 5.3), (0.0 if i == 0 else abs(r.normal(0, 0.030)) if step_ else r.uniform(0, 0.25))
+        lag, k = r.normal(0, 0.012), 0
+        g, stop = db(r.uniform(-7, 0) if near else r.uniform(-20, -10)), r.uniform(1.45, d - 0.04)
+        while t < stop:
+            add(y, t, hand, g * r.uniform(0.6, 1.15) * np.interp(t, [0, 0.15, 1.45, d], [0.8, 1, 0.9, 0.25]))
+            k += 1
+            t = max(0, k / rate + lag + r.normal(0, 0.017)) if step_ else t + max(0.5, r.normal(1, 0.10)) / rate
+    n = ln(1.2)                                                # the house itself: plush, plaster, a low ceiling under the circle
+    t = np.arange(n) / SR
+    h = sum(unit(bp(r.standard_normal(n), lo, hi)) * np.exp(-6.9 * t / q) * g for lo, hi, q, g in ((200, 700, 1.3, 0.6), (700, 2200, 1.2, 1), (2200, 7000, 0.72, 0.8)))
+    return (unit(y) + 1.2 * unit(fftconvolve(y, h * (1 - np.exp(-t / 0.006)))[:len(y)])) * env(1.85, (0, 0), (1.6, 0), (1.849, -30))
+
+
+@cue('bell', 2, 1.05, -11, None, -13, 85, drive=1.2)
+def bell(v, r):
+    """A buoy, struck. Iron, sea-water, forty years of gulls: nothing about it is in tune, including itself. The clapper swings
+    back and has another go."""
+    p, d = (1.0, 1.09)[v], 1.0
+    f = 452 * p
+    m = []
+    for k, t60, g in zip((0.5, 1, 1.187, 1.51, 2.0, 2.61, 3.07, 4.13, 5.42), (1.9, 1.8, 1.6, 1.2, 1.1, 0.7, 0.55, 0.35, 0.22), (0.4, 0.7, 0.85, 0.5, 1, 0.55, 0.5, 0.4, 0.3)):
+        m += [(f * k, t60, g), (f * k * (1 + r.uniform(0.004, 0.009)), t60 * 0.9, g * 0.7)]
+    x = strike(d, 0.16, r)
+    for at, g in ((r.uniform(0.17, 0.21), 0.42), (r.uniform(0.40, 0.47), 0.2)):
+        x[ln(at):] += strike(d, 0.2, r)[:len(x) - ln(at)] * g
+    t = np.arange(ln(d)) / SR
+    sway = 1 + 0.16 * np.sin(2 * np.pi * 2.6 * t + 1)
+    return mix(1.05, (0, 0, ring(d, m, 0, r, 0.002, x=x) * sway), (-8, 0, bite(0.06, r, 3100 * p, 1.1)), (-9, 0, thud(0.16, 118 * p, r, 0.03, 1.5, 0.9)), (-12, 0, ring(0.2, [(205 * p, 0.12, 1), (337 * p, 0.09, 0.7)], 0.8, r)))
+
+
+@cue('tide', 1, 2.20, -15, None, None, drive=1.0)
+def tide(v, r):
+    """A sea made of dress lining, coming in: it laps the hem once, and again, and then it has made up its mind."""
+    d = 2.2
+    t = np.arange(ln(d)) / SR
+    lap1 = env(d, (0, -17), (0.10, -6), (0.24, -4), (0.5, -13), (0.75, -30), (d - 0.01, -60))
+    lap2 = env(d, (0, -60), (0.62, -40), (0.86, -7), (1.0, -3), (1.25, -11), (1.5, -26), (d - 0.01, -60))
+    big = env(d, (0, -40), (1.05, -24), (1.50, -11), (1.80, -1), (1.90, 0), (2.02, -7), (d - 0.004, -30))
+    e = lap1 + lap2 + big
+    wash = air(d, r, ([(0, 480), (0.12, 900), (0.4, 480), (0.45, 1000), (0.62, 480), (1, 1150)], 1.05, 1), grit=0.15, gz=30) * e
+    foam = air(d, r, ([(0, 3600), (1, 4800)], 0.9, 1), grit=0.35, gz=320) * np.roll(e, ln(0.06)) * (0.55 + 0.45 * e)
+    deep = air(d, r, ([(0, 95), (1, 150)], 0.5, 1)) * (0.4 * lap1 + 0.5 * lap2 + big)
+    return mix(d, (0, 0, wash), (-5, 0, foam), (-5, 0, deep))
+
+
+@cue('drum', 4, 0.18, -15, None, -14, 65, drive=1.6)
+def drum(v, r):
+    """Four fingers of a white glove on the boards, little one first. He is waiting."""
+    p, y, at = spread(v, 4, 3, r), np.zeros(ln(0.18)), 0.0
+    for i in range(4):
+        q = p * (1.13, 1.06, 1.0, 0.93)[i] * r.uniform(0.97, 1.03)
+        tap = mix(0.07, (0, 0, thud(0.065, 158 * q, r, 0.009, 1.5, 1.2, tone=0.2)), (-1, 0, bite(0.05, r, 1150 * q, 1.5, -15, 0.0011, 0.009)), (-7, 0, ring(0.06, [(305 * q, 0.020, 1), (690 * q, 0.015, 0.9), (1240 * q, 0.010, 0.5)], 0.7, r, 0.05)))
+        add(y, at, unit(tap), (0.8, 0.72, 0.86, 1.0)[i] * r.uniform(0.92, 1.08))
+        at += r.uniform(0.034, 0.041)
+    return y
+
+
+@cue('hoof', 4, 0.10, -13, None, -15, 60, drive=1.5)
+def hoof(v, r):
+    """A wooden horse in a hurry: half a coconut on the boards. Clip, clop, whichever comes first."""
+    p = (1.0, 0.84, 1.06, 0.90)[v] * r.uniform(0.985, 1.015)
+    y = mix(0.10, (0, 0, ring(0.1, [(805 * p, 0.034, 1), (604 * p, 0.028, 0.38), (1850 * p, 0.012, 0.12)], 0.32, r, 0.01)), (-11, 0, thud(0.07, 120 * p, r, 0.011, 1.6, 0.9)), (-22, 0, bite(0.03, r, 1500 * p, 1.0, -20)))
+    return add(y, r.uniform(0.008, 0.013), y[:ln(0.05)].copy(), 0.24)
+
+
+@cue('neigh', 2, 0.73, -17, None, -13, 80, drive=1.2)
+def neigh(v, r):
+    """The front half of a pantomime horse, committing to it. Measured off a real one, a whinny is not a scream but a whistle, up
+    around 1.8 kHz, swung a whole tone either way nine times a second, with a small gruff voice keeping it company below."""
+    p, z = (1.0, 1.08)[v], 0.58
+    t = np.arange(ln(z)) / SR
+    u = t / z
+    swing = np.sin(2 * np.pi * np.cumsum(np.interp(u, [0, 0.15, 1], [6, 9.3, 9.8])) / SR)
+    swing = np.sign(swing) * np.abs(swing) ** 0.75
+    f0 = np.exp(np.interp(u, [0, 0.14, 0.4, 0.75, 1], np.log(np.array([1350, 1900, 1820, 1560, 1150]) * p))) * (1 + np.interp(u, [0, 0.12, 0.28, 1], [0, 0.03, 0.105, 0.115]) * swing)
+    e = env(z, (0, -8), (0.02, 0), (z * 0.65, -2), (z - 0.004, -22)) * (1 - np.interp(u, [0, 0.2, 1], [0, 0.2, 0.45]) * (0.5 - 0.5 * swing))
+    w = lp(r.standard_normal(len(t)), 90, 1)
+    ph = 2 * np.pi * np.cumsum(f0 * (1 + 0.007 * w / w.std())) / SR
+    whistle_ = (np.sin(ph) + 0.45 * np.sin(2 * ph + 0.5) + 0.12 * np.sin(3 * ph + 1.2)) * e
+    gruff = throat(z, r, f0 * 0.31, [(620 * p, 160, 1), (1750 * p, 300, 0.8), (3100 * p, 420, 0.5)], e, 0.25, 0.02, 0.66)
+    wind = air(z, r, (1800 * p, 0.5, 1), (4200, 0.6, 0.5), grit=0.3, gz=90) * e
+    lips = creak(0.14, [(0, 24), (1, 31)], [(260, 0.02, 0.8), (520, 0.016, 1), (1150, 0.010, 0.6), (2300, 0.006, 0.3)], r, 0.15, env(0.14, (0, -8), (0.03, 0), (0.138, -26)), 0.3, 0.6)
+    blow = air(0.14, r, ([(0, 1700), (1, 800)], 0.9, 1), grit=0.6, gz=30) * env(0.14, (0, -10), (0.03, 0), (0.138, -30))
+    return mix(0.73, (0, 0, whistle_), (-6, 0, gruff), (-11, 0, wind), (-11, 0.575, lips), (-10, 0.575, blow))
+
+
+@cue('tenor', 2, 1.00, -16, None, -9, 90, drive=1.0)
+def tenor(v, r):
+    """He was only ever here for the season. Seven notes, an eighth of a second each, because that is how many he throws: the
+    opening of Nell's lullaby, which somebody must have taught her."""
+    notes = ((57, 65, 64, 55, 64, 62, 53), (57, 69, 67, 65, 65, 64, 62))[v]
+    d, step = 0.98, 0.12
+    t = np.arange(ln(d)) / SR
+    m = np.array(notes, float)[np.minimum(6, (t / step).astype(int))]
+    k = np.hanning(ln(0.040))
+    m = np.convolve(np.pad(m, len(k), 'edge'), k / k.sum(), 'same')[len(k):-len(k)]
+    vib = 0.55 * np.sin(2 * np.pi * 5.6 * t) * np.interp(t, [0, 0.12, 0.72, 0.8, d], [0.3, 0.6, 0.6, 1, 1])
+    f0 = 440 * 2 ** ((m + vib - 69) / 12)
+    e = env(d, (0, -9), (0.03, 0), (0.86, -1), (d - 0.004, -30))
+    e = e * (1 - 0.30 * np.exp(-((t[:, None] - np.arange(1, 7) * step) / 0.012) ** 2).sum(1)) * (1 + 0.10 * np.sin(2 * np.pi * 5.6 * t + 0.6))
+    ah = [(690, 80, 1), (1130, 90, 0.75), (2560, 130, 0.55), (2880, 140, 0.6), (3250, 170, 0.42), (4300, 300, 0.12)]
+    return mix(1.0, (0, 0, hp(throat(d, r, f0, ah, e, 0.03, 0.005, 0.56), 110)))
+
+
+@cue('whistle', 1, 1.20, -17, 'cold', -15, 70, drive=1.0)
+def whistle(v, r):
+    """The kettle that sang in B flat. It takes a second and a bit to get there and nobody enjoys it."""
+    d = 1.18
+    t = np.arange(ln(d)) / SR
+    u = t / d
+    top_ = 1864.66
+    f = top_ * 2 ** np.interp(u, [0, 0.18, 0.45, 0.72, 0.9, 1], [-1.15, -0.95, -0.42, -0.06, 0, 0])
+    w = lp(r.standard_normal(len(t)), 26, 1)
+    f = f * (1 + np.interp(u, [0, 0.5, 1], [0.03, 0.012, 0.004]) * w / w.std())
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    e = env(d, (0, -30), (0.12, -22), (0.4, -9), (0.8, -1), (1.1, 0), (d - 0.004, -16))
+    flut = 1 + 0.18 * np.sin(2 * np.pi * np.cumsum(np.interp(u, [0, 1], [17, 27])) / SR)
+    pipe = (np.sin(ph) + 0.30 * np.sin(2 * ph + 1) + 0.12 * np.sin(3 * ph) + 0.35 * np.sin(1.4983 * ph + 2) * np.interp(u, [0, 0.6, 0.9], [0, 0, 1])) * e * flut
+    narrow = air(d, r, ([(q, float(z)) for q, z in zip(np.linspace(0, 1, 24), np.interp(np.linspace(0, 1, 24), u, f))], 0.10, 1)) * e
+    steam = air(d, r, ([(0, 2600), (0.5, 4800), (1, 6200)], 0.9, 1), grit=0.25, gz=70) * env(d, (0, -9), (0.05, -5), (0.6, -3), (1.1, 0), (d - 0.004, -20))
+    lid = rain_of(d, [(q, db(r.uniform(-8, 0)) * (0.3 + 0.7 * q / d)) for q in np.cumsum(r.uniform(0.035, 0.085, 17)) if q < d - 0.05], r, lambda k, a: unit(ring(0.05, [(1330, 0.03, 1), (2870, 0.022, 0.8), (4600, 0.014, 0.5)], 0.12, k, 0.03)))
+    return mix(1.2, (0, 0, pipe), (-9, 0, narrow), (-10, 0, steam), (-17, 0, lid), (-9, 0, unit(bite(0.03, r, 3000)) * 0.5))
+
+
+SAID = (   # what she said, and how it fell: (start, end, vowel, stress, semitones)
+    ((0.00, 0.085, 'ih', 0.55, 1.0), (0.10, 0.255, 'aw', 1.0, 3.0), (0.275, 0.385, 'ah', 0.6, 1.0), (0.405, 0.545, 'eh', 1.0, 2.0), (0.565, 0.755, 'oh', 0.95, -4.0)),
+    ((0.00, 0.13, 'oo', 0.7, 0.0), (0.155, 0.31, 'ah', 1.0, 4.0), (0.345, 0.425, 'uh', 0.5, 0.0), (0.45, 0.735, 'eh', 1.0, -4.0)),
+    ((0.00, 0.115, 'ah', 0.95, 3.0), (0.125, 0.18, 'uh', 0.45, 1.0), (0.195, 0.315, 'aw', 0.95, 2.0), (0.325, 0.41, 'ah', 0.55, 0.0), (0.425, 0.56, 'uh', 1.0, 1.0), (0.57, 0.62, 'aw', 0.4, -2.0), (0.635, 0.76, 'oo', 0.8, -4.0)),
+    ((0.00, 0.235, 'eh', 0.9, 2.0), (0.365, 0.755, 'oh', 1.0, -3.0)),
+)
+
+
+@cue('mutter', 4, 0.80, -16, 'cold', -14, 70, drive=1.0)
+def mutter(v, r):
+    """Something said through a wall, a long time ago. You cannot make out the words. Each of the four has the rhythm of one of
+    hers: because I said so; you'll catch your death; after all I've done for you; then go."""
+    d = 0.78
+    t = np.arange(ln(d)) / SR
+    st = np.zeros(len(t))
+    for a, b, w, g, semi in SAID[v]:
+        k = (t >= a) & (t < b)
+        st[k] = semi - 1.5 * (t[k] - a) / (b - a)
+    k = np.hanning(ln(0.03))
+    st = np.convolve(np.pad(st, len(k), 'edge'), k / k.sum(), 'same')[len(k):-len(k)]
+    f0 = 192 * 2 ** ((st - 2.5 * t / d) / 12)
+    low_, whisper, lips = np.zeros(ln(d)), np.zeros(ln(d)), np.zeros(ln(d))
+    for a, b, w, g, semi in SAID[v]:
+        z = b - a + 0.03
+        i = ln(a)
+        q = np.linspace(0, 1, ln(z))
+        e = g * np.minimum(1, q / (0.14 if i else 0.05)) ** 1.5 * np.clip((1 - q) / 0.32, 0, 1) ** 1.2
+        F1, F2, F3 = VOWELS[w]
+        end = 0.84 if w in ('oh', 'oo') else 1.0
+        said = throat(z, r, f0[i:i + ln(z)], [(F1, 90, 1), (F2, 110, 0.6), (F3, 160, 0.3)], e, 0.05, 0.012, 0.66, [(F1 * end, 90, 1), (F2 * end, 110, 0.6), (F3, 160, 0.3)])
+        add(low_, a, said)
+        add(whisper, a, air(z, r, (F1, 0.2, 0.5), ([(0, F2), (1, F2 * end)], 0.17, 1), (F3, 0.17, 1), (4200, 0.35, 0.45), grit=0.3, gz=70) * e)
+        add(lips, max(0, a - 0.012), unit(air(0.05, r, (r.choice([3600, 5200, 2600]), 0.5, 1), grit=0.4) * env(0.05, (0, -10), (0.012, 0), (0.049, -34))), g * r.uniform(0.5, 1))
+    return mix(0.8, (0, 0, lp(low_, 1300, 2)), (-3, 0, whisper), (-11, 0, lips), (-19, 0, settle(d, r, 1500, 0)))
+
+
+@cue('hush', 2, 0.68, -16, 'cold', -15, 70, drive=1.0)
+def hush(v, r):
+    """The quiet has eaten something. Felt closes over it, and then, quite gently: shh."""
+    p = (1.0, 0.88)[v]
+    d = 0.60
+    close_ = air(0.10, r, (700 * p, 0.9, 1), grit=0.5, gz=160) * env(0.10, (0, -5), (0.012, 0), (0.05, -8), (0.098, -30))
+    shh = air(d, r, (2600 * p, 0.30, 1), (3700 * p, 0.34, 0.8), (6200 * p, 0.5, 0.35), grit=0.12, gz=50) * env(d, (0, -40), (0.03, -14), (0.10, -1), (0.17, 0), (0.32, -8), (d - 0.004, -48))
+    return mix(0.68, (-2, 0, close_), (0, 0, thud(0.18, 88 * p, r, 0.036, 1.6, 1.0, attack=0.003)), (-2, 0.06, shh))
+
+
+@cue('bone', 2, 0.24, -11, None, -13, 65, drive=2.0)
+def bone(v, r):
+    """A wishbone, and one of you got the big half."""
+    p = (1.0, 1.13)[v]
+    y = mix(0.24, (0, 0, crack(0.03, r, 0.95 / p)), (-3, 0, ring(0.06, [(1180 * p, 0.022, 1), (2140 * p, 0.018, 0.9), (3650 * p, 0.013, 0.7), (5900 * p, 0.008, 0.4)], 0.07, r, 0.03)), (-4, 0, bite(0.05, r, 3400 * p, 1.1, -14)), (-9, 0, thud(0.06, 168, r, 0.010, 1.5, 0.9)))
+    add(y, r.uniform(0.014, 0.022), unit(both(crack(0.02, r, 1.3 / p, False), ring(0.05, [(860 * p, 0.02, 1), (1720 * p, 0.014, 0.8)], 0.1, r, 0.04), 0.8)), 0.5)
+    for q in 0.045 + r.uniform(0, 0.11, 5):
+        add(y, q, unit(ring(0.03, [(2500 * p * r.uniform(0.8, 1.5), 0.010, 1), (4700 * p, 0.007, 0.6)], 0.08, r, 0.05)), db(-r.uniform(14, 24)))
+    return y
+
+
+@cue('crockery', 3, 0.68, -10, None, -13, 80, drive=1.7)
+def crockery(v, r):
+    """The best china, thrown at last. It goes everywhere and one piece takes its time."""
+    p = spread(v, 3, 3, r)
+    y = mix(0.68, (0, 0, crack(0.04, r, 1.7)), (0, 0, bite(0.09, r, 5200 * p, 1.2, -11, 0.0016, 0.016)), (-3, 0, ring(0.12, [(640 * p, 0.05, 0.8), (1130 * p, 0.045, 1), (1890 * p, 0.035, 0.8)], 0.12, r, 0.04)), (-7, 0, thud(0.12, 118, r, 0.022, 1.6, 0.9)))
+
+    def shard(a, small):
+        f = r.uniform(1900, 3600) * p * small
+        t60 = r.uniform(0.03, 0.10)
+        return unit(both(ring(0.12, [(f, t60, 1), (f * r.uniform(1.5, 1.75), t60 * 0.8, 0.8), (f * r.uniform(2.3, 2.8), t60 * 0.55, 0.5)], 0.05, r, 0.03), bite(0.03, r, f * 1.8, 0.9), 0.5)) * a
+    for i in range(34):
+        at = r.uniform(0, 0.012) if i < 11 else 0.02 + 0.50 * r.beta(1.0, 2.6)
+        a = db(r.uniform(-12, -3) if i < 11 else -4 - 26 * at - r.uniform(0, 9))
+        add(y, at, shard(a, r.uniform(0.8, 1.9)))
+        if i % 3 == 0:
+            for q, g in bounces(at + r.uniform(0.03, 0.07), r.uniform(0.03, 0.05), 0.65, 3, a * 0.5, 0.6):
+                add(y, q, shard(g, r.uniform(0.9, 1.7)))
+    f = 2300 * p
+    for i, q in enumerate(0.34 + 0.30 * (1 - 0.86 ** np.arange(17)) / (1 - 0.86 ** 17)):
+        add(y, q, unit(ring(0.05, [(f * (1, 1.05)[i % 2], 0.035, 1), (f * 1.62, 0.025, 0.7)], 0.08, r, 0.01)), 0.085 * (1 - i / 20))
+    return y
+
+
 # ---------------------------------------------------------------- the box, the map, the menus
 
 
@@ -1290,10 +1531,11 @@ def ui_no(v, r):
 
 @cue('map_go', 2, 0.60, -14, 'warm', -14, 75)
 def map_go(v, r):
-    """Dropped onto a square of the quilt, from a kind height."""
+    """Dropped onto a square of the quilt, from a kind height: a fall into eiderdown, and the eiderdown getting over it."""
     p = (1.0, 1.1)[v]
-    return mix(0.60, (0, 0, thud(0.3, 84 * p, r, 0.05, 1.7, 0.9, 0.016)), (-5, 0, puff_of(0.24, r, 620 * p, 1.4)), (-9, 0, pat(0.05, r, 1300, 0.8, 0.008)), (-7, 0.150, thud(0.14, 112 * p, r, 0.024, 1.5, 0.9)), (-13, 0.150, puff_of(0.14, r, 800 * p, 1.3)),
-               (-13, 0.246, thud(0.1, 130 * p, r, 0.018, 1.4, 0.9)), (-15, 0.05, settle(0.45, r, 1000)))
+    d = 0.56
+    sigh = air(d, r, ([(0, 620 * p), (0.2, 480 * p), (1, 330 * p)], 0.95, 1), (2000, 0.9, 0.12), grit=0.45, gz=60) * env(d, (0, -18), (0.035, 0), (0.09, -5), (0.17, -10), (0.225, -6), (0.33, -17), (d - 0.004, -46))
+    return mix(0.60, (0, 0, thud(0.3, 82 * p, r, 0.046, 1.7, 1.2, 0.016, attack=0.003, tone=0.25)), (-3, 0, sigh), (-10, 0.18 + 0.02 * v, thud(0.16, 104 * p, r, 0.028, 1.4, 1.0, attack=0.010)))
 
 
 @cue('fray', 2, 0.70, -16, 'cold', -14, 80, drive=2.4)
@@ -1344,8 +1586,9 @@ def t_agnes(p, r, v):
 @voice('reel', 0.072)
 def t_reel(p, r, v):
     """Hollow wood, taking its time."""
-    bore = air(0.068, r, (1650 * p, 0.14, 1)) * np.exp(-np.arange(ln(0.068)) / SR / 0.013)
-    return mix(0.072, (0, 0, ring(0.068, body(640 * p, BLOCK, (0.058, 0.036, 0.022, 0.014), (1, 0.85, 0.5, 0.3)), 0.28, r, 0.02)), (-8, 0, bore), (-12, 0, thud(0.04, 170, r, 0.008, 1.3)), (-12, 0, bite(0.02, r, 2600 * p)))
+    knock_ = ring(0.068, body(655 * p, BLOCK, (0.030, 0.020, 0.013, 0.009), (1, 0.9, 0.6, 0.35)), 0.26, r, 0.03)
+    bore = air(0.068, r, (1650 * p, 0.16, 1)) * np.exp(-np.arange(ln(0.068)) / SR / 0.010)
+    return mix(0.072, (0, 0, knock_), (-2, 0, bite(0.04, r, 1500 * p, 1.1, -15)), (-7, 0, bore), (-10, 0, thud(0.04, 170, r, 0.008, 1.3, 0.9)))
 
 
 @voice('inch', 0.070)
@@ -1377,11 +1620,9 @@ def t_unwin(p, r, v):
 def t_wick(p, r, v):
     """Paper, breathless."""
     d = 0.062
-    e = env(d, (0, -6), (0.003, 0), (0.014 + 0.003 * (v % 3), -8), (0.024 + 0.004 * (v % 2), -2), (0.042, -12), (d - 0.001, -40))
-    crisp = air(d, r, (5200 * p, 0.6, 1), (2300 * p, 0.6, 0.8), grit=1.25, gz=230) * e
-    m = 14
-    snap_ = grains(d, np.concatenate([[0], np.sort(r.beta(1.2, 2.0, m)) * d]), np.concatenate([[1], db(r.uniform(-16, -2, m))]), 3600 * p * 2 ** r.normal(0, 0.4, m + 1), r, 1.5, 0.9)
-    return mix(0.064, (0, 0, crisp), (-5, 0, snap_))
+    e = env(d, (0, -5), (0.004, 0), (0.016 + 0.003 * (v % 3), -7), (0.028 + 0.004 * (v % 2), -1), (0.046, -12), (d - 0.001, -40))
+    crisp = air(d, r, (4300 * p, 0.8, 1), (1800 * p, 0.7, 0.8), grit=0.95, gz=420) * e
+    return mix(0.064, (0, 0, crisp), (-8, 0, bite(0.03, r, 3000 * p, 1.2, -12)))
 
 
 # ---------------------------------------------------------------- the house
@@ -1487,31 +1728,85 @@ def phone(v, r):
     return lp(unit(y) * 0.66 + unit(wet) * 0.42, 8200, 1) * env(d, (0, 0), (1.5, 0), (2.19, -30))
 
 
+def pawl(r, a=1.0):
+    """One tooth of the dial going past its catch."""
+    return unit(both(ring(0.02, [(1500, 0.008, 1), (2700, 0.007, 1), (4400, 0.005, 0.6)], 0.09, r, 0.04), bite(0.012, r, 3000, 0.9), 0.8)) * a
+
+
+def pulse(r):
+    """The contact opening and closing again: the part of a telephone that counts. A dry double tick, never quite the same one."""
+    q = r.uniform(0.93, 1.07)
+    y = np.zeros(ln(0.07))
+    add(y, 0, unit(both(ring(0.04, [(760 * q, 0.011, 0.9), (1290 * q, 0.010, 1), (2210 * q, 0.008, 0.9), (3700 * q, 0.005, 0.5)], 0.09, r, 0.05), bite(0.03, r, 2400 * q, 1.2, -17), 1.0)))
+    return add(y, 0.031 + r.uniform(-0.002, 0.002), unit(both(ring(0.03, [(1650 * q, 0.008, 1), (2900 * q, 0.006, 0.8)], 0.07, r, 0.05), bite(0.02, r, 3300 * q, 1.0, -18), 1.1)), 0.42)
+
+
+def backstop(r):
+    """The wheel fetching up against its stop, inside a heavy black case."""
+    return unit(mix(0.09, (0, 0, ring(0.08, [(740, 0.028, 1), (1480, 0.022, 0.9), (2600, 0.016, 0.7), (3900, 0.010, 0.4)], 0.14, r)), (-3, 0, bite(0.03, r, 2600, 1.0)), (-5, 0, thud(0.06, 170, r, 0.010, 1.4, 0.8))))
+
+
+def governor(d, r):
+    """The little spinning brake that holds the wheel to its speed on the way home."""
+    t = np.arange(ln(d)) / SR
+    return unit(air(d, r, (980, 0.5, 1), (2300, 0.6, 0.5), (240, 0.4, 0.4), grit=0.35, gz=126) * (0.6 + 0.4 * np.sin(2 * np.pi * 63 * t) ** 2) * env(d, (0, -14), (0.025, 0), (d - 0.03, -1), (d - 0.002, -30)))
+
+
 @cue('dial', 1, 1.40, -18, None, -15, 70, drive=2.0)
 def dial(v, r):
     """A finger all the way round to the stop, and the long clicking journey back. It is a nought, or possibly a nine."""
     y = np.zeros(ln(1.4))
-    # out: the pawl over its ratchet, quicker as the finger gets going
     z = 0.38
     u = np.linspace(0, 1, 27)
     for i, q in enumerate(z * (u ** 0.85) * 0.97):
-        a = np.interp(u[i], [0, 0.15, 0.8, 1], [0.35, 0.8, 1, 0.8]) * r.uniform(0.75, 1.1)
-        add(y, q, unit(both(ring(0.02, [(1500, 0.008, 1), (2700, 0.007, 1), (4400, 0.005, 0.6)], 0.09, r, 0.04), bite(0.012, r, 3000, 0.9), 0.8)), 0.17 * a)
+        add(y, q, pawl(r, 0.17 * np.interp(u[i], [0, 0.15, 0.8, 1], [0.35, 0.8, 1, 0.8]) * r.uniform(0.75, 1.1)))
     add(y, 0, unit(air(z, r, ([(0, 700), (1, 1200)], 0.8, 1), grit=0.5, gz=90) * env(z, (0, -8), (0.06, 0), (z - 0.03, -2), (z - 0.002, -30))), 0.07)
-    stop = lambda: mix(0.09, (0, 0, ring(0.08, [(740, 0.028, 1), (1480, 0.022, 0.9), (2600, 0.016, 0.7), (3900, 0.010, 0.4)], 0.14, r)), (-3, 0, bite(0.03, r, 2600, 1.0)), (-5, 0, thud(0.06, 170, r, 0.010, 1.4, 0.8)))
-    add(y, z, unit(stop()), 0.62)
-    # back: the governor holds it to ten a second, and every one of them is counted
+    add(y, z, backstop(r), 0.62)
     a, w, n = 0.44, 0.835, 9
-    t = np.arange(ln(w)) / SR
-    gov = 0.6 + 0.4 * np.sin(2 * np.pi * 63 * t) ** 2
-    whirr = air(w, r, (980, 0.5, 1), (2300, 0.6, 0.5), (240, 0.4, 0.4), grit=0.35, gz=126) * gov * env(w, (0, -14), (0.025, 0), (w - 0.03, -1), (w - 0.002, -30))
-    add(y, a, unit(whirr), 0.095)
+    add(y, a, governor(w, r), 0.095)
     for i in range(n):
-        q = a + 0.022 + i * (w - 0.055) / n
-        add(y, q, unit(both(ring(0.04, [(1150, 0.020, 0.8), (2050, 0.016, 1), (3350, 0.012, 0.8), (5200, 0.007, 0.4)], 0.07, r, 0.015), bite(0.02, r, 3000, 0.9), 0.7)), 0.58 * r.uniform(0.9, 1.08))
-        add(y, q + 0.036, unit(both(ring(0.03, [(1700, 0.012, 1), (2900, 0.010, 0.8), (4600, 0.007, 0.5)], 0.06, r, 0.015), bite(0.014, r, 3800, 0.9), 0.7)), 0.30 * r.uniform(0.85, 1.1))
-    add(y, a + w, unit(stop()), 1.0)
-    return add(y, a + w + 0.034, unit(stop()), 0.18)
+        add(y, a + 0.022 + i * (w - 0.055) / n, pulse(r), 0.58 * r.uniform(0.9, 1.08))
+    add(y, a + w, backstop(r))
+    return add(y, a + w + 0.034, backstop(r), 0.18)
+
+
+@cue('dial.wind', 2, 0.34, -21, None, -16, 60, drive=2.0)
+def dial_wind(v, r):
+    """The finger taking the wheel round. Slower means lower, so the game can play it at the speed of the hand."""
+    y, z = np.zeros(ln(0.34)), 0.31
+    u = np.linspace(0, 1, 19 + v)
+    for i, q in enumerate(z * (0.12 * u + 0.88 * u ** 0.9)):
+        add(y, q, pawl(r, np.interp(u[i], [0, 0.12, 0.8, 1], [1.0, 0.75, 0.85, 0.5]) * r.uniform(0.75, 1.1)))
+    return add(y, 0, unit(air(z, r, ([(0, 750), (1, 1350)], 0.8, 1), grit=0.5, gz=90) * env(z, (0, -6), (0.05, 0), (z - 0.05, -3), (z - 0.002, -30))), 0.4)
+
+
+def back(n, r):
+    """And let go. It counts out loud on the way home - n clicks for n, ten for a nought - and in ending.ts the wheel takes
+    0.361 s for a one and 0.0705 s more for every number after it."""
+    w = 0.361 + 0.0705 * (n - 1)
+    y = np.zeros(ln(w + 0.075))
+    add(y, 0, backstop(r), 0.62)
+    add(y, 0.02, governor(w - 0.02, r), 0.095)
+    for i in range(n):
+        add(y, 0.085 + 0.0705 * i, pulse(r), 0.6 * r.uniform(0.9, 1.08))
+    add(y, w, backstop(r))
+    return add(y, w + 0.034, backstop(r), 0.16)
+
+
+for _n in (1, 2, 3, 4, 6, 7, 9, 10):   # the figures in Linnet's number; there is no five and no eight in it
+    cue(f'dial.{_n % 10}', 1, round(0.361 + 0.0705 * (_n - 1) + 0.07, 3), -18, None, -15, 70, drive=2.0)(lambda v, r, n=_n: back(n, r))
+
+
+@cue('cradle', 2, 0.32, -17, None, -14, 75, drive=1.4)
+def cradle(v, r):
+    """The receiver leaving its rest: heavier than it was. A soft knock of the case, the two prongs coming up, and, if the house
+    is quiet, the bells inside just remembering what they are for."""
+    p = (1.0, 0.94)[v]
+    y = mix(0.32, (0, 0, thud(0.10, 132 * p, r, 0.016, 1.5, 1.0, tone=0.25)), (0, 0, ring(0.09, [(335 * p, 0.022, 0.9), (610 * p, 0.020, 1), (1090 * p, 0.014, 0.8), (1930 * p, 0.009, 0.5)], 0.6, r, 0.03)), (-6, 0, bite(0.04, r, 1500 * p, 1.2, -16)),
+            (-10, 0.006, air(0.16, r, ([(0, 800), (1, 1500)], 0.8, 1), grit=0.8, gz=110) * env(0.16, (0, -8), (0.04, 0), (0.158, -34))))
+    for at, f, g in ((0.055 + 0.01 * v, 1.0, 0.5), (0.077 + 0.006 * v, 1.1, 0.34)):
+        add(y, at, unit(both(ring(0.05, [(1180 * p * f, 0.011, 1), (2300 * p * f, 0.009, 0.8), (3900 * p * f, 0.006, 0.4)], 0.16, r, 0.05), bite(0.03, r, 2100 * p, 1.1), 0.9)), g)
+    return add(y, 0.055, unit(ring(0.26, [(1479.98, 0.8, 1), (1760.0, 0.8, 0.8), (3803, 0.5, 0.4)], 0.3, r, 0.0003, scatter=0.3)), 0.012)
 
 
 # ---------------------------------------------------------------- notes, played by the band
@@ -1532,38 +1827,40 @@ def band(notes, seconds, inst, gain=0.0, cc=None):
 
 
 def tune(x, want):
-    """Samples are a few cents out; a note the game is going to transpose has no business being."""
-    a = x[ln(0.03):ln(0.03) + ln(0.35)]
-    F = np.abs(np.fft.rfft(a * np.hanning(len(a)), 1 << 21))
-    f = np.fft.rfftfreq(1 << 21, 1 / SR)
-    m = (f > want * 0.97) & (f < want * 1.03)
-    k = f[m][np.argmax(F[m])] / want
-    return np.interp(np.arange(0, len(x) - 2, 1 / k), np.arange(len(x)), x)
+    """Samples are a few cents out; a note the game is going to transpose has no business being. A section is several players a
+    little apart, so what gets tuned is the middle of them, not whoever is loudest. Twice, because the first go moves the window."""
+    for _ in range(3):
+        a = x[ln(0.01):ln(0.01) + ln(0.40)]
+        P = np.abs(np.fft.rfft(a * np.hanning(len(a)), 1 << 20)) ** 2
+        f = np.fft.rfftfreq(1 << 20, 1 / SR)
+        m = (f > want * 0.975) & (f < want * 1.025)
+        k = np.sum(f[m] * P[m]) / np.sum(P[m]) / want
+        x = np.interp(np.arange(0, len(x) - 2, 1 / k), np.arange(len(x)), x)
+    return x
 
 
 def trim(x, th=0.03, lead=0.0008):
     return x[max(0, int(np.argmax(np.abs(x) > th * np.abs(x).max())) - ln(lead)):]
 
 
-def note(midi, r, box=0.2, d=1.2, t60=1.15):
-    """One plucked note, exactly in tune. The sampled section gives it a body, but a dozen players never land together, so
-    its envelope is redrawn as a single pluck; one modelled string underneath supplies the finger; the music box agrees."""
+def note(midi, r, box=0.13, d=1.2, finger=-9):
+    """One plucked note, exactly in tune. The sampled cellos give it a body; a section never lands together, so the first thirty
+    milliseconds are pulled up to meet the finger, which is one modelled string underneath; the music box agrees, softly."""
     want = 440 * 2 ** ((midi - 69) / 12)
-    s = tune(trim(band([(0.2, 1.5, midi, 98)], 3.0, 'cpizz' if midi < 55 else 'vapizz' if midi > 66 else 'v2pizz')), want)[:ln(d)]
-    k = np.hanning(ln(0.016))
-    had = np.sqrt(np.convolve(s ** 2, k / k.sum(), 'same')) + 0.02 * np.abs(s).max()
+    s = tune(trim(band([(0.2, 1.5, midi, 100)], 3.0, 'cpizz')), want)[:ln(d)]
+    k = np.hanning(ln(0.010))
+    had = np.sqrt(np.convolve(s ** 2, k / k.sum(), 'same'))
     t = np.arange(len(s)) / SR
-    pluck = np.minimum(1, t / 0.0022) * (0.52 * np.exp(-t / 0.065) + 0.48 * np.exp(-6.9 * t / t60))
-    s = s * np.minimum(pluck / had, 5.0 / np.abs(s).max())
+    s = s * (1 + (np.clip(had.max() / (had + 0.05 * had.max()), 1, 4) - 1) * np.exp(-(t / 0.026) ** 2)) * np.minimum(1, t / 0.0012)
     up = midi + (24 if midi < 55 else 12 if midi < 70 else 0)
     m = tune(trim(band([(0.2, 1.5, up, 80)], 3.0, 'musicbox')), want * 2 ** ((up - midi) / 12))[:ln(d)]
-    f = string(min(d, 0.9), want, r, 0.85, 0.14, 0.95, 0.20, 1.004, 0.012, 0.00004)
-    y = mix(d, (0, 0, s), (-7, 0, f), (db_(box), 0, m * env(len(m) / SR, (0, 0), (0.25, -4), (len(m) / SR - 0.001, -20))), (-17, 0, pat(0.02, r, 2600, 0.8, 0.0022)))
-    return y * env(d, (0, 0), (d * 0.55, 0), (d - 0.001, -30))
+    f = string(min(d, 0.9), want, r, 0.62, 0.14, 0.85, 0.24, 1.004, 0.012, 0.00004)
+    y = mix(d, (0, 0, s), (finger, 0, f), (db_(box), 0, m * env(len(m) / SR, (0, 0), (0.25, -5), (len(m) / SR - 0.001, -24))), (-15, 0, pat(0.02, r, 2600, 0.8, 0.0022)))
+    return y * env(d, (0, 0), (d * 0.6, 0), (d - 0.001, -28))
 
 
-for _k, _m, _b in (('c3', 48, 0.13), ('c4', 60, 0.17), ('c5', 72, 0.22), ('c6', 84, 0.26)):
-    cue(f'pluck.{_k}', 1, 1.20, -10, 'note', -20, 70)(lambda v, r, m=_m, b=_b: lp(note(m, r, b), 9000))
+for _k, _m, _box, _finger in (('c3', 48, 0.12, -9), ('c4', 60, 0.12, -8), ('c5', 72, 0.12, -10), ('c6', 84, 0.10, -20)):
+    cue(f'pluck.{_k}', 1, 1.20, -10, 'note', -20, 70)(lambda v, r, m=_m, b=_box, f=_finger: lp(note(m, r, b, 1.2, f), 9000))
 
 
 @cue('matched', 2, 0.60, -14, 'note', -16, 80)
@@ -1572,7 +1869,7 @@ def matched(v, r):
     a, b, k = ((62, 69, 0.118), (57, 62, 0.128))[v]
     y = np.zeros(ln(0.6))
     for m, at, g in ((a, 0, 0.8), (b, k, 1.0)):
-        add(y, at, unit(note(m, r, 0.15, 0.5, 0.9)), g)
+        add(y, at, unit(note(m, r, 0.10, 0.5)), g)
         add(y, at, unit(thud(0.08, 130, r, 0.018, 1.5, 0.8)), 0.26 * g)
         add(y, at, unit(pat(0.05, r, 1300, 0.7, 0.006)), 0.12 * g)
     return y * env(0.6, (0, 0), (0.35, 0), (0.6, -22))
@@ -1610,9 +1907,8 @@ def loud(x, sr=OUT):
     return 10 * np.log10(e.max() + 1e-12)
 
 
-def make(job):
+def make(name, v):
     """One variant, dressed and at the file's rate, but not yet at its level."""
-    name, v = job
     c = CUES[name]
     r = np.random.default_rng(seed(f'{name}/{v}'))
     x = c['fn'](v, r)
@@ -1630,13 +1926,13 @@ def make(job):
         y = np.concatenate([y[-roll_:], y, y[:roll_]])
         y[:160] *= np.sin(np.linspace(0, np.pi / 2, 160)) ** 2
         y[-160:] *= np.cos(np.linspace(0, np.pi / 2, 160)) ** 2
-        return name, v, y
+        return y
     if c['tone'] == 'warm':
-        x = shelf(shelf(bell(x, 350, -4.5), 170, 1.5, False), 7000, -3)
+        x = shelf(shelf(eq(x, 350, -4.5), 170, 1.5, False), 7000, -3)
     elif c['tone'] == 'cold':
-        x = shelf(shelf(hp(bell(x, 330, -5), 260, 1), 420, -5, False), 6500, 1.5)
+        x = shelf(shelf(hp(eq(x, 330, -5), 260, 1), 420, -5, False), 6500, 1.5)
     elif c['tone'] is None and not name.startswith('talk') and name not in ('phone', 'dial', 'low'):
-        x = bell(x, 350, -3.5)
+        x = eq(x, 350, -3.5)
     x = hp(x, 32)
     if c['tone'] != 'note':
         x = hp(squash(x / np.abs(x).max(), c['drive']), 24)
@@ -1650,7 +1946,7 @@ def make(job):
     i, o = 24, 160 if c['d'] > 0.09 else 96
     y[:i] *= np.sin(np.linspace(0, np.pi / 2, i)) ** 2
     y[-o:] *= np.cos(np.linspace(0, np.pi / 2, o)) ** 2
-    return name, v, y
+    return y
 
 
 def ear(x):
@@ -1682,54 +1978,10 @@ def level(xs, peak, stray=2.0):
 # ------------------------------------------------------------------------------------------------ packing
 
 
-def mulaw(x):
-    """G.711, with the rounding error pushed up out of the way of the ear."""
-    s = np.clip(np.round(x), -32635, 32635)
-    m = np.abs(s) + 132
-    e = np.clip(np.floor(np.log2(m)).astype(int) - 7, 0, 7)
-    q = ((m.astype(int) >> (e + 3)) & 15)
-    code = (~(np.where(s < 0, 0x80, 0) | (e << 4) | q)) & 0xFF
-    val = (((q << 3) + 132) << e) - 132
-    return code.astype(np.uint8), np.where(s < 0, -val, val)
-
-
-def shape_mulaw(x):
-    """Second-order noise shaping, run over all sounds side by side so it stays quick in numpy."""
-    y = x * 32767.0
-    out = np.zeros(len(x), np.uint8)
-    e1 = e2 = 0.0
-    lut_v = _ULAW_VAL
-    for i, s in enumerate(y.tolist()):
-        w = s - 1.2 * e1 + 0.5 * e2
-        a = int(abs(w) + 0.5)
-        if a > 32635:
-            a = 32635
-        c = _ULAW_ENC[a]
-        q = -lut_v[c] if w < 0 else lut_v[c]
-        out[i] = (~(c | (0x80 if w < 0 else 0))) & 0xFF
-        e2, e1 = e1, (q - w if s != 0 or abs(w) > 6 else 0.0)
-    return out
-
-
-_m = np.arange(32769) + 132
-_e = np.clip(np.floor(np.log2(_m)).astype(int) - 7, 0, 7)
-_ULAW_ENC = ((_e << 4) | ((_m >> (_e + 3)) & 15)).tolist()
-_ULAW_VAL = [float(((((c & 15) << 3) + 132) << (c >> 4)) - 132) for c in range(128)]
-
-
-def wav(path, x, pcm16=False):
-    if pcm16:
-        data = (np.clip(x, -1, 1) * 32767).round().astype('<i2').tobytes()
-        fmt = struct.pack('<HHIIHH', 1, 1, OUT, OUT * 2, 2, 16)
-        extra = b''
-    else:
-        data = shape_mulaw(x).tobytes()
-        fmt = struct.pack('<HHIIHHH', 7, 1, OUT, OUT, 1, 8, 0)
-        extra = b'fact' + struct.pack('<II', 4, len(x))
-    data += b'\0' * (len(data) & 1)
-    body_ = b'WAVEfmt ' + struct.pack('<I', len(fmt)) + fmt + extra + b'data' + struct.pack('<I', len(data)) + data
+def wav(path, x):
+    data = (np.clip(x, -1, 1) * 32767).round().astype('<i2').tobytes()
     with open(path, 'wb') as f:
-        f.write(b'RIFF' + struct.pack('<I', len(body_)) + body_)
+        f.write(b'RIFF' + struct.pack('<I', 36 + len(data)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, OUT, OUT * 2, 2, 16) + b'data' + struct.pack('<I', len(data)) + data)
 
 
 def sheet():
@@ -1745,15 +1997,13 @@ def sheet():
     return out
 
 
-def build(names=None, workers=2):
-    names = names or list(sheet())
-    jobs = [(k, v) for k in names for v in range(CUES[k]['n'])]
-    with ProcessPoolExecutor(workers) as ex:
-        res = list(ex.map(make, jobs, chunksize=4))
+def build(names=None):
+    """Sheet order first, then whatever the game has asked for since. One at a time; it takes about half a minute."""
     out = {}
-    for k, v, y in res:
-        out.setdefault(k, []).append(y)
-    return {k: level(xs, CUES[k]['peak'], 0 if CUES[k]['tone'] == 'note' or CUES[k]['loop'] else 2.0) for k, xs in out.items()}
+    for k in names or dict.fromkeys(list(sheet()) + list(CUES)):
+        c = CUES[k]
+        out[k] = level([make(k, v) for v in range(c['n'])], c['peak'], 0 if c['tone'] == 'note' or c['loop'] else 2.0)
+    return out
 
 
 def pack(sounds):
@@ -1768,16 +2018,61 @@ def pack(sounds):
     return np.concatenate(parts), idx
 
 
+def check(wavfile, index):
+    """Read the delivered files back and hold every sound to the sheet: present, counted, on time, clean at both ends, at its
+    level, with silence either side, and loops that really loop where audio.ts loops them."""
+    raw = open(wavfile, 'rb').read()
+    fmt, ch, sr, _, _, bits = struct.unpack('<HHIIHH', raw[20:36])
+    x = np.frombuffer(raw[44:], '<i2').astype(float) / 32767
+    idx, want, bad = json.load(open(index)), sheet(), []
+    say = lambda k, m: bad.append(f'{k}: {m}')
+    if (fmt, ch, sr, bits) != (1, 1, OUT, 16):
+        say('file', f'format {fmt} {ch}ch {sr}Hz {bits}bit')
+    if len(raw) >= 8_000_000:
+        say('file', f'{len(raw)} bytes')
+    for k, (n, d, _) in want.items():
+        if len(idx.get(k, [])) != n:
+            say(k, f'{len(idx.get(k, []))} variants, sheet says {n}')
+        elif d and abs(idx[k][0][1] - d) > 0.002:
+            say(k, f'{idx[k][0][1]} s, sheet says {d}')
+    end = 0.0
+    for k, vs in idx.items():
+        pk = []
+        for v, (a, d) in enumerate(vs):
+            if a - end < 0.0399:
+                say(k, f'only {1000 * (a - end):.0f} ms after the sound before it')
+            if np.abs(x[int(round(end * OUT)):int(round(a * OUT))]).max() > 0:
+                say(k, 'gap before it is not silent')
+            end = a + d
+            y = x[int(round(a * OUT)):int(round((a + d) * OUT))]
+            top = np.abs(y).max()
+            pk.append(20 * np.log10(top))
+            on = np.argmax(np.abs(y) > top * db(-26 if k != 'swell' else -40)) / OUT * 1000
+            if on > 2 and not CUES[k]['loop']:
+                say(k, f'variant {v} starts {on:.1f} ms late')
+            if abs(y.mean()) > 2e-4:
+                say(k, f'DC {y.mean():.1e}')
+            if max(abs(y[0]), abs(y[-1])) > 1e-4 or np.abs(np.diff(y[-6:])).max() > 0.002:
+                say(k, f'variant {v} does not close cleanly')
+            if CUES[k]['loop']:
+                r_ = int(0.02 * OUT)
+                a_, b_ = y[r_ - 160:r_ + 160], y[len(y) - r_ - 160:len(y) - r_ + 160]
+                if np.abs(a_ - b_).max() > 2e-3 * max(1, top * 20):
+                    say(k, f'loop seam differs by {np.abs(a_ - b_).max():.4f}')
+        p = want[k][2] if k in want else CUES[k]['peak']
+        if not p - 2.3 <= max(pk) <= p + 2.3:
+            say(k, f'peak {max(pk):.1f} dB, sheet says {p}')
+    print(f'{len(idx)} ids, {sum(map(len, idx.values()))} sounds, {len(x) / OUT:.1f} s, {len(raw) / 1e6:.2f} MB, peak {20 * np.log10(np.abs(x).max()):.1f} dB')
+    print('\n'.join('  FAIL ' + b for b in bad) or '  every sound is present, on time, clean and at its level')
+    return not bad
+
+
 if __name__ == '__main__':
-    only = [a.split('=')[1] if '=' in a else sys.argv[i + 2] for i, a in enumerate(sys.argv[1:]) if a.startswith('--only')]
-    if only:
-        for k, xs in build(only[0].split(',')).items():
-            print(k, [f'{20 * np.log10(np.abs(x).max()):.1f} dB {len(x) / OUT:.3f}s' for x in xs])
-        sys.exit()
-    S = build()
-    x, idx = pack(S)
-    os.makedirs(os.path.join(ROOT, 'assets', 'audio'), exist_ok=True)
-    wav(os.path.join(ROOT, 'assets', 'audio', 'sfx.wav'), x, '--pcm16' in sys.argv)
-    with open(os.path.join(ROOT, 'assets', 'audio', 'sfx.json'), 'w') as f:
-        f.write('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(q)}' for k, q in idx.items()) + '\n}\n')
-    print(len(idx), 'ids', sum(map(len, idx.values())), 'sounds', round(len(x) / OUT, 2), 's', os.path.getsize(os.path.join(ROOT, 'assets', 'audio', 'sfx.wav')), 'bytes')
+    WAV, IDX = (os.path.join(ROOT, 'assets', 'audio', f) for f in ('sfx.wav', 'sfx.json'))
+    if '--check' not in sys.argv:
+        x, idx = pack(build())
+        os.makedirs(os.path.dirname(WAV), exist_ok=True)
+        wav(WAV, x)
+        with open(IDX, 'w') as f:
+            f.write('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(q)}' for k, q in idx.items()) + '\n}\n')
+    sys.exit(0 if check(WAV, IDX) else 1)

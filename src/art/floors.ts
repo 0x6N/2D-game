@@ -26,6 +26,8 @@ export interface FloorPalette {
   scatterCount: number;
   /** One uninterrupted cloth: no pieced blocks. */
   plain?: boolean;
+  /** White chalk would not show on this cloth: danger is marked in blue instead, as any tailor would. */
+  pale?: boolean;
 }
 
 type Block = 'plain' | 'four' | 'tri' | 'pinwheel' | 'diamond' | 'nine' | 'geese';
@@ -248,6 +250,7 @@ export const LINEN_FLOOR: FloorPalette = {
   quilting: 0xfffaf0,
   scatterCount: 120,
   plain: true,
+  pale: true,
   scatter: (e, x, y, r) => {
     // Short unpicked lines: pairs of tiny holes, nothing left in them.
     const a = r.angle(), n = r.int(3, 9), st = r.range(6, 9);

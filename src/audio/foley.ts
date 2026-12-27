@@ -90,7 +90,7 @@ export class Foley {
         a.sfx('taut', { gain: 0.6 + Math.min(0.55, e.n * 0.08) });
         a.sfx('reel', { gain: 0.5 + Math.min(0.5, e.n * 0.07), delay: 0.05 });
         if (e.n >= 5) a.dip(0.4, 0.28);
-        if (e.n >= 7) a.sfx('swell', { delay: 0.12, gain: 0.8, jitter: 0 });
+        if (e.n >= 7) a.sfx('swell', { delay: 0.12, gain: 0.8, jitter: 0, rate: a.inKey() });
         e.patterns.forEach((_, i) => a.note(3 + i * 2, 0.5, 0));
         break;
       }
