@@ -8,7 +8,7 @@ import type { RuleDef } from './biomes/types.ts';
 import type { World } from '../sim/world.ts';
 import type { RoomSpec, TearSpec } from '../run/rooms.ts';
 import type { Hooks } from '../sim/hooks.ts';
-import type { Hazard } from '../sim/types.ts';
+import type { Brain, Hazard } from '../sim/types.ts';
 import { type Enemy, type EnemyDef, type Prop, type PropDef, type Tear, EYELET_GAP } from '../sim/ents.ts';
 import { Thread } from '../sim/thread.ts';
 import { clock, facePlayer, fan, stop, wait } from '../sim/brain.ts';
@@ -734,7 +734,7 @@ const springClean = rule('spring-clean', 'Spring Clean', 'Lint, nothing but lint
     t.cap = 16;
     t.gust = 6;
     t.every = 3.2;
-    t.strain = Math.round((t.strain ?? 100) * lerp(0.85, 0.46, deep));
+    t.strain = Math.round((t.strain ?? 100) * lerp(0.85, 0.36, deep));
   });
   const b: Broom = (st.broom = { on: false, t: 0, phase: 0, lead: 1, ang: 0, x: 0, y: 0, half: 150 });
   w.hazard({ kind: 'broom', x: 0, y: 0, dur: Infinity, dmg: 0 });
@@ -996,7 +996,7 @@ const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'So
   }
   w.player.x = w.player.px = px;
   w.player.y = w.player.py = py;
-  let next: { x: number; y: number; at: number; chase: boolean }[] = [], sore = 0;
+  let next: { x: number; y: number; at: number; chase: boolean }[] = [], sore = 0, snore = 0.4;
   /** How far inside her something is: her head, or the long side of her. */
   const under = (x: number, y: number, r: number): { x: number; y: number } | null => {
     for (const [cx, cy, a, b] of [[s.x, s.y - 8, 124, 78], [s.x + 178 * s.flip, s.y - 46, 176, 96]] as const) {
@@ -1061,6 +1061,10 @@ const somebodysSleeping = rule('somebodys-sleeping', 'Somebody\'s Sleeping', 'So
     },
     tick: (_w, dt) => {
       s.ear = Math.max(0, s.ear - dt * 0.8);
+      if (w.t > snore && s.awake < 0.2 && !w.cleared) {
+        snore = w.t + 6;
+        sfx(w, 'purr', s.x, s.y, 0.4);
+      }
       for (const e of w.enemies) if (loose(e) && !e.fixed) {
         const q = under(e.x, e.y, e.r * 0.5);
         if (q) {
@@ -1099,15 +1103,32 @@ export const echoAt = (t: number): number => ECHO.far * (1 - (1 - clamp01(t / EC
 const lightsOut = rule('lights-out', 'Lights Out', 'The lamp has gone. When a knot lands you see where they all are, and they all come to see what it was.', [0, 1, 2, 3], 1, 1.5, (w, spec, st, rng) => {
   const minds = (st.minds = new Map<Enemy, Mind>());
   scenery(w, theDark, 0, 1e5);
-  let out = false;
-  const real = w.toPlayer.bind(w);
-  // What a creature thinks it knows about where you are.
-  w.toPlayer = (e): { x: number; y: number; d: number } => {
-    const m = minds.get(e as Enemy);
-    if (!m) return real(e);
-    const dx = m.x - e.x, dy = m.y - e.y, d = Math.hypot(dx, dy) || 1;
-    return { x: dx / d, y: dy / d, d };
-  };
+  let out = false, fooled = false;
+  // In the dark a creature acts on where it believes you are. Whatever it does to the doll it has imagined, it cannot hurt the real one.
+  const hurt = w.hurt.bind(w), seen = new WeakSet<object>();
+  w.hurt = (n, x, y): boolean => !fooled && hurt(n, x, y);
+  const fool = (e: Enemy, inner: Brain): Brain => (function* (): Brain {
+    while (true) {
+      const m = minds.get(e), p = w.player;
+      let over: boolean;
+      if (!m || m.sure === 2 || e.strung || w.cleared) over = inner.next().done === true;
+      else {
+        const { x, y, px, py, vx, vy, kx, ky, state } = p;
+        p.x = p.px = m.x;
+        p.y = p.py = m.y;
+        p.vx = p.vy = 0;
+        fooled = true;
+        try {
+          over = inner.next().done === true;
+        } finally {
+          fooled = false;
+          Object.assign(p, { x, y, px, py, vx, vy, kx, ky, state });
+        }
+      }
+      if (over) return;
+      yield;
+    }
+  })();
   void spec;
   return {
     knot: (_w, c) => void w.hazard({ kind: 'echo', x: c.ax, y: c.ay, r: 0, dur: ECHO.dur + 0.5, dmg: 0 }),
@@ -1127,6 +1148,7 @@ const lightsOut = rule('lights-out', 'Lights Out', 'The lamp has gone. When a kn
         if (e.dead) continue;
         let m = minds.get(e);
         if (!m) minds.set(e, (m = { x: e.x + rng.spread(140), y: e.y + rng.spread(140), until: 0, sure: 0, heard: 0 }));
+        if (e.brain && !seen.has(e.brain)) seen.add((e.brain = fool(e, e.brain)));
         // It reaches them when it reaches them, and they come to where it was.
         for (const h of calls) if (h.id > m.heard && dist(e.x, e.y, h.x, h.y) < echoAt(h.t)) {
           m.heard = h.id;

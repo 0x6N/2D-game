@@ -38,7 +38,7 @@ const LESSONS: Lesson[] = [
 
 export class Coach {
   walked = 0;
-  private cur: { l: Lesson; t: number } | null = null;
+  private cur: { l: Lesson; t: number; hands: string } | null = null;
   private readonly el = h('div', { class: 'prompt coach' });
   private rest = 0.6;
   private readonly fresh = new Set<string>();
@@ -55,11 +55,11 @@ export class Coach {
 
   private key = (a: Action): string => {
     const d = this.app.input.device;
-    if (a === 'lunge') return d === 'touch' ? '**Tap** the cloth' : d === 'pad' ? '[[A]] or [[RT]]' : `[[${keyName(this.app.input.binds.lunge[0]!)}]]`;
-    if (a === 'pull') return d === 'touch' ? 'the **Pull** button' : d === 'pad' ? '[[X]] or [[LT]]' : `[[${keyName(this.app.input.binds.pull[0]!)}]]`;
+    if (a === 'lunge') return d === 'touch' ? '**Tap** the cloth' : d === 'pad' ? '[[A]] or [[RT]]' : `[[${this.app.input.label('lunge')}]]`;
+    if (a === 'pull') return d === 'touch' ? 'the **Pull** button' : d === 'pad' ? '[[X]] or [[LT]]' : `[[${this.app.input.label('pull')}]]`;
     if (d === 'pad') return 'stick';
     if (d === 'touch') return 'thumb';
-    return keyName(this.app.input.binds[a][0]!);
+    return this.app.input.label(a);
   };
 
   private learn(id: string): void {
@@ -76,6 +76,11 @@ export class Coach {
     }
     if (this.cur) {
       this.cur.t += dt;
+      // Put the mouse down and picked up a pad? Then so does this.
+      if (this.cur.hands !== this.app.input.hands) {
+        this.cur.hands = this.app.input.hands;
+        this.el.replaceChildren(...rich(this.cur.l.text(this.key)));
+      }
       const over = this.knows(this.cur.l.id) || this.cur.t > (this.cur.l.max ?? 40) || w.cleared || p.state === 'dead';
       if (over) {
         // Things you were merely told count as told.
@@ -91,7 +96,7 @@ export class Coach {
     if (this.rest > 0 || w.cleared) return;
     for (const l of LESSONS) {
       if (this.knows(l.id) || this.fresh.has(l.id) || l.from > this.rooms || !l.when(w, this)) continue;
-      this.cur = { l, t: 0 };
+      this.cur = { l, t: 0, hands: this.app.input.hands };
       if (l.max) this.fresh.add(l.id);
       this.el.replaceChildren(...rich(l.text(this.key)));
       this.el.classList.add('rise');

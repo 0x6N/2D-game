@@ -5,6 +5,7 @@ import * as S from './shape.ts';
 import { mix, ramp, shade, type Rgb } from '../core/color.ts';
 import { TAU, clamp, clamp01, dist, lerp, segDist2, smoothstep } from '../core/math.ts';
 import type { ArtPack } from './creatures/types.ts';
+import { HOUSEHOLD } from './box.ts';
 import type { Recipe } from '../gfx/atlas.ts';
 import type { DrawOpts } from '../gfx/batch.ts';
 import type { Enemy, Prop, Tear } from '../sim/ents.ts';
@@ -498,6 +499,9 @@ const ink = (c: Rgb): { r: number; g: number; b: number } => ({ r: (c >> 16) / 2
 const other = new Rig();
 const pose: DollPose = { x: 0, y: 0, aim: 0, face: 0, run: 0, walk: 0, lunge: 0, lungeAng: 0, land: 0, hurt: 0, pull: 0, dead: 0, t: 0, lean: 0, scale: 1 };
 
+/** Only these, so that a room sews what it needs before the lights go up, and nothing it does not. */
+const just = (from: Record<string, Recipe>, ...names: string[]): Record<string, Recipe> => Object.fromEntries(Object.entries(from).filter(([k]) => names.some((n) => k.startsWith(n))));
+
 // ------------------------------------------------------------------ the dark
 
 interface Gloom { cols: number; rows: number; x0: number; y0: number; on: Uint8Array; a: Float32Array; t: number }
@@ -688,9 +692,9 @@ export const RULE_ART: ArtPack = {
         }
       },
     },
-    { id: 'china', recipes: housework, shadow: 1.05, draw: (g, p, t) => g.part(`china/plate${p.n['look'] ?? 0}`, 0, -3 - (p.wobble > 0 ? Math.abs(Math.sin(p.wobble * 20)) * 3 : 0), Math.sin(p.wobble * 26) * p.wobble * 0.2 + (p.yank > 0 ? t * 14 : (p.id % 7) * 0.1 - 0.3)) },
+    { id: 'china', recipes: just(housework, 'china/'), shadow: 1.05, draw: (g, p, t) => g.part(`china/plate${p.n['look'] ?? 0}`, 0, -3 - (p.wobble > 0 ? Math.abs(Math.sin(p.wobble * 20)) * 3 : 0), Math.sin(p.wobble * 26) * p.wobble * 0.2 + (p.yank > 0 ? t * 14 : (p.id % 7) * 0.1 - 0.3)) },
     {
-      id: 'trouble-lamp', recipes: night, shadow: 0, light: [330, 0xffce86, 1.5],
+      id: 'trouble-lamp', recipes: just(night, 'lamp/'), shadow: 0, light: [330, 0xffce86, 1.5],
       draw: (g, p, t) => {
         const sway = clamp((p.x - p.px) * 0.35, -0.3, 0.3) + Math.sin(t * 1.3) * 0.05;
         for (let i = 0; i < 9; i++) g.part('lamp/cord', Math.sin(sway) * -(27 + i * 58), -66 - 25 - i * 58, -sway * 0.8);
@@ -699,7 +703,7 @@ export const RULE_ART: ArtPack = {
       },
     },
     {
-      id: 'the-dark', recipes: {}, shadow: 0,
+      id: 'the-dark', recipes: just(night, 'dark/'), shadow: 0,
       draw: (g, _p, t, w) => {
         const q = gather(w, t), b = g.b;
         for (let j = 0; j < q.rows; j++) for (let i = 0; i < q.cols; i++) {
@@ -721,7 +725,7 @@ export const RULE_ART: ArtPack = {
       },
     },
     {
-      id: 'sleeper', recipes: {}, shadow: 0,
+      id: 'sleeper', recipes: { ...just(HOUSEHOLD, 'cat/head', 'cat/ear', 'cat/iris', 'cat/pupil', 'cat/lid', 'cat/whisk', 'cat/paw', 'cat/back'), ...just(night, 'cat/') }, shadow: 0,
       draw: (g, p, t, w) => {
         const s = state(w)?.sleeper;
         if (!s) return;
@@ -895,7 +899,7 @@ export const RULE_ART: ArtPack = {
       },
     },
     {
-      kind: 'broom', recipes: {},
+      kind: 'broom', recipes: just(housework, 'broom/'),
       draw: (g, _h, t, w) => {
         const b = state(w)?.broom;
         if (!b?.on) return;
@@ -929,7 +933,7 @@ export const RULE_ART: ArtPack = {
       },
     },
     {
-      kind: 'glass', recipes: {},
+      kind: 'glass', recipes: just(night, 'glass/'),
       draw: (g, _h, t, w) => {
         const q = state(w)?.glass, p = w.player;
         if (!q) return;

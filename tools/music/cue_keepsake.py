@@ -17,6 +17,7 @@ BPM = 90
 BARS = 22
 KEY = 'Bb'
 METER = 3
+UPBEAT = 0.5  # seconds before bar 1 where it comes in (see render_all.doors)
 LUFS = -22.3
 
 CH = [(1, 'Bb D F A', 'Bb'), (3, 'Bb Db F Ab', 'Bb'), (5, 'C E G Bb', 'E'), (6, 'B Eb Gb Bb', 'Eb'), (7, 'F Bb C Eb', 'F'), (8, 'Bb D F', 'Bb'),

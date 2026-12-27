@@ -332,13 +332,13 @@ export const sequin: EnemyDef = {
       const end = trailEnd(st, w), s = e.n['s']!;
       let lim = end - 46;
       for (const o of w.enemies) if (o !== e && o.def === sequin && o.n['on'] && free(o) && (o.n['s']! > s || (o.n['s'] === s && o.id < e.id))) lim = Math.min(lim, o.n['s']! - GAP);
-      e.n['s'] = Math.max(s, Math.min(lim, s + clamp(70 + (lim - s) * 1.7, 0, 226) * w.dt));
+      e.n['s'] = Math.max(s, Math.min(lim, s + clamp(70 + (lim - s) * 1.9, 0, 310) * w.dt));
       const q = trailAt(st, w, e.n['s']);
       if (dist(q.x, q.y, e.x, e.y) > 70 || s < (st.ts[0] ?? 0)) {
         e.n['on'] = 0;
         continue;
       }
-      const vx = (q.x - e.x) * 15, vy = (q.y - e.y) * 15, v = len(vx, vy) || 1, m = Math.min(1, 330 / v);
+      const vx = (q.x - e.x) * 15, vy = (q.y - e.y) * 15, v = len(vx, vy) || 1, m = Math.min(1, 380 / v);
       e.vx = vx * m;
       e.vy = vy * m;
       if (v > 25) e.face = dampAngle(e.face, Math.atan2(vy, vx), 14, w.dt);

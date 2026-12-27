@@ -19,6 +19,7 @@ BPM = 112
 BARS = 22
 KEY = 'Dm'
 METER = 4
+UPBEAT = 0.5  # seconds before bar 1 where it comes in (see render_all.doors): the top of the pull, and the knot
 LUFS = -22.0
 
 CH = [(1, 'D F A B', 'D'), (3, 'C E G A', 'C'), (5, 'G B D F', 'B'), (6, 'A C E', 'A'), (7, 'Bb D E A', 'Bb'), (8, 'A C# E G', 'A'),

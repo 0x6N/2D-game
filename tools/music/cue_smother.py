@@ -75,6 +75,7 @@ assert len(CH) == BARS
 
 KEY = 'Cm'
 METER = 3
+UPBEAT = 0.7  # seconds before bar 1 where the fight comes in: on her 'You'll'
 CHORD_MAP = []
 for _i, _q in enumerate(CH):
     for _k, _c in enumerate(_q.split()):

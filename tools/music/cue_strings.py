@@ -29,6 +29,7 @@ from cue_theatre import express, bite, slide, play, tidy, arch, rise
 BPM = 176
 KEY = 'Dm'
 METER = 3
+UPBEAT = 0.5  # seconds before bar 1 where the fight comes in: 'Af-ter'
 LEN = [3, 3, 3, 3, 3, 2, 3, 3,  3, 4, 3, 3, 3, 3, 3, 3,  3, 3, 3, 3, 3, 3, 2, 3,  3, 3, 3, 3, 3, 3, 4, 3,
        3, 4, 3, 3, 3, 3, 3, 3,  3, 3, 3, 3, 3, 3, 2, 4,  3, 3, 3, 3, 3, 2, 3, 3,  3, 3, 3, 3, 3, 2, 3, 4]
 START = [sum(LEN[:i]) for i in range(len(LEN) + 1)]

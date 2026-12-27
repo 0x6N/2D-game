@@ -43,6 +43,8 @@ def look(name, v):
         c = v['chords']
         if not c or c[0][0] != 0 or any(p[0] >= q[0] for p, q in zip(c, c[1:])) or c[-1][0] >= v['beats']:
             bad.append('no chord map, or one that is out of order')
+        if any(not 0 <= d < v['seconds'] for d in v.get('doors') or []):
+            bad.append('a door that opens on nothing')
     loud, spread = r128(files)
     return bad, f"{name:12s} {v['key']:3s} {v['meter']:>4} {v['bpm']:7.2f} {v['seconds']:7.2f}  {'+'.join(v['stems']):16s} {loud:6.1f} {spread:5.1f} {np.abs(t).max():5.2f}  {step}"
 

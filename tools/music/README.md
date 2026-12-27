@@ -58,4 +58,12 @@ And it has to come out of a laptop: listen to it with everything below 250 Hz ta
 **Where a file starts.** The game drops the needle a quarter of a second in. Cues that are met in silence or in the dark (title, box, map, dawn) therefore start a little before bar 1, on the upbeat; their chord maps are turned with them (`TURN`).
 `CHORD_MAP` counts from the start of the file; the game counts from where the needle comes down. `render_all.py` moves the maps up by that quarter of a second when it writes `music.json` (so `audio.ts` must not). `render_all.py --maps` rewrites the maps and renders nothing.
 
+**Doors.** A room lasts twenty seconds and a cue seventy, and the Stitch begins on an upbeat; so whoever always comes in on bar 1 misses the first word of the tune and the whole of the second verse.
+`UPBEAT` in a cue file is how many seconds before bar 1 the first room comes in (in time for "be-cause", "Af-ter", "a-gain"). `DOORS` lists the bars where the next rooms could come in, one after another and round again: put
+them at the top of a section, where a tune begins. `render_all.py` writes both into `music.json` as `doors`, seconds on the game's clock. Bosses have only the upbeat. (It is `start` in audio.ts that has to use them; until it does,
+everything starts a quarter of a second into bar 1.)
+
+**Over the effects.** Measured with pink noise at -20 LUFS on top (about what a busy fight adds), the tune of a fight stands 2 to 8 dB above everything else in its best three bands. Two exceptions: the first eight bars of the
+last boss are meant to be faint, and the voice in the smother is a hum, with nothing up high to be heard by. It is already 2.4 dB louder than its section mates would like; it reaches 2 dB. Do not turn it down.
+
 **Afterwards.** `python3 render_all.py cue_x`, then `python3 verify.py` (every file there, long enough, loops joined, chord maps in order, R128 loudness).

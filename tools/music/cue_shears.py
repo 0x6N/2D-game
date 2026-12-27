@@ -29,6 +29,7 @@ from perc import grid
 BPM = 168
 BARS = 56
 METER = 3.5
+UPBEAT = 1.25  # seconds before bar 1 where the fight comes in: one long cut, and then 'then'
 KEY = 'Fm'
 BEATS = BARS * METER        # 196 crotchets, seventy seconds to the sample
 

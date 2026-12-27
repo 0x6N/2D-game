@@ -22,6 +22,7 @@ from perc import grid
 
 BPM = 138
 METER = 4
+UPBEAT = 0.85  # seconds before bar 1 where the fight comes in: a crow has the last word, and then 'be-cause'
 KEY = 'D'
 BARS = 42
 U = 1 / 3  # one triplet quaver: twelve to the bar

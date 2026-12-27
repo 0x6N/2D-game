@@ -124,12 +124,14 @@ export class TitleScene implements Scene {
     const d = this.app.input.device, b = this.app.input.binds;
     if (d === 'pad') return { lunge: '[[A]]', pull: '[[X]]' };
     if (d === 'touch') return { lunge: '**Tap**', pull: '**Pull**' };
-    return { lunge: `[[${keyName(b.lunge[0]!)}]]`, pull: `[[${keyName(b.pull[0]!)}]]` };
+    return { lunge: `[[${this.app.input.label('lunge')}]]`, pull: `[[${this.app.input.label('pull')}]]` };
   }
 
   update(dt: number): void {
     const w = this.w, app = this.app;
     this.t += dt;
+    // The whole word, however narrow the window.
+    this.view.fixedCam!.zoom = Math.min(0.86, app.r.viewW / 1300);
     if (!app.ui.modal) {
       app.hands(this.inp, w);
       if (!this.awake) {

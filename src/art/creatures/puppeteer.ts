@@ -120,7 +120,10 @@ const HOLDS: Record<string, Hold> = {
   tie: { f: pinch, rot: 0.06, lid: 0.45 },
   offer: { f: pinch, lid: 0, rot: 0.2 },
   grab: { f: claw, lid: -0.35, rot: -0.1 },
-  wiggle: { f: open, lid: 0.2 },
+  /** On its first two fingers, like a man with nowhere particular to be. */
+  walk: { f: [[0.5, -1, 0.5], [0.1, 0, 0], [-0.02, 0, 0], [-0.1, 0, 0.94], [-0.2, 0, 0.94]], lid: 0.12, dy: -10 },
+  cock: { f: [[0.12, -0.1, 0.1], [0.34, 0.1, 0.25], [0.16, 0.9, 0.78], [-0.24, 0.04, 0.2], [-0.5, 0.1, 0.24]], lid: 0.6 },
+  flick: { f: [[1.25, -0.3, 0], [0.42, 0, 0.1], [0.02, 0, -0.25], [-0.36, 0, 0.12], [-0.7, 0, 0.1]], lid: 0.2, sy: 1.08 },
   twirl: { f: pinch, lid: 0.3 },
   lead: { f: pinch, lid: 0.32, rot: -0.08 },
   heave: { f: pinch, lid: 0.5, rot: -0.3, dy: -8, sy: 1.05 },
@@ -172,13 +175,29 @@ const poseOf = (e: Enemy, t: number): Float64Array => {
     const u = (((ph * 2.1 + i * 0.13) % 1) + 1) % 1;
     goal[i * 3 + 2] = u < 0.34 ? 0.62 * Math.sin((u / 0.34) * Math.PI) : 0;
     goal[i * 3 + 1]! += u < 0.34 ? 0.16 : 0;
-  } else if (e.anim === 'wiggle') for (let i = 0; i < 5; i++) goal[i * 3 + 2] = 0.3 + 0.34 * Math.sin(ph * 19 + i * 1.5);
-  else if (e.anim === 'grab') {
+  } else if (e.anim === 'walk') {
+    // Left, right: in step with the sound of it, leaning into where it is going.
+    for (const [i, u] of [[1, k * 13], [2, k * 13 + Math.PI]] as const) {
+      goal[i * 3]! += 0.42 * Math.sin(u);
+      goal[i * 3 + 1] = 0.6 * Math.max(0, Math.cos(u));
+      goal[i * 3 + 2] = 0.3 * Math.max(0, Math.cos(u));
+    }
+    goal[15] = (e.n['toward'] ?? 1) * sideOf(e) * 0.16;
+    goal[19]! -= 7 * Math.abs(Math.sin(k * 13));
+  } else if (e.anim === 'cock' || e.anim === 'flick') {
+    // Round to face what it is about to flick, and drawn back a little first.
+    const w = e.n['aim'] ?? 0, a = sideOf(e) > 0 ? w : Math.PI - w, d = e.anim === 'cock' ? -8 - 12 * Math.min(1, k * 3) : 20;
+    goal[15] = clamp(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2)), -1.15, 1.15) + (e.anim === 'cock' ? Math.sin(ph * 40) * 0.03 : 0);
+    goal[18] = Math.cos(a) * d;
+    goal[19] = Math.sin(a) * d;
+  } else if (e.anim === 'grab') {
     const u = 0.5 + 0.5 * Math.sin(ph * 12);
     for (let i = 0; i < 5; i++) goal[i * 3 + 2]! += 0.4 * u;
   } else if (e.anim === 'held') {
-    goal[15] = Math.sin(ph * 31) * 0.1 + Math.sin(ph * 7) * 0.12;
-    goal[19] = -9 - 9 * Math.abs(Math.sin(ph * 9));
+    // It strains harder the nearer it is to working loose.
+    const q = 0.55 + 0.75 * clamp01(e.n['held'] ?? 0);
+    goal[15] = (Math.sin(ph * 31) * 0.1 + Math.sin(ph * 7) * 0.12) * q;
+    goal[19] = -5 - 14 * q * Math.abs(Math.sin(ph * 9));
   } else if (e.anim === 'ouch') {
     goal[15] = Math.sin(ph * 30) * 0.42 * Math.exp(-k * 1.1);
     goal[19] = Math.cos(ph * 30) * 8 * Math.exp(-k * 1.1);
@@ -206,7 +225,7 @@ const poseOf = (e: Enemy, t: number): Float64Array => {
   }
   let dt = s.t < 0 ? 0 : clamp(t - s.t, 0, 0.05);
   s.t = t;
-  const fast = e.anim === 'fall' || e.anim === 'slam' || e.anim === 'smack' || e.anim === 'clapped' || e.anim === 'swing' ? 3 : e.anim === 'drum' || e.anim === 'wiggle' || e.anim === 'ouch' || e.anim === 'held' ? 2.4 : 1;
+  const fast = e.anim === 'fall' || e.anim === 'slam' || e.anim === 'smack' || e.anim === 'clapped' || e.anim === 'swing' || e.anim === 'flick' ? 3 : e.anim === 'drum' || e.anim === 'walk' || e.anim === 'ouch' || e.anim === 'held' ? 2.4 : 1;
   const K = 260 * fast, C = 2 * Math.sqrt(K) * 0.56;
   while (dt > 1e-5) {
     const h2 = Math.min(dt, 1 / 180);
@@ -238,6 +257,7 @@ const drawGlove = (g: Rig, e: Enemy, t: number, w: World, o: DrawOpts = {}): voi
     const q = L(x, y);
     g.part(n, q[0], q[1], rot + r, sx * kx, sy * ky, o);
   };
+  const worn = e.n['worn'] ?? 0, next = stageOf(w)?.next ?? 0;
   // Fingertips first: they curl away from us, so each joint lies over the one beyond it.
   const digit = (i: number): void => {
     const [bx, by, len, wd] = BASE[i]!, a = p[i * 3]!, b = p[i * 3 + 1]!, cu = clamp(p[i * 3 + 2]!, -0.25, 1);
@@ -249,6 +269,11 @@ const drawGlove = (g: Rig, e: Enemy, t: number, w: World, o: DrawOpts = {}): voi
       P.push([x - Math.sin(q) * l, y + Math.cos(q) * l, q + b / D.length]);
     }
     for (let j = P.length - 1; j >= 0; j--) put(N[j]!, P[j]![0], P[j]![1], P[j]![2], wd, K[j]!);
+    // Whoever is on the end of it, upside down, until he hits something.
+    if (i && i <= worn) {
+      const [x, y, q] = P[2]!, l = 15 * K[2]!;
+      put(`pup-finger/${(next + i - 1) % 5}`, x - Math.sin(q) * l, y + Math.cos(q) * l, q + Math.PI, 0.94, 0.94 * (0.5 + 0.5 * K[2]!));
+    }
   };
   for (let i = 4; i >= 0; i--) digit(i);
   put('puppeteer/palm', 0, 0);

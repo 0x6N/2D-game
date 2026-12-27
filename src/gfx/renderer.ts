@@ -322,6 +322,8 @@ export class Renderer {
   resize(w: number, h: number): void {
     this.width = w;
     this.height = h;
+    // Held upright, it steps back far enough to show where a lunge will come down.
+    this.viewH = Math.max(610, (720 * h) / w);
     if (this.g.resize(w, h)) {
       this.lit.resize(w, h);
       for (const m of this.mips) m.dispose();

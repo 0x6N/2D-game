@@ -14,7 +14,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#100e1c;color:var(--cr
 #stage{position:fixed;inset:0}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #ui{position:fixed;inset:0;pointer-events:none;z-index:2}
-#ui>*{pointer-events:none}
+/* (No weight of its own, so that .on always wins.) */
+:where(#ui>*){pointer-events:none}
 .layer{position:absolute;inset:0;display:flex}
 .on{pointer-events:auto}
 h1,h2,h3,.disp{font-family:'Caprasimo',Georgia,serif;font-weight:400;line-height:1.08;margin:0;letter-spacing:.005em}
@@ -31,7 +32,7 @@ em{font-style:italic}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
 .btn{position:relative;font-family:'Caprasimo',Georgia,serif;font-size:calc(22*var(--u)*var(--text));line-height:1.1;color:var(--cream);text-align:center;border-style:solid;border-width:calc(16*var(--u));border-image:var(--p-btn) 32 fill/calc(16*var(--u))/calc(6*var(--u)) round;padding:0 calc(10*var(--u));min-height:calc(48*var(--u));transition:transform .12s cubic-bezier(.3,1.6,.5,1),filter .12s;text-shadow:0 calc(1.5*var(--u)) 0 rgba(0,0,0,.35)}
 .btn.quiet{border-image-source:var(--p-btnq);color:var(--ink);text-shadow:none}
-.btn:hover,.btn:focus-visible,.btn.sel{transform:translateY(calc(-2*var(--u))) scale(1.03);filter:brightness(1.12) saturate(1.05);outline:none}
+.btn:hover,.btn:focus-visible,.btn.sel{transform:translateY(calc(-2*var(--u))) scale(1.03);filter:brightness(1.12) saturate(1.05)}
 .btn:active{transform:translateY(calc(1*var(--u))) scale(.985)}
 .btn[disabled]{filter:grayscale(.85) brightness(.75);cursor:default;transform:none}
 :focus{outline:none}
@@ -92,7 +93,9 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .chip{display:inline-block;font:700 calc(15*var(--u)*var(--text))/1 'Alegreya';color:#fff;padding:.34em .7em .3em;border-radius:99px;margin-bottom:.6em;text-shadow:0 1px 1px rgba(0,0,0,.35)}
 .fx{font-size:calc(21*var(--u)*var(--text));line-height:1.28} .match{color:#8b7a72} .match b{font-weight:700} .match.yes{color:#7a4a08} .match.yes b{color:var(--red)}
 .card .go{margin-top:calc(14*var(--u))} .card .go .btn{width:100%}
-@media (max-aspect-ratio:1/1){.mapui{left:4vw;right:4vw;width:auto} .mapui .card{margin-top:auto} :root{--u:min(calc(100vw / 620),calc(100vh / 1000))}}
+/* Largest letters on a small screen: the card rolls under its own button. */
+.mapui.rolled{display:flex;flex-direction:column} .mapui.rolled .card{min-height:0;overflow-y:auto;scrollbar-width:thin;pointer-events:auto} .mapui.rolled .card .go{position:sticky;bottom:calc(-10*var(--u));z-index:1}
+@media (max-aspect-ratio:1/1){.maptip{display:none} .mapui{left:4vw;right:4vw;width:auto} .mapui .card{margin-top:auto} :root{--u:min(calc(100vw / 620),calc(100vh / 1000))}}
 
 /* ---- title */
 .titlemenu{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);display:flex;gap:calc(14*var(--u));flex-wrap:wrap;justify-content:center;width:92vw}
@@ -115,7 +118,7 @@ img.ic,canvas.ic{display:block;filter:drop-shadow(0 calc(2*var(--u)) calc(2*var(
 .hand{display:grid;grid-template-columns:1fr auto;column-gap:calc(10*var(--u));padding:calc(5*var(--u)) 0;border-bottom:calc(1.5*var(--u)) dashed rgba(90,60,50,.28)} .hand b{font-family:'Caprasimo';font-weight:400;font-size:calc(19*var(--u))} .hand .mult{font-family:'Caprasimo';color:var(--red);font-size:calc(19*var(--u))} .hand p{grid-column:1/-1;font-size:calc(17*var(--u)*var(--text));line-height:1.22;color:var(--ink2)}
 .choose .pic{flex:none;width:calc(150*var(--u));display:grid;place-items:center} .choose .pic canvas{max-width:100%;height:auto} .choose .top{align-items:flex-start;gap:calc(20*var(--u))} .choose h1{font-size:calc(35*var(--u));margin-bottom:.25em}
 .opts{display:grid;gap:calc(9*var(--u));margin-top:calc(16*var(--u))} .choice{display:flex;align-items:center;gap:calc(12*var(--u));padding:calc(2*var(--u)) calc(8*var(--u));font-size:calc(20*var(--u)*var(--text));line-height:1.22;transition:transform .12s} .choice b{font-weight:700} .choice small{display:block;color:#7a6358;font-size:.86em} .choice canvas{height:calc(46*var(--u));width:auto}
-.choice:hover,.choice:focus-visible{transform:translateX(calc(6*var(--u)));outline:none;filter:brightness(1.05)} .choice:focus-visible b{color:var(--red)} .choice[disabled]{opacity:.45;filter:grayscale(.6);cursor:default;transform:none}
+.choice:hover,.choice:focus-visible{transform:translateX(calc(6*var(--u)));filter:brightness(1.05)} .choice:focus-visible{outline-offset:calc(-1*var(--u))} .choice:focus-visible b{color:var(--red)} .choice[disabled]{opacity:.45;filter:grayscale(.6);cursor:default;transform:none}
 .talk.narr .say{font-style:italic;text-align:center} .talk{cursor:pointer}
 /* Centred with a transform, so its entrance has to end on that transform. */
 .talk.drop{animation-name:dropC} @keyframes dropC{from{opacity:0;transform:translate(-50%,calc(26*var(--u))) rotate(-.6deg)}60%{transform:translate(-50%,calc(-4*var(--u))) rotate(.2deg)}to{opacity:1;transform:translate(-50%,0)}}

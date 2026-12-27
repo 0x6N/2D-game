@@ -22,6 +22,7 @@ from perc import grid
 
 BPM = 138
 METER = 3
+UPBEAT = 0.6  # seconds before bar 1 where it comes in: a breath, so that the first thing heard is one finger on one key, and all of it
 KEY = 'Dm'
 BARS = 64
 LUFS = -17.0  # it spends its first third nearly silent; the rest is allowed to be strong

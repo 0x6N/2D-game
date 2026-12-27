@@ -156,9 +156,8 @@ export class MapScene implements Scene {
   /** A square with a lot to say gets the whole column: the cloths step aside, and if need be it is set smaller. */
   private squeeze(): void {
     const c = this.card, over = (): boolean => c.offsetTop + c.offsetHeight > this.el.clientHeight;
-    this.el.classList.remove('tight', 'tighter');
-    if (over()) this.el.classList.add('tight');
-    if (over()) this.el.classList.add('tighter');
+    this.el.classList.remove('tight', 'tighter', 'rolled');
+    for (const k of ['tight', 'tighter', 'rolled']) if (over()) this.el.classList.add(k);
   }
 
   private show(p: Pick): void {

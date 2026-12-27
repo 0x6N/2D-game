@@ -48,6 +48,7 @@ export class App {
     this.snaps = new Snapshots(this.r.gl, this.r.stitch);
     this.ui = new UI(host, this.snaps, this.r.atlas);
     this.input = new Input(canvas);
+    this.input.onScroll = (px) => void this.ui.scroll(px);
     this.input.onUi = (a) => {
       if (this.ui.action(a)) return;
       if (a === 'back' || a === 'pause') this.scene?.pause?.();

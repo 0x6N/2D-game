@@ -88,6 +88,8 @@ const slider = (app: App, label: string, get: () => number, set: (v: number) => 
   const put = (v: number): void => {
     v = Math.round(Math.max(0, Math.min(max, v)) * 20) / 20;
     set(v);
+    // (Some things will only go so far.)
+    v = get();
     val.textContent = fmt(v);
     fill.style.width = `${(v / max) * 100}%`;
     app.apply();
@@ -125,6 +127,11 @@ const choice = <T extends string | number | boolean>(app: App, label: string, op
     }
   });
   return row;
+};
+
+/** Changing pages throws away the tab that was pressed: give the new one its place. */
+export const keepFocus = (bar: HTMLElement, i: number): void => {
+  if (bar.isConnected) (bar.children[i] as HTMLElement | undefined)?.focus({ preventScroll: true });
 };
 
 const ONOFF = [[true, 'On'], [false, 'Off']] as const;
@@ -235,6 +242,8 @@ export const settings = (app: App, onRestore?: () => void, startTab = 0, onClose
   const show = (i: number): void => {
     bar.replaceChildren(...tabs.map(([n], j) => h('button', { class: `tab on ${i === j ? 'sel' : ''}`, onclick: () => show(j) }, n)));
     body.replaceChildren(...tabs[i]![1]());
+    body.scrollTop = 0;
+    keepFocus(bar, i);
   };
   show(startTab);
   const panel = h('div', { class: 'panel linen drop' }, h('h1', null, 'Settings'), bar, h('div', { class: 'stitch' }), body, h('div', { class: 'foot' }, app.ui.button('Done', () => back())));
@@ -264,6 +273,7 @@ export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; o
     bar.replaceChildren(...(tabs.length > 1 ? tabs.map(([k, name]) => h('button', { class: `tab on ${k === t[0] ? 'sel' : ''}`, onclick: () => show(k) }, name)) : [h('h2', null, tabs[0]![1])]));
     body.replaceChildren(...t[2]());
     body.scrollTop = 0;
+    if (tabs.length > 1) keepFocus(bar, tabs.indexOf(t));
   };
   show(o.tab ?? lastTab);
   const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'twocol' },

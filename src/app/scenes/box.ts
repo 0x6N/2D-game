@@ -50,7 +50,7 @@ export class BoxScene implements Scene {
     this.world = boxWorld(o.present);
     this.view = new WorldView(app.r, this.world, BOX_FLOOR, 21);
     this.view.faded = 0;
-    this.view.fixedCam = { x: 0, y: -30, zoom: 0.92 };
+    this.view.fixedCam = { x: 0, y: -30, zoom: Math.min(0.92, app.r.viewW / 1160) };
     this.view.asleep = o.waking;
     this.foley = new Foley(app.audio, this.world, () => 0, () => 640);
     this.tag = h('div', { class: 'prompt neartag' });
@@ -88,7 +88,7 @@ export class BoxScene implements Scene {
     this.close += (want - this.close) * Math.min(1, dt * (q ? 1.7 : 3));
     const k = this.close * this.close * (3 - 2 * this.close);
     this.app.r.mood = { ...BOX_MOOD, keyK: BOX_MOOD.keyK * (1 - 0.24 * k), bloom: BOX_MOOD.bloom * (1 - 0.35 * k), vignette: BOX_MOOD.vignette + 0.08 * k };
-    this.view.fixedCam = { x: 448 * k, y: -30 - 74 * k, zoom: 0.92 + 0.95 * k };
+    this.view.fixedCam = { x: 448 * k, y: -30 - 74 * k, zoom: Math.min(0.92, this.app.r.viewW / 1160) * (1 + 1.03 * k) };
     if (cat) cat.n['pet'] = (cat.n['pet'] ?? 0) + ((q && q.still > 0 ? 1 : 0) - (cat.n['pet'] ?? 0)) * Math.min(1, dt * 2.6);
     if (!q) return;
     q.t += dt;
@@ -164,7 +164,7 @@ export class BoxScene implements Scene {
         this.tag.classList.remove('rise');
         void this.tag.offsetWidth;
         this.tag.classList.add('rise');
-        const d = app.input.device, k = d === 'pad' ? 'A' : d === 'touch' ? 'Tap' : keyName(app.input.binds.interact[0]!);
+        const d = app.input.device, k = d === 'pad' ? 'A' : d === 'touch' ? 'Tap' : app.input.label('interact');
         this.tag.replaceChildren(...(best ? rich(best === 'quilt' ? `[[${k}]] Go to bed` : best === 'cat' ? `[[${k}]] Pet Herringbone` : `[[${k}]] ${this.o.names[best]}`) : []));
         this.tag.style.display = best ? '' : 'none';
         this.tag.onclick = () => this.act();

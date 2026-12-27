@@ -58,6 +58,8 @@ export class Input {
   touches: TouchZone[] = [];
   onDevice: ((d: Device) => void) | null = null;
   onUi: ((a: UiAction) => void) | null = null;
+  /** Asks for the long list on show to be moved by so many pixels. */
+  onScroll: ((px: number) => void) | null = null;
   /** While true, gameplay keys are swallowed so the page does not scroll. */
   capture = true;
 
@@ -77,6 +79,7 @@ export class Input {
   /** When the mouse last moved, and whether the last lunge was asked for on the keyboard. */
   private mouseT = -1e9;
   private byKey = false;
+  private typed = false;
   private readonly off: (() => void)[] = [];
 
   constructor(private readonly el: HTMLElement) {
@@ -88,6 +91,7 @@ export class Input {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       this.setDevice('kbm');
       if (!e.repeat) this.presses++;
+      this.typed = true;
       const code = e.code;
       // Menus press their own buttons (see UI.action), so a key and a pad do exactly the same thing.
       if (this.capture && (code === 'Tab' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter' || code.startsWith('Arrow'))) e.preventDefault();
@@ -124,6 +128,20 @@ export class Input {
 
   dispose(): void {
     for (const f of this.off) f();
+  }
+
+  /** Playing on the keyboard alone: something has been typed, and no mouse has stirred for a while. */
+  get keyed(): boolean {
+    return this.device === 'kbm' && this.typed && performance.now() - this.mouseT > 4000;
+  }
+  /** What to call this, to somebody playing the way they are playing now. */
+  label(a: Action): string {
+    const b = this.binds[a];
+    return keyName((this.keyed ? b.find((c) => !c.startsWith('Mouse')) : undefined) ?? b[0]!);
+  }
+  /** Changes whenever the same thing would have to be called something else. */
+  get hands(): string {
+    return this.keyed ? 'keys' : this.device;
   }
 
   private setDevice(d: Device): void {
@@ -170,6 +188,8 @@ export class Input {
       ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
       Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', KeyE: 'ok', Escape: 'back', Backspace: 'back', KeyQ: 'alt', Tab: 'tabR', BracketLeft: 'tabL', BracketRight: 'tabR',
     };
+    const far: Record<string, number> = { PageDown: 0.85, PageUp: -0.85, End: 1e4, Home: -1e4 };
+    if (far[code]) this.onScroll?.(far[code]! * window.innerHeight * 0.6);
     const a = m[code];
     if (a && (!repeat || a === 'up' || a === 'down' || a === 'left' || a === 'right')) f(a);
   }
@@ -195,6 +215,8 @@ export class Input {
     this.padPrev = now;
     const lx = p.axes[0] ?? 0, ly = p.axes[1] ?? 0;
     if (len(lx, ly) > 0.5) this.setDevice('pad');
+    const ry = p.axes[3] ?? 0;
+    if (Math.abs(ry) > 0.25) this.onScroll?.(ry * Math.abs(ry) * dt * window.innerHeight * 1.9);
     // Stick navigation in menus, with repeat.
     const dir = Math.abs(lx) > Math.abs(ly) ? (lx > 0.6 ? 'right' : lx < -0.6 ? 'left' : '') : ly > 0.6 ? 'down' : ly < -0.6 ? 'up' : '';
     this.navT -= dt;

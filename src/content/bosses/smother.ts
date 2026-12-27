@@ -121,6 +121,10 @@ const fresh = (e: Enemy): Smother => ({
   air: [], wool: [], flags: [], taut: 0, sewn: [], watch: [], yanked: false, seen: 0, lintT: 2.5, hat: 0, hugs: 0, lonely: 0, wrap: null, over: false,
 });
 
+/** How much of her there is, in tears of her own depth. One place, so that it can be measured and moved. */
+export const STUFFED = 24;
+/** What her own things do to her, as shares of all there is of her: however poor the sewing, the right answer is worth having. */
+const BITE = { coat: 0.022, greatcoat: 0.045, scarf: 0.012, cuffs: 0.045, trip: 0.045 } as const;
 /** Her size under each layer. */
 export const GIRTH = [58, 42, 25] as const;
 const PACE = [50, 84, 150] as const;
@@ -129,10 +133,10 @@ const TURNS = [0.64, 0.3, 0] as const;
 /** How many turns, and how long until the hug, under each layer. */
 const GRIPS: Record<Grip, { coils: number; T: readonly [number, number, number] }> = {
   scarf: { coils: 5, T: [2.2, 1.7, 1.6] },
-  arms: { coils: 4, T: [1.8, 1.4, 1.3] },
+  arms: { coils: 4, T: [1.9, 1.6, 1.6] },
   hands: { coils: 4, T: [1.6, 1.6, 1.6] },
   coat: { coils: 4, T: [2.3, 1.9, 1.9] },
-  wool: { coils: 4, T: [1.4, 1.4, 1.4] },
+  wool: { coils: 4, T: [1.7, 1.7, 1.7] },
 };
 /** Chalk that belongs to nobody in particular, so that interrupting her does not rub it out. */
 const RING = -77, HANDS = -78;
@@ -322,6 +326,9 @@ const stepHug = (w: World, s: Smother, dt: number): void => {
   interrupt(w, s, 'content', 0.95);
 };
 
+/** Chalk stays for exactly as long as there is something to be warned about. */
+const linger = (c: Chalk): void => void (c.t = Math.min(c.t, c.dur - 0.02));
+
 /** Drops whatever she was doing. The brain picks the mood up from the top. Taking a layer off, or having one put on, outranks everything. */
 const interrupt = (w: World, s: Smother, mood: string, sec: number): void => {
   const e = s.e;
@@ -387,12 +394,14 @@ const stepAir = (w: World, s: Smother, dt: number): void => {
     a.p.x = lerp(a.x0, a.x1, k);
     a.p.y = lerp(a.y0, a.y1, k);
     a.p.n['k'] = k;
+    if (a.t < a.T + CLOSING - 0.03) linger(a.ring);
     if (k < 1) continue;
     if (a.t - dt < a.T) {
-      sfx(w, 'puff', a.x1, a.y1);
-      w.emit({ e: 'strike', x: a.x1, y: a.y1, kind: 'puff', r: a.r * 0.9 });
+      sfx(w, 'puff', a.x1, a.y1, a.big ? 1.3 : 1);
+      w.emit({ e: 'strike', x: a.x1, y: a.y1, kind: 'sweep', r: a.r * 0.9 });
     }
     if (flat(a.r, a.x1, a.y1, w) && grab(w, s, 'coat', a.v, a.big)) {
+      a.ring.t = a.ring.dur;
       a.p.dead = true;
       continue;
     }
@@ -454,6 +463,8 @@ const clatter = (w: World, x: number, y: number, n: number): void => {
   }
   sfx(w, 'pins', x, y, 0.7);
 };
+/** Mothballs still going about the place. The ones on your thread are yours. */
+const rolling = (w: World): number => w.shots.filter((q) => !q.dead && !q.strung && !q.yank).length;
 /** How much there is in the room to string. */
 const supply = (w: World): number => w.enemies.filter((q) => !q.dead && !q.boss && q.def.id !== 'scarfend').length;
 
@@ -483,6 +494,7 @@ const bundle = (w: World, s: Smother, kind: 'coat' | 'greatcoat' | 'scarf', v: n
   }
   sfx(w, 'sewn', e.x, e.y);
   tick(w, 'bundled');
+  w.damage(e, e.maxHp * BITE[kind], 'impact');
 };
 
 const onto = (kind: 'coat' | 'greatcoat' | 'scarf') => (e: Enemy, w: World, into: Ent): void => {
@@ -543,30 +555,29 @@ const coatBrain = (big: boolean) => function* (e: Enemy, w: World): Brain {
     e.setAnim('rear');
     const p = w.player, x = p.x, y = p.y, c = w.chalkCircle(e.id, x, y, R, big ? 0.8 : 0.66);
     e.face = Math.atan2(y - e.y, x - e.x);
-    const t0 = clock(e);
-    while (clock(e) - t0 < c.dur - 0.14 && !e.strung) yield;
-    if (e.strung) {
-      w.dropChalk(e.id);
-      continue;
-    }
+    if (!(yield* windUp(e, w, c, c.dur - 0.14))) continue;
     e.setAnim('flop');
     const sx = e.x, sy = e.y, t1 = clock(e);
     while (clock(e) - t1 < 0.14) {
       const k = (clock(e) - t1) / 0.14;
       e.x = lerp(sx, x, k);
       e.y = lerp(sy, y, k);
+      linger(c);
       yield;
     }
     const s = STATE.get(w);
     sfx(w, 'puff', x, y);
     const t2 = clock(e);
     while (s && clock(e) - t2 < CLOSING && !e.strung) {
+      linger(c);
       if (flat(R, x, y, w) && grab(w, s, 'coat', e.n['v'] ?? 0, big)) {
+        w.dropChalk(e.id);
         e.dead = true;
         return;
       }
       yield;
     }
+    w.dropChalk(e.id);
     e.setAnim('flat');
     yield* wait(e, 1.7);
   }
@@ -606,7 +617,7 @@ export const hanger: EnemyDef = {
 
 /** Lint that has been told to wrap up. */
 export const tot: EnemyDef = {
-  id: 'tot', name: 'Lint, Wrapped Up Warm', kind: 'button', hp: 18, r: 17, mass: 1.5, speed: 64, weight: 8, contact: 1, cost: 3, loot: 1, armor: 8,
+  id: 'tot', name: 'Lint, Wrapped Up Warm', kind: 'button', hp: 18, r: 17, mass: 1.5, speed: 64, weight: 8, contact: 0, cost: 3, loot: 1, armor: 8,
   *brain(e, w) {
     yield* wander(e, w, w.rng.range(0.1, 0.5));
     while (true) {
@@ -615,10 +626,11 @@ export const tot: EnemyDef = {
       if (w.toPlayer(e).d < 145 && w.mayStrike(e, 1.1)) {
         stop(e);
         e.setAnim('ready');
-        yield* wait(e, 0.55);
+        const p = w.toPlayer(e), a = Math.atan2(p.y, p.x);
+        if (!(yield* windUp(e, w, w.chalkLine(e.id, e.x, e.y, e.x + Math.cos(a) * 118, e.y + Math.sin(a) * 118, 30, 0.55), 0.55))) continue;
         e.setAnim('hop');
-        const p = w.toPlayer(e);
-        yield* rush(e, w, Math.atan2(p.y, p.x), 300, 115);
+        // It means well. It weighs what a coat weighs.
+        yield* rush(e, w, a, 320, 118, () => void (!e.strung && dist(e.x, e.y, w.player.x, w.player.y) < e.r * 0.82 + w.player.r && w.hurt(1, e.x, e.y)));
         e.setAnim('sit');
         yield* wait(e, 0.85);
       }
@@ -647,7 +659,8 @@ const endSwing = (w: World, s: Smother, to: ScarfMode): void => {
   void w;
 };
 
-const SWING = 0.5, LAG = 0.15;
+/** How long the scarf takes to go round, how far its end lags its beginning; and how long the little one leans on its wool before it pulls. */
+const SWING = 0.5, LAG = 0.15, HAUL = 0.55;
 
 /** Where along the sweep a point of the scarf is: the far end follows the near end, as scarves do. */
 const swingAngle = (q: { a: number; dir: number; half: number; t: number }, u: number): number =>
@@ -793,7 +806,7 @@ const cuff = (w: World, s: Smother, c: Cinch): void => {
   if (e.dead || s.shed >= 0) return;
   if (s.hold) letGo(w, s, 'struck');
   w.emit({ e: 'twang', x: e.x, y: e.y, r: 150 });
-  w.damage(e, c.total, 'cinch');
+  w.damage(e, c.total + e.maxHp * BITE.cuffs, 'cinch');
   tick(w, 'cuffed');
   interrupt(w, s, 'cuffed', 1.5);
   s.hands.mode = 'limp';
@@ -845,29 +858,37 @@ const stepHands = (w: World, s: Smother, dt: number): void => {
       const d = w.toPlayer(e), q = w.arena.resolve(p.x + p.vx * 0.2, p.y + p.vy * 0.2, 30);
       h.mode = 'reach';
       h.t = 0;
-      h.next = w.rng.range(1.5, 2.3);
+      h.next = w.rng.range(1.2, 1.9);
       h.x = q.x;
       h.y = q.y;
       // Left hand to the left, right hand to the right.
       const sg = d.y > 0.2 ? -1 : 1;
       h.ax = -d.y * sg;
       h.ay = d.x * sg;
-      w.chalkCircle(HANDS, h.x, h.y, REACH, COMING);
+      h.ring = w.chalkCircle(HANDS, h.x, h.y, REACH, COMING);
     }
   }
+  // One hand cannot clap. Take hold of either and they have both forgotten what they came for.
+  if ((h.mode === 'reach' || h.mode === 'clap') && (!L || !R || L.strung || R.strung || L.yank || R.yank)) {
+    h.mode = 'home';
+    h.t = 0;
+    w.dropChalk(HANDS);
+  }
+  if (h.ring && (h.mode === 'reach' || h.mode === 'clap')) linger(h.ring);
   if (h.mode === 'reach' && h.t >= COMING) {
     h.mode = 'clap';
     h.t = 0;
   }
   if (h.mode === 'clap') {
     if (h.t - dt < 0.1 && h.t >= 0.1) {
-      w.emit({ e: 'strike', x: h.x, y: h.y, kind: 'clap', r: 44 });
+      w.emit({ e: 'strike', x: h.x, y: h.y, kind: 'sweep', r: 44 });
       sfx(w, 'land', h.x, h.y);
     }
     const got = h.t >= 0.1 && flat(REACH, h.x, h.y, w) && grab(w, s, 'hands');
     if (got || h.t > 0.1 + CLOSING) {
       h.mode = got ? 'grip' : 'clasp';
       h.t = 0;
+      w.dropChalk(HANDS);
     }
   }
   // Missed, they hold each other; and if you have sewn their string down, they stay there holding each other.
@@ -955,10 +976,17 @@ const cords = (s: Smother): Line[] => {
   });
 };
 
+const flag = (w: World, s: Smother, lines: readonly Line[]): void => {
+  while (s.flags.length < lines.length) s.flags.push(w.hazard({ kind: 'smother-line', x: 0, y: 0, dur: 1e9, r: 6, arm: 1e12, owner: s.e.id }));
+  while (s.flags.length > lines.length) s.flags.pop()!.dead = true;
+  lines.forEach((q, i) => Object.assign(s.flags[i]!, { x: q.x0, y: q.y0, x2: q.x1, y2: q.y1 }));
+};
+
 /** Her string is the same as yours. Walk into it and you are on it. Go across it with a needle and it is sewn to the quilt. */
 const stepString = (w: World, s: Smother, dt: number): void => {
   for (const q of s.wool) q.t += dt;
   const lines: Line[] = s.wool.length ? s.wool : cords(s);
+  flag(w, s, lines);
   if (!lines.length) {
     s.sewn = [];
     return;
@@ -1025,7 +1053,7 @@ function* bundled(e: Enemy, w: World, s: Smother): Brain {
   yield* wait(e, 0.6);
   s.bundle = null;
   e.setAnim('burst');
-  mothballs(w, e, 9, 185, w.rng.angle());
+  mothballs(w, e, 10, 190, w.rng.angle());
   sfx(w, 'cross_burst', e.x, e.y);
   const a = w.rng.angle(), R = w.rng.range(170, 260);
   fling(w, s, e.x + Math.cos(a) * R, e.y + Math.sin(a) * R * 0.8, b.v, 0.8, b.kind === 'greatcoat');
@@ -1074,13 +1102,20 @@ function* sweep(e: Enemy, w: World, s: Smother, dir: number, half: number, R: nu
   e.animT = 0;
   s.swing = { a, dir, half, R, t: 0 };
   s.scarf = 'wind';
-  w.chalkCone(e.id, e.x, e.y, R + 8, a, half, wind);
-  yield* wait(e, wind);
+  const c = w.chalkCone(e.id, e.x, e.y, R + 8, a, half, wind);
+  if (!(yield* windUp(e, w, c, wind))) return;
   e.setAnim('swing');
   s.scarf = 'swing';
   s.swing.t = 0;
   sfx(w, 'swipe', e.x, e.y);
-  while (s.scarf === 'swing' && s.swing && s.swing.t < SWING + LAG) yield;
+  while (s.scarf === 'swing' && s.swing && s.swing.t < SWING + LAG) {
+    // It rubs the mark out as it goes: what is left of it is what is still to come.
+    const k = smoothstep(0, 1, clamp01((s.swing.t - LAG) / SWING)), left = half * (1 - k);
+    linger(c);
+    if (c.kind === 'cone') (c.half = Math.max(0.02, left)), (c.ang = a + dir * (half - left));
+    yield;
+  }
+  w.dropChalk(e.id);
   if (s.hold) return void (yield* reelIn(e, w, s));
   if (s.scarf !== 'swing') return;
   // Missed. It lies there, all the way out, for anybody to pick up.
@@ -1103,7 +1138,7 @@ function* pockets(e: Enemy, w: World, s: Smother, n: number): Brain {
   yield* wait(e, 0.62);
   if (s.hold) return;
   const t = w.toPlayer(e);
-  mothballs(w, e, n, 195, Math.atan2(t.y, t.x), 2.4);
+  mothballs(w, e, n, 195, Math.atan2(t.y, t.x), 2.6);
   e.setAnim('emptied');
   yield* wait(e, 0.3);
 }
@@ -1113,16 +1148,20 @@ function* cuddle(e: Enemy, w: World, s: Smother): Brain {
   stop(e);
   e.setAnim('open');
   e.animT = 0;
-  const R = e.r + 58, T = [0.62, 0.52, 0.5][s.ph]!;
-  w.chalkCircle(e.id, e.x, e.y, R, T);
-  yield* wait(e, T);
+  const R = e.r + 58, T = [0.62, 0.52, 0.5][s.ph]!, c = w.chalkCircle(e.id, e.x, e.y, R, T);
+  if (!(yield* windUp(e, w, c, T))) return;
   e.setAnim('close');
   w.emit({ e: 'strike', x: e.x, y: e.y, kind: 'sweep', r: R * 0.8 });
   const end = clock(e) + CLOSING;
   while (clock(e) < end) {
-    if (dist(w.player.x, w.player.y, e.x, e.y) < R && grab(w, s, 'arms')) return void (yield* reelIn(e, w, s));
+    linger(c);
+    if (dist(w.player.x, w.player.y, e.x, e.y) < R && grab(w, s, 'arms')) {
+      w.dropChalk(e.id);
+      return void (yield* reelIn(e, w, s));
+    }
     yield;
   }
+  w.dropChalk(e.id);
   yield* wait(e, 0.35);
 }
 
@@ -1164,7 +1203,7 @@ function* rest(e: Enemy, w: World, s: Smother, sec: number): Brain {
 function* heap(e: Enemy, w: World, s: Smother): Brain {
   const near = (): boolean => w.toPlayer(e).d < e.r + 80, dir = w.rng.chance(0.5) ? 1 : -1, k = w.rng.next();
   yield* shuffle(e, w, s, w.rng.range(0.4, 0.8));
-  if (w.shots.length < 5) yield* pockets(e, w, s, 5);
+  if (rolling(w) < 7) yield* pockets(e, w, s, 7);
   if (loose(w) + s.air.length < 3 && k < 0.45) {
     // Coats first, and while you are looking up, the scarf.
     yield* toss(e, w, s, 2);
@@ -1179,20 +1218,20 @@ function* heap(e: Enemy, w: World, s: Smother): Brain {
     yield* shuffle(e, w, s, 0.4);
     if (near()) yield* cuddle(e, w, s);
   }
-  yield* rest(e, w, s, 0.8);
+  yield* rest(e, w, s, 0.6);
 }
 
 function* jumper(e: Enemy, w: World, s: Smother): Brain {
   const near = (): boolean => w.toPlayer(e).d < e.r + 70, dir = w.rng.chance(0.5) ? 1 : -1;
   yield* shuffle(e, w, s, w.rng.range(0.4, 0.7));
-  if (w.shots.length < 4 && w.rng.chance(0.6)) yield* pockets(e, w, s, 5);
+  if (rolling(w) < 6 && w.rng.chance(0.75)) yield* pockets(e, w, s, 6);
   yield* near() ? cuddle(e, w, s) : sweep(e, w, s, dir, 0.95, 275, 0.54);
   if (loose(w) + s.air.length < 2 && w.rng.chance(0.4)) yield* toss(e, w, s, 2);
   else {
     yield* shuffle(e, w, s, 0.3);
     yield* near() ? cuddle(e, w, s) : sweep(e, w, s, -dir, 0.95, 275, 0.5);
   }
-  yield* rest(e, w, s, 0.65);
+  yield* rest(e, w, s, 0.5);
 }
 
 /** It has seen how you do it. It runs, and lays a line, and pulls. */
@@ -1216,8 +1255,7 @@ function* little(e: Enemy, w: World, s: Smother): Brain {
     e.face = a;
     e.setAnim('crouch');
     e.animT = 0;
-    w.chalkLine(e.id, e.x, e.y, x, y, 36, T);
-    yield* wait(e, T);
+    if (!(yield* windUp(e, w, w.chalkLine(e.id, e.x, e.y, x, y, 40, T), T))) return;
     e.setAnim('dash');
     e.animT = 0;
     sfx(w, 'lunge', e.x, e.y, 0.9);
@@ -1235,24 +1273,26 @@ function* little(e: Enemy, w: World, s: Smother): Brain {
     }
     e.setAnim('land');
     e.animT = 0;
+    // There is a hole in its pocket.
+    if (rolling(w) < 8) mothballs(w, e, 1, 170, Math.atan2(w.player.y - e.y, w.player.x - e.x) + w.rng.spread(0.7), 0);
     yield* wait(e, 0.16);
   }
   // And pulls.
   e.setAnim('haul');
   e.animT = 0;
-  for (const q of s.wool) w.chalkLine(e.id, q.x0, q.y0, q.x1, q.y1, 28, 0.5);
-  yield* wait(e, 0.5);
+  const marks = s.wool.map((q) => w.chalkLine(e.id, q.x0, q.y0, q.x1, q.y1, 30, HAUL));
+  if (marks[0]) yield* windUp(e, w, marks[0], HAUL, () => marks.forEach((c) => (c.t = marks[0]!.t)));
   const n = s.sewn.length;
   s.taut = 1;
   sfx(w, 'taut', e.x, e.y);
   if (n > 0) {
     // You have sewn it to the floor.
     if (s.hold) letGo(w, s, 'struck', true);
-    const q = s.sewn[0]!, total = w.thread.tally?.total ?? 0;
+    const q = s.sewn[0]!;
     e.setAnim('trip');
     e.animT = 0;
     tick(w, 'sewn');
-    w.damage(e, Math.max(8 * w.hpScale, total) * Math.min(3, n) * 0.5, 'impact');
+    w.damage(e, e.maxHp * BITE.trip * (0.7 + 0.3 * Math.min(3, n)), 'impact');
     const t0 = clock(e), sx = e.x, sy = e.y, d = dist(q.x, q.y, sx, sy) || 1, k = Math.min(1, 130 / d);
     while (clock(e) - t0 < 0.2) {
       const u = smoothstep(0, 1, (clock(e) - t0) / 0.2);
@@ -1307,6 +1347,8 @@ function* undress(e: Enemy, w: World, s: Smother): Brain {
     s.hands.m = [null, null];
   }
   shed(w, e, 4 + s.ph);
+  // Some of the lining comes away with it. It is only wadding, but so are you.
+  if (!first && p.hp < w.stats.maxHp) w.dropStuffing(e.x, e.y + e.r);
   e.setAnim(first ? 'bared' : 'cold');
   e.animT = 0;
   while (s.shed < T + (first ? 1.0 : 1.5)) {
@@ -1446,7 +1488,7 @@ export const SMOTHER: BossDef = {
   lines: ['You\'ll catch your death.', 'Put something round your neck.', 'You\'re not going out like that.', 'It\'s cold out. That\'s all.'],
   setup: (w, d) => {
     const e = w.spawn('smother', 0, -110);
-    e.maxHp = e.hp = Math.round(strainAt(d) * 14.5);
+    e.maxHp = e.hp = Math.round(strainAt(d) * STUFFED);
     w.boss = { name: 'You\'ll catch your death', hp: e.hp, max: e.maxHp, phase: 0 };
     const s = fresh(e);
     STATE.set(w, s);

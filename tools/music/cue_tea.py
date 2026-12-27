@@ -19,6 +19,7 @@ LILT = 0.05  # the first 'pah' of oom-pah-pah is always a little too keen
 BARS = 26
 KEY = 'G'
 METER = 3
+UPBEAT = 0.5  # seconds before bar 1 where it comes in (see render_all.doors): the tune begins on the downbeat, so somebody has to say 'and'
 LUFS = -21.8
 
 CH = ['G', 'B7', 'C', 'Cm', 'G/B', 'Bbo', 'Am7', 'D7',  'Em', 'D', 'C', 'B7', 'C', 'G', 'Am7', 'D7', 'D9',  'G', 'B7/F#', 'C/E', 'F7', 'G', 'A7', 'D7/D', 'Eb', 'Ab7']

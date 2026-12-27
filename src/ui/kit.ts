@@ -125,7 +125,20 @@ export class UI {
   }
 
   private focusables(el: HTMLElement): HTMLElement[] {
-    return Array.from(el.querySelectorAll<HTMLElement>('button:not([disabled]),input,[data-nav],[tabindex="0"]')).filter((e) => e.offsetParent !== null);
+    return Array.from(el.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]),input,[data-nav],[tabindex="0"]')).filter((e) => e.offsetParent !== null);
+  }
+
+  /** The long list on show, if there is one with anything more to it. */
+  private get long(): HTMLElement | null {
+    const top = this.nav[this.nav.length - 1]?.el;
+    return top ? Array.from(top.querySelectorAll<HTMLElement>('.scroll')).find((e) => e.offsetParent !== null && e.scrollHeight > e.clientHeight + 2) ?? null : null;
+  }
+  /** Moves it, and says whether there was anywhere to go. */
+  scroll(px: number): boolean {
+    const e = this.long, was = e?.scrollTop ?? 0;
+    if (!e) return false;
+    e.scrollTop = was + px;
+    return Math.abs(e.scrollTop - was) > 0.5;
   }
 
   action(a: UiAction): boolean {
@@ -154,11 +167,25 @@ export class UI {
       return true;
     }
     if (a === 'tabL' || a === 'tabR') {
+      // Where there are pages, that is what these turn.
+      const pages = Array.from(top.el.querySelectorAll<HTMLElement>('.tabs .tab')).filter((e) => e.offsetParent !== null);
+      if (pages.length > 1) {
+        const p = pages.findIndex((e) => e.classList.contains('sel'));
+        pages[(p + (a === 'tabR' ? 1 : -1) + pages.length) % pages.length]!.click();
+        this.onSound('ui.page');
+        return true;
+      }
       const i = list.indexOf(inside);
       list[(i + (a === 'tabR' ? 1 : -1) + list.length) % list.length]!.focus();
       return true;
     }
     if (a !== 'up' && a !== 'down' && a !== 'left' && a !== 'right') return false;
+    // A page of reading has nothing on it to go to: up and down move the page, until there is no more of it.
+    const page = this.long;
+    if ((a === 'up' || a === 'down') && page && !page.contains(inside) && !this.focusables(page).length) {
+      const below = inside.getBoundingClientRect().top >= page.getBoundingClientRect().bottom - 4;
+      if ((a === 'down' ? !below : below || page.scrollTop > 0) && this.scroll((a === 'down' ? 1 : -1) * page.clientHeight * 0.3)) return true;
+    }
     const r = inside.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     let best: HTMLElement | null = null, bs = Infinity;
     for (const e of list) {

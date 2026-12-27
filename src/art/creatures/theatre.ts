@@ -1095,7 +1095,8 @@ const hazards: HazardArt[] = [
       'spot/pool': (e) => {
         e.fabric(S.ellipse(0, 0, 48, 48, 0, 60), { color: 0xffe6b8, weave: Weave.Felt, pitch: 5, puff: 0, shadow: 0 });
       },
-      'spot/dash': (e) => void e.line(-6, 0, 6, 0, 0xffedcb, { w: 2.6, gloss: 0.4, shadow: 0.4 }),
+      // Gold, because it is good for you. White dashes on this floor mean something else.
+      'spot/dash': (e) => void e.line(-6, 0, 6, 0, 0xffc765, { w: 3, gloss: 0.5, shadow: 0.5 }),
       'spot/lamp': (e) => void e.bead(0, 0, 3.2, 0xffd98a, { shadow: 0.4 }),
     },
     draw: (g, h, t, w) => {
@@ -1109,7 +1110,7 @@ const hazards: HazardArt[] = [
         if (hot) {
           const on = (i + Math.floor(t * 9)) % 2 === 0;
           g.part('spot/lamp', x, y, 0, on ? 1.15 : 0.8, undefined, { a: k, glow: on ? 1.5 : 0.35 });
-        } else g.part('spot/dash', x, y, a + Math.PI / 2, 0.9, 1, { a: 0.62 * k, glow: 0.35 });
+        } else g.part('spot/dash', x, y, a + Math.PI / 2, 0.9, 1, { a: 0.85 * k, glow: 0.45 });
       }
     },
   },
@@ -1220,7 +1221,7 @@ const hazards: HazardArt[] = [
       const n = 18;
       if (k > 0.5) for (let i = 0; i < n; i++) {
         const a = (i / n) * TAU + t * 0.2;
-        g.part('spot/dash', x + Math.cos(a) * THUD, h.y2 - h.y + Math.sin(a) * THUD, a + 1.57, 0.6, 0.7, { a: 0.3, glow: 0.05, r: 0.8, g: 0.8, b: 0.95 });
+        g.part('stare/dash', x + Math.cos(a) * THUD, h.y2 - h.y + Math.sin(a) * THUD, a + 1.57, 0.7, 0.8, { a: 0.3, glow: 0.05, r: 0.8, g: 0.8, b: 0.95 });
       }
     },
   },

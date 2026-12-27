@@ -62,6 +62,7 @@ assert len(CH) == BARS
 
 KEY = 'Gm'
 METER = 3
+UPBEAT = 0.5  # seconds before bar 1 where the first room comes in: on the two low Ds, the quay
 DOORS = [1, 17, 43]  # bars where a new room may come in (see render_all.doors). Not the fog: that is somewhere you drift into
 CHORD_MAP = [[i * 3, sorted({n(p) % 12 for p in V[q][1] + V[q][0].split()[:1]}), n(V[q][0].split()[0]) % 12] for i, q in enumerate(CH)]
 

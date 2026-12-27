@@ -193,10 +193,22 @@ const topple = (p: Prop, w: World, dy: number, power: number): void => {
   });
 };
 
-/** Finish on it and the floor gives way: whatever you caught goes under the stage, and is not in this scene any more. Takes a while to bolt again. */
+/** What goes under the stage has to come up somewhere: a good part of the pull arrives at the nearest tear, from below. */
+const beneath = (w: World, x: number, y: number, power: number): void => {
+  let best: World['tears'][number] | null = null, bd = Infinity;
+  for (const t of w.tears) if (t.open && !t.dead && !t.mending && dist(t.x, t.y, x, y) < bd) {
+    bd = dist(t.x, t.y, x, y);
+    best = t;
+  }
+  if (!best) return;
+  w.emit({ e: 'spill', x, y, x2: best.x, y2: best.y });
+  w.strain(best, Math.round(power));
+};
+
+/** Finish on it and the floor gives way: whatever you caught is not in this scene any more. Takes a while to bolt again. */
 export const trapdoor: PropDef = {
-  id: 'th-trap', name: 'Trapdoor', about: 'End a pull on it, and whoever you caught leaves by the floor.', r: 23, solid: false, fixed: true, weight: 2, mass: 1e6,
-  onStruck: (p, w, by) => {
+  id: 'th-trap', name: 'Trapdoor', about: 'End a pull on it: they go under the stage, and tug at a tear.', r: 23, solid: false, fixed: true, weight: 2, mass: 1e6,
+  onStruck: (p, w, by, power) => {
     if (!p.yank || by.etype !== 'enemy' || (p.n['bolt'] ?? 0) > w.t) return;
     const e = w.enemies.find((q) => q.id === by.id);
     if (!e || e.dead || e.tough) return;
@@ -207,6 +219,7 @@ export const trapdoor: PropDef = {
         p.n['fed'] = 0;
         p.n['bolt'] = w.t + 7;
         w.emit({ e: 'slam', x: p.x, y: p.y, power: 300 });
+        if (!w.cleared) beneath(w, p.x, p.y, power * 0.7);
       });
     }
     w.kill(e, 'mend', 0, 0, true);

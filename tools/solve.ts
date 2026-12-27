@@ -3,6 +3,7 @@
 //   check    solve again from scratch, replay the answer in the real World, count the ways, measure how hard it is to stumble on
 //   explore  what a pull can be worth here, figure by figure
 //   audit    the fast lunge used for searching against the real one, a few hundred hands each
+//   show     play the answers in the table, as they stand, in the real World: what somebody who asks to be shown will see
 // Everything is scored by the game's own Thread and World.tally, so when the rules move the puzzles can follow: run `write`.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { type PullPuzzle, DUMMIES, LAYOUTS_1P, PUZZLES, TRIAL_PROPS, puzzleWorld } from '../src/content/trials.ts';
@@ -694,6 +695,16 @@ const surest = (s: Scene, bag: Bag, n: number, rng: Rng): { f: Found; k: number 
   best = polish(s, best.f, n, rng, 110);
   return { f: best.f, k: steady(s, best.f, n, rng, 300) };
 };
+
+if (cmd === 'show') {
+  let bad = 0;
+  for (const p of picks(PUZZLES)) {
+    const r = p.show?.length ? replay(p, p.show.map(([x, y, d]) => ({ x0: x, y0: y, ang: (d * Math.PI) / 180, reach: LUNGE }))) : null;
+    if (!r?.won) bad++;
+    console.log(`${r?.won ? 'ok ' : 'BAD'} t${p.tier} ${p.id.padEnd(20)} ${p.show?.length ?? 0} of ${p.strokes} lunges, worth ${r?.T ?? 0} by ${r?.name || 'nothing'}`);
+  }
+  console.log(`${PUZZLES.length} puzzles, ${bad} answers that do not work`);
+}
 
 if (cmd === 'audit') for (const p of picks(LAYOUTS_1P)) console.log(audit(p, Math.round(120 * effort), new Rng(hashString(p.id))));
 

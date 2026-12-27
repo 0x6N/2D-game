@@ -2,7 +2,7 @@
 import type { App } from './app.ts';
 import type { Meta, QuiltRecord } from '../run/meta.ts';
 import { h, rich } from '../ui/kit.ts';
-import { choose } from './overlays.ts';
+import { choose, keepFocus } from './overlays.ts';
 import { BoxScene } from './scenes/box.ts';
 import { NEEDLES } from '../content/needles.ts';
 import { THREADS } from '../content/threads.ts';
@@ -118,6 +118,7 @@ const page = (app: App, title: string, tabs: [string, () => Node[]][]): Promise<
     bar.replaceChildren(...tabs.map(([n], j) => h('button', { class: `tab on ${i === j ? 'sel' : ''}`, onclick: () => show(j) }, n)));
     body.replaceChildren(...tabs[i]![1]());
     body.scrollTop = 0;
+    keepFocus(bar, i);
   };
   show(0);
   const panel = h('div', { class: 'panel wide linen drop' }, h('h1', null, title), bar, h('div', { class: 'stitch' }), body, h('div', { class: 'foot' }, app.ui.button('Close', () => { close(); done(); })));

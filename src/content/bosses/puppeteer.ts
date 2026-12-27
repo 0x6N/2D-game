@@ -261,8 +261,6 @@ export class Stage {
   act = 0;
   open = false;
   over = false;
-  /** Seconds since the curtain started to come down on him. */
-  overT = 0;
   pups: Pup[] = [new Pup('girl'), new Pup('tenor'), new Pup('horse')];
   /** Cords on you, one to an arm. */
   ropes: Rope[] = [];
@@ -271,8 +269,6 @@ export class Stage {
   /** World time of the last clap; for the house, which has been waiting years. */
   clapT = -99;
   claps = 0;
-  /** Times the girl has got clean away. */
-  fled = 0;
   bravo: Applause | null = null;
   duet: Duet | null = null;
   rows: Row[] = [];
@@ -297,7 +293,6 @@ export class Stage {
   phrase = 1;
   /** Which finger puppet is next. */
   next = 0;
-  slamT = 0;
   /** Until this runs out the other hand is not falling for that again. */
   helpT = 0;
   nooseT = 6;
@@ -546,8 +541,6 @@ export class Stage {
     q.set('gone');
     q.back = 14;
     this.bowT = 16;
-    this.fled++;
-    for (const g of [this.L, this.R]) if (!this.strung(g) && !this.clap) g.n['pang'] = w.t;
     w.damage(this.L, Math.round(this.L.maxHp * 0.03), 'knot');
     w.emit({ e: 'sfx', id: 'swell', x: e.x, y: e.y, power: 0.6 });
   }
@@ -758,7 +751,6 @@ export class Stage {
       busy(h, 2);
     }
     for (const e of [L, R]) if (on(e)) {
-      e.n['ow'] = w.t;
       if (end !== e) this.also.push({ c, e });
       const a = e.anim;
       if (this.ropeOf(e) || a === 'pick' || a === 'tie' || a === 'offer') {
@@ -824,7 +816,6 @@ const POSE: Record<string, Partial<Record<PupKind, (readonly [number, number] | 
   breath: { tenor: [[2, 8], [0, 5], [-2, 8]] },
   sing: { tenor: [[-16, 34], [0, 2], [16, 34]] },
   bow: { girl: [[-14, 4], [14, 4]] },
-  bowed: { girl: [[-22, -12], [22, -12]] },
   curtsy: { girl: [[-14, 8], [14, 8]] },
   rear: { horse: [[4, -10], [0, 8], [-10, 26]] },
   gallop: { horse: [[-4, 0], [0, 3], [6, -4]] },
@@ -975,7 +966,6 @@ function* slam(e: Enemy, w: World, st: Stage, n: number): Brain {
   busy(e, 2);
   e.n['floor'] = 1;
   e.n['worn'] = act ? 4 : 3;
-  st.slamT = w.t;
   e.setAnim('raise');
   yield* glide(e, w, lerp(e.x, p.x, 0.8), lerp(e.y, p.y, 0.8), HIGH, trip(e, p.x, p.y) * 0.8);
   for (let i = 0; i < n; i++) {
@@ -1181,7 +1171,6 @@ function* aria(e: Enemy, w: World, st: Stage, q: Pup): Brain {
   for (let i = 0; i < 7; i++) {
     if (!on()) return;
     note(w, { id: e.id, x: e.x, y: e.y - 40 }, a, id, i, up, sp);
-    e.n['note'] = clock(e);
     yield* wait(e, 0.12);
   }
   q.act('hang');
@@ -1298,7 +1287,6 @@ function* mendPup(e: Enemy, w: World, st: Stage, q: Pup): Brain {
       }
       yield;
     }
-    e.n['tied'] = i + 1;
     w.emit({ e: 'sfx', id: 'stitch', x: e.x, y: e.y, power: 0.5 });
   }
   yield* rest(e, w, st, 0.12);
@@ -1340,7 +1328,6 @@ function* fetch(e: Enemy, w: World, st: Stage, q: Pup): Brain {
     }
     if (h < 60 && e.anim === 'reach') e.setAnim('grab');
     near = d < 40 && !st.strung(e) ? near + w.dt : Math.max(0, near - w.dt);
-    e.n['near'] = near;
     t += w.dt;
     if (near > [1.5, 1.25, 1][st.act]!) {
       // Got her. Up you come, out of harm's way.
@@ -1663,8 +1650,8 @@ const pick = (e: Enemy, w: World, st: Stage): Brain => {
   const idle = (k: PupKind): Pup | undefined => (free(k)?.aloft ? free(k) : undefined);
   const tenor = idle('tenor'), horse = act >= 1 ? idle('horse') : undefined, girl = st.bowT <= 0 ? free('girl') : undefined;
   const opts: { v: number; f: () => Brain }[] = [];
-  // One hand on the boards, one hand for the company. He has only the two; but after a while he stops being fair about it.
-  if ((act > 0 || !tenor || o.n['floor'] !== 1) && !st.needs(o)) {
+  // One hand on the boards, one hand for the company. He has only the two; but once he has been made to clap he stops being fair about it.
+  if ((act > 0 || (!tenor && st.claps > 0) || o.n['floor'] !== 1) && !st.needs(o)) {
     if (st.strollT <= 0) opts.push({ v: 3, f: () => job('stroll', stroll(e, w, st)) });
     opts.push({ v: 3 + act * 2, f: () => job('slam', slam(e, w, st, 2 + act + (w.rng.chance(0.35) ? 1 : 0))) });
   }
@@ -2051,7 +2038,6 @@ export const PUPPETEER: BossDef | null = {
     for (const e of [L, R]) st.release(e);
     for (const q of st.pups) q.stay = 0.5;
     st.open = true;
-    st.slamT = w.t;
     while (!st.over) {
       b.hp = Math.min(L.hp, R.hp);
       const k = b.hp / b.max;
@@ -2107,7 +2093,6 @@ function* finale(w: World, st: Stage): Brain {
     const t0 = t;
     while (t < end) {
       t += w.dt;
-      st.overT = t;
       f?.(clamp01((t - t0) / (end - t0)));
       yield;
     }

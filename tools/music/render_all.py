@@ -21,12 +21,15 @@ def heard_chords(m, c):
 
 
 def doors(m, c):
-    """Where else the needle may come down: half a second before the top of a section, so that the fade is over by the downbeat. In seconds on the
-    game's clock (0 is LEAD into the file, like the chord maps). A room lasts twenty seconds and a cue seventy: if everybody came in at bar 1 every
-    time, nobody would ever hear the second verse. DOORS in a cue file is a list of bars; the first is always bar 1. None: it always starts from the top."""
-    if not c.loop or not hasattr(m, 'DOORS'):
+    """Where the needle may come down, in seconds on the game's clock (0 is LEAD into the file, like the chord maps). A room lasts twenty seconds and a
+    cue seventy: if everybody came in at bar 1 every time, nobody would ever hear the second verse. And the Stitch begins on an upbeat, so whoever comes
+    in on bar 1 has missed the first word of the tune.
+    UPBEAT in a cue file: how many seconds before bar 1 the first door is (none: a quarter of a second into bar 1, where a cue without doors starts).
+    DOORS: the bars that have one, bar 1 first; the others open half a second early, so that the fade is over by the downbeat."""
+    if not c.loop or not (hasattr(m, 'DOORS') or hasattr(m, 'UPBEAT')):
         return None
-    return [0] + [round(((b - 1) * m.METER + getattr(m, 'TURN', 0)) * 60 / c.bpm - LEAD - 0.5, 3) for b in m.DOORS[1:]]
+    first = c.seconds - LEAD - m.UPBEAT if hasattr(m, 'UPBEAT') else 0
+    return [round(first, 3)] + [round(((b - 1) * m.METER + getattr(m, 'TURN', 0)) * 60 / c.bpm - LEAD - 0.5, 3) for b in getattr(m, 'DOORS', [1])[1:]]
 
 
 def one(mod):
