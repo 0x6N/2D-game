@@ -1,26 +1,32 @@
 // The first fray: small, distinct, each one asking a different question of the needle.
 import type { EnemyDef } from '../../sim/ents.ts';
 import { chase, clock, facePlayer, fan, orbit, ring, rush, stop, wait, wander, frontal } from '../../sim/brain.ts';
-import { angleDiff } from '../../core/math.ts';
+import { angleDiff, dist } from '../../core/math.ts';
+import type { World } from '../../sim/world.ts';
+import { windUp } from './garden_more.ts';
+
+/** Would she see it do it? */
+const inSight = (w: World, e: { x: number; y: number }): boolean => Math.abs(e.x - w.player.x) < 460 && Math.abs(e.y - w.player.y) < 265;
 
 /** Lint: harmless alone, bead fodder. Exists to be strung by the handful. */
 export const lint: EnemyDef = {
-  id: 'lint', name: 'Lint', about: 'Never comes singly. String it by the handful.', kind: 'fluff', hp: 6, r: 13, mass: 0.5, speed: 92, weight: 3, contact: 1, cost: 1, loot: 0.6,
+  id: 'lint', name: 'Lint', about: 'Never comes singly. String it by the handful.', kind: 'fluff', hp: 6, r: 13, mass: 0.5, speed: 92, weight: 3, contact: 0, cost: 1, loot: 0.6,
   *brain(e, w) {
     yield* wander(e, w, w.rng.range(0.2, 0.7));
     while (true) {
-      yield* chase(e, w, w.rng.range(1.2, 2.4));
+      yield* chase(e, w, w.rng.range(1.2, 2.4), 40);
       // little hop of intent before pouncing
       if (w.toPlayer(e).d < 150 && w.mayStrike(e, 1)) {
         stop(e);
         e.setAnim('ready');
-        yield* wait(e, 0.42);
+        const p = w.toPlayer(e), a = Math.atan2(p.y, p.x);
+        if (!(yield* windUp(e, w, w.chalkLine(e.id, e.x, e.y, e.x + Math.cos(a) * 125, e.y + Math.sin(a) * 125, 24, 0.48), 0.48))) continue;
         e.setAnim('hop');
-        const p = w.toPlayer(e);
-        yield* rush(e, w, Math.atan2(p.y, p.x), 330, 125);
+        // Being near it is nothing. Being jumped on by it is.
+        yield* rush(e, w, a, 330, 125, () => void (!e.strung && dist(e.x, e.y, w.player.x, w.player.y) < e.r * 0.82 + w.player.r && w.hurt(1, e.x, e.y)));
         e.setAnim('idle');
         yield* wait(e, 0.6);
-      }
+      } else yield;
     }
   },
 };
@@ -38,6 +44,7 @@ export const snippet: EnemyDef = {
       e.setAnim('walk');
       yield* orbit(e, w, w.rng.range(1.1, 2.0), 210);
       // Prefers to cut a thread if there is one, otherwise goes for you.
+      if (!e.strung && (!inSight(w, e) || !w.mayStrike(e, 1.4))) continue;
       stop(e);
       e.setAnim('open');
       const st = w.thread.strokes, z = st[st.length - 1];
@@ -48,8 +55,10 @@ export const snippet: EnemyDef = {
       }
       const ang = Math.atan2(ty - e.y, tx - e.x), L = 270;
       e.face = ang;
-      w.chalkLine(e.id, e.x, e.y, e.x + Math.cos(ang) * L, e.y + Math.sin(ang) * L, 22, 0.62);
-      yield* wait(e, 0.62);
+      if (!(yield* windUp(e, w, w.chalkLine(e.id, e.x, e.y, e.x + Math.cos(ang) * L, e.y + Math.sin(ang) * L, 22, 0.62), 0.62))) {
+        yield* wait(e, 0.3);
+        continue;
+      }
       e.setAnim('snip');
       w.emit({ e: 'sfx', id: 'snip', x: e.x, y: e.y });
       let cut = false;
@@ -75,6 +84,10 @@ export const pincushion: EnemyDef = {
       e.setAnim('walk');
       e.spiky = false;
       yield* chase(e, w, w.rng.range(1.4, 2.4), 170);
+      if (!e.strung && (!inSight(w, e) || !w.mayStrike(e, 1.4))) {
+        yield;
+        continue;
+      }
       stop(e);
       e.setAnim('swell');
       yield* wait(e, 0.55);
@@ -112,15 +125,14 @@ export const thimble: EnemyDef = {
         e.face += Math.max(-turn, Math.min(turn, da));
         e.vx = Math.cos(e.face) * e.def.speed;
         e.vy = Math.sin(e.face) * e.def.speed;
-        if (p.d < 105 && Math.abs(da) < 0.5) break;
+        if (p.d < 105 && Math.abs(da) < 0.5 && w.mayStrike(e, 1)) break;
         yield;
       }
       stop(e);
       e.setAnim('raise');
       const r = 92;
-      w.chalkCircle(e.id, e.x + Math.cos(e.face) * 46, e.y + Math.sin(e.face) * 46, r, 0.75);
       const hx = e.x + Math.cos(e.face) * 46, hy = e.y + Math.sin(e.face) * 46;
-      yield* wait(e, 0.75);
+      if (!(yield* windUp(e, w, w.chalkCircle(e.id, hx, hy, r, 0.75), 0.75))) continue;
       e.setAnim('slam');
       w.emit({ e: 'strike', x: hx, y: hy, kind: 'slam', r });
       const pl = w.player;
@@ -153,9 +165,11 @@ export const moth: EnemyDef = {
         facePlayer(e, w);
         yield;
       }
+      // Not from where she cannot see it, and not all of them at once.
+      if (!e.strung && (!inSight(w, e) || !w.mayStrike(e, 0.9))) continue;
       stop(e);
       e.setAnim('puff');
-      yield* wait(e, 0.45);
+      yield* wait(e, 0.5);
       const p = w.toPlayer(e);
       if (!e.strung) fan(w, e, Math.atan2(p.y, p.x), 3, 0.5, 210, 'dust', 8);
       yield* wait(e, 0.35);

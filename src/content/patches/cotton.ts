@@ -308,9 +308,9 @@ export const COTTON: PatchDef[] = [
   },
   {
     id: 'dust-bunnies', name: 'Dust Bunnies', fabric: 'cotton', rarity: 'fine',
-    text: 'Leave a small bit of fluff alone for 3 seconds and it becomes 2.', matched: '2 seconds.',
+    text: 'Leave a small bit of fluff alone for 2 seconds and it becomes 2.', matched: '1 second.',
     make: (c) => {
-      const left = new WeakMap<Enemy, number>(), due = c.matched ? 2 : 3, SWELL = 0.7;
+      const left = new WeakMap<Enemy, number>(), due = c.matched ? 1 : 2, SWELL = 0.7;
       const settle = (e: Enemy): void => {
         if ((left.get(e) ?? 0) > due - SWELL) e.scale = 1;
         left.delete(e);
@@ -351,9 +351,9 @@ export const COTTON: PatchDef[] = [
   },
   {
     id: 'knot-in-the-end', name: 'Knot in the End', fabric: 'cotton', rarity: 'fine',
-    text: 'Loose things no longer slip off the far end of your thread: they bunch up there, and count for half.', matched: 'They count in full.',
+    text: 'Creatures no longer slip off the far end of your thread: they bunch up there, and each adds +0.2 multiplier.', matched: '+0.35 each.',
     make: (c) => {
-      const slid = new WeakSet<Bead>(), share = (c.matched ? 1 : 0.5) * c.lv;
+      const slid = new WeakSet<Bead>();
       let worn = 0;
       return {
         roomStart: () => void worn++,
@@ -361,7 +361,8 @@ export const COTTON: PatchDef[] = [
         lunge: (w) => {
           const th = w.thread, n = th.strokes.length - w.stats.spool + 1, s = th.strokes[n];
           if (n <= 0 || !s) return;
-          const on = th.beads.filter((b) => b.k < n && !b.ent.fixed && !b.ent.dead);
+          // Pots and buttons come too. Reels are nailed down, and shots would never stop: somebody counted a hundred and four.
+          const on = th.beads.filter((b) => b.k < n && !b.ent.fixed && b.ent.etype !== 'shot');
           if (!on.length) return;
           on.forEach((b, i) => {
             const a = i * 2.4, r = 9 * Math.sqrt(i);
@@ -378,9 +379,12 @@ export const COTTON: PatchDef[] = [
           fire(w, 'knot-in-the-end', s.x0, s.y0);
         },
         tally: (w, t) => {
-          // Working twice, two halves make a whole; each time round adds its part of what is missing.
-          const n = Math.max(1, worn), up = Math.max(0, share * n - w.stats.snagWeight) / n;
-          if (up > 0) for (const b of t.thread.beads) if (slid.has(b)) t.chips += b.ent.weight * up;
+          // They were strung by hand, and count as if they still hung where she strung them.
+          const full = Math.max(0, w.stats.beadWeight - w.stats.snagWeight) / Math.max(1, worn);
+          for (const b of t.thread.beads) if (slid.has(b)) {
+            t.chips += b.ent.weight * full;
+            t.mult += (c.matched ? 0.35 : 0.2) * c.lv;
+          }
         },
       };
     },

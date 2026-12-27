@@ -337,7 +337,13 @@ const SCENES: readonly (readonly [string, string])[] = [
 const HERE: Record<string, readonly [string, string]> = {
   supper: ['kettle', 'supper'], hearth: ['wishbone', 'supper'], backdoor: ['shoulder', 'kettle'], passage: ['shoulder', 'silence'],
 };
+const seated = new WeakSet<RoomSpec>();
 const cast = (spec: RoomSpec, rng: Rng): void => {
+  // Once a square. It may be laid out more than once.
+  if (seated.has(spec)) return;
+  seated.add(spec);
+  // A long room is a long walk between one thing and the next. It asks for less at the end of it.
+  if (Math.max(...spec.mask.map((r) => r.length)) > 9) for (const t of spec.tears) t.strain = Math.round((t.strain ?? 0) * 0.78);
   const star = spec.tears.flatMap((t) => t.burst).find((id) => id.startsWith('*'))?.slice(1);
   // Nobody meets the quiet on their first evening in here. There is enough going on.
   const late = spec.hpScale > 3.95, ok = (s: readonly [string, string]): boolean => (!star || s[0] === star) && (late || s[1] !== 'silence');

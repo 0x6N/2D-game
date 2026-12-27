@@ -862,7 +862,8 @@ export class World {
 
   /** Hangs something on the live thread. Also used by patches that catch things for you. */
   catch(b: Bead): void {
-    if (b.ent.dead || this.thread.empty) return;
+    // Nothing hangs on the same thread twice.
+    if (b.ent.dead || this.thread.empty || this.thread.has(b.ent)) return;
     this.thread.beads.push(b);
     this.thread.sort();
     b.ent.strung = 1;

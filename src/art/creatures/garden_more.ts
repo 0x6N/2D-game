@@ -31,10 +31,13 @@ const tone = (g: Rig, x: number, y: number, rx: number, ry: number, rot: number,
     g.b.put(sp, g.x + x * g.s, g.y + y * g.s, c * sx, s * sx, -s * sy, c * sy, up ? { r: 1, g: 0.95, b: 0.88, a: al } : { r: 0.06, g: 0.045, b: 0.1, a: al }, 1, blur);
   }
 };
-/** Cloth with something underneath it: a padded shape, soft at the rim and half see-through, so that the lamp catches it and the print goes over the top. */
-const swell = (g: Rig, nm: string, x: number, y: number, rot: number, sx: number, sy: number, a: number, soft = 1.7): void => {
-  const c = Math.cos(rot) * g.s, s = Math.sin(rot) * g.s;
-  g.b.put(g.b.atlas.get(nm), g.x + x * g.s, g.y + y * g.s, c * sx, s * sx, -s * sy, c * sy, { a }, 0, soft);
+/** Cloth with something underneath it: a padded shape, soft at the rim and half see-through, so that the lamp catches it and the print goes over
+ *  the top. Grey where the cloth is grey, and green where somebody has been round with a needle. */
+const swell = (g: Rig, w: World, nm: string, x: number, y: number, rot: number, sx: number, sy: number, a: number, soft = 1.7): void => {
+  const c = Math.cos(rot) * g.s, s = Math.sin(rot) * g.s, X = g.x + x * g.s, Y = g.y + y * g.s;
+  let m = w.cleared ? 1 : 0;
+  for (const t of w.tears) if (t.dead) m = Math.max(m, smoothstep(435, 375, Math.hypot(t.x - X, t.y - Y)));
+  g.b.put(g.b.atlas.get(nm), X, Y, c * sx, s * sx, -s * sy, c * sy, { a, r: lerp(0.77, 1.12, m), g: lerp(0.72, 1.26, m), b: lerp(0.8, 0.8, m) }, 0, soft);
 };
 /** A crumb of earth, large or small. */
 const crumb = (g: Rig, big: boolean, x: number, y: number, rot: number, a: number): void => g.part('garden-crumbs/a', x, y, rot, big ? 1 : 0.65, undefined, big ? { a } : { a, r: 0.7, g: 0.68, b: 0.7 });
@@ -863,7 +866,7 @@ export const GARDEN_MORE_ART: ArtPack = {
       // The travelling bump. It is the cloth, with him under it: padded, drawn tight over the top of him, and gathering in from the sides.
       kind: 'garden-hump',
       recipes: {
-        'garden-hump/lump': (e) => void e.fabric(S.ellipse(0, 0, 25, 19.5), { color: 0x8c8494, weave: Weave.Linen, puff: 19, lift: 0.7, shadow: 0 }),
+        'garden-hump/lump': (e) => void e.fabric(S.ellipse(0, 0, 25, 19.5), { color: 0xc8c8c8, weave: Weave.Linen, puff: 16, lift: 0.7, shadow: 0 }),
       },
       draw: (g, h, t, w) => {
         const k = h.data;
@@ -871,14 +874,14 @@ export const GARDEN_MORE_ART: ArtPack = {
         const e = w.enemies.find((q) => q.id === h.owner), heave = e?.anim === 'heave' ? clamp01(e.animT / 0.6) : 0, v = e ? Math.hypot(e.vx, e.vy) : 0, a = e && v > 5 ? Math.atan2(e.vy, e.vx) : 0;
         const z = k * (1 + heave * 0.5 + wob(t, heave ? 44 : 15, heave ? 0.05 * heave : 0.035)), y = -2 - heave * 6, st = 1 + Math.min(0.16, v * 0.0009);
         tone(g, 7, 9, 31 * z * st, 21 * z, a, -0.5);
-        swell(g, 'garden-hump/lump', 0, y, a, z * st, z * (1 + heave * 0.12), 0.62 * k);
+        swell(g, w, 'garden-hump/lump', 0, y, a, z * st, z * (1 + heave * 0.12), 0.56 * k);
         tone(g, 7 * z, y + 9 * z, 17 * z, 7 * z, 0.35, -0.3);
         tone(g, -8 * z, y - 8 * z, 11 * z, 6 * z, -0.5, 0.1);
-        // Folds, each a dark stitch with the light on one side of it.
-        for (let i = 0; i < 13; i++) {
-          const b = (i / 13) * TAU + 0.2, c = Math.cos(b), s2 = Math.sin(b), r = (25 + ((i * 7) % 5)) * z, f = Math.atan2(s2 * 0.78, c), l = (1.25 + ((i * 5) % 4) * 0.22) * (0.85 + 0.45 * heave), px = c * r * st, py = y * 0.5 + 2 + s2 * r * 0.78;
-          bit(g, px, py, f, l, 0.62, DEEP, 0.62 * k);
-          bit(g, px - 0.9, py - 1.5, f, l * 0.8, 0.45, PALE, 0.3 * k);
+        // Folds, where it is drawn in at the edge: more of them behind, where he has pulled it, and none of them sticking out.
+        for (let i = 0; i < 11; i++) {
+          const b = a + Math.PI + (i - 5) * 0.46 + ((i * 7) % 5) * 0.05, c = Math.cos(b), s2 = Math.sin(b), r = (20.5 + ((i * 3) % 4)) * z, f = Math.atan2(s2 * 0.78, c) + (i - 5) * 0.07, l = (0.95 - Math.abs(i - 5) * 0.06) * (0.9 + 0.4 * heave), px = c * r * st, py = y * 0.5 + 1 + s2 * r * 0.78;
+          bit(g, px, py, f, l, 0.7, DEEP, 0.34 * k);
+          bit(g, px - 0.8, py - 1.4, f, l * 0.8, 0.5, PALE, 0.15 * k);
         }
       },
     },
@@ -886,12 +889,12 @@ export const GARDEN_MORE_ART: ArtPack = {
       // The way he came: a tunnel, lying down again behind him, and the stitches it has pulled along either side.
       kind: 'garden-run',
       recipes: {
-        'garden-run/roll': (e) => void e.fabric(S.ellipse(0, 0, 18, 9), { color: 0x8c8494, weave: Weave.Linen, puff: 8.6, lift: 0.7, shadow: 0 }),
+        'garden-run/roll': (e) => void e.fabric(S.ellipse(0, 0, 27, 9), { color: 0xc8c8c8, weave: Weave.Linen, puff: 8.6, lift: 0.7, shadow: 0 }),
       },
-      draw: (g, h) => {
+      draw: (g, h, _t, w) => {
         const k = (1 - h.t / h.dur) ** 1.2, a = Math.atan2(h.y2 - h.y, h.x2 - h.x), x = (h.x2 - h.x) / 2, y = (h.y2 - h.y) / 2, wd = 0.55 + 0.45 * k;
         tone(g, x + 3, y + 5, 19, 9 * wd, a, -0.36 * k);
-        swell(g, 'garden-run/roll', x, y - 1, a, 1, wd, 0.5 * k, 1.4);
+        swell(g, w, 'garden-run/roll', x, y - 1, a, 1, wd, 0.34 * k, 2.4);
         for (const s of [-1, 1]) for (const u of [-0.25, 0.25]) bit(g, x + Math.cos(a) * u * 25 - Math.sin(a) * 11.5 * wd * s, y + Math.sin(a) * u * 25 + Math.cos(a) * 11.5 * wd * s, a + 1.57 + s * 0.35, 0.62, 0.55, DEEP, 0.5 * k);
       },
     },

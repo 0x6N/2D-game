@@ -204,11 +204,11 @@ export default async (page, api) => {
         if (!v || sc.gone) return 'wait';
         const band = Math.min(run.seams, 3), here = run.squares.filter((q) => q.state === 'mended' && Math.floor(q.r / 3) === band).length;
         const seam = { kind: 'seam', band };
-        if (v.canGo(seam) && (here >= 4 || r < 0.12)) return sc.go(seam), 'seam';
+        if (v.canGo(seam) && (here >= 3 || r < 0.2)) return sc.go(seam), 'seam';
         const can = run.squares.filter((q) => v.canGo({ kind: 'square', q }));
         // Towards the top, more or less.
         can.sort((a, b) => b.r - a.r);
-        const q = can[Math.floor(r * r * can.length)];
+        const q = can[Math.floor(r * r * r * r * can.length)];
         if (!q) return v.canGo(seam) ? (sc.go(seam), 'seam') : 'NOWHERE TO GO';
         sc.go({ kind: 'square', q });
         return q.type;

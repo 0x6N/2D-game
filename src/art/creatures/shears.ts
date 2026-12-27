@@ -441,6 +441,18 @@ const pairRig: Draw = (g, e, t, w) => {
 
 // ------------------------------------------------------------------ one of them
 
+/** How much the screw is wanted, for drawing. */
+const WANT = new WeakMap<object, { t: number; k: number }>();
+/** One thread through the hole in each of them. */
+const threadedBoth = (w: World): boolean => {
+  let n = 0;
+  for (const o of w.enemies) if (o.def.id === 'blade') {
+    if (o.dead || !w.thread.touched.has(o.id)) return false;
+    n++;
+  }
+  return n > 1;
+};
+
 const bladeRig: Draw = (g, e, t, w) => {
   const v = e.n['v'] ?? 0, b = v > 0, key = b ? 'shears/b' : 'shears/a', k = e.animT, a = e.anim, dir = e.n['a'] ?? 0, s = b ? 1 : -1;
   const bar = (e.n['bar'] ?? 0) + v, tock = Math.cos(bar * Math.PI);
@@ -448,7 +460,7 @@ const bladeRig: Draw = (g, e, t, w) => {
   g.rot = 0;
   if (!w.boss) g.y += 78;
   if (e.flash > 0) g.x += Math.sin(t * 95) * 34 * e.flash;
-  const both = w.thread.touched.size > 1 && w.enemies.every((o) => o.def.id !== 'blade' || w.thread.touched.has(o.id));
+  const both = threadedBoth(w);
   if (both) g.x += Math.sin(t * 57 + v * 2) * 1.5;
   let r: Rates = [24, 16, 20, 18], lid = both ? 0 : 0.28, frown = both ? -0.3 : 0.34, up = 1;
   // Balanced on its point, leaning by `z`.
@@ -676,8 +688,19 @@ export const SHEARS_ART: ArtPack = {
         e.satinPath(S.pts(-10.5, -2, 10.5, -2), 4.4, 0x241c2c, { w: 1.3, shadow: 0 });
         e.line(-10, 0.6, 10, 0.6, 0xe0d5ac, { w: 0.9, shadow: 0 });
       },
+      'prop/pivotDash': (e) => void e.line(-4.6, 0, 4.6, 0, 0xe9b44c, { w: 2.6, gloss: 0.8, shadow: 0.4 }),
     },
-    draw: (g, p, t) => g.part('prop/pivot', 0, -6, (p.x + p.y) * 0.02 + Math.sin(p.wobble * 16) * p.wobble * 0.3 + (p.yank ? t * 11 : 0)),
+    draw: (g, p, t, w) => {
+      // With one thread through both of them, it knows what it is for: up on its rim, turning, and a ring of gold round it that says here.
+      const both = !p.yank && !w.cleared && threadedBoth(w), hop = both ? Math.abs(Math.sin(t * 7)) * 7 : 0, m = WANT.get(p) ?? { t, k: 0 }, k = (m.k = damp(m.k, both ? 1 : 0, 12, clamp01(t - m.t)));
+      m.t = t;
+      WANT.set(p, m);
+      if (k > 0.03) for (let i = 0; i < 12; i++) {
+        const r = (i / 12) * TAU + t * 1.3, d = 27 + Math.sin(t * 7) * 2.4 + (1 - k) * 16;
+        g.part('prop/pivotDash', Math.cos(r) * d, -4 + Math.sin(r) * d * 0.94, r + HALF_PI, k, 1, { a: k, glow: 0.45 });
+      }
+      g.part('prop/pivot', 0, -6 - hop, (p.x + p.y) * 0.02 + Math.sin(p.wobble * 16) * p.wobble * 0.3 + (p.yank ? t * 11 : both ? t * 5 : 0), 1 + k * 0.1, 1 + k * 0.1, both ? { glow: 0.22 } : undefined);
+    },
   }],
   hazards: [
     {

@@ -57,8 +57,24 @@ const asFar = (w: World, x: number, y: number, dx: number, dy: number, want: num
   while (r > 60 && !on(0) && !on(wide) && !on(-wide)) r -= 10;
   return r;
 };
+/** Goes where it said it would, and wipes the chalk up as it passes. */
+function* charge(e: Enemy, w: World, dx: number, dy: number, speed: number, L: number, wide: number, touch: () => void): Brain {
+  const c: Extract<Chalk, { kind: 'line' }> = { kind: 'line', x: e.x, y: e.y, x2: e.x + dx * L, y2: e.y + dy * L, w: wide, t: 0, dur: LONG, owner: e.id };
+  w.chalks.push(c);
+  yield* rush(e, w, Math.atan2(dy, dx), speed, L, () => {
+    plant(e);
+    c.x = e.x;
+    c.y = e.y;
+    fill(c, 1);
+    // Knocked over on the way, it may arrive, but it no longer means it.
+    if (!e.strung && !rubbed(w, c)) touch();
+  });
+  w.dropChalk(e.id);
+}
 /** Knocked off its feet, it forgets what it was going to do. Except the kettle: she has started, and the ring goes where she goes. */
 export const startled = (w: World): void => {
+  // Nobody left on their feet to finish the sentence.
+  for (const s of (talk.get(w) ?? []).slice()) if (s.st !== 'form' && s.words.filter(able).length < 2) endSentence(w, s);
   for (const c of w.chalks.slice()) {
     const e = byId(w, c.owner);
     if (!e) continue;
@@ -323,7 +339,7 @@ const follow = (w: World, e: Enemy, s: Sentence): void => {
 
 /** By itself: a small one, and it has to get up the nerve. */
 function* mutter(e: Enemy, w: World): Brain {
-  const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), L = asFar(w, e.x, e.y, p.x, p.y, 150);
+  const p = w.toPlayer(e), L = asFar(w, e.x, e.y, p.x, p.y, 150);
   stop(e);
   e.n['lx'] = p.x;
   e.n['ly'] = p.y;
@@ -334,10 +350,7 @@ function* mutter(e: Enemy, w: World): Brain {
   if (!(yield* warn(e, w, c, 0.5)) || hushed(w, e.x, e.y)) return;
   e.setAnim('said');
   sfx(w, e, 'swipe', 0.45);
-  yield* rush(e, w, a, 440, L, () => {
-    plant(e);
-    if (!e.strung && bumps(e, w)) harm(w, e.x, e.y);
-  });
+  yield* charge(e, w, p.x, p.y, 440, L, 28, () => void (bumps(e, w) && harm(w, e.x, e.y)));
   if (e.strung) return;
   said(e, w);
   echo(e, w, p.x, p.y);
@@ -1021,9 +1034,7 @@ function* half(e: Enemy, w: World): Brain {
       }
       e.setAnim('hop');
       sfx(w, e, 'swipe', 0.45);
-      yield* rush(e, w, Math.atan2(p.y, p.x), 430, L, () => {
-        if (!e.strung && dist(e.x, e.y, w.player.x, w.player.y) < e.r * 0.85 + w.player.r) harm(w, e.x, e.y);
-      });
+      yield* charge(e, w, p.x, p.y, 430, L, 28, () => void (dist(e.x, e.y, w.player.x, w.player.y) < e.r * 0.85 + w.player.r && harm(w, e.x, e.y)));
       e.setAnim('half');
       yield* wait(e, 0.9);
       continue;
@@ -1225,6 +1236,13 @@ function* drift(e: Enemy, w: World): Brain {
     const q = w.arena.resolve(e.x, e.y, Math.min(76, maw(e) + 10)), k = 1 - Math.exp(-6 * w.dt);
     e.x += (q.x - e.x) * k;
     e.y += (q.y - e.y) * k;
+    // And it stands beside a tear, never on top of one: two holes in the same place are only one mess.
+    for (const t of w.tears) {
+      if (t.dead || !t.open) continue;
+      const hx = (t.dx * t.len) / 2, hy = (t.dy * t.len) / 2, u = segT(e.x, e.y, t.x - hx, t.y - hy, t.x + hx, t.y + hy), dx = e.x - (t.x - hx + hx * 2 * u), dy = e.y - (t.y - hy + hy * 2 * u), l = Math.hypot(dx, dy), out = Math.max(0, maw(e) + 24 - l) * k;
+      e.x += (l > 1 ? dx / l : -t.dy) * out;
+      e.y += (l > 1 ? dy / l : t.dx) * out;
+    }
     yield;
   }
 }

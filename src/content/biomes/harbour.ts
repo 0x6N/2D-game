@@ -155,7 +155,7 @@ export const tide = (w: World, rng: Rng, o: { first?: number; brings?: readonly 
         }
       }
       for (const e of ww.enemies) {
-        if (e.dead || e.hidden || e.yank || e.boss || e.fixed || e.emerge > 0 || Math.max(e.n['net'] ?? 0, e.n['surf'] ?? 0, e.n['ashore'] ?? 0) > ww.t) continue;
+        if (e.dead || e.hidden || e.yank || e.boss || e.fixed || e.emerge > 0 || Math.max(e.n['net'] ?? 0, e.n['surf'] ?? 0, e.n['ashore'] ?? 0, e.n['firm'] ?? 0) > ww.t) continue;
         // Fliers only get wet with their feet down.
         if (e.def.flying && DRIFT[e.def.id] === undefined && (e.n['alt'] ?? 1) > 0.3) continue;
         const f = flow(h, e.x, e.y, half);

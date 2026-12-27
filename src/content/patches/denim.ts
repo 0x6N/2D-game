@@ -180,7 +180,9 @@ export const DENIM: PatchDef[] = [
     text: 'Steel or furniture on your thread takes a hit for you, and is knocked off it.', matched: 'And bowls over everything near you.',
     make: (c) => {
       const dents = new Map<number, { t: number; n: number }>();
+      let worn = 0;
       return {
+        roomStart: () => void worn++,
         hurt: (w, h) => {
           const p = w.player, th = w.thread, hard = th.beads.filter((q) => furniture(q.ent) || materialOf(q.ent) === 'steel');
           if (h.cancel || !hard.length) return;
@@ -203,11 +205,11 @@ export const DENIM: PatchDef[] = [
               q.ky += ((q.y - p.y) / l) * 520;
             }
           }
-          // Reinforced, it is good for another one first.
+          // Reinforced, or in a Nine-Patch, it is good for another one first.
           const m = dents.get(e.id), n = (m?.t === b.t ? m.n : 0) + 1;
           dents.set(e.id, { t: b.t, n });
           if (e.etype === 'prop') e.wobble = 1;
-          if (n < c.lv) return;
+          if (n < c.lv * Math.max(1, worn)) return;
           th.beads.splice(th.beads.indexOf(b), 1);
           th.ends = th.ends.filter((q) => q.ent !== e);
           e.strung = 0;
@@ -228,27 +230,32 @@ export const DENIM: PatchDef[] = [
     // Spend a pull to have the room to yourself. (COMFORT, FIGURES, ANCHORS)
     id: 'gong', name: 'Dinner Gong', fabric: 'denim', rarity: 'plain',
     text: 'End a pull on a reel or other furniture and the room stands still, 0.6 seconds for each thing you bring it.', matched: 'And comes in close first.',
-    make: (c) => ({
-      knot: (w, k) => {
-        const n = k.still.length + k.flights.filter((f) => f.ent !== k.anchor.ent).length, s = n * 0.6 * c.lv;
-        if (!furniture(k.anchor.ent) || !n) return;
-        flash(w, 'gong', k.ax, k.ay);
-        sound(w, 'bell', k.ax, k.ay);
-        for (const r of [130, 240, 360]) w.emit({ e: 'darn', x: k.ax, y: k.ay, r });
-        for (const e of w.enemies) {
-          if (e.dead || e.hidden) continue;
-          const t = e.boss ? Math.min(1.2, s * 0.4) : s;
-          e.stun = Math.max(e.stun, t);
-          // Whatever it was about to do, it will still do: the chalk waits with it.
-          for (const q of w.chalks) if (q.owner === e.id) q.dur += t;
-          if (!c.matched || e.boss || e.fixed || e.strung || e.yank) continue;
-          const dx = k.ax - e.x, dy = k.ay - e.y, d = Math.hypot(dx, dy) || 1, v = Math.min(1700, Math.max(0, d - 70) * 5.5);
-          e.kx += (dx / d) * v;
-          e.ky += (dy / d) * v;
-        }
-        for (const q of w.shots) hang(w, q, s);
-      },
-    }),
+    make: (c) => {
+      let worn = 0, seen = 0;
+      return {
+        roomStart: () => void worn++,
+        knot: (w, k) => {
+          const n = k.still.length + k.flights.filter((f) => f.ent !== k.anchor.ent).length, s = n * 0.6 * c.lv * Math.max(1, worn);
+          if (k.id === seen || !furniture(k.anchor.ent) || !n) return;
+          seen = k.id;
+          flash(w, 'gong', k.ax, k.ay);
+          sound(w, 'bell', k.ax, k.ay);
+          for (const r of [130, 240, 360]) w.emit({ e: 'darn', x: k.ax, y: k.ay, r });
+          for (const e of w.enemies) {
+            if (e.dead || e.hidden) continue;
+            const was = Math.max(0, e.stun), t = e.boss ? Math.min(1.2, s * 0.4) : s;
+            e.stun = Math.max(was, t);
+            // Whatever it was about to do, it will still do: the chalk waits exactly as much longer as it does.
+            for (const q of w.chalks) if (q.owner === e.id) q.dur += e.stun - was;
+            if (!c.matched || e.boss || e.fixed || e.strung || e.yank) continue;
+            const dx = k.ax - e.x, dy = k.ay - e.y, d = Math.hypot(dx, dy) || 1, v = Math.min(1700, Math.max(0, d - 70) * 5.5);
+            e.kx += (dx / d) * v;
+            e.ky += (dy / d) * v;
+          }
+          for (const q of w.shots) hang(w, q, s);
+        },
+      };
+    },
   },
   {
     // Steer past the tin things, not through them. (SETS, FIGURES)
@@ -256,9 +263,12 @@ export const DENIM: PatchDef[] = [
     text: 'The nearest bit of steel or loose furniture jumps into the path of every lunge.', matched: 'From anywhere in the room.',
     make: (c) => {
       const far = c.matched ? Infinity : 120;
-      let on = false, got: { e: Enemy | Prop; u: number }[] = [];
+      let on = false, worn = 0, at = -1, got: { e: Enemy | Prop; u: number }[] = [];
       return {
+        roomStart: () => void worn++,
         tick: (w) => {
+          if (at === w.ticks) return;
+          at = w.ticks;
           const p = w.player;
           if (p.state !== 'lunge') {
             on = false;
@@ -274,7 +284,7 @@ export const DENIM: PatchDef[] = [
               const d = Math.sqrt(segDist2(e.x, e.y, x0, y0, x0 + p.ldx * L, y0 + p.ldy * L)) - e.r;
               if (d > w.stats.pierceRadius && d < far) all.push({ e, d, u: clamp((e.x - x0) * p.ldx + (e.y - y0) * p.ldy, 30, L) });
             }
-            got = all.sort((a, b) => a.d - b.d).slice(0, c.lv);
+            got = all.sort((a, b) => a.d - b.d).slice(0, c.lv * Math.max(1, worn));
             for (const q of got) {
               flash(w, 'magnet', q.e.x, q.e.y);
               w.emit({ e: 'arc', x: q.e.x, y: q.e.y, x2: x0 + p.ldx * q.u, y2: y0 + p.ldy * q.u });
@@ -330,7 +340,8 @@ export const DENIM: PatchDef[] = [
     id: 'bootstraps', name: 'Bootstraps', fabric: 'denim', rarity: 'fine',
     text: 'Pull with only a reel or other fixture on your thread and you fly to it, stringing everything you pass.', matched: 'And everything near where you land.',
     make: (c) => {
-      const REACH = 36;
+      let worn = 0;
+      const wide = (n: number): number => n * c.lv * Math.max(1, worn);
       let on: { th: Thread; x: number; y: number; to: Prop | null } | null = null;
       const sweep = (w: World, x0: number, y0: number, x1: number, y1: number, pad: number, how: 'pierced' | 'snagged'): void => {
         const th = w.thread, s = th.strokes[th.strokes.length - 1], p = w.player, face = Math.atan2(p.zy - p.y, p.zx - p.x), dx = Math.cos(face), dy = Math.sin(face);
@@ -351,6 +362,7 @@ export const DENIM: PatchDef[] = [
         }
       };
       return {
+        roomStart: () => void worn++,
         tick: (w) => {
           const p = w.player;
           if (p.state === 'zip') {
@@ -362,7 +374,7 @@ export const DENIM: PatchDef[] = [
             }
             if (on.th !== th) return;
             th.extend(on.x, on.y, p.x, p.y);
-            sweep(w, on.x, on.y, p.x, p.y, REACH * c.lv, 'pierced');
+            sweep(w, on.x, on.y, p.x, p.y, wide(36), 'pierced');
             on.x = p.x;
             on.y = p.y;
           } else if (on) {
@@ -371,15 +383,15 @@ export const DENIM: PatchDef[] = [
             if (p.state !== 'lunge') w.thread.drawing = false;
             if (th !== w.thread || p.state !== 'free') return;
             th.extend(x, y, p.x, p.y);
-            sweep(w, x, y, p.x, p.y, REACH * c.lv, 'pierced');
+            sweep(w, x, y, p.x, p.y, wide(36), 'pierced');
             // And the thread ends where she does, whoever caught what on the way.
             if (to && !to.dead && !to.yank) {
               if (free(to)) w.catch({ ent: to, how: 'pierced', k: th.strokes.length - 1, u: th.drawn + 1, hx: to.x, hy: to.y, t: w.t });
               th.touch(to, th.drawn + 1, 0, 0);
             }
             if (c.matched) {
-              w.emit({ e: 'darn', x: p.x, y: p.y, r: 140 * c.lv });
-              sweep(w, p.x, p.y, p.x, p.y, 140 * c.lv, 'snagged');
+              w.emit({ e: 'darn', x: p.x, y: p.y, r: wide(140) });
+              sweep(w, p.x, p.y, p.x, p.y, wide(140), 'snagged');
             }
             th.sort();
             th.read(w.levels);
@@ -475,11 +487,11 @@ export const DENIM: PatchDef[] = [
   {
     // One heavy thing, one clean line, and mind nothing blunders into it. (QUICK, ANCHORS)
     id: 'hammer-loop', name: 'Hammer Loop', fabric: 'denim', rarity: 'fine',
-    text: 'With only 1 thing on your thread, a pull is worth 8 times as much.', matched: '12 times as much.',
+    text: 'With only 1 thing on your thread, a pull is worth 12 times as much.', matched: '18 times as much.',
     make: (c) => {
-      const more = (c.matched ? 11 : 7) * c.lv;
+      const more = (c.matched ? 17 : 11) * c.lv;
       return {
-        // All the Hammer Loops in the room are added up, not multiplied: working twice is x15, not x64.
+        // All the Hammer Loops in the room are added up, not multiplied: working twice is x23, not x144.
         roomStart: (w) => {
           w.n['hammer'] = (w.n['hammer'] ?? 0) + more;
           w.n['hammers'] = (w.n['hammers'] ?? 0) + 1;

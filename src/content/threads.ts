@@ -118,7 +118,8 @@ export const THREADS: ThreadDef[] = [
       pull: (w, _c, th) => {
         if (w.ghosts.some((g) => g.th === th)) return;
         w.ghosts.push({ th: shadowOf(th, w.t), t: 3, kind: 'shadow' });
-        if (w.ghosts.length > 3) w.ghosts.shift();
+        // The oldest lets go of whatever is on it.
+        if (w.ghosts.length > 3) for (const b of w.ghosts.shift()!.th.beads) if (!b.ent.yank) b.ent.strung = 0;
       },
     }),
   },

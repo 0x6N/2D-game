@@ -26,13 +26,15 @@ import type { Mood } from '../../gfx/renderer.ts';
 /** From the middle of the body to the points: the pair, and one blade. */
 const REACH = 96, POINT = 74;
 /** How much of the bar is left when they unscrew, when they start answering in contrary motion, and when they stop talking. */
-const PART = 0.73, CONTRARY = 0.53, HUSH = 0.32;
+const PART = 0.73, CONTRARY = 0.53, HUSH = 0.35;
 /** What sewing up one of its cuts takes off it. */
-const MEND = 0.024;
+const MEND = 0.03;
+/** Steel goes blunt on other people's stitches. An act that drags costs them more for every mend: seconds before that starts (whole, unscrewed), and how long until it is double. */
+const KEEN = [30, 35] as const, BLUNT = 30;
 /** How many cuts may lie open before the cloth closes over the oldest by itself: with the pair, and with the two of them. */
 const OPEN = 4, OPEN2 = 6;
 /** How wide a cut is: the pair of them, running open; the first blade, which only scores the line, and the second, which opens it; and the last act, when there is all the time in the world. */
-const WIDE = 78, SCORE = 48, BROAD = 98, GRAND = 82;
+const WIDE = 92, SCORE = 54, BROAD = 92, GRAND = 92;
 /** Nobody can keep that up. After so many rounds of it they start having to stop for breath, longer each time. */
 const breath = (rounds: number, from: number): number => clamp((rounds - from) * 0.3, 0, 2.4);
 const PUFF = 8;
@@ -70,6 +72,8 @@ interface Fold {
 interface Act {
   d: number;
   ph: 0 | 1 | 2;
+  /** When this act began. */
+  began: number;
   hp: number;
   max: number;
   /** Everything the two of them do is counted in these. */
@@ -85,6 +89,8 @@ interface Act {
   phrase: number;
   /** Getting their breath back. */
   puffed: boolean;
+  /** Until when they are ready to be knocked together, or tugged at. */
+  braced: number;
   /** The thread as it was a moment ago, and whether it went through both of them. */
   held: Thread | null;
   both: boolean;
@@ -106,7 +112,7 @@ const act = (w: World): Act => {
   let s = ACTS.get(w);
   if (!s) {
     s = {
-      d: 0, ph: 0, hp: 1, max: 1, beat: BEAT, teles: [], notes: [], seams: [], darns: [], whole: null, lead: null, second: null, screw: null, phrase: 0, puffed: false, held: null, both: false,
+      d: 0, ph: 0, began: 0, hp: 1, max: 1, beat: BEAT, teles: [], notes: [], seams: [], darns: [], whole: null, lead: null, second: null, screw: null, phrase: 0, puffed: false, braced: 0, held: null, both: false,
       coat: SEAMS.map((i) => ({ i, t: [null, null], sewn: false })), line: -1, slack: 0, hushed: false, spare: 3, pattern: null, over: false,
     };
     ACTS.set(w, s);
@@ -296,7 +302,14 @@ const daze = (w: World, s: Act, e: Enemy, sec: number, anim: string): void => {
 };
 
 /** Seconds they are any use to nobody: knocked together, which only interrupts them, and shut properly, on the screw. */
-const KNOCK = 0.6, SHUT = 3.2;
+const KNOCK = 0.85, SHUT = 3.2;
+/** Once is a surprise. For this long afterwards they are braced for it, and it hardly holds them up. */
+const BRACED = 3.4;
+const knocked = (w: World, s: Act): number => {
+  const again = w.t < s.braced;
+  s.braced = w.t + BRACED;
+  return again ? 0.35 : KNOCK;
+};
 /** Shut on each other. */
 const clash = (w: World, s: Act, sec: number): void => {
   const a = s.lead!, b = s.second!, x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
@@ -568,8 +581,8 @@ export const shears: EnemyDef = {
       yield* stalk(e, w, 225, n ? 3 : 0);
       if (n % 2 === 0) {
         // There, and back. And, once it has lost its temper, there.
-        for (const warn of s.hp < s.max * 0.88 ? [0.84, 0.54, 0.5] : [0.84, 0.54]) {
-          if (!(yield* longCut(e, w, warn, warn === 0.54))) return;
+        for (const [i, warn] of (s.hp < s.max * 0.88 ? [0.84, 0.6, 0.56] : [0.84, 0.6]).entries()) {
+          if (!(yield* longCut(e, w, warn, i === 1))) return;
           e.setAnim('shut');
           yield* rest(e, 0.11);
         }
@@ -656,7 +669,7 @@ function* drawn(e: Enemy, w: World, x: number, y: number): Brain {
   }
   pin(e, x, y);
   // Whoever gets there second does the honours.
-  if ([s.lead, s.second].every((q) => q && dist(q.x, q.y, x, y) < 4)) clash(w, s, KNOCK);
+  if ([s.lead, s.second].every((q) => q && dist(q.x, q.y, x, y) < 4)) clash(w, s, knocked(w, s));
   yield* still();
 }
 
@@ -701,7 +714,7 @@ function* first(e: Enemy, w: World): Brain {
       const ok = yield* cutAlong(e, w, { x0, y0, x1: c.x1, y1: c.y1, w: SCORE, warn: s.beat * 1.4, time: s.beat * 0.6, reach: POINT });
       if (!ok) {
         // The other one has already been told about this line, and will be along.
-        daze(w, s, e, 0.75, 'jam');
+        daze(w, s, e, 0.9, 'jam');
         return;
       }
       w.hazard({ kind: 'shears.score', x: x0, y: y0, x2: c.x1, y2: c.y1, dur: 2.4, dmg: 0, r: 0 });
@@ -709,13 +722,13 @@ function* first(e: Enemy, w: World): Brain {
     const out = breath(s.phrase, PUFF);
     s.puffed = out > 0.5;
     e.setAnim(s.puffed ? 'puff' : 'stand');
-    yield* rest(e, s.beat + out);
+    yield* rest(e, s.beat * 1.25 + out);
     s.puffed = false;
   }
 }
 
 /** The same line, moved over to where she went to get away from it. Where it was the first time is the place to be. */
-const ASIDE = 92;
+const ASIDE = 90;
 const sidestep = (w: World, q: Note): void => {
   const a = Math.atan2(q.y1 - q.y0, q.x1 - q.x0), nx = -Math.sin(a), ny = Math.cos(a), p = w.player, d = ASIDE * ((p.x - q.x0) * nx + (p.y - q.y0) * ny < 0 ? -1 : 1);
   const A = w.arena.resolve(q.x0 + nx * d, q.y0 + ny * d, 28), x0 = A.x, y0 = A.y, c = ruler(w, x0, y0, q.x1 + nx * d, q.y1 + ny * d, 0, 120, 800);
@@ -759,7 +772,7 @@ function* echo(e: Enemy, w: World): Brain {
       },
     });
     if (!ok) {
-      daze(w, s, e, 0.75, 'jam');
+      daze(w, s, e, 0.9, 'jam');
       return;
     }
     if (q.last) {
@@ -781,7 +794,7 @@ export const blade: EnemyDef = {
     const s = act(w);
     if (!s.lead || !s.second || s.ph !== 1) return;
     const o = e === s.lead ? s.second : s.lead;
-    if (into === o) clash(w, s, KNOCK);
+    if (into === o) clash(w, s, knocked(w, s));
     else if (into === s.screw && !o.yank && o.anim !== 'stuck') clash(w, s, SHUT);
   },
 };
@@ -897,7 +910,7 @@ const undone = (w: World, s: Act, t: Tear): void => {
   darn(w, s, t);
   const e = s.whole ?? (s.lead && s.second ? (dist(s.lead.x, s.lead.y, t.x, t.y) < dist(s.second.x, s.second.y, t.x, t.y) ? s.lead : s.second) : null);
   if (!e || e.invuln > 0) return;
-  const n = Math.round(s.max * MEND);
+  const n = Math.round(s.max * MEND * (1 + clamp((w.t - s.began - KEEN[s.ph]) / BLUNT, 0, 1.5)));
   share(w, n);
   tell(w, t, e, n);
 };
@@ -927,7 +940,7 @@ export const SEAMS: readonly number[] = HALF.flatMap((q, i) => (q[4] ? [i] : [])
 /** One cut every this many seconds, and the chalk for it is down this long before. */
 const PACE = 1.36, AHEAD = 1.7, STROKE = 0.84;
 /** Cut on purpose, these take more closing than the ones they made in a temper. */
-const FIRM = 2.2;
+const FIRM = 1.45;
 
 /** On the fold: whatever is done on this side is done on that side too. It was always going to work both ways. */
 const folded = (w: World, s: Act, t: Tear): void => {
@@ -969,6 +982,8 @@ const tugged = (w: World, s: Act, e: Enemy, total: number): void => {
     sfx(w, 'guard', e);
     return;
   }
+  if (w.t < s.braced) return;
+  s.braced = w.t + BRACED;
   e.stun = Math.max(e.stun, 1.1);
   e.setAnim('jam');
 };
@@ -1336,6 +1351,7 @@ export const SHEARS: BossDef | null = {
       }
       if (s.ph === 0 && s.hp <= Math.round(s.max * PART) && !s.whole!.yank) {
         s.ph = b.phase = 1;
+        s.began = w.t;
         w.slowmo(0.35, 0.5);
         s.whole!.stun = 0;
         s.whole!.brain = unscrew(s.whole!, w);

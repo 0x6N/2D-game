@@ -2,8 +2,8 @@
 //
 // The question the whole cloth asks is what takes the hit for you, and what you do in the moment that buys:
 //   padding          Warm Lining, Knit One Purl One, Darned Elbow
-//   something else   Static Cling (lint), Blanket Fort (a loop), Thermal Vest (the thread), Duffel Coat (buttons)
-//   nobody           Cold Hands, Counting Sheep, Hard-Wearing: they were going to, and now they are not
+//   something else   Blanket Fort (a loop), Thermal Vest (the thread), Duffel Coat (buttons)
+//   nobody           Static Cling, Cold Hands, Counting Sheep, Hard-Wearing: they were going to, and now they are not
 // and what to do about a thread on the floor: run back for it (Darned Elbow, Visible Mending), or pull it from here (Mittens on a String).
 // For anyone who is never hit: hang on longer (Airing Cupboard), hoover (Static Cling), sew a crowd in (Bolster), and wear it all (Knit One).
 import type { PatchCtx, PatchDef } from '../../run/types.ts';
@@ -12,7 +12,7 @@ import type { Enemy } from '../../sim/ents.ts';
 import type { Bead, Loop, Thread } from '../../sim/thread.ts';
 import type { World } from '../../sim/world.ts';
 import { type Stroke, pieces, strokeLength } from '../../sim/patterns.ts';
-import { angleDiff, dist, lerp, pointInPolygon, segDist2 } from '../../core/math.ts';
+import { angleDiff, clamp, dist, lerp, pointInPolygon, segDist2 } from '../../core/math.ts';
 
 // ------------------------------------------------------------------ tools
 
@@ -247,10 +247,19 @@ export const WOOL: PatchDef[] = [
   {
     // Straight out of the dryer, and through a crowd of lint, on foot. (SETS, BIG, COMFORT)
     id: 'static-cling', name: 'Static Cling', fabric: 'wool', rarity: 'plain',
-    text: 'Small creatures you walk into cling to you, and your next lunge strings them.', matched: 'And a hit knocks one of them off instead of 1 stuffing.',
+    text: 'Small creatures you walk into cling to you, and your next lunge strings them.', matched: 'And anything small next to them comes too.',
     make: (c) => {
-      const on = new Map<Enemy, number>(), more = layers(c), mine = new WeakSet<Bead>();
+      /** Who is on her, whereabouts round the skirt, and since when. */
+      const on = new Map<Enemy, { a: number; t: number }>(), more = layers(c), mine = new WeakSet<Bead>();
       let at = -1;
+      const sticks = (e: Enemy): boolean => small(e) && loose(e) && e.emerge <= 0 && !e.spiky;
+      const grab = (w: World, e: Enemy, x: number, y: number): void => {
+        on.set(e, { a: Math.atan2(e.y - w.player.y, e.x - w.player.x), t: w.t });
+        e.strung = 1;
+        w.dropChalk(e.id);
+        w.emit({ e: 'arc', x, y, x2: e.x, y2: e.y });
+        fire(w, 'static-cling', e.x, e.y);
+      };
       const drop = (e: Enemy): void => {
         on.delete(e);
         e.strung = 0;
@@ -267,26 +276,23 @@ export const WOOL: PatchDef[] = [
           if (p.state !== 'lunge') for (const e of on.keys()) e.yank = 0;
           // Walk into, it says: anybody just standing there gets what anybody standing there gets.
           if (p.state === 'free' && p.moving && !w.cleared) for (const e of w.enemies) {
-            if (!small(e) || !loose(e) || e.emerge > 0 || e.spiky || dist(e.x, e.y, p.x, p.y) > e.r + p.bodyR + 3) continue;
-            on.set(e, Math.atan2(e.y - p.y, e.x - p.x));
-            e.strung = 1;
-            w.dropChalk(e.id);
-            w.emit({ e: 'arc', x: p.x, y: p.y, x2: e.x, y2: e.y });
-            fire(w, 'static-cling', e.x, e.y);
+            if (!sticks(e) || dist(e.x, e.y, p.x, p.y) > e.r + p.bodyR + 3) continue;
+            // It jumps, but only the once: from the one she touched to whoever was standing beside it.
+            if (c.matched) for (const q of w.enemies) if (q !== e && sticks(q) && dist(q.x, q.y, e.x, e.y) < q.r + 75) grab(w, q, e.x, e.y);
+            grab(w, e, p.x, p.y);
           }
           // They shuffle round until everybody has hold of a bit of jumper. Seven to a row; whoever comes late holds on to whoever came early.
           const all = [...on];
-          all.forEach(([e, a], i) => {
+          all.forEach(([e, o], i) => {
             const row = Math.floor(i / 7);
             for (let j = row * 7; j < i; j++) {
-              const d = angleDiff(all[j]![1], a);
-              if (Math.abs(d) < 0.85) a += d < 0 ? -0.03 : 0.03;
+              const d = angleDiff(all[j]![1].a, o.a);
+              if (Math.abs(d) < 0.85) o.a += d < 0 ? -0.03 : 0.03;
             }
-            on.set(e, a);
-            // Round the skirt, where they can hold on and she can still see out.
-            const r = 18 + e.r * 0.4 + row * 18;
-            e.x = p.x + Math.cos(a) * r;
-            e.y = p.y + (e.def.flying ? 20 : 5) + Math.sin(a) * r * 0.62;
+            // Round the skirt, where they can hold on and she can still see out. A hop to get there.
+            const r = 18 + e.r * 0.4 + row * 18, k = clamp((w.t - o.t) / 0.12, 0.05, 1);
+            e.x = lerp(e.x, p.x + Math.cos(o.a) * r, k);
+            e.y = lerp(e.y, p.y + (e.def.flying ? 20 : 5) + Math.sin(o.a) * r * 0.62, k);
             e.kx = e.ky = e.vx = e.vy = 0;
             e.stun = Math.max(e.stun, 0.12);
           });
@@ -314,19 +320,6 @@ export const WOOL: PatchDef[] = [
           // Reinforced, they count twice; and between them however many layers there are add up to no more than that.
           const k = ((more.n() - 1) * c.lv) / more.n();
           if (k > 0) for (const b of t.thread.beads) if (mine.has(b)) t.chips += b.ent.weight * w.stats.snagWeight * k;
-        },
-        hurt: (w, h) => {
-          if (!c.matched || h.cancel || !on.size) return;
-          const p = w.player, from = Math.atan2(h.y - p.y, h.x - p.x), [e, a] = [...on].sort((q, z) => Math.abs(angleDiff(q[1], from)) - Math.abs(angleDiff(z[1], from)))[0]!;
-          h.cancel = true;
-          drop(e);
-          e.kx = Math.cos(a) * 620;
-          e.ky = Math.sin(a) * 620;
-          e.x += Math.cos(a) * 14;
-          e.y += Math.sin(a) * 14;
-          e.stun = Math.max(e.stun, 1.2);
-          w.emit({ e: 'twang', x: p.x, y: p.y, r: 60 });
-          fire(w, 'static-cling', e.x, e.y);
         },
       };
     },

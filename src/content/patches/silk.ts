@@ -364,7 +364,7 @@ export const SILK: PatchDef[] = [
   {
     // QUICK, LACING. Greed against the clock, and the clock is written on the needle.
     id: 'hot-iron', name: 'Hot Iron', fabric: 'silk', rarity: 'plain',
-    text: 'Every thread starts hot, at +1.2 multiplier, and cools to nothing in 4 seconds.', matched: 'It starts at +2.',
+    text: 'Every thread starts hot, at +1 multiplier, and cools to nothing in 4 seconds.', matched: 'It starts at +1.7.',
     make: (c) => {
       let lit: { th: Thread; t: number } | null = null;
       const glow = new Map<Stroke, Hazard>();
@@ -375,7 +375,7 @@ export const SILK: PatchDef[] = [
       };
       return {
         strung: (w) => void (w.thread.beads.length === 1 && (lit = { th: w.thread, t: w.t })),
-        tally: (w, t) => void (t.mult += heat(w, t.thread) * (c.matched ? 2 : 1.2) * c.lv),
+        tally: (w, t) => void (t.mult += heat(w, t.thread) * (c.matched ? 1.7 : 1) * c.lv),
         lungeEnd: (w) => {
           const th = w.thread, s = th.strokes[th.strokes.length - 1], h = heat(w, th);
           if (s && h > 0.05 && !glow.has(s)) glow.set(s, w.hazard({ kind: 'embers', x: s.x0, y: s.y0, x2: s.x1, y2: s.y1, r: 14, dur: h * HOT, dmg: 0 }));
@@ -395,11 +395,12 @@ export const SILK: PatchDef[] = [
     },
   },
   {
-    // ACROSS, and across, and across. FIGURES, LOOPS.
+    // ACROSS, and across, and across. FIGURES, LOOPS. Eight crossings is two lunges over four: a proper tartan, and as far as it goes,
+    // or somebody with enough pins could scribble on one spot for ever.
     id: 'tartan-trousers', name: 'Tartan Trousers', fabric: 'silk', rarity: 'plain',
-    text: 'Every place your thread crosses itself adds +0.5 multiplier.', matched: '+1 instead.',
+    text: 'Every place your thread crosses itself adds +0.5 multiplier, up to +4.', matched: '+1 instead, up to +8.',
     make: (c) => ({
-      tally: (_w, t) => void (t.mult += t.crossings.length * (c.matched ? 1 : 0.5) * c.lv),
+      tally: (_w, t) => void (t.mult += Math.min(8, t.crossings.length) * (c.matched ? 1 : 0.5) * c.lv),
       pull: (w, k) => void (k.tally.crossings.length > 1 && w.emit({ e: 'patch', id: 'tartan-trousers', x: k.ax, y: k.ay })),
     }),
   },
@@ -447,7 +448,7 @@ export const SILK: PatchDef[] = [
   {
     // WITH NOTHING ON IT. FIGURES, BIG. Fill the thread first and draw on it afterwards: pins become ink.
     id: 'blind-stitch', name: 'Blind Stitch', fabric: 'silk', rarity: 'fine',
-    text: 'Lunges that catch nothing still count towards figures.', matched: 'And use up no thread.',
+    text: 'Lunges that catch nothing still count towards figures.', matched: 'And the first 5 use up no thread.',
     make: (c) => {
       const m = might(c), kind = (): number => (c.matched ? 1 : 0) + m.n() - 1, blind = new Set<Stroke>();
       // Reinforced and matched, two on each thread cost no pin either; afresh only after a pull with something on it, or an
@@ -480,15 +481,17 @@ export const SILK: PatchDef[] = [
           const th = w.thread, s = th.strokes[th.strokes.length - 1];
           if (s && th.drawing && w.player.state === 'lunge') s.loaded = true;
           if (kind() < 1) return;
-          // The thread is let out by as many strokes as there are blind ones on it.
+          // The thread is let out by a stroke for each blind one on it, up to a point: past eighteen or so in all, reading the
+          // figure takes longer than drawing it.
           if (s && !th.drawing && s.hits === 0 && s.loaded) blind.add(s);
           for (const q of blind) if (!th.strokes.includes(q)) blind.delete(q);
           if (w.stats !== sheet) {
             sheet = w.stats;
             lent = 0;
           }
-          w.stats.spool += blind.size - lent;
-          lent = blind.size;
+          const more = Math.min(blind.size, 5 * kind(), Math.max(0, 18 - (w.stats.spool - lent)));
+          w.stats.spool += more - lent;
+          lent = more;
         },
       };
     },
@@ -560,9 +563,9 @@ export const SILK: PatchDef[] = [
   {
     // BIG, living dangerously, SETS (a Sampler gives every pin back again).
     id: 'pin-money', name: 'Pin Money', fabric: 'silk', rarity: 'fine',
-    text: 'A pull spends all your pins but 1, for +0.5 multiplier each.', matched: '+0.8 instead.',
+    text: 'A pull spends all your pins but 1, for +0.4 multiplier each.', matched: '+0.7 instead.',
     make: (c) => ({
-      tally: (w, t) => void (t.thread === w.thread && (t.mult += Math.max(0, w.player.charges - 1) * (c.matched ? 0.8 : 0.5) * c.lv)),
+      tally: (w, t) => void (t.thread === w.thread && (t.mult += Math.max(0, w.player.charges - 1) * (c.matched ? 0.7 : 0.4) * c.lv)),
       pull: (w, k, th) => {
         const p = w.player;
         if (th !== w.thread || p.charges < 2) return;
@@ -574,7 +577,8 @@ export const SILK: PatchDef[] = [
     }),
   },
   {
-    // GROWTH, QUICK, FIGURES. Finish in the air every time, and by the Kitchen she crosses rooms.
+    // GROWTH, QUICK, FIGURES. There are three or four tears in a square: finish in the air every time, and by the Kitchen she goes
+    // half as far again.
     id: 'seven-league', name: 'Seven-League Slippers', fabric: 'silk', rarity: 'fine',
     text: 'Shut a tear with a pull in mid-lunge and your lunges go 6 paces further until morning.', matched: '9 paces.',
     make: (c) => {

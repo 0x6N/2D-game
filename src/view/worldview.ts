@@ -545,6 +545,8 @@ export class WorldView {
     // Cloth reacts to feet.
     this.cloth.weigh(px, py + 10, 46, 5.5, dt);
     for (const e of w.enemies) if (!e.hidden && !e.def.flying) this.cloth.weigh(e.x, e.y + 6, e.r * 2.4, 2 + e.mass * 0.9, dt);
+    // Somebody underneath: the cloth goes up over him.
+    for (const h of w.hazards) if (h.kind === 'garden-hump' && !h.dead) this.cloth.weigh(h.x, h.y, 60, -8 * h.data, dt);
     if (lunging) this.cloth.drag(px, py, 60, p.ldx * 2600 * dt, p.ldy * 2600 * dt);
     this.cloth.update(dt);
     this.fx.update(dt);
