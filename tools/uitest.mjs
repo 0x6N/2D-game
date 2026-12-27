@@ -526,6 +526,16 @@ export default async (page, api) => {
         const tip = await page.evaluate(() => document.querySelector('.maptip')?.textContent ?? '');
         ok(!tip.includes(say[k]), `night ${k}: and only once`, tip);
       }
+      // Afterwards it is play: something of hers most nights, no holes, and another way of saying it.
+      await fresh(); await jump('box');
+      const seen = [];
+      for (let i = 0; i < 9 && new Set(seen.map((q) => q.letter)).size < 4; i++) {
+        await page.evaluate(([i, W]) => { const g = window.game, m = g.meta; m.done = true; m.full = 9; m.words = W; m.nights = 30 + i; m.learned = m.learned.filter((x) => !x.startsWith('letter.')); g.setOut(false); }, [i, W]);
+        await ff(3);
+        seen.push(await page.evaluate(() => { const s = window.app.scene; return { letter: window.game.night.run.letter ?? -1, holes: !!s.view.stage.before, tip: document.querySelector('.maptip')?.textContent ?? '' }; }));
+      }
+      ok(seen.every((q) => !q.holes && [-1, 1, 3, 4, 5].includes(q.letter)) && seen.some((q) => q.letter > 0), 'afterwards: another quilt every time, and usually something of hers in it', seen);
+      ok(seen.filter((q) => q.letter > 0).every((q) => !say.some((t) => q.tip.includes(t) && t !== 'pins' && t !== 'crossed out' && t !== 'left the needle in') && /She|They/.test(q.tip)), 'afterwards: and she means it', seen.map((q) => q.tip));
       ok(!err.length, 'and nothing fell over', err[0] ?? '');
     },
   };

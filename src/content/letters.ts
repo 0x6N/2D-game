@@ -7,6 +7,9 @@
 // and one change to what a thread can do in a room. None of them is explained anywhere, and none of them should be.
 //
 // `run.letter` says which it is: how many words had been sewn at the top when she set out. It is only there on a night of the story.
+//
+// And afterwards. She leaves it out in the evenings with the needle threaded, and she knows perfectly well who for; so on most nights
+// there is something of hers in it again, by way of a joke, or a hand. (`afterwards`, below.)
 import type { World } from '../sim/world.ts';
 import type { Enemy, Prop, PropDef, Tear } from '../sim/ents.ts';
 import type { Hazard } from '../sim/types.ts';
@@ -23,6 +26,8 @@ export interface Letter {
   id: string;
   /** Said over the map, the first time she sees it. */
   map: string;
+  /** ...and the first time afterwards, when it is done on purpose. */
+  after?: string;
   /** In her pockets, for whoever wants to read it again. Nothing where there is nothing to know. */
   name?: string;
   about?: string;
@@ -200,10 +205,10 @@ const begun = (w: World): void => {
           q.needle = null;
           continue;
         }
-        const p = spot(q.tear, q.end);
+        // (Some tears walk about, and some open in a corner. Wherever it is, it can be got at.)
+        const at = spot(q.tear, q.end), p = w.arena.inside(at.x, at.y, 18) ? at : w.freeSpot(at.x, at.y, 20);
         // There is only the one thread of hers. While it is on Pocket's needle there is none in this one.
         if (!q.needle && !w.n['hers'] && w.t >= q.at) q.needle = w.addProp(herNeedle, p.x, p.y);
-        // (Some tears walk about.)
         if (q.needle) {
           q.needle.x = p.x;
           q.needle.y = p.y;
@@ -299,15 +304,17 @@ const shadowed = (w: World, spec: RoomSpec): void => {
 /** By how many words there were at the top when she set out. */
 export const LETTERS: readonly Letter[] = [
   { id: 'holes', map: 'There are holes in it where your stitches were. Very small ones, and very neat. You would have to know where to look' },
-  { id: 'pins', map: 'There are pins in it tonight, in rows. Somebody has been *reading* it', name: 'Her pins', about: 'She has been over it a line at a time. Your thread turns round every one of them, and a lunge comes back.', room: pinned },
+  { id: 'pins', map: 'There are pins in it tonight, in rows. Somebody has been *reading* it', after: 'She has left her pins in it. In rows, where you can reach them', name: 'Her pins', about: 'She has been over it a line at a time. Your thread turns round every one of them, and a lunge comes back.', room: pinned },
   { id: 'left', map: 'She has left some of it in. One in every part of it, each with a very small question mark', name: 'Left in', about: 'Four of last night\'s squares are still where you sewed them, and their patches are still working.', quilt: leftIn },
   {
-    id: 'crossed', map: 'She has crossed out a whole row, in every part of it. It is quite a *firm* crossing-out', name: 'Crossed out', about: crossedOut.text,
+    id: 'crossed', map: 'She has crossed out a whole row, in every part of it. It is quite a *firm* crossing-out', after: 'She has crossed out a row, in every part of it. She says it was getting too easy for you', name: 'Crossed out', about: crossedOut.text,
     quilt: (run) => {
       for (const q of run.squares) if (q.r % BAND_ROWS === 1 && (q.type === 'patch' || q.type === 'snarl')) q.rule = crossedOut.id;
     },
   },
-  { id: 'begun', map: 'She has begun on every one of these. And stopped; and left the needle in', name: 'Her needle', about: 'Standing at the end of every tear. Go through it and her thread comes with yours: the pull is worth half as much again.', room: begun },
-  { id: 'shadow', map: 'Her light is still on. When she leans over to look, everything down here *plays dead*. Nobody has ever told you to', name: 'Her shadow', about: 'Whatever it falls on keeps perfectly still until she has finished looking. Everything but you.', room: shadowed },
+  { id: 'begun', map: 'She has begun on every one of these. And stopped; and left the needle in', after: 'She has begun on every one of these, and left the needle in. On purpose, this time', name: 'Her needle', about: 'Standing at the end of every tear. Go through it and her thread comes with yours: the pull is worth half as much again.', room: begun },
+  { id: 'shadow', map: 'Her light is still on. When she leans over to look, everything down here *plays dead*. Nobody has ever told you to', after: 'She is leaning over to see how you are getting on. They all *play dead*. She isn\'t fooled for a minute', name: 'Her shadow', about: 'Whatever it falls on keeps perfectly still until she has finished looking. Everything but you.', room: shadowed },
 ];
+/** What there is of hers in a quilt once it is all said: something, two nights out of three. (Nothing is left in from last night, because there is nothing to leave it in: it has been sent.) */
+export const afterwards = (seed: number): number | undefined => new Rng(seed).fork('afterwards').pick([1, 3, 4, 5, undefined, undefined]);
 export const letterOf = (run: Pick<RunState, 'letter'>): Letter | undefined => (run.letter === undefined ? undefined : LETTERS[run.letter]);

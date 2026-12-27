@@ -149,9 +149,10 @@ export class Night {
 
   /** What there is on the map of last night, and of what has been done about it since. */
   private sinceLast(): Pick<MapOpts, 'before' | 'letter' | 'onLetter'> {
-    const l = letterOf(this.run), m = this.meta, id = `letter.${l?.id}`;
+    const l = letterOf(this.run), m = this.meta, id = `letter.${l?.id}${m.done ? '.after' : ''}`, say = m.done ? l?.after : l?.map;
     if (!l) return {};
-    return { before: (m.gallery.find((q) => q.squares.length > 0)?.squares ?? []), ...(m.learned.includes(id) ? {} : { letter: l.map, onLetter: () => void m.learned.push(id) }) };
+    // (Afterwards it is another quilt every time, and nobody has taken anything out of it.)
+    return { ...(m.done ? {} : { before: m.gallery.find((q) => q.squares.length > 0)?.squares ?? [] }), ...(!say || m.learned.includes(id) ? {} : { letter: say, onLetter: () => void m.learned.push(id) }) };
   }
 
   private saying(band: number): string {

@@ -30,7 +30,7 @@ import { seamOrder } from '../src/content/leans.ts';
 import { Rng } from '../src/core/rng.ts';
 import { BADGES, earn } from '../src/run/badges.ts';
 import { FIRST_ROW, inBag, newScraps } from '../src/run/ragbag.ts';
-import { BARS, HERS, LEAN, LETTERS, crossedOut, inShade, letterOf } from '../src/content/letters.ts';
+import { BARS, HERS, LEAN, LETTERS, afterwards, crossedOut, inShade, letterOf } from '../src/content/letters.ts';
 import { SLOTS } from '../src/content/story.ts';
 import { clamp } from '../src/core/math.ts';
 
@@ -486,6 +486,8 @@ test('what she answered: the quilt', () => {
   const src = { patch: patchSource(PATCHES), memory: () => 'm', rule: () => 'patience' }, blank = LETTERS.length;
   check(blank === SLOTS.length + 1 && new Set(LETTERS.map((l) => l.id)).size === blank, 'one for every number of words there can be at the top');
   check(newRun({ seed: 5, night: 1 }, src).letter === undefined && letterOf({}) === undefined, 'on any other night she has not touched it');
+  const later = Array.from({ length: 600 }, (_, i) => afterwards(i * 7919));
+  check(later.every((k) => k === undefined || (LETTERS[k]!.after !== undefined && k !== 2 && k !== 0)) && new Set(later).size === 5 && later.filter((k) => k !== undefined).length > 330, 'and afterwards there is something of hers in it, most nights');
   check(crossedOut.bands.length === 0 && RULES.get('crossed') === crossedOut, 'nobody but her crosses anything out');
   for (let seed = 1; seed <= 40; seed++) {
     // Somebody finished a quilt last night.

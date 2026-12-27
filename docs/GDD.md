@@ -163,6 +163,9 @@ an explanation):
 | *I CAN'T* | a needle left standing in everything she began | every tear has some of her stitches in it and her needle beside it: go through that and her thread comes with yours, for half as much again |
 | *I'M FINE* | the shadow of somebody leaning over | whatever it falls on plays dead until she has finished looking |
 
+After the last call the same marks come back two nights out of three (not the ones left in, and no holes: it is another quilt every time), and by then they are play.
+She leaves it out in the evenings with the needle threaded, and she knows perfectly well who for.
+
 **The reciprocity.** Every morning, she also finds the doll torn, and absently mends it. She has been mending you
 every day. You have been mending it every night. Neither of you knows the other is doing it.
 

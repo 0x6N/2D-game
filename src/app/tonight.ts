@@ -113,7 +113,7 @@ export const pockets = (run: RunState, notionKey = '[[Q]]'): Node[] => {
   }
   for (const [id, lv] of Object.entries(run.slips)) if (lv) out.push(row('slip', PATTERNS[id as PatternId].name, `Worth ${lv * 50}% more, tonight.`));
   const l = letterOf(run);
-  if (l?.name) out.push(row('since last night', l.name, l.about ?? ''));
+  if (l?.name) out.push(row('hers', l.name, l.about ?? ''));
   if (run.looseThreads) out.push(row(run.looseThreads === 1 ? 'left hanging' : `${run.looseThreads} left hanging`, LOOSE[run.looseThreads - 1]!.name, LOOSE.slice(0, run.looseThreads).map((t) => t.text).join(' ')));
   return out;
 };
