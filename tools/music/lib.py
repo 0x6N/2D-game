@@ -153,7 +153,9 @@ def _render(mid):
     path = os.path.join(CACHE, key + '.npy')
     if os.path.exists(path):
         try:
-            return np.load(path)
+            x = np.load(path)
+            os.utime(path)  # so that pruning drops what has gone longest without being used
+            return x
         except Exception:
             pass
     with tempfile.TemporaryDirectory() as d:
@@ -163,8 +165,36 @@ def _render(mid):
         subprocess.run(['fluidsynth', '-ni', '-q', '-R', '0', '-C', '0', '-g', '0.6', '-r', str(SR), '-O', 'float', '-T', 'raw', '-F', w, SF2, m],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         x = np.fromfile(w, dtype=np.float32).reshape(-1, 2)
-    np.save(path, x.astype(np.float32))
+    try:
+        tmp = f'{path}.{os.getpid()}.tmp.npy'
+        np.save(tmp, x.astype(np.float32))
+        os.replace(tmp, path)
+        _prune()
+    except OSError:
+        pass  # no room: the render is still good, it is just not remembered
     return x
+
+
+def _prune(cap=8e9, keep=6e9):
+    """Keeps the render cache to a few gigabytes by forgetting whatever has gone longest without being used."""
+    fs = []
+    for q in os.scandir(CACHE):
+        try:
+            st = q.stat()
+        except OSError:
+            continue
+        fs.append((st.st_mtime, st.st_size, q.path))
+    total = sum(f[1] for f in fs)
+    if total <= cap:
+        return
+    for _, size, q in sorted(fs):
+        if total <= keep:
+            break
+        try:
+            os.remove(q)
+            total -= size
+        except OSError:
+            pass
 
 
 # ---------------------------------------------------------------- effects
