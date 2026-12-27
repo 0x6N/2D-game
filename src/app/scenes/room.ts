@@ -80,6 +80,9 @@ const w0 = (w: World): number => 0.25 + 0.75 * Math.min(1, w.thread.beads.length
 
 export class RoomScene implements Scene {
   readonly menuAt = 'right';
+  get askew(): boolean {
+    return !this.world.boss && this.view.askew;
+  }
   readonly view: WorldView;
   readonly hud: Hud;
   private readonly foley: Foley;

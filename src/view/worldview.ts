@@ -625,6 +625,11 @@ export class WorldView {
   /** CSS pixels at the foot of the glass that somebody has their thumbs on. */
   below = 0;
   private wide = true;
+  /** The square lies one way and the glass the other: it was laid out standing up, or lying down, and then somebody turned the telephone round. */
+  get askew(): boolean {
+    const a = this.w.arena, r = this.r;
+    return !this.fit && (r.viewW > r.viewH ? a.h > a.w && a.h > r.viewH * 1.6 : a.w > a.h && a.w > r.viewW * 1.7);
+  }
   /** Everything written in the world just now, where it is: anybody else with something to say had better say it somewhere else. */
   readonly words: { x: number; y: number; w: number; h: number }[] = [];
   private adding: { x: number; y: number; t: number; dur: number; chips: number; mult: number; /** How much of it a tear took that wanted something else. */ cut: number } | null = null;
@@ -735,8 +740,7 @@ export class WorldView {
       this.felled.k = Math.min(0.72, this.felled.k + dt * 0.8);
     }
     const both = head < 1e8 ? clamp((r.viewH - 70) / (py + 70 - head), 0.74, 1) : 1;
-    // (A long square that was laid out standing up, and then somebody turned the telephone on its side.)
-    const lying = a.h > r.viewH * 1.6 ? 0.76 : 1;
+    const lying = !bn && this.askew;
     const lead = this.calm ? 0 : 46;
     let gx = px + Math.cos(p.aim) * lead, gy = py + Math.sin(p.aim) * lead * 0.8, holes = 0, hx = 0, hy = 0;
     if (!bn && !this.fit) for (const t of w.tears) if (t.open && !t.dead) {
@@ -757,10 +761,10 @@ export class WorldView {
       const vh = r.viewH / z, up = vh / 2 - a.h / 2 - Math.max(edge, 70 + (crown * dot) / z), down = a.h / 2 + Math.max(edge, 70 + (this.below * dot) / z) - vh / 2;
       return up > down ? (up + down) / 2 : clamp(y, up, down);
     };
-    let zoomT = this.fit ? Math.min(1.08, r.viewW / (a.w + 90), r.viewH / (a.h + 210)) : lying * Math.min(both, this.calm ? (bn ? 0.84 : clamp(r.viewW / (a.w + 20), 0.78, 0.94)) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08));
+    let zoomT = this.fit ? Math.min(1.08, r.viewW / (a.w + 90), r.viewH / (a.h + 210)) : Math.min(both, lying ? 0.8 : 2, this.calm ? (bn ? 0.84 : clamp(r.viewW / (a.w + 20), 0.78, 0.94)) : clamp(1.08 - Math.max(0, ext - 260) * 0.0006, bn ? 0.8 : 0.86, bn ? 1 : 1.08));
     // Nobody can plan what they cannot see: a step back for as long as one of them is out of the picture, and no further than that helps.
     if (holes && !this.calm) {
-      const least = Math.min(zoomT, r.viewW > r.viewH ? 0.78 : 0.9);
+      const least = Math.min(zoomT, lying ? 0.6 : r.viewW > r.viewH ? 0.78 : 0.9);
       for (let z = zoomT; ; z -= 0.03) {
         const cx = side(gx, z), cy = lift(gy, z), hw = r.viewW / z / 2 - 30, hh = r.viewH / z / 2 - 34, y0 = (crown * dot) / z - hh, y1 = hh - (this.below * dot * 0.6) / z;
         zoomT = Math.max(least, z);

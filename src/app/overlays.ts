@@ -338,6 +338,8 @@ export type PauseTab = 'figures' | 'patches' | 'pockets' | 'sums';
 let lastTab: PauseTab = 'figures';
 export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; onAbandon?: () => void; tab?: PauseTab }): void => {
   const u = app.ui, run = o.run;
+  // (Laid out for the glass as it was when she came in. It cannot be picked up and turned round with her in it.)
+  const askew = (app.scene as { askew?: boolean } | null)?.askew ? h('p', { class: 'small askew' }, 'This square was laid out for the other way up. It is easier to see if you turn it back.') : null;
   const figures = (): Node[] => [h('p', { class: 'small lead' }, rich('A pull is worth everything on the thread, added up, times your **multiplier**. A **figure** is a shape your lunges make; a **set** is several of a kind on one thread. Either adds this much to the multiplier, and the more there is of it, the more it adds. Every lunge of a figure has to go *through* something, and it need not be something new.')), ...PATTERN_IDS.map((id) => {
     const p = PATTERNS[id], lv = o.run?.slips[id] ?? 0;
     return h('div', { class: 'hand' }, h('b', null, p.name, lv ? h('span', { class: 'red' }, ` +${lv}`) : null), h('span', { class: 'mult' }, id === 'whipstitch' ? `×${(1.33 + lv * 0.165).toFixed(2)}` : `+${[p.base, p.base + p.per * (p.max - 1)].map((v) => (v * (1 + lv * 0.5)).toFixed(1).replace(/\.0$/, '')).join('–')}`), h('p', null, p.how, ' ', h('em', null, p.does)));
@@ -356,7 +358,7 @@ export const pause = (app: App, o: { run: RunState | null; onQuit: () => void; o
   };
   show(o.tab ?? lastTab);
   const panel = h('div', { class: 'panel wide linen drop' }, h('div', { class: 'twocol' },
-    h('div', { class: 'col side' }, h('h1', null, 'Paused'), u.button('Carry on', () => close()), u.button('Settings', () => settings(app), { class: 'quiet' }), o.onAbandon ? u.button('Give up the night', () => confirm(app, 'Leave it till tomorrow?', run?.stats.mended ? 'The night ends here. You keep your buttons.' : 'Nothing has been mended yet, so it will not have been a night at all.', 'End the night', () => { close(); o.onAbandon!(); }), { class: 'quiet' }) : null, u.button('Save and stop', () => { close(); o.onQuit(); }, { class: 'quiet' })),
+    h('div', { class: 'col side' }, h('h1', null, 'Paused'), askew, u.button('Carry on', () => close()), u.button('Settings', () => settings(app), { class: 'quiet' }), o.onAbandon ? u.button('Give up the night', () => confirm(app, 'Leave it till tomorrow?', run?.stats.mended ? 'The night ends here. You keep your buttons.' : 'Nothing has been mended yet, so it will not have been a night at all.', 'End the night', () => { close(); o.onAbandon!(); }), { class: 'quiet' }) : null, u.button('Save and stop', () => { close(); o.onQuit(); }, { class: 'quiet' })),
     h('div', { class: 'grow col' }, bar, h('div', { class: 'stitch' }), body)));
   const close = u.push(h('div', { class: 'layer veil on center' }, panel), () => close());
 };
