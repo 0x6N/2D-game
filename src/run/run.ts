@@ -19,6 +19,8 @@ export interface NewRun {
   /** The very first evening. */
   first?: boolean;
   hanging?: RunState['hanging'];
+  /** Words sewn at the top so far, on a night of the story. */
+  letter?: number;
 }
 
 /** Four cloths a night: the one you packed, and three the night picks. */
@@ -46,7 +48,7 @@ export const newRun = (o: NewRun, src: QuiltSource): RunState => ({
   v: 1, seed: o.seed, night: o.night, mode: o.mode ?? 'night', clock: 0, hp: stuffing(o), hpMax: stuffing(o), buttons: 0, bindings: [],
   cloths: clothsOf(o.seed, o.pack), squares: makeSquares(o.seed, src, clothsOf(o.seed, o.pack), o.pack, o.first), at: -1, seams: 0, bosses: [], biomes: [],
   needle: o.needle ?? 'sharp', thread: o.thread ?? 'cotton', notions: [], slips: {}, mem: {}, sewn: [], pins: o.pins ?? [],
-  ...(o.day ? { day: o.day } : {}), looseThreads: o.looseThreads ?? 0, gentle: o.gentle ?? 0,
+  ...(o.day ? { day: o.day } : {}), ...(o.letter !== undefined ? { letter: o.letter } : {}), looseThreads: o.looseThreads ?? 0, gentle: o.gentle ?? 0,
   stats: { mended: 0, pulls: 0, best: 0, bestHand: '', beads: 0, kills: 0, sewn: 0, hurt: 0, buttons: 0, time: 0, patterns: {} },
   hanging: o.hanging ?? null, seen: [], over: '',
 });

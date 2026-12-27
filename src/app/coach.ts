@@ -50,6 +50,7 @@ export const LESSONS: Lesson[] = [
   { id: 'spool', said: true, from: 0, now: true, when: (w) => w.thread.strokes.length >= w.stats.spool && w.thread.beads.length > 0, text: (k) => `Your thread is only **seven lunges** long. After that the far end slips loose, and whatever is on it. ${k('pull')}`, done: (e) => e.e === 'pull' && e.n >= 1, max: 6 },
   { id: 'hop', from: 0, now: true, when: (_w, c) => c.hop > 0, text: () => 'Some of them have begun to watch the needle. It hops aside **once**. Take it while it is winding up, or close a loop round it', done: () => false, max: 6.5 },
   { id: 'nearly', from: 1, now: true, when: (_w, c) => c.near > 0 && c.knows('mend') && c.knows('figure'), text: () => 'So nearly a figure. Every lunge of it has to go *through* something, new or not', done: () => false, max: 5 },
+  { id: 'still', from: 0, now: true, when: (w) => (w.n['still'] ?? -9) > w.t - 0.3, text: () => 'She is looking. They are all **playing dead**: go through as many as you can', done: (e, w) => e.e === 'pierce' && e.n >= 3 && (w.n['still'] ?? -9) > w.t - 0.3, max: 6 },
   { id: 'pins', from: 0, now: true, when: (_w, c) => c.dry > 0, text: () => 'Out of pins. Every lunge takes one, and they come back by themselves: watch your feet', done: () => false, max: 4.5 },
 ];
 

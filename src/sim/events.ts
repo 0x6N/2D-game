@@ -10,6 +10,8 @@ export type SimEvent =
   | { e: 'darn'; x: number; y: number; r: number }
   | { e: 'arc'; x: number; y: number; x2: number; y2: number }
   | { e: 'twang'; x: number; y: number; r: number }
+  /** The needle has gone through somebody else's stitch, and it has come out. */
+  | { e: 'unstitch'; x0: number; y0: number; x1: number; y1: number }
   | { e: 'shatter'; x: number; y: number; r: number }
   | { e: 'notion'; x: number; y: number }
   | { e: 'nearly'; id: ShapeId; x: number; y: number; /** The strokes that went through nothing. */ strokes: number[] }

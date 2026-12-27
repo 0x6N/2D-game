@@ -27,6 +27,8 @@ export interface Square {
   stitch: number[] | null;
   /** Already part of a Four-Patch (each square only counts toward one). */
   block?: boolean;
+  /** From last night: she could not bring herself to (content/letters.ts). */
+  left?: true;
   /** Special rule in force in this room, or ''. */
   rule: string;
   seed: number;
@@ -81,6 +83,8 @@ export interface RunState {
   mem: Record<string, Record<string, number>>;
   /** The last square was quick work: said once, on the map. */
   quick?: boolean;
+  /** A night of the story: how many words there were at the top when she set out, which is what has been done to the quilt since (content/letters.ts). */
+  letter?: number;
   /** Which word each seam leans on tonight, by boss (src/content/leans.ts). */
   lean?: Record<string, number>;
   /** Patterns already flourished tonight. */

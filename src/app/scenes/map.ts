@@ -1,6 +1,6 @@
 // Choosing the next square.
 import type { App, Scene } from '../app.ts';
-import { MapView, squarePos, seamPos, type Pick, type Icon } from '../../view/mapview.ts';
+import { MapView, squarePos, seamPos, type MapStage, type Pick, type Icon } from '../../view/mapview.ts';
 import { DEFAULT_MOOD } from '../../gfx/renderer.ts';
 import { h, rich } from '../../ui/kit.ts';
 import { buttonIcon, heartIcon, moonIcon, sunIcon } from '../../ui/icons.ts';
@@ -44,6 +44,12 @@ export interface MapOpts {
   last?: (e: import('../../art/emb.ts').Emb) => void;
   /** After the end: the bird they sewed there. */
   bird?: boolean;
+  /** On a night of the story: what last night's sewing left behind it. */
+  before?: MapStage['before'];
+  /** What there is to say about what Nell has done to it since, if it has not been said. */
+  letter?: string;
+  /** It has been read. */
+  onLetter?: () => void;
   /** Square just mended, to celebrate on arrival. */
   fresh?: number;
   /** Has never turned up on a square she has mended: worth pointing out, once there are not many left. */
@@ -88,7 +94,7 @@ export class MapScene implements Scene {
 
   constructor(private readonly app: App, private readonly run: RunState, private readonly o: MapOpts) {
     app.r.mood = { ...DEFAULT_MOOD, ambientK: 0.7, keyK: 0.86, vignette: 0.42, void0: 0x0d0c18, void1: 0x1c1932 };
-    this.view = new MapView(app.r, run, o.patches, o.icons, o.bandNames, { last: o.last, bird: o.bird });
+    this.view = new MapView(app.r, run, o.patches, o.icons, o.bandNames, { last: o.last, bird: o.bird, letter: run.letter, before: o.before });
     this.card = h('div', { class: 'card linen' });
     this.bar = h('div', { class: 'nightbar' });
     this.el = h('div', { class: 'mapui' }, this.bar, this.card);
@@ -97,7 +103,7 @@ export class MapScene implements Scene {
     // First of all what this is for, over as many maps as that takes. After that, one thing at a time.
     const intro = (o.intro ?? []).filter((_, i) => !o.learned?.includes(`stakes.${i}`));
     const tip = o.learned && !intro.length ? TIPS.find((t) => !o.learned!.includes(t.id) && t.when(run, o)) : undefined;
-    this.sayings = [...intro, ...(tip ? [tip.text] : [])];
+    this.sayings = [...(o.letter ? [o.letter] : []), ...intro, ...(tip && !o.letter ? [tip.text] : [])];
     const first = this.first();
     this.view.hover = first;
     this.show(first);
@@ -227,6 +233,7 @@ export class MapScene implements Scene {
       if (link.nine) kids.push(h('p', { class: 'small block' }, h('b', null, 'Nine-Patch. '), 'Mended all the way round: it works twice over.'));
     } else kids.push(h('div', { class: 'row place' }, u.icon(`type.${q.type}.l`, (e) => typeEmblem(e, q.type, 0, 0, 1.5)), h('h2', null, tn)));
     if (q.state !== 'mended' && link.four) kids.push(h('p', { class: 'small block' }, h('b', null, 'Makes a Four-Patch. '), 'You may reinforce one of the four.'));
+    if (q.left) kids.push(h('p', { class: 'small block' }, 'She has left this one in.'));
     if (q.state === 'mended' && q.level > 1) kids.push(h('p', { class: 'small block' }, h('b', null, 'Reinforced. '), 'Its numbers are doubled.'));
     if (tt) kids.push(h('p', { class: 'small dim' }, tt));
     const rule = q.rule ? this.o.rule(q.rule) : null;
@@ -375,6 +382,7 @@ export class MapScene implements Scene {
     if (this.sayings.length && !this.app.ui.modal && (this.sayT -= dt) <= 0) {
       const t = this.sayings.shift()!, id = this.o.intro?.includes(t) ? `stakes.${this.o.intro.indexOf(t)}` : TIPS.find((q) => q.text === t)?.id;
       if (id) this.o.learned?.push(id);
+      if (t === this.o.letter) this.o.onLetter?.();
       this.sayT = 5.4;
       this.tip?.remove();
       this.tip = h('div', { class: `prompt rise maptip ${this.o.intro?.includes(t) ? 'why' : ''}` }, rich(t));

@@ -30,6 +30,9 @@ import { seamOrder } from '../src/content/leans.ts';
 import { Rng } from '../src/core/rng.ts';
 import { BADGES, earn } from '../src/run/badges.ts';
 import { FIRST_ROW, inBag, newScraps } from '../src/run/ragbag.ts';
+import { BARS, HERS, LEAN, LETTERS, crossedOut, inShade, letterOf } from '../src/content/letters.ts';
+import { SLOTS } from '../src/content/story.ts';
+import { clamp } from '../src/core/math.ts';
 
 const only = process.argv[2] ?? '';
 let bad = 0, good = 0;
@@ -478,6 +481,116 @@ test('the first quilt of all', () => {
   const src = { patch: () => 'x', memory: () => '', rule: () => '' }, q = newRun({ seed: 20260, night: 1, first: true }, src).squares;
   check(!q.some((s) => s.type === 'stall') && !q.some((s) => s.type === 'snarl' && bandOf(s.r) === 0), 'nobody is selling anything yet, and there are no knots at the bottom of it');
   check(q.filter((s) => s.type === 'patch').every((s) => s.patch !== null), 'and every plain square has something on it');
+});
+test('what she answered: the quilt', () => {
+  const src = { patch: patchSource(PATCHES), memory: () => 'm', rule: () => 'patience' }, blank = LETTERS.length;
+  check(blank === SLOTS.length + 1 && new Set(LETTERS.map((l) => l.id)).size === blank, 'one for every number of words there can be at the top');
+  check(newRun({ seed: 5, night: 1 }, src).letter === undefined && letterOf({}) === undefined, 'on any other night she has not touched it');
+  check(crossedOut.bands.length === 0 && RULES.get('crossed') === crossedOut, 'nobody but her crosses anything out');
+  for (let seed = 1; seed <= 40; seed++) {
+    // Somebody finished a quilt last night.
+    const old = newRun({ seed: seed * 977, night: 8 }, src);
+    for (const q of old.squares) if (q.patch) Object.assign(q, { state: 'mended', stitch: [0.1, 0.1, 0.9, 0.9] });
+    const last = { squares: old.squares.filter((q) => q.state === 'mended').map((q) => ({ c: q.c, r: q.r, f: q.fabric, p: q.patch, m: q.memory, s: q.stitch })) };
+    for (const kept of [last, null]) {
+      const r = newRun({ seed: seed * 7919, night: 9, letter: 2 }, src);
+      letterOf(r)!.quilt!(r, kept, src);
+      const left = r.squares.filter((q) => q.left);
+      check(left.length === 4 && [0, 1, 2, 3].every((b) => left.filter((q) => bandOf(q.r) === b).length === 1), `seed ${seed}: one in every part (${left.map((q) => q.r)})`);
+      check(left.every((q) => q.state === 'mended' && q.patch !== null && q.type === 'patch' && q.r % 3 !== 2), `seed ${seed}: mended, and not at the top of anything`);
+      check(!seamOpen(r) && reachable(r).length >= 3 && currentBand(r) === 0, `seed ${seed}: no seam is open for it`);
+      check(!r.squares.some((q) => q.state !== 'mended' && left.some((k) => k.patch === q.patch)), `seed ${seed}: and nothing on offer that she has already`);
+      if (kept) check(left.every((q) => { const o = last.squares.find((k) => k.c === q.c && k.r === q.r)!; return o.p === q.patch && o.f === q.fabric && o.s === q.stitch; }), `seed ${seed}: just where and as it was sewn`);
+      check(activePatches(JSON.parse(JSON.stringify(r)) as RunState, PATCHES).length === 4, `seed ${seed}: all four of them working from the start`);
+    }
+    const x = newRun({ seed: seed * 7919, night: 9, letter: 3 }, src);
+    letterOf(x)!.quilt!(x, null, src);
+    check(x.squares.every((q) => (q.rule === 'crossed') === (q.r % 3 === 1 && (q.type === 'patch' || q.type === 'snarl'))), `seed ${seed}: the middle row of every part, wherever there is anything to fight`);
+  }
+});
+test('what she answered: the rooms', () => {
+  // Crossed out: nobody walks over it, a needle does, and then there is a way through.
+  const w = bench();
+  crossedOut.start!(w, { start: { x: 0, y: 220 }, tears: [], props: [], furniture: [], seed: 1 } as unknown as Parameters<NonNullable<typeof crossedOut.start>>[1]);
+  const bars = BARS.get(w)!, b = bars.find((q) => q.x0 > 120 && q.y0 > 40 && q.y0 < 180)!;
+  check(bars.length > 16 && bars.every((q) => Math.hypot(q.x0 - q.x1, q.y0 - q.y1) < 60), `stitches from corner to corner (${bars.length})`);
+  // Square on to one of them: n is straight across it.
+  const mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2, L = Math.hypot(b.x1 - b.x0, b.y1 - b.y0), nx = -(b.y1 - b.y0) / L, ny = (b.x1 - b.x0) / L, side = (q: { x: number; y: number }): number => (q.x - mx) * nx + (q.y - my) * ny;
+  const put = (d: number): void => { w.player.x = w.player.px = mx + nx * d; w.player.y = w.player.py = my + ny * d; w.player.vx = w.player.vy = 0; };
+  put(60);
+  for (let i = 0; i < 200; i++) w.step({ ...noInput(), mx: -nx, my: -ny });
+  check(side(w.player) > 8, `she cannot walk over it (${side(w.player).toFixed(0)})`);
+  put(150);
+  const e = w.spawn('lint', mx - nx * 60, my - ny * 60);
+  let over = false;
+  for (let i = 0; i < 480 && !over; i++) {
+    w.player.hp = 9;
+    w.step(noInput());
+    if (!e.dead && side(e) > 4 && Math.hypot(e.x - mx, e.y - my) < 60) over = true;
+  }
+  check(!over && !e.dead, 'and nor can lint');
+  e.dead = true;
+  put(60);
+  go(w, mx - nx * 90, my - ny * 90);
+  check(b.gone >= 0 && side(w.player) < 0, `through it with the needle, and it comes undone (${side(w.player).toFixed(0)})`);
+  put(-60);
+  for (let i = 0; i < 120; i++) w.step({ ...noInput(), mx: nx, my: ny });
+  check(side(w.player) > 20, `and then there is a way through (${side(w.player).toFixed(0)})`);
+
+  // Begun: go through the needle and the pull is worth half as much again, once; and then the needle is back.
+  const v = bench(), t = v.addTear({ x: 0, y: 0, ang: 0, eyelets: 3, strain: 400, opensAt: 0 });
+  LETTERS[4]!.room!(v, { rule: '' } as never);
+  v.applyStats();
+  for (let i = 0; i < 80; i++) v.step(noInput());
+  const nd = v.props.find((p) => p.def.id === 'herneedle')!;
+  check(!!nd && Math.abs(nd.y) < 1 && Math.abs(nd.x) > t.len / 2 && t.maxStrain < 400, 'her needle, at the end of it, and some of it done');
+  v.player.x = v.player.px = nd.x - 60;
+  v.player.y = v.player.py = 90;
+  for (const x of [-10, 10]) { const l = v.spawn('lint', nd.x - 30 + x, 60); l.stun = 9; }
+  go(v, nd.x - 30, -10 + 60 - 20);
+  const plain = v.tally().total;
+  v.player.x = nd.x - 60; v.player.y = 0;
+  go(v, nd.x + 40, 0);
+  check(v.n['hers'] === 1 && nd.dead, 'her thread comes along');
+  const both = v.tally();
+  check(both.total >= Math.round(both.chips * both.mult) * HERS - 1 && plain > 0, `half as much again (${plain}, then ${both.total})`);
+  v.pull();
+  check(v.n['hers'] === 0, 'and it is used up');
+  for (let i = 0; i < 260; i++) v.step(noInput());
+  check(v.props.some((p) => p.def.id === 'herneedle' && !p.dead) === !t.dead, 'back where it was, if there is still anything to sew');
+
+  // Her shadow: everything in it keeps still, and nothing outside it does.
+  const u = bench();
+  LETTERS[5]!.room!(u, { rule: '' } as never);
+  u.applyStats();
+  const crowd = Array.from({ length: 6 }, (_, i) => u.spawn('lint', 300 + i * 14, 60 + (i % 2) * 20)), far = u.spawn('lint', -560, 300);
+  u.player.x = u.player.px = -600;
+  u.player.y = u.player.py = -330;
+  let still = 0, moved = 0;
+  for (let i = 0; i < 120 * 14; i++) {
+    u.player.hp = 9;
+    const was = crowd.map((q) => [q.x, q.y] as const), k = LEAN.get(u)!;
+    u.step(noInput());
+    if (k.phase === 2) for (const [j, q] of crowd.entries()) if (!q.dead && inShade(k, q.x, q.y)) {
+      still++;
+      if (Math.hypot(q.x - was[j]![0], q.y - was[j]![1]) > 1.2) moved++;
+    }
+    else if (inShade(k, far.x, far.y) && k.k < 0.05) check(false, 'no shadow, and somebody under it');
+  }
+  check(still > 200 && moved < still * 0.08, `they keep still when she looks (${still} looks, ${moved} fidgets)`);
+
+  // And every one of them can be played through, on every kind of cloth there is.
+  for (const k of [1, 3, 4, 5]) for (let b2 = 0; b2 < 4; b2++) {
+    const biome = BIOMES[BAND_ORDER[b2]!], spec = makeRoom(40 + k * 7 + b2, 'patch', b2 * 4.6 + 1, roomSource(biome), k === 3 ? 'crossed' : ''), q = buildWorld(spec, ENEMIES, PROP_DEFS, biome.furnish);
+    if (k === 3) crossedOut.start!(q, spec);
+    LETTERS[k]!.room?.(q, spec);
+    equip(q, [], [{ stats: (st) => void (st.mult += 2 * b2) }]);
+    const bot = new Bot(BOTS['skilled']!, 3);
+    let i = 0;
+    while (!q.cleared && i++ < 120 * 150) { q.player.hp = 9; q.step(bot.update(q)); q.events.length = 0; }
+    check(q.cleared, `${LETTERS[k]!.id} in the ${biome.id}: ${(q.t).toFixed(0)}s and not done`);
+    if (k === 1) check(q.props.filter((p) => p.def.id === 'herpin').length >= 4, `pins in the ${biome.id} (${q.props.filter((p) => p.def.id === 'herpin').length})`);
+  }
 });
 test('the wall of quilts', () => {
   const wall: { end: string; n: number }[] = [];

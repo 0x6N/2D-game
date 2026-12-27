@@ -10,6 +10,7 @@ import { PAR, PRESS, STRAIN, buildBoss, buildWorld, makeRoom } from '../src/run/
 import { NIGHT, SEAM_COST, nightOf, bandOf, currentBand, previewLink, reachable, seamOpen } from '../src/run/quilt.ts';
 import { BINDINGS, bindingById } from '../src/content/bindings.ts';
 import { looseHooks, loosen, raised } from '../src/run/loose.ts';
+import { letterOf } from '../src/content/letters.ts';
 import { NEEDLES } from '../src/content/needles.ts';
 import { threadById } from '../src/content/threads.ts';
 import { NOTIONS, notionById } from '../src/content/notions.ts';
@@ -99,7 +100,8 @@ for (const name of skills) {
   };
 
   for (let s = S0; s < S0 + N; s++) {
-    const run = newRun({ seed: 9000 + s * 77, night: 1, looseThreads: loose, ...(process.env['PACK'] ? { pack: FABRICS[s % FABRICS.length] } : {}) }, src), rng = new Rng(s + 5);
+    const run = newRun({ seed: 9000 + s * 77, night: 1, looseThreads: loose, ...(process.env['PACK'] ? { pack: FABRICS[s % FABRICS.length] } : {}), ...(process.env['LETTER'] ? { letter: Number(process.env['LETTER']) } : {}) }, src), rng = new Rng(s + 5);
+    letterOf(run)?.quilt?.(run, null, src);
     let guard = 0;
     while (!run.over && guard++ < 80) {
       const b = currentBand(run), opts = reachable(run), inBand = run.squares.filter((o) => o.state === 'mended' && bandOf(o.r) === b);
@@ -141,6 +143,7 @@ for (const name of skills) {
         rule.start?.(w, spec);
         if (rule.tick) w.hooks.push({ tick: rule.tick });
       }
+      letterOf(run)?.room?.(w, spec);
       equip(w, activePatches(run, PATCHES), kit(run));
       const tot = rooms[bandOf(q.r)]!, was = { ...tot };
       tot.strain += spec.tears.reduce((a, t) => a + t.strain!, 0) / spec.tears.length;

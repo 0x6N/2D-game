@@ -14,6 +14,7 @@ import type { PatchDef, RunState, Square } from '../run/types.ts';
 import { isHeirloom } from '../run/build.ts';
 import { clamp, damp, lerp, smoothstep } from '../core/math.ts';
 import { mix, shade, type Rgb } from '../core/color.ts';
+import { SLATE, SLATE_DARK, SLATE_LIGHT } from '../art/letters.ts';
 import { createTexture } from '../gfx/gl.ts';
 
 export const SQ = 150;
@@ -40,6 +41,10 @@ export interface MapStage {
   last?: (e: Emb) => void;
   /** ...and, once everything has been said, the bird. */
   bird?: boolean;
+  /** A night of the story: how many words had been sewn when she set out, which is what Nell has done to it since (content/letters.ts). */
+  letter?: number;
+  /** Where last night's thread ran, before somebody took it out. */
+  before?: readonly { c: number; r: number; s: number[] | null }[];
 }
 
 export type Pick = { kind: 'square'; q: Square } | { kind: 'seam'; band: number } | null;
@@ -154,6 +159,7 @@ export class MapView {
       // (By night, and with half its colour gone, teal is just another blue. It is the cloth that has to be told apart up here, so it is dyed a little greener until it is mended.)
       e.fabric(S.rect(p.x - h, p.y - h, SQ, SQ, 5), { ...look.cloth, ...(on || q.fabric !== 'silk' ? {} : { color: 0x2fa583 }), puff: 24, lift: 0.62, shadow: 0.35, fray: q.state === 'loose' ? 5 : 0 });
       e.run(S.rect(p.x - h + 9, p.y - h + 9, SQ - 18, SQ - 18, 8), on ? 0xfff4e2 : look.thread, { w: 1.7, closed: true });
+      if (!on && this.stage.before) this.holes(e, q, p.x, p.y);
       if (on && !this.stage.live && q.stitch && q.stitch.length >= 4) {
         const k = SQ * 0.9, pts: number[] = [];
         for (let i = 0; i < q.stitch.length; i += 2) pts.push(p.x + (q.stitch[i]! - 0.5) * k, p.y + (q.stitch[i + 1]! - 0.5) * k);
@@ -178,6 +184,7 @@ export class MapView {
       }
       if (on && linkOf(run, q, wild).matched)
         for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) e.flower(p.x + dx * (h - 17), p.y + dy * (h - 17), 7.5, 0xe9b44c, RED, 5);
+      this.marks(e, q, p.x, p.y, h);
       if (q.state === 'loose')
         for (let i = 0; i < 9; i++) {
           const a = e.rnd() * 6.283, x = p.x + Math.cos(a) * h * 0.92, y = p.y + Math.sin(a) * h * 0.92;
@@ -185,6 +192,59 @@ export class MapView {
         }
     }
     return e;
+  }
+
+  /** Where the thread ran last night. It was taken out very carefully, and there is nothing left of it but the holes. */
+  private holes(e: Emb, q: Square, x: number, y: number): void {
+    const s = this.stage.before?.find((o) => o.c === q.c && o.r === q.r)?.s;
+    if (!s || s.length < 4) return;
+    const k = SQ * 0.9, pts: number[] = [];
+    for (let i = 0; i < s.length; i += 2) pts.push(x + (s[i]! - 0.5) * k, y + (s[i + 1]! - 0.5) * k);
+    for (const p of S.resample(pts, 9.5, false)) {
+      e.knot(p.x, p.y, 2, 0xe9e2f2, { shadow: 0.15, lift: 0.3 });
+      e.knot(p.x, p.y, 1.3, 0x120d1c, { shadow: 0, lift: 0.1 });
+    }
+  }
+
+  /** What has been done to it since: in slate, because that is what was on the machine. */
+  private marks(e: Emb, q: Square, x: number, y: number, h: number): void {
+    const n = this.stage.letter, on = q.state === 'mended', fight = q.type === 'patch' || q.type === 'snarl';
+    if (q.left) {
+      // It is a very small question mark.
+      e.fabric(S.ellipse(x + 45, y - 43, 18, 18), { color: 0xf7f2e6, weave: Weave.Linen, puff: 4, lift: 0.8, shadow: 0.7 });
+      letter(e, FONT, '?', x + 45, y - 33, { size: 29, color: SLATE, outline: SLATE_DARK, outlineW: 1, align: 'center', angle: -0.35, w: 1.3 });
+      return;
+    }
+    if (on || !fight || n === undefined) return;
+    if (n === 1) for (const [i, u] of [-44, 0, 44].entries()) {
+      const px = x + u + 4, py = y + h - 23 + (i % 2) * 1.5;
+      e.line(px + 1.6, py + 2.6, px + 7.4, py + 13, 0xc6cfda, { w: 1.8, shadow: 0.9 });
+      e.bead(px, py, 5.6, 0x3f73b4, { shadow: 0.9 });
+      e.bead(px - 1.7, py - 1.9, 1.7, 0xf1f8ff, { shadow: 0 });
+    }
+    else if (n === 3 && q.rule === 'crossed') for (const s of [-1, 1]) {
+      const a = h - 13, path = S.pts(x - a * s, y - a, x + a * s, y + a);
+      e.back(path, SLATE_DARK, { w: 8.4, len: 25, shadow: 0.9, lift: 1.3 });
+      e.back(path, (_x, _y, r) => mix(SLATE, SLATE_LIGHT, r * 0.5), { w: 5.4, len: 25, shadow: 0, gloss: 0.6, lift: 1.4 });
+    }
+    else if (n === 4) {
+      // A needle left in it, and the thread left in that.
+      const nx = x + 40, ny = y - 20, two = mix(SLATE, SLATE_LIGHT, 0.45);
+      // (A few stitches along the top, in from the corner, and then no more.)
+      for (let i = 0; i < 4; i++) e.satinPath(S.pts(nx - 17 - i * 15, y - h + 11, nx - 11 - i * 15, y - h + 27), 4.6, two, { w: 1.4, gloss: 0.6, slant: 0.3, shadow: 0.9 });
+      e.stem(S.curve(S.pts(nx + 13, ny - 34, nx + 28, ny - 26, nx + 21, ny - 8, nx + 29, ny + 6, nx + 12, ny + 13, nx - 5, ny + 4)), two, { w: 3, shadow: 0.9 });
+      e.satinPath(S.pts(nx - 2, ny + 9, nx + 15, ny - 42), (u) => 2.2 + u * 3.6, 0xf0f4f8, { w: 1.4, gloss: 1, slant: 0.2, shadow: 1 });
+      e.back(S.pts(nx + 1, ny + 1, nx + 13, ny - 36), 0xffffff, { w: 1.2, gloss: 1, shadow: 0, len: 7 });
+      e.line(nx + 12, ny - 33, nx + 13.6, ny - 38, 0x241d30, { w: 1.8, shadow: 0 });
+    }
+  }
+
+  /** Somebody is sitting up with it. Every so often she leans over to look. */
+  private leaning(b: Renderer['batch']): void {
+    const r = this.r, u = (this.t + 3) % 15, k = smoothstep(0, 1.6, u) * (1 - smoothstep(6.5, 8.2, u));
+    if (k <= 0.01) return;
+    const vh = r.viewH / r.cam.zoom, x = Math.sin(Math.floor((this.t + 3) / 15) * 2.4) * 190 + Math.sin(this.t * 0.5) * 9, y = this.cam.y - vh * 0.24 - (1 - k) * 420 + Math.sin(this.t * 0.37) * 6;
+    for (const [m, a, z] of [[1.05, 0.34, 4.6], [1, 0.42, 3.6]] as const) b.shadow('letter/head', x, y, { sx: 6.6 * m, sy: 5.6 * m, rot: 0.03 * Math.sin(this.t * 0.4) }, a * k, z);
   }
 
   /** How far up the quilt she is standing. */
@@ -342,6 +402,7 @@ export class MapView {
     this.fx.drawBits(b, false);
     if (!this.hideDoll) drawDoll(this.rig, b, q, {});
     this.fx.drawBits(b, true);
+    if (this.stage.letter === 5 && !this.cine) this.leaning(b);
     this.overlay?.(b, rb, cv);
     b.flush(cv);
     r.light(this.doll.x, this.doll.y - 20, 130, 330, 0xffd9a0, 0.34);

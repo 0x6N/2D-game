@@ -221,6 +221,10 @@ export class WorldView {
         }
         this.bump(0.15);
         break;
+      case 'unstitch':
+        this.looseStrand(e.x0, e.y0, e.x1, e.y1, 1.1, 0x6d7d99);
+        fx.burst((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2, 5, [0x56657f, 0x93a1ba, 0xf3e6cf], 150, { life: 0.8 });
+        break;
       case 'dry':
         this.dryT = 1;
         break;
@@ -1041,12 +1045,44 @@ export class WorldView {
     this.bn = 0;
   }
 
+  /** 0..1: how much of somebody else's thread is wound round this one (content/letters.ts). */
+  private ply = 0;
+  /** Two threads laid up into one: half of the turns go behind and half in front. */
+  private twine(rb: Ribbons, hw: number, front: boolean): void {
+    const step = 3, turn = 36, q = this.wound, amp = (hw + 2.4) * this.ply;
+    let s = 0, m = 0;
+    const flush = (): void => {
+      if (m > 1) rb.strand(q, m, hw * 1.15, front ? 0x54688f : 0x36435e, 1, 0);
+      m = 0;
+    };
+    for (let i = 1; i < this.bn; i++) {
+      const ax = this.buf[i * 2 - 2]!, ay = this.buf[i * 2 - 1]!, bx = this.buf[i * 2]!, by = this.buf[i * 2 + 1]!, d = dist(ax, ay, bx, by);
+      if (d < 0.01) continue;
+      const nx = -(by - ay) / d, ny = (bx - ax) / d, n = Math.max(1, Math.round(d / step));
+      for (let j = 0; j < n; j++) {
+        const u = j / n, a = ((s + d * u) / turn) * TAU, o = Math.sin(a) * amp, on = Math.cos(a) > -0.12;
+        if (on !== front) {
+          flush();
+          continue;
+        }
+        q[m * 2] = ax + (bx - ax) * u + nx * o;
+        q[m * 2 + 1] = ay + (by - ay) * u + ny * o;
+        if (++m > 30) flush();
+      }
+      s += d;
+    }
+    flush();
+  }
+  private readonly wound = new Float32Array(64);
+
   private emit(rb: Ribbons, hw: number, col: Rgb, glow: number): void {
     if (this.bn < 2) return;
     rb.strandShadow(this.buf, this.bn, hw, 4, 11, 0.34);
+    if (this.ply > 0.02) this.twine(rb, hw, false);
     // A pale edge, for anyone to whom red on green is no use at all.
     if (this.outline) rb.strand(this.buf, this.bn, hw + 1.7, this.pale ? 0x2a1822 : 0xfff6e4, 1, 0.06);
     rb.strand(this.buf, this.bn, hw, col, 1, glow);
+    if (this.ply > 0.02) this.twine(rb, hw, true);
     this.bn = 0;
   }
 
@@ -1060,6 +1096,7 @@ export class WorldView {
     // Fill the loops very faintly so a closed ring reads as a trap.
     const line = th.polyline();
     this.bn = 0;
+    this.ply = this.w.n['hers'] ? clamp01((this.w.t - (this.w.n['hersT'] ?? 0)) / 0.22) : 0;
     for (let i = 0; i < line.length; i++) {
       const a = line[i]!, st = strokes[a.k]!;
       let sl = this.slack.get(st);
@@ -1094,6 +1131,7 @@ export class WorldView {
       if (tail && a.k === 0 && line[i + 1]?.k !== 0) this.emit(rb, 1.6, mix(col, 0xe9b7a4, 0.45 + 0.25 * Math.sin(this.t * 12)), 0);
     }
     this.emit(rb, 1.75, col, this.threadGlow + heat * 0.12);
+    this.ply = 0;
     // The second line of a twin needle.
     if (twin) for (const s of strokes) {
       const live = th.drawing && s === strokes[strokes.length - 1];
@@ -1168,7 +1206,9 @@ export class WorldView {
         this.buf[this.bn * 2 + 1] = lerp(c.ay - 6, ey, k);
         this.bn++;
       }
+      this.ply = this.w.n['hersPull'] === c.id ? 1 : 0;
       this.emit(rb, 2.1, mix(this.threadColor, 0xffc08a, 0.4), 0.2 + this.threadGlow);
+      this.ply = 0;
     }
     this.yanks = this.yanks.filter((y) => !y.c.done && y.t < 3);
   }

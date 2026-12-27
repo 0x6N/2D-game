@@ -354,10 +354,11 @@ const UNWIN: Convo[] = [
   {
     id: 'unwin.round', who: 'unwin', when: { words: [2, 2] }, weight: 8,
     lines: [
-      "I wasn't wanted this morning. Not for your square, miss. We did all the rest, and when we came to it we went round.",
+      "I wasn't wanted this morning. Not for your square, miss. When we came to it we went round.",
       pocket("You went *round* it."),
       "The way one hoovers round somebody who's dropped off.",
       "Then she had a look over her shoulder, and did the question mark.",
+      "And after that there were four more we went round. I didn't like to say anything."
     ],
   },
   {
@@ -437,7 +438,7 @@ const UNWIN: Convo[] = [
   {
     id: 'unwin.apostrophe', who: 'unwin', when: { words: [4, 4] }, weight: 8,
     lines: [
-      "I was used twice today, miss. It was the apostrophe. She would keep putting it in backwards. So out it came, and she had another go.",
+      "I was called back twice today, miss, after we'd finished. It was the apostrophe. She would keep putting it in backwards. So out it came, and she had another go.",
       pocket("You sound pleased."),
       "They were *mistakes*, miss. Just ordinary mistakes. I can't tell you how nice it was.",
     ],

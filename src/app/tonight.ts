@@ -1,4 +1,5 @@
 // Everything she is carrying tonight, readable in the middle of a fight: the quilt so far as a list, and her pockets.
+import { letterOf } from '../content/letters.ts';
 import type { Emb } from '../art/emb.ts';
 import type { App } from './app.ts';
 import type { Fabric, PatchDef, RunState } from '../run/types.ts';
@@ -72,7 +73,7 @@ const whose = (app: App, run: RunState, by: string, s: Sum): Node[] => {
     const d = PATCHES.get(id), f = run.squares.find((q) => q.patch === id)?.fabric ?? d?.fabric;
     return d ? [...(f ? [patchThumb(app, id, f)] : []), t(d.name)] : [];
   }
-  return [t(kind === 'needle' ? NEEDLES.find((n) => n.id === id)?.name ?? 'The needle' : kind === 'thread' ? threadById(id).name : kind === 'strip' ? bindingById(id)?.name ?? 'The binding' : kind === 'pin' ? PIN_DEFS.find((q) => q.id === id)?.name ?? 'A pin' : kind === 'notion' ? notionById(id)?.name ?? 'A notion' : kind === 'help' ? 'A gentler night' : 'This square')];
+  return [t(kind === 'needle' ? NEEDLES.find((n) => n.id === id)?.name ?? 'The needle' : kind === 'thread' ? threadById(id).name : kind === 'strip' ? bindingById(id)?.name ?? 'The binding' : kind === 'letter' ? 'Her thread' : kind === 'pin' ? PIN_DEFS.find((q) => q.id === id)?.name ?? 'A pin' : kind === 'notion' ? notionById(id)?.name ?? 'A notion' : kind === 'help' ? 'A gentler night' : 'This square')];
 };
 const t = (s: string): Text => document.createTextNode(s);
 /** A pull, written out: what was on the thread, everything that was added to it, and what it came to. */
@@ -111,6 +112,8 @@ export const pockets = (run: RunState, notionKey = '[[Q]]'): Node[] => {
     if (d) out.push(row('notion', d.name, `${d.text} *One go, in any square:* ${notionKey}`));
   }
   for (const [id, lv] of Object.entries(run.slips)) if (lv) out.push(row('slip', PATTERNS[id as PatternId].name, `Worth ${lv * 50}% more, tonight.`));
+  const l = letterOf(run);
+  if (l?.name) out.push(row('since last night', l.name, l.about ?? ''));
   if (run.looseThreads) out.push(row(run.looseThreads === 1 ? 'left hanging' : `${run.looseThreads} left hanging`, LOOSE[run.looseThreads - 1]!.name, LOOSE.slice(0, run.looseThreads).map((t) => t.text).join(' ')));
   return out;
 };

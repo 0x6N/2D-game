@@ -953,6 +953,7 @@ export class World {
     q.wobble = 1;
     q.wobbleA = Math.atan2(p.ldy, p.ldx);
     this.emit({ e: 'pierce', ent: q, x: q.x, y: q.y, dx: p.ldx, dy: p.ldy, n: th.beads.length, again: !fresh });
+    q.def.onPierce?.(q, this);
   }
 
   /** Hangs something on the live thread. Also used by patches that catch things for you. */

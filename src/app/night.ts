@@ -1,6 +1,7 @@
 // One night from dusk to whatever ends it: map, square, map, seam, map...
 import type { App } from './app.ts';
-import { MapScene } from './scenes/map.ts';
+import { letterOf } from '../content/letters.ts';
+import { MapScene, type MapOpts } from './scenes/map.ts';
 import { RoomScene, type RoomResult } from './scenes/room.ts';
 import { PlaceScene } from './scenes/place.ts';
 import { TeaScene } from './scenes/tea.ts';
@@ -75,6 +76,8 @@ export class Night {
     };
     this.src = { patch: meta.nights === 0 && mode === 'night' ? first : cut, memory: memorySource(mode === 'daily' ? [] : meta.memories), rule: this.ruleSource(mode === 'daily') };
     this.run = resume ?? newRun(o!, this.src);
+    // Whatever was said at the top last night has been on her mind since.
+    if (!resume) letterOf(this.run)?.quilt?.(this.run, meta.gallery.find((q) => q.end === 'finished') ?? null, this.src);
     app.run = this.run;
   }
 
@@ -135,13 +138,20 @@ export class Night {
     if (!this.meta.done && run.seams >= 1) this.app.meanwhile = thinkOfNell;
     this.app.go(() => new MapScene(this.app, run, {
       patches: PATCHES, icons: patchIcon, bandNames: BAND_ORDER.map((b) => BIOMES[b].name), bossNames: [0, 1, 2, 3].map((b) => this.saying(b)), bossLeans: [0, 1, 2, 3].map((b) => this.leaning(b)),
-      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, unseen: (id) => this.meta.memories.length >= 40 && id !== '' && !this.meta.memories.includes(id), learned: this.meta.learned, intro: this.meta.nights === 0 && !run.seams ? STAKES : undefined,
+      memory: memoryLine, rule: (id) => RULES.get(id) ?? null, fresh, last: sewLast(this.meta.words, ANSWERS, LAST_Y, this.meta.done), bird: this.meta.done, ...this.sinceLast(), unseen: (id) => this.meta.memories.length >= 40 && id !== '' && !this.meta.memories.includes(id), learned: this.meta.learned, intro: this.meta.nights === 0 && !run.seams ? STAKES : undefined,
       onPause: () => this.onPause(), onPatches: () => this.onPatches(),
       onGo: (p) => {
         if (p.kind === 'seam') this.seam();
         else this.enter(p.q);
       },
     }));
+  }
+
+  /** What there is on the map of last night, and of what has been done about it since. */
+  private sinceLast(): Pick<MapOpts, 'before' | 'letter' | 'onLetter'> {
+    const l = letterOf(this.run), m = this.meta, id = `letter.${l?.id}`;
+    if (!l) return {};
+    return { before: (m.gallery.find((q) => q.squares.length > 0)?.squares ?? []), ...(m.learned.includes(id) ? {} : { letter: l.map, onLetter: () => void m.learned.push(id) }) };
   }
 
   private saying(band: number): string {
@@ -444,6 +454,7 @@ export class Night {
       rule.start?.(w, spec);
       if (rule.tick) w.hooks.push({ tick: rule.tick });
     }
+    letterOf(run)?.room?.(w, spec);
     this.prepare(w);
     if (run.hanging && run.hanging.band === bandOf(q.r)) this.hang(w);
     this.app.audio.play(biome.music);

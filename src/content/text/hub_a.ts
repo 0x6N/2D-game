@@ -348,6 +348,16 @@ const POMFRET: Convo[] = [
     ],
   },
   {
+    id: 'pomfret.blues', who: 'pomfret', when: { words: [1, 1], after: 'pomfret.numbersix' }, weight: 7.1,
+    lines: [
+      "And the blues are out, madam. The whole of the third floor.",
+      pocket("All of them? What are they holding?"),
+      "That's just it. I've been round. They're not holding *anything*.",
+      pocket("She must have put them there for something."),
+      "In rows, madam. She'd come down for one, and go back up. And come down for the next.",
+    ],
+  },
+  {
     id: 'pomfret.sequins', who: 'pomfret', when: { words: [2, 2] }, weight: 8,
     lines: [
       "That question mark of hers. Would you say half an inch?",
@@ -1096,7 +1106,7 @@ const AGNES: Convo[] = [
       pocket("I know."),
       "I push what I'm given, doll.",
       pocket("It's good stitching."),
-      "She did it with her hat on. She never went anywhere. She just had the hat on.",
+      "She did it with her hat on. That, and a whole row in every part of it. She never went anywhere. She just had the hat on.",
     ],
   },
   {
@@ -1118,6 +1128,7 @@ const AGNES: Convo[] = [
       "She sat down for that one.",
       pocket("For 'I can't'."),
       "Moved the lamp over. Pulled the chair right in. She only does that for wedding dresses.",
+      "And then no patience for anything else. Started one. Got up. Started the next. There's needles all over it, doll. Mind your feet.",
     ],
   },
   {

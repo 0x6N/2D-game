@@ -500,6 +500,34 @@ export default async (page, api) => {
       }
       ok(!err.length, 'pulling in mid-air in the last square', err[0] ?? '');
     },
+    // What Nell answered last night is on the map and in the rooms the next: six nights, set out for the way the game does it.
+    async answers() {
+      const err = [];
+      page.on('pageerror', (e) => err.push(e.message));
+      const W = ['LINNET', 'MISSES', 'YOU', 'RING HER', 'ANYWAY'], prop = [null, 'herpin', null, null, 'herneedle', 'hershadow'], say = ['holes', 'pins', 'left some of it in', 'crossed out', 'left the needle in', 'plays dead'];
+      for (let k = 0; k < 6; k++) {
+        await fresh(); await jump('box');
+        await page.evaluate(([k, W]) => { const g = window.game, m = g.meta; m.done = false; m.full = 1 + k; m.nights = 8 + k; m.words = W.slice(0, k); m.learned = m.learned.filter((x) => !x.startsWith('letter.')); m.gallery.forEach((q) => (q.end = 'finished')); g.setOut(false); }, [k, W]);
+        await ff(3);
+        const at = await page.evaluate(() => { const r = window.game.night.run; return { scene: window.app.scene.constructor.name, letter: r.letter, tip: document.querySelector('.maptip')?.textContent ?? '', left: r.squares.filter((q) => q.left).length, crossed: r.squares.filter((q) => q.rule === 'crossed').length, kept: JSON.parse(localStorage.getItem('whipstitch.run') ?? '{}').letter }; });
+        ok(at.scene === 'MapScene' && at.letter === k && at.kept === k, `night ${k}: the quilt knows how many words there are`, at);
+        ok(at.tip.includes(say[k]), `night ${k}: and it is said once`, at.tip);
+        ok(at.left === (k === 2 ? 4 : 0) && (at.crossed > 0) === (k === 3), `night ${k}: what has been done to it`, at);
+        await page.evaluate((k) => { const n = window.game.night, q = n.run.squares.find((q) => q.type === 'patch' && q.state === 'faded' && (k === 3 ? q.rule === 'crossed' : q.r === 0)); if (k !== 3) q.rule = ''; n.enter(q); }, k);
+        await ff(4.5);
+        const w = await page.evaluate(() => { const w = window.app.scene.world; return { scene: window.app.scene.constructor.name, props: [...new Set(w?.props.map((p) => p.def.id) ?? [])], haz: [...new Set(w?.hazards.map((h) => h.kind) ?? [])] }; });
+        ok(w.scene === 'RoomScene' && (!prop[k] || w.props.includes(prop[k])) && (k !== 3 || w.haz.includes('bars')) && (k !== 4 || w.haz.includes('begun')), `night ${k}: and what is in a square`, w);
+        // Somebody plays it for a while, with everything drawn.
+        await page.evaluate(() => { window.autopilot('veteran'); window.app.run.hp = window.app.scene.world.player.hp = 9; });
+        await ff(9);
+        await page.evaluate(() => { window.app.autopilot = null; });
+        // Put down and picked up again it is the same quilt, and nothing is said twice.
+        await page.evaluate(() => { const g = window.game; g.night.run.over = ''; g.night.map(); }); await ff(3);
+        const tip = await page.evaluate(() => document.querySelector('.maptip')?.textContent ?? '');
+        ok(!tip.includes(say[k]), `night ${k}: and only once`, tip);
+      }
+      ok(!err.length, 'and nothing fell over', err[0] ?? '');
+    },
   };
   for (const [n, f] of Object.entries(tests)) {
     if (ONLY.length && !ONLY.includes(n)) continue;

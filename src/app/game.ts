@@ -392,7 +392,7 @@ export class Game {
     store.del('run');
     const starts = m.worn.map((p) => PIN_DEFS.find((q) => q.id === p)?.start ?? {});
     const hp = 6 + starts.reduce((a, s) => a + (s.hp ?? 0), 0);
-    const n = new Night(this.app, m, { seed, night: m.nights + 1, needle: m.needle, thread: m.thread, pins: [...m.worn], looseThreads: m.looseThreads, hp, pack, first, hanging: first ? null : m.hanging });
+    const n = new Night(this.app, m, { seed, night: m.nights + 1, needle: m.needle, thread: m.thread, pins: [...m.worn], looseThreads: m.looseThreads, hp, pack, first, hanging: first ? null : m.hanging, ...(m.full > 0 && !m.done ? { letter: m.words.length } : {}) });
     const r = this.rng('pins');
     for (const s of starts) {
       n.run.buttons += s.buttons ?? 0;
