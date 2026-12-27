@@ -1,6 +1,6 @@
 import type { Recipe } from '../../gfx/atlas.ts';
 import { type Rgb, mix, ramp, shade } from '../../core/color.ts';
-import { clamp01, lerp, smoothstep } from '../../core/math.ts';
+import { clamp01, lerp } from '../../core/math.ts';
 import { type Emb, type Paint, Print, Weave } from '../emb.ts';
 import * as S from '../shape.ts';
 import { C, LIT, along, band, candle, chair, coat, drape, edge, felt, foliage, hand, hoop, ink, linnet, metal, mitten, needle, pelt, peg, pin, plate, pocket, put, rays, rounded, seat, shoe, tag, tube, turn, twine, wicker, wood } from './kit.ts';
@@ -352,24 +352,24 @@ const again: Recipe = (e) => {
   });
 };
 
-/** It has a last line. Look between the bars. */
+/** It has a last line. Look between the bars: that is why nobody has heard it. */
 const lullaby: Recipe = (e) => {
-  const white: Rgb = 0xf5edde, dim: Rgb = 0x9d92ae, warm: Rgb = 0xf2c25e, X = -38;
+  const white: Rgb = 0xf5edde, dim: Rgb = 0x9d92ae, X = -38;
   // bedclothes
   const bed = S.blob(S.pts(4, 60, 4, 24, 16, 12, 36, 9, 56, 14, 72, 8, 81, 20, 81, 60), 5), wool: Rgb = 0x86a7b4;
   e.fabric(bed, { color: wool, weave: Weave.Knit, pitch: 2.1, puff: 16, lift: 0.9, shadow: 0.6 });
   turn(e, bed, shade(wool, -0.12), { depth: 13, w: 2.3 });
-  // the side of the cot, painted white, and lit from the left tonight
-  const pole = (x0: number, y0: number, x1: number, y1: number, w: number, near = 0): void => {
+  // the side of the cot, painted white
+  const pole = (x0: number, y0: number, x1: number, y1: number, w: number): void => {
     const p = band(S.pts(x0, y0, x1, y1), w), a = Math.atan2(y1 - y0, x1 - x0), up = Math.abs(y1 - y0) > Math.abs(x1 - x0);
     e.fabric(p, { color: white, weave: Weave.Felt, puff: w * 0.4, lift: 0.9, shadow: 0.9 });
-    e.satin(p, (x, y, r) => { const u = clamp01((up ? x - x0 : y - y0 - ((x - x0) / (x1 - x0)) * (y1 - y0)) / w + 0.5); return mix(mix(white, dim, clamp01(u * 0.9 - 0.12 + (r - 0.5) * 0.14)), warm, near * smoothstep(0.66, 0.2, u) * smoothstep(-56, -16, y)); }, a, { w: 2.1, len: 54, shadow: 0.15, gloss: 0.7 });
+    e.satin(p, (x, y, r) => { const u = clamp01((up ? x - x0 : y - y0 - ((x - x0) / (x1 - x0)) * (y1 - y0)) / w + 0.5); return mix(white, dim, clamp01(u * 0.9 - 0.12 + (r - 0.5) * 0.14)); }, a, { w: 2.1, len: 54, shadow: 0.15, gloss: 0.7 });
   };
-  for (const [i, x] of [23.5, 43, 62.5].entries()) pole(x, -58, x + 0.6, 64, 5.4, 0.9 - i * 0.24);
+  for (const x of [23.5, 43, 62.5]) pole(x, -58, x + 0.6, 64, 5.4);
   pole(2, -61, 83, -64, 9);
   pole(2, 66, 83, 64, 9.4);
   for (const x of [4, 82]) {
-    pole(x, -66, x, 84, 10, x < 9 ? 1 : 0);
+    pole(x, -66, x, 84, 10);
     e.satin(S.ellipse(x, -72, 7.4, 7.8, 0, 18), (px, py, r) => mix(white, dim, clamp01(0.1 + (px - x + py + 72) / 16 + (r - 0.5) * 0.12)), 0.2, { w: 1.9, gloss: 0.9, shadow: 0.8 });
   }
   // a stool
@@ -379,6 +379,7 @@ const lullaby: Recipe = (e) => {
   const stalk = S.blob(S.pts(X - 17, 4, X + 17, 4, X + 19, 30, X + 28, 57, X, 63, X - 28, 57, X - 19, 30), 6);
   felt(e, stalk, 0xf3e6c8, { puff: 16, shadow: 1 });
   tube(e, stalk, rounded(0xf3e0b4, 0.8), { w: 2.5, len: 60, across: (x, y) => 0.5 + (x - X) / (2 * lerp(18, 29, clamp01((y - 4) / 56))), shadow: 0.1 });
+  turn(e, stalk, 0xc9aa7c, { depth: 10, w: 2.3, spacing: 3.3, wrap: 0.42 });
   // the cap: gills, then the rest of it
   e.satin(S.ellipse(X, 9, 45, 9, 0, 30), (x, y, r) => mix(0xfbdc95, 0xb9773f, clamp01(Math.abs(x - X) / 56 + (y - 9) / 24 + (r - 0.5) * 0.2)), 1.571, { w: 2.1, shadow: 0.9 });
   const cap = [...S.curve(S.pts(X - 46, 9, X - 43, -14, X - 26, -36, X, -45, X + 26, -36, X + 43, -14, X + 46, 9)), ...S.arc(X, 7, 46, 6, 0, Math.PI, 16)];
@@ -395,6 +396,13 @@ const lullaby: Recipe = (e) => {
   e.knot(X + 3, 49, 1.8, 0x8a5a36);
   for (let i = 0; i < 7; i++) { const u = i / 6 - 0.5; e.line(X - 2 + u * 15, 62.4, X - 2 + u * 34, 69, 0xf0bb58, { w: 2, shadow: 0, gloss: 0.7 }); }
   rays(e, X, -4, 49, 56, { n: 13, from: Math.PI * 1.02, to: Math.PI * 1.98, c: 0xf0b14a, w: 2.4 });
+  // and it has got as far as the cot
+  for (const [x, y0, y1, w] of [[0.2, 15, 80, 2.4], [0, -46, -27, 2.2], [21.8, -34, 56, 2], [41.3, -24, 56, 1.8], [60.8, -14, 9, 1.6]] as const) {
+    ink(e, S.pts(x + w * 0.8, y0 + 5, x + w * 0.8, y1 - 4), 0xfbeccb, { w, even: 0.5, len: 16, shadow: 0, gloss: 0.6 });
+    ink(e, S.pts(x, y0, x, y1), 0xf6d58c, { w, even: 0.4, len: 16, shadow: 0, gloss: 0.8 });
+  }
+  // the song, as far as it ever got
+  ink(e, S.curve(S.pts(-91, -58, -86, -74, -74, -83, -62, -80, -58, -70, -66, -65, -72, -73, -62, -86, -46, -90, -31, -86, -24, -76, -31, -69, -39, -75, -32, -86, -18, -90, -6, -87), 9), C.honey, { w: 2.3, even: 0.6 });
   // asleep by then
   put(e, { x: 53.4, y: 12, rot: 0.03 }, () => {
     const skin: Rgb = 0xeeb79b, gown: Rgb = 0xe9c8bb, arm = S.blob(S.pts(-6.6, -2, 6.6, -2, 7, 10, 6.8, 30, -6.4, 30, -7, 10), 5);
@@ -409,6 +417,8 @@ const lullaby: Recipe = (e) => {
   });
   // and tucked in, what is left of her
   e.satinPath(S.curve(S.pts(45, 12, 53, 14.6, 61, 13)), 8, (_x, y, r) => shade(0x9db9c3, 0.03 - (y - 12) * 0.012 + (r - 0.5) * 0.05), { w: 2.1, slant: 0.1, shadow: 0.6 });
+  // and the last line of it: marked, and never sewn
+  e.run(S.curve(S.pts(1, -86, 18, -83, 34, -86, 50, -90, 66, -87)), C.honey, { w: 2.3, len: 4.6, gap: 4.4, shadow: 0.3 });
 };
 
 /** The painter went round the bolt, so you can see where it used to be. The shoes came off first: she has been properly brought up. */
@@ -770,8 +780,8 @@ const beans: Recipe = (e) => put(e, { x: 9, y: -1 }, () => {
   bean(43, 12, 78, 15.4, 7, pod);
   // flowers, brick more than scarlet
   for (const [x, y, a] of [[-46, 2, 0.3], [-39, 10, 1.1], [30, 26, 0.8], [2, 28, 0.6]] as const) for (const d of [-0.7, 0.7]) e.satin(S.leaf(x, y, 9.4, 7.6, a + d, 0.6), (_x, _y, r) => shade(bloom, 0.02 + (r - 0.5) * 0.12), a + d + 1.3, { w: 1.8, shadow: 0.7 });
-  ink(e, clef.map((v, i) => v + (i & 1 ? 2 : 1.7)), 0x35502f, { w: 3.6, even: 0.9, shadow: 0 });
-  ink(e, clef, 0xd4e08e, { w: 3.8, even: 0.85, len: 10 });
+  ink(e, clef.map((v, i) => v + (i & 1 ? 2 : 1.7)), 0x35502f, { w: 4, even: 0.9, shadow: 0 });
+  ink(e, clef, 0xd9e497, { w: 4.4, even: 0.85, len: 10 });
 });
 
 export const GARDEN_A: Record<string, Recipe> = {

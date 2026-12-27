@@ -17,8 +17,8 @@
 import type { PatchDef } from '../../run/types.ts';
 import type { Enemy, Tear } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
-import { type Bead, Thread } from '../../sim/thread.ts';
-import { DT, type Brain } from '../../sim/types.ts';
+import { type Bead, type Lace, Thread } from '../../sim/thread.ts';
+import { DT, type Brain, type Ent } from '../../sim/types.ts';
 import { MATERIALS, SHAPE_IDS, type ShapeId, newStroke, readSet, strokeLength } from '../../sim/patterns.ts';
 import { dist, len, pointInPolygon, segT } from '../../core/math.ts';
 
@@ -28,6 +28,8 @@ import { dist, len, pointInPolygon, segT } from '../../core/math.ts';
 const fires = (w: World, id: string, x: number, y: number): void => w.emit({ e: 'patch', id, x, y });
 const small = (e: Enemy): boolean => !e.tough && e.def.cost < 3;
 const free = (e: Enemy): boolean => !e.dead && !e.hidden && !e.strung && !e.yank;
+/** What brings something caught without the needle, which counts for half, up to double. Reinforced, double that. */
+const double = (e: Ent, lv: number): number => e.weight * (2 * lv - 0.5);
 
 /** A small creature that has seen a bear. It does what it always did, but turns tail whenever that would bring it any nearer. */
 const FEAR = 190;
@@ -125,25 +127,35 @@ export const HEIRLOOM: PatchDef[] = [
     id: 'torch-pocket', name: 'Torch Pocket', fabric: 'velvet', rarity: 'heirloom',
     text: 'Once your thread has been through a tear it ends there, whatever you go through afterwards.', matched: 'Things strung after that are worth 3 more each.',
     make: (c) => {
-      const lit = new WeakMap<Thread, { tear: Tear; t: number }>();
+      /** For each thread: the tear it last went through, the newest eyelet on it, and since when. */
+      const lit = new WeakMap<Thread, { tear: Tear; at: Lace; t: number }>();
+      /** Turns the end of the thread back to the tear. Once the eyelet has slipped off the far end, the light is out. */
+      const point = (th: Thread): void => {
+        const l = lit.get(th), q = l && !l.tear.dead && !l.tear.mending ? [...th.laces].reverse().find((z) => z.tear === l.tear) : undefined;
+        if (!q || th.ends.some((e) => e.ent.etype === 'tear')) return;
+        const o = q.tear.eyeletPos(q.eyelet);
+        th.ends.push({ ent: q.tear, k: q.k, u: q.u, ox: o.x - q.tear.x, oy: o.y - q.tear.y });
+      };
       return {
-        pierce: (w, k) => {
-          const th = w.thread, was = lit.get(th);
-          if (k.ent.etype === 'tear') {
-            const tear = k.ent as Tear;
-            if (!was) fires(w, 'torch-pocket', tear.x, tear.y);
-            lit.set(th, { tear, t: was?.t ?? w.t });
-            return;
-          }
-          // The newest eyelet still on the thread. If it has slipped off the far end, the light has gone out.
-          const l = was && !was.tear.dead && !was.tear.mending ? [...th.laces].reverse().find((q) => q.tear === was.tear) : undefined;
-          if (!l || th.ends.some((e) => e.ent === l.tear)) return;
-          const q = l.tear.eyeletPos(l.eyelet);
-          th.ends.push({ ent: l.tear, k: l.k, u: l.u, ox: q.x - l.tear.x, oy: q.y - l.tear.y });
+        tick: (w) => {
+          const th = w.thread, at = th.laces[th.laces.length - 1], l = lit.get(th);
+          if (!at || at === l?.at) return;
+          const on = l !== undefined && th.laces.includes(l.at), tear = at.tear;
+          // Tied back on to a thread she had dropped, it has been lit since the lunge that did it.
+          lit.set(th, { tear, at, t: on ? l.t : Math.min(w.t, th.born[at.k]! + 0.16) });
+          if (on && l.tear === tear) return;
+          fires(w, 'torch-pocket', tear.x, tear.y);
+          w.emit({ e: 'darn', x: tear.x, y: tear.y, r: tear.len * 0.6 });
         },
+        pierce: (w, k) => {
+          const l = lit.get(w.thread);
+          if (l && k.again && k.ent.etype === 'tear') l.tear = k.ent as Tear;
+          else if (k.ent.etype !== 'tear') point(w.thread);
+        },
+        regrab: (w) => point(w.thread),
         tally: (_w, t) => {
           const l = lit.get(t.thread);
-          if (c.matched && l) for (const b of t.thread.beads) if (b.t > l.t && b.ent.etype !== 'shot') t.chips += 3 * c.lv;
+          if (c.matched && l && t.thread.laces.includes(l.at)) for (const b of t.thread.beads) if (b.t > l.t && b.ent.etype !== 'shot') t.chips += 3 * c.lv;
         },
       };
     },
@@ -219,7 +231,9 @@ export const HEIRLOOM: PatchDef[] = [
     id: 'exit-pursued', name: 'Exit, Pursued', fabric: 'velvet', rarity: 'heirloom',
     text: 'Small creatures run away from you instead of at you.', matched: 'Chased into your thread, they count double.',
     make: (c) => ({
-      stats: (s) => void (c.matched && (s.snagWeight += 1.5 * c.lv)),
+      tally: (_w, t) => {
+        if (c.matched) for (const b of t.thread.beads) if (b.how !== 'pierced' && b.ent.etype === 'enemy' && small(b.ent as Enemy)) t.chips += double(b.ent, c.lv);
+      },
       tick: (w) => {
         for (const e of w.enemies) {
           if (e.n['spooked'] || !e.brain || !small(e)) continue;
@@ -236,8 +250,8 @@ export const HEIRLOOM: PatchDef[] = [
     text: 'The first time a pull would finish something off, it freezes stiff instead, and can be strung again.', matched: 'Frozen things are worth half as much again.',
     make: (c) => ({
       damage: (w, d) => {
-        const e = d.ent as unknown as Enemy, stiff = e.n['stiff'] ?? 0;
-        if ((d.src !== 'cinch' && d.src !== 'impact' && d.src !== 'knot') || e.tough || stiff >= c.lv || d.amount - (d.pierce ? 0 : e.armor) < e.hp) return;
+        const e = d.ent as unknown as Enemy, stiff = e.n['stiff'] ?? 0, blow = d.pierce || e.armor <= 0 ? d.amount : Math.max(1, d.amount - e.armor);
+        if ((d.src !== 'cinch' && d.src !== 'impact' && d.src !== 'knot') || e.tough || stiff >= c.lv || Math.round(blow) < Math.max(1, e.hp)) return;
         e.n['stiff'] = stiff + 1;
         if (c.matched) e.weight *= 1.5;
         d.amount = 0;
@@ -290,7 +304,10 @@ export const HEIRLOOM: PatchDef[] = [
         }
         if (c.matched && t.set) t.mult += t.set.mult * c.lv;
       },
-      pull: (w, k) => void (k.tally.set && fires(w, 'home-sweet-ho', k.ax, k.ay)),
+      pull: (w, k) => {
+        const { set, kinds } = k.tally;
+        if (set && (c.matched || (set.id === 'sampler' && MATERIALS.some((m) => kinds[m] === 0)))) fires(w, 'home-sweet-ho', k.ax, k.ay);
+      },
     }),
   },
   // A thread of its own that follows her about. What touches it is towed along behind like tins after a wedding, and belongs to whatever
@@ -398,8 +415,8 @@ export const HEIRLOOM: PatchDef[] = [
             [b.hx, b.hy] = back(s);
           }
         },
-        tally: (w, t) => {
-          if (c.matched) for (const b of t.thread.beads) if (on.has(b)) t.chips += b.ent.weight * Math.max(0, 2 - w.stats.snagWeight) * c.lv;
+        tally: (_w, t) => {
+          if (c.matched) for (const b of t.thread.beads) if (on.has(b)) t.chips += double(b.ent, c.lv);
         },
       };
     },

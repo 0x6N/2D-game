@@ -34,6 +34,7 @@ import { trials } from './neighbours.ts';
 import { COUNTS, earn } from '../run/badges.ts';
 import { newScraps } from '../run/ragbag.ts';
 import { said } from '../content/meant.ts';
+import { quiltText } from '../run/share.ts';
 import { patchThumb } from './tonight.ts';
 import type { PatchDef } from '../run/types.ts';
 import { MEMORY_LIST } from '../content/words.ts';
@@ -339,7 +340,7 @@ export class Game {
     void this.app.audio.sting(run.over === 'finished' ? 'sting_win' : 'sting_fall', 0.15, 3);
     this.app.audio.play('dawn');
     void morningCard(this.app, {
-      name: rec.name, how, picture: quiltPicture(rec, 22), found, scraps: scraps.map((p) => ({ name: p.name, text: p.text, cloth: p.rarity === 'heirloom' ? 'Heirloom' : FABRIC[p.fabric].name, icon: patchThumb(this.app, p.id, p.fabric) })), best: s.best > 0 && s.best >= this.meta.bestPull,
+      name: rec.name, how, picture: quiltPicture(rec, 22), found, share: quiltText(run, rec.name), scraps: scraps.map((p) => ({ name: p.name, text: p.text, cloth: p.rarity === 'heirloom' ? 'Heirloom' : FABRIC[p.fabric].name, icon: patchThumb(this.app, p.id, p.fabric) })), best: s.best > 0 && s.best >= this.meta.bestPull,
       rows,
     }).then(() => this.letOut()).then(() => this.box(true));
   }

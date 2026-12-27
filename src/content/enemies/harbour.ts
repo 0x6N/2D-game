@@ -178,8 +178,9 @@ function* windUp(e: Enemy, w: World, sec: number, marks: readonly Chalk[], each?
 /**
  * It has gone off, and goes on going off: the mark stays, filled in, until it is over or whoever drew it has been stopped, and not a tick
  * longer. It is nobody's from here on, so nothing that makes a sleeper's chalk wait for him can make this one wait. Returns how to end it.
+ * (`fill` is for whatever has left the ground and has yet to come down.)
  */
-const live = (e: Enemy, w: World, c: Chalk): (() => void) => {
+const live = (e: Enemy, w: World, c: Chalk, fill = (): number => 1): (() => void) => {
   let on = true;
   c.owner = 0;
   w.hazard({
@@ -187,7 +188,7 @@ const live = (e: Enemy, w: World, c: Chalk): (() => void) => {
     tick: (h, ww) => {
       h.dead = !on || e.dead || e.strung > 0 || e.yank !== 0 || e.stun > 0;
       c.dur = 100;
-      c.t = h.dead ? 100 : 99;
+      c.t = h.dead ? 100 : 99 * fill();
       if (!h.dead && !ww.chalks.includes(c)) ww.chalks.push(c);
     },
   });
@@ -267,21 +268,25 @@ function* nip(e: Enemy, w: World): Brain {
   e.setAnim('rear');
   const to = ahead(w, 0.3), d = dist(e.x, e.y, to.x, to.y) || 1, k = Math.min(112, d) / d, q = w.freeSpot(e.x + (to.x - e.x) * k, e.y + (to.y - e.y) * k, e.r), x = q.x, y = q.y;
   // The mark outlasts the wind-up by as long as it is in the air.
-  if (!(yield* windUp(e, w, REAR, [w.chalkCircle(e.id, x, y, nipReach(e), REAR + LEAP)]))) {
+  const c = w.chalkCircle(e.id, x, y, nipReach(e), REAR + LEAP);
+  if (!(yield* windUp(e, w, REAR, [c]))) {
     e.setAnim('shut');
     return void (yield* rest(e, 0.5));
   }
   e.setAnim('leap');
   // From wherever it is by now: a tear may have had hold of it.
   const x0 = e.x, y0 = e.y;
-  for (let u = 0, t = w.t; u < 1;) {
-    if (e.strung || w.t - t > 0.05) return void w.dropChalk(e.id);
+  let u = 0;
+  const over = live(e, w, c, () => (REAR + u * LEAP) / (REAR + LEAP));
+  for (let t = w.t; u < 1;) {
+    if (e.strung || w.t - t > 0.05) return over();
     t = w.t;
     u = Math.min(1, u + w.dt / LEAP);
     e.x = lerp(x0, x, u);
     e.y = lerp(y0, y, u);
     yield;
   }
+  over();
   snap(e, w, x, y);
   yield* wait(e, 0.16);
   e.setAnim('shut');

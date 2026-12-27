@@ -146,6 +146,11 @@ const recipes: Record<string, (e: Emb) => void> = {
   'shears/ghostA': (e) => ghost(e, false),
   'shears/ghostB': (e) => ghost(e, true),
   'shears/streak': (e) => void e.satin(S.leaf(0, 0, 128, 9, 0, 0.12), (x, _y, r) => mix(0xf4faff, 0xb7d3e6, clamp01(x / 128 + (r - 0.5) * 0.3)), 0.05, { w: 1.6, len: 60, gloss: 1, shadow: 0 }),
+  // Only while the points are any danger.
+  'shears/glint': (e) => {
+    for (const [x, y] of [[13, 0], [0, 13]] as const) e.line(-x, -y, x, y, 0xf4fbff, { w: 3, gloss: 0, shadow: 0, twist: 0 });
+    for (const [x, y] of [[4.6, 4.6], [4.6, -4.6]] as const) e.line(-x, -y, x, y, 0xbfe6ff, { w: 2.4, gloss: 0, shadow: 0, twist: 0 });
+  },
   'shears/whip': (e) => void e.line(-3.4, -11.5, 3.4, 11.5, 0xd2332e, { w: 3, gloss: 0.6, shadow: 0.9 }),
   'shears/whipOff': (e) => {
     e.stem(S.curve(S.pts(-3.4, -11.5, -4.4, -7, -1.6, -4)), 0x9a4a48, { w: 2.1, shadow: 0.5 });
@@ -303,6 +308,14 @@ const shade2 = (g: Rig, name: string, h: Limb, up: number): void => {
   if (up < 0.98) g.b.shadow(name, g.x + h.x + 9, g.y + h.y + 17, { rot: turnOf(h), sx: h.sx, sy: h.sy }, 0.34 * (1 - up), 1.6);
 };
 
+/** The points catch the light for exactly as long as it hurts to run on to them. Cold, like everything else that is about to. */
+const glint = (g: Rig, e: Enemy, l: Limb, tip: number, t: number): void => {
+  if (!e.guarding || e.stun > 0 || e.dead) return;
+  // They have been swinging round for three tenths of a second. It starts with a flash.
+  const [x, y] = on(l, 0, tip), pop = e.anim === 'cut' || e.anim === 'work' ? 0 : Math.exp(-Math.max(0, e.animT - 0.3) * 15), k = 1.3 + 0.35 * Math.sin(t * 23 + e.id + tip) + pop * 1.5;
+  g.part('shears/glint', x, y, t * 1.7, k, k, { glow: 1 });
+};
+
 const FLAT = new Set(['aim', 'cut', 'gape', 'gape2', 'jam', 'work', 'turn', 'look']);
 const pairRig: Draw = (g, e, t, w) => {
   // Having its portrait taken, it stands up straight, and leaves its shadow outside.
@@ -435,6 +448,8 @@ const pairRig: Draw = (g, e, t, w) => {
   g.part('shears/a', A.x, A.y, turnOf(A), A.sx, A.sy);
   eye(g, e, m, A, false, m.lid, frown, t, w);
   g.part('shears/tag', tag[0], tag[1], -m.tag.a + Math.sin(t * 1.9) * 0.04);
+  glint(g, e, A, BLADE - 3, t);
+  glint(g, e, B, 111, t);
   const out = smoothstep(0.1, 0.95, screw);
   if (a !== 'fall') g.part('shears/screw', (A.x + B.x) / 2, (A.y + B.y) / 2 - out * 20, (A.o + A.ax) * 0.6 - screw * screw * 22, 1 + out * 0.3);
 };
@@ -556,6 +571,7 @@ const bladeRig: Draw = (g, e, t, w) => {
     eye(g, e, m, L, false, m.lid, frown, t, w);
     g.part('shears/tag', x, y, -m.tag.a + Math.sin(t * 1.9) * 0.04);
   }
+  glint(g, e, L, b ? 111 : BLADE - 3, t);
   // Threaded: the needle has been through the hole. With both of them on it, it only wants pulling.
   if (w.thread.touched.has(e.id)) {
     const z = both ? 1.35 + 0.2 * Math.sin(t * 15) : 1.1;
