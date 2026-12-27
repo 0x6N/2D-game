@@ -1,5 +1,11 @@
 # The pictures
 
+**Look at your work with the viewer**, not only with the film tool. It shows the five stages, an 80-pixel version and your district's own cloths, with stitch counts and bounds:
+
+    node tools/look.mjs ids=garden.linnet,garden.doll mode=rows out=<somewhere>.png
+
+Other modes: `sheet`, `cloths` (every cloth of the district), `card` (the cream page of the tin).
+
 One small thing for every square, sewn into the floor while a line of text is read. Threads, helpers and shared props are in `src/art/motifs/kit.ts`. Ten are finished and are the standard: `garden.linnet`, `garden.steps`,
 `garden.doll`, `harbour.postcard`, `harbour.crab`, `theatre.syrup`, `theatre.moths`, `kitchen.cabbage`, `kitchen.sign`, `cat`. Read the code of the two nearest to yours before you start.
 
