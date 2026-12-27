@@ -2,7 +2,7 @@
 import type { PatchDef } from '../../run/types.ts';
 import type { World } from '../../sim/world.ts';
 import type { Enemy, Shot, Tear } from '../../sim/ents.ts';
-import type { Tally, Thread } from '../../sim/thread.ts';
+import type { Thread } from '../../sim/thread.ts';
 import { materialOf } from '../../sim/world.ts';
 import { SHAPE_IDS, type ShapeId } from '../../sim/patterns.ts';
 import { tearDamage } from '../../sim/cinch.ts';
@@ -33,12 +33,8 @@ const nearestTear = (w: World, from: Tear): Tear | null => {
 const loose = (e: Enemy): boolean => !e.dead && !e.strung && !e.yank && !e.hidden && !e.boss;
 const flying = (w: World): Shot[] => w.shots.filter((s) => !s.dead && !s.strung && !s.yank && !s.solid);
 const shotsOn = (th: Thread): number => th.beads.reduce((n, b) => n + (b.ent.etype === 'shot' ? 1 : 0), 0);
-/** Adds to a pull just what the tear is about to spring back, so that none of it is lost. */
-const holdFast = (w: World, t: Tally, z: Tear): void => {
-  if (!t.beads || t.patterns.some((q) => q.id === 'whipstitch')) return;
-  const hit = tearDamage(t.chips * t.mult * t.final, t.thread.lacedOf(z), z.eyelets.length) * (t.shape && t.shape.id === z.swatch ? 1.5 : 1);
-  t.final *= 1 + z.spring(w.stats.bite) / Math.max(1, hit);
-};
+/** How far a tear flings things when it springs back. */
+const REACH = 190;
 
 export const LACE: PatchDef[] = [
   // ------------------------------------------------------------------ out of the air
@@ -88,12 +84,12 @@ export const LACE: PatchDef[] = [
   {
     // One eyelet is next to nothing. All of them is a Cross-Stitch. (LACING, BIG; matched, QUICK)
     id: 'picot', name: 'Picot Edge', fabric: 'lace', rarity: 'plain',
-    text: 'Each eyelet you lace adds more multiplier than the last: +0.1, +0.2, +0.3 and so on.', matched: 'And a tear laced all the way cannot spring back.',
+    text: 'Each eyelet you lace adds more multiplier than the last: +0.1, +0.2, +0.3 and so on.', matched: 'And the last one of a tear adds +1.',
     make: (c) => ({
-      tally: (w, t) => {
-        const n = t.thread.laces.length, z = c.matched ? endTear(t.thread) : null;
+      tally: (_w, t) => {
+        const n = t.thread.laces.length;
         t.mult += 0.05 * n * (n + 1) * c.lv;
-        if (z && t.thread.lacedOf(z) >= z.eyelets.length) holdFast(w, t, z);
+        if (c.matched) for (const z of new Set(t.thread.laces.map((l) => l.tear))) if (t.thread.lacedOf(z) >= z.eyelets.length) t.mult += c.lv;
       },
       pull: (w, p, th) => void (th.laces.length > 1 && lit(w, 'picot', p.ax, p.ay)),
     }),
@@ -123,16 +119,21 @@ export const LACE: PatchDef[] = [
   {
     // Nobody has undone these since September. Keep coming back to the same tear, and little pulls add up. (QUICK, LACING)
     id: 'school-shoes', name: 'School Shoes', fabric: 'lace', rarity: 'fine',
-    text: 'Every pull that does not shut a tear leaves 1 of its eyelets laced for good.', matched: 'Leaves 2.',
+    text: 'Eyelets stay laced after you pull, until the tear is shut.', matched: 'And a WHIPSTITCH needs only 3 things strung.',
     make: (c) => {
       const left = new Map<Tear, number[]>();
       return {
-        pull: (w, p, th) => {
-          if (!p.tear || p.tear.closes) return;
-          const t = p.tear.tear, on = left.get(t) ?? [], more = th.laces.filter((l) => l.tear === t && !on.includes(l.eyelet)).slice(-(c.matched ? 2 : 1) * c.lv);
-          if (!more.length) return;
-          left.set(t, [...on, ...more.map((l) => l.eyelet)]);
-          lit(w, 'school-shoes', t.x, t.y);
+        tally: (_w, t) => {
+          if (c.matched && t.beads >= 4 - c.lv && t.thread.sealing() && !t.patterns.some((q) => q.id === 'whipstitch')) t.patterns.push({ id: 'whipstitch', rank: 1, mult: 0 });
+        },
+        pull: (w, _p, th) => {
+          for (const l of th.laces) {
+            const on = left.get(l.tear) ?? [];
+            if (on.includes(l.eyelet)) continue;
+            left.set(l.tear, [...on, l.eyelet]);
+            const q = l.tear.eyeletPos(l.eyelet);
+            lit(w, 'school-shoes', q.x, q.y);
+          }
         },
         tick: (w) => {
           const th = w.thread;
@@ -200,6 +201,33 @@ export const LACE: PatchDef[] = [
           if (m.tear !== pair) return;
           w.dropStuffing(m.tear.x, m.tear.y, c.lv);
           lit(w, 'lace-cuffs', m.tear.x, m.tear.y);
+        },
+      };
+    },
+  },
+  {
+    // A pull too small to shut anything is still good for something. (QUICK, COMFORT)
+    id: 'sofa-spring', name: 'Sofa Spring', fabric: 'lace', rarity: 'plain',
+    text: 'When a tear springs back it bowls over everything loose nearby for 1.5 seconds.', matched: 'And what it took back goes into your next pull.',
+    make: (c) => {
+      let owed = 0;
+      return {
+        tally: (_w, t) => void (owed > 0 && t.beads > 0 && (t.final *= 1 + owed / Math.max(1, t.chips * t.mult * t.final))),
+        pull: () => void (owed = 0),
+        knot: (w, k) => {
+          const z = k.tear, back = z && !z.closes && !held(z.tear) ? z.dmg - z.net : 0;
+          if (!z || back < 1) return;
+          if (c.matched) owed = back * c.lv;
+          w.emit({ e: 'twang', x: z.tear.x, y: z.tear.y, r: REACH });
+          lit(w, 'sofa-spring', z.tear.x, z.tear.y);
+          for (const e of w.enemies) {
+            const dx = e.x - z.tear.x, dy = e.y - z.tear.y, d = Math.hypot(dx, dy) || 1;
+            if (!loose(e) || e.fixed || d > REACH + e.r) continue;
+            e.kx += (dx / d) * 300;
+            e.ky += (dy / d) * 300;
+            e.stun = Math.max(e.stun, 1.5 * c.lv);
+            w.dropChalk(e.id);
+          }
         },
       };
     },

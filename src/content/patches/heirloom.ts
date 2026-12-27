@@ -20,7 +20,7 @@ import type { World } from '../../sim/world.ts';
 import { type Bead, Thread } from '../../sim/thread.ts';
 import { DT, type Brain } from '../../sim/types.ts';
 import { MATERIALS, SHAPE_IDS, type ShapeId, newStroke, readSet, strokeLength } from '../../sim/patterns.ts';
-import { dist, len, pointInPolygon, polygonArea, segIntersect, segT } from '../../core/math.ts';
+import { dist, len, pointInPolygon, segT } from '../../core/math.ts';
 
 // ------------------------------------------------------------------ shared
 
@@ -264,12 +264,12 @@ export const HEIRLOOM: PatchDef[] = [
   // she is sewing at the time. They end up in a row, so the thing to do is turn round. Scissors and the like cut themselves free of it.
   {
     id: 'nine-feet', name: 'Nine Feet of Scarf', fabric: 'wool', rarity: 'heirloom',
-    text: 'It trails behind you wherever you go, and whatever touches it is strung.', matched: 'So is anything you run a ring round.',
+    text: 'It trails behind you wherever you go, and whatever touches it is strung.', matched: 'And counts in full.',
     make: (c) => {
       const scarf = new Thread(), ghost = { th: scarf, t: Infinity, kind: 'scarf' }, on = new WeakMap<Bead, number>(), long = 9 * 66 * c.lv;
       /** The way she came, newest first: x, y, x, y... */
       const way: number[] = [];
-      let tow: { e: Enemy; s: number }[] = [], ringT = 0;
+      let tow: { e: Enemy; s: number }[] = [], at = -1;
       scarf.strokes = [newStroke(0, 0), newStroke(0, 0), newStroke(0, 0)];
       scarf.born = [-9, -9, -9];
       const leg = (i: number): number => dist(way[i]!, way[i + 1]!, way[i + 2]!, way[i + 3]!);
@@ -283,31 +283,30 @@ export const HEIRLOOM: PatchDef[] = [
         }
         return [way[i]!, way[i + 1]!];
       };
-      /** How far along it a point lies, and how far off. */
-      const along = (x: number, y: number): { s: number; d: number } => {
-        const r = { s: 0, d: Infinity };
+      /** Where along it this point touches, or -1. The last few paces are still round her neck. */
+      const touch = (x: number, y: number, r: number): number => {
         for (let i = 0, s = 0; i + 3 < way.length; s += leg(i), i += 2) {
-          const u = segT(x, y, way[i]!, way[i + 1]!, way[i + 2]!, way[i + 3]!), d = dist(x, y, way[i]! + (way[i + 2]! - way[i]!) * u, way[i + 1]! + (way[i + 3]! - way[i + 1]!) * u);
-          if (d < r.d) {
-            r.d = d;
-            r.s = s + leg(i) * u;
-          }
+          const u = segT(x, y, way[i]!, way[i + 1]!, way[i + 2]!, way[i + 3]!), d = s + leg(i) * u;
+          if (d > 24 && dist(x, y, way[i]! + (way[i + 2]! - way[i]!) * u, way[i + 1]! + (way[i + 3]! - way[i + 1]!) * u) < r) return d;
         }
-        return r;
+        return -1;
       };
-      const wind = (w: World, e: Enemy, s: number): void => {
-        tow.push({ e, s });
-        e.strung = 1;
-        e.toss = null;
-        e.stun = Math.max(e.stun, 0.4);
-        w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: w.thread.beads.length + tow.length });
-        fires(w, 'nine-feet', e.x, e.y);
-      };
-      const can = (w: World, e: Enemy): boolean => free(e) && !e.boss && !e.fixed && e.emerge <= 0 && !e.def.onHeld && (e.n['free'] ?? 0) <= w.t;
+      /** Three strands side by side, which is as near as thread gets to knitting. */
+      const lay = (): void => scarf.strokes.forEach((s, j) => {
+        const pts: number[] = [];
+        for (let i = 0; i < way.length; i += 2) {
+          const a = Math.max(0, i - 2), b = Math.min(way.length - 2, i + 2), dx = way[b]! - way[a]!, dy = way[b + 1]! - way[a + 1]!, l = len(dx, dy) || 1, o = (j - 1) * 4.4;
+          pts.push(way[i]! - (dy / l) * o, way[i + 1]! + (dx / l) * o);
+        }
+        [s.x0, s.y0] = [pts[0]!, pts[1]!];
+        [s.x1, s.y1] = [pts[pts.length - 2]!, pts[pts.length - 1]!];
+        s.mid = pts.slice(2, -2);
+      });
       return {
-        tick: (w, dt) => {
+        tick: (w) => {
           const p = w.player, th = w.thread, k = th.strokes.length - 1;
-          ringT -= dt;
+          if (at === w.ticks) return;
+          at = w.ticks;
           if (w.cleared || p.state === 'dead') {
             w.ghosts = w.ghosts.filter((g) => g !== ghost);
             return;
@@ -317,35 +316,19 @@ export const HEIRLOOM: PatchDef[] = [
           way[0] = p.x;
           way[1] = p.y;
           for (let i = 0, d = 0; i + 3 < way.length; i += 2) if ((d += leg(i)) > long) way.length = i + 4;
-          // Three strands side by side, which is as near as thread gets to knitting.
-          for (const j of [0, 1, 2]) {
-            const s = scarf.strokes[j]!, pts: number[] = [];
-            for (let i = 0; i < way.length; i += 2) {
-              const a = Math.max(0, i - 2), b = Math.min(way.length - 2, i + 2), dx = way[b]! - way[a]!, dy = way[b + 1]! - way[a + 1]!, l = len(dx, dy) || 1, o = (j - 1) * 4.4;
-              pts.push(way[i]! - (dy / l) * o, way[i + 1]! + (dx / l) * o);
-            }
-            [s.x0, s.y0] = [pts[0]!, pts[1]!];
-            [s.x1, s.y1] = [pts[pts.length - 2]!, pts[pts.length - 1]!];
-            s.mid = pts.slice(2, -2);
-          }
-          // Whatever the engine has caught on it for itself is let go and wound in properly here.
+          lay();
+          // Whatever the engine has caught on it for itself is let go, and wound in properly here.
           for (const b of scarf.beads) if (!b.ent.dead && !b.ent.yank) b.ent.strung = 0;
           scarf.beads = [];
           for (const e of w.enemies) {
-            if (!can(w, e)) continue;
-            const q = along(e.x, e.y);
-            if (q.s > 24 && q.d < e.r * 0.7 + 11) wind(w, e, q.s);
-          }
-          // Crossing her own scarf closes a ring, on foot or in the air.
-          if (c.matched && ringT <= 0) for (let i = 6; i + 3 < way.length; i += 2) {
-            if (!segIntersect(way[0]!, way[1]!, way[2]!, way[3]!, way[i]!, way[i + 1]!, way[i + 2]!, way[i + 3]!)) continue;
-            const poly = way.slice(2, i + 2);
-            if (Math.abs(polygonArea(poly)) < 3000) continue;
-            ringT = 0.35;
-            const n = tow.length;
-            for (const e of w.enemies) if (can(w, e) && pointInPolygon(e.x, e.y, poly)) wind(w, e, along(e.x, e.y).s);
-            w.emit({ e: 'loop', poly, x: p.x, y: p.y, n: tow.length - n });
-            break;
+            if (!free(e) || e.boss || e.fixed || e.emerge > 0 || e.def.onHeld || (e.n['free'] ?? 0) > w.t) continue;
+            const s = touch(e.x, e.y, e.r * 0.7 + 11);
+            if (s < 0) continue;
+            tow.push({ e, s });
+            e.strung = 1;
+            e.stun = Math.max(e.stun, 0.4);
+            w.emit({ e: 'snag', ent: e, x: e.x, y: e.y, n: th.beads.length + tow.length });
+            fires(w, 'nine-feet', e.x, e.y);
           }
           tow = tow.filter((q) => !q.e.dead && !q.e.yank);
           for (const { e, s } of tow) {
@@ -367,6 +350,9 @@ export const HEIRLOOM: PatchDef[] = [
             b.k = k;
             [b.hx, b.hy] = back(s);
           }
+        },
+        tally: (w, t) => {
+          if (c.matched) for (const b of t.thread.beads) if (on.has(b)) t.chips += b.ent.weight * Math.max(0, 1 - w.stats.snagWeight) * c.lv;
         },
       };
     },

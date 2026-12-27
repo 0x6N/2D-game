@@ -28,6 +28,8 @@ export interface RoomSpec {
   hpScale: number;
   /** How many small creatures may be winding up at once. */
   nerve: number;
+  /** How briskly they walk. */
+  pace: number;
   rule: string;
   /** Seconds for a quick mend. */
   par: number;
@@ -56,6 +58,18 @@ export interface RoomSource {
 export const strainAt = (d: number): number => 170 * Math.pow(1.15, d) + d * 10;
 /** Creature health multiplier at difficulty d. */
 export const hpAt = (d: number): number => Math.pow(1.1, d);
+
+/** How hard the Fray presses, by depth. One place, so it can be measured and moved: see tools/pressure.ts. */
+export const PRESS = {
+  /** Attackers winding up at once: base, and one more every so many steps of depth. */
+  nerve: 2, nerveEvery: 7,
+  /** Extra walking speed per step of depth. */
+  pace: 0,
+  /** One in this many of what keeps coming has teeth, down to `teethMin` at the top. */
+  teeth: 8, teethMin: 8,
+};
+export const nerveAt = (d: number): number => PRESS.nerve + Math.floor(d / PRESS.nerveEvery);
+export const paceAt = (d: number): number => 1 + PRESS.pace * d;
 
 const CELL = 160;
 
@@ -123,8 +137,9 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
       left -= src.defs.get(id)?.cost ?? 1;
     }
     const brood: string[] = [];
-    // About one in eight of what keeps coming is something with teeth; the rest is there to be strung.
-    for (let i = 0; i < 16; i++) brood.push(pick(i % 8 === 5 ? 6 : 2));
+    // A few of what keeps coming are something with teeth; the rest is there to be strung.
+    const teeth = Math.max(PRESS.teethMin, Math.round(PRESS.teeth - ((PRESS.teeth - PRESS.teethMin) * d) / 16));
+    for (let i = 0; i < 16; i++) brood.push(pick(i % teeth === Math.min(5, teeth - 1) ? 6 : 2));
     tears.push({
       x: cx, y: cy, ang, eyelets, burst, brood,
       strain: Math.round(strainAt(d) * (0.78 + eyelets * 0.07) * rng.range(0.92, 1.1) * (k === 0 ? 0.85 : 1)),
@@ -162,7 +177,7 @@ export const makeRoom = (seed: number, type: SquareType, d: number, src: RoomSou
   void EYELET_GAP;
   return {
     id: lay.id, biome: src.biome, type, seed, mask, start, props, furniture, tears, concurrency: d < 1 ? 1 : d < 9 ? 2 : 3,
-    hpScale: hpAt(d) * (1 + hard * 0.08), nerve: 2 + Math.floor(d / 7), rule, par: 8 + count * 8,
+    hpScale: hpAt(d) * (1 + hard * 0.08), nerve: nerveAt(d), pace: paceAt(d), rule, par: 8 + count * 8,
   };
 };
 
@@ -187,6 +202,7 @@ export const buildWorld = (spec: RoomSpec, defs: Map<string, EnemyDef>, props: R
   const w = new World(new Arena(spec.mask, CELL), spec.seed, defs);
   w.hpScale = spec.hpScale;
   w.nerve = spec.nerve;
+  w.pace = spec.pace;
   w.autoClear = false;
   w.tearTotal = spec.tears.length;
   const p = w.player;
@@ -201,7 +217,8 @@ export const buildWorld = (spec: RoomSpec, defs: Map<string, EnemyDef>, props: R
 export const buildBoss = (b: import('../content/biomes/types.ts').BossDef, d: number, seed: number, defs: Map<string, EnemyDef>): World => {
   const w = new World(new Arena(b.mask, CELL), seed, defs);
   w.hpScale = hpAt(d);
-  w.nerve = 2 + Math.floor(d / 7);
+  w.nerve = nerveAt(d);
+  w.pace = paceAt(d);
   w.autoClear = false;
   w.player.x = w.player.px = b.start.x;
   w.player.y = w.player.py = b.start.y;

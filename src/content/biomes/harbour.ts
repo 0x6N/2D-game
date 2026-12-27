@@ -369,6 +369,7 @@ const ROSTER: Roster[] = [
   { id: 'gull', weight: 1.6, from: 0, max: 1 },
   { id: 'doily', weight: 1.7, from: 0, max: 2 },
   { id: 'angler', weight: 1.8, from: 0, max: 2 },
+  { id: 'oyster', weight: 1.8, from: 0, max: 2 },
   { id: 'conger', weight: 1.6, from: 4.8, max: 1 },
   { id: 'hermit', weight: 1.6, from: 5.4, max: 2 },
   { id: 'mooring', weight: 1.4, from: 6, max: 1 },

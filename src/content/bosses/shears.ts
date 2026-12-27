@@ -908,7 +908,7 @@ const folded = (w: World, s: Act, t: Tear): void => {
   if (!left) s.over = true;
 };
 
-/** They do not feel it any more. The cloth does: they stop, and everything that is open gives. */
+/** They do not feel it any more. The cloth does: everything that is open gives, and they have to stop. With nothing open, they do not even look round. */
 const tugged = (w: World, s: Act, e: Enemy, total: number): void => {
   if (s.over) return;
   const n = Math.round(total * 0.4);
@@ -922,7 +922,11 @@ const tugged = (w: World, s: Act, e: Enemy, total: number): void => {
     w.emit({ e: 'spill', x: e.x, y: e.y - 40, x2: t.x, y2: t.y });
     felt = true;
   }
-  if (!felt) s.slack += n;
+  if (!felt) {
+    s.slack += n;
+    sfx(w, 'guard', e);
+    return;
+  }
   e.stun = Math.max(e.stun, 1.1);
   e.setAnim('jam');
 };

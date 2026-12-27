@@ -17,7 +17,7 @@ import { clamp, dist, segDist2 } from '../../core/math.ts';
  * A stat that moves during the fight. The sheet is made afresh whenever the build changes, so this remembers which sheet it is
  * writing on and what it has already written there.
  */
-const live = (key: 'lungeDist' | 'lungeTime' | 'speed' | 'pinRegen'): ((w: World, k: number) => void) => {
+const live = (key: 'lungeDist' | 'lungeTime'): ((w: World, k: number) => void) => {
   let sheet: Stats | null = null, on = 1;
   return (w, k) => {
     if (w.stats !== sheet) {
@@ -27,16 +27,6 @@ const live = (key: 'lungeDist' | 'lungeTime' | 'speed' | 'pinRegen'): ((w: World
     if (k === on) return;
     w.stats[key] *= k / on;
     on = k;
-  };
-};
-
-/** The middle of a Nine-Patch hears everything twice: this says whether we are being told for the first time this tick or the second. */
-const telling = (): ((w: World) => number) => {
-  let at = -1, n = 0;
-  return (w) => {
-    n = w.ticks === at ? n + 1 : 1;
-    at = w.ticks;
-    return n;
   };
 };
 
@@ -96,17 +86,21 @@ export const SILK: PatchDef[] = [
     } }),
   },
   {
-    // BIG, COMFORT. The fuller the thread, the louder it hums and the faster they come: now so does she.
+    // COMFORT, BIG, and time to see the next figure. The room stays slow for exactly as long as she keeps catching things.
     id: 'nimble', name: 'Stocking Feet', fabric: 'silk', rarity: 'plain',
-    text: 'You walk 6% faster for every thing on your thread.', matched: 'And pins come back 10% sooner for each.',
+    text: 'Whenever you catch something, everything but you slows to half speed for 0.4 seconds.', matched: 'For 0.7 seconds.',
     make: (c) => {
-      const speed = live('speed'), regen = live('pinRegen'), told = telling();
+      let quiet = -9;
       return {
-        strung: (w) => void (w.thread.beads.length % 5 === 0 && w.emit({ e: 'patch', id: 'nimble', x: w.player.x, y: w.player.y })),
-        tick: (w) => {
-          const n = Math.min(16, w.thread.beads.length) * c.lv * told(w);
-          speed(w, Math.min(2, 1 + 0.06 * n));
-          if (c.matched) regen(w, 1 / (1 + 0.1 * n));
+        pierce: (w, q) => {
+          if (q.again || (q.ent.etype !== 'enemy' && q.ent.etype !== 'prop')) return;
+          w.hushT = Math.max(w.hushT, (c.matched ? 0.7 : 0.4) * c.lv);
+          // Said once at the start of a quiet spell, not at every step.
+          if (w.t - quiet > 1.2) {
+            w.emit({ e: 'patch', id: 'nimble', x: q.x, y: q.y });
+            w.emit({ e: 'sfx', id: 'hush', x: q.x, y: q.y, power: 0.3 });
+          }
+          quiet = w.t;
         },
       };
     },
@@ -340,12 +334,13 @@ export const SILK: PatchDef[] = [
     },
   },
   {
-    // FIGURES. Pins become ink.
+    // FIGURES, BIG. Pins become ink.
     id: 'blind-stitch', name: 'Blind Stitch', fabric: 'silk', rarity: 'fine',
-    text: 'Lunges that catch nothing still count towards figures.', matched: 'And take up no room on your thread.',
+    text: 'Lunges that catch nothing still count towards figures, and use up no thread.', matched: 'And the first 2 on each thread cost no pin.',
     make: (c) => {
       const blind = new Set<Stroke>();
-      let sheet: Stats | null = null, lent = 0;
+      // Pins are given back afresh only by a pull with something on it, or an empty tug would buy a free lunge.
+      let sheet: Stats | null = null, lent = 0, spare = 2 * c.lv;
       return {
         // The aiming line is drawn from what the world foresees: let it see these too.
         roomStart: (w) => {
@@ -356,10 +351,17 @@ export const SILK: PatchDef[] = [
           };
         },
         shape: (w, s) => void (!w.player.refunded && w.emit({ e: 'patch', id: 'blind-stitch', x: s.x, y: s.y })),
+        lungeEnd: (w) => {
+          const p = w.player;
+          if (!c.matched || spare <= 0 || p.refunded || p.charges >= w.stats.pins) return;
+          spare--;
+          p.charges++;
+          w.emit({ e: 'charge', n: p.charges });
+        },
+        pull: () => void (spare = 2 * c.lv),
         tick: (w) => {
           const th = w.thread, s = th.strokes[th.strokes.length - 1];
           if (s && th.drawing && w.player.state === 'lunge') s.loaded = true;
-          if (!c.matched) return;
           // The thread is let out by as many strokes as there are blind ones on it.
           if (s && !th.drawing && s.hits === 0 && s.loaded) blind.add(s);
           for (const q of blind) if (!th.strokes.includes(q)) blind.delete(q);
@@ -401,10 +403,12 @@ export const SILK: PatchDef[] = [
   {
     // Living dangerously, COMFORT, ANCHORS. Stand in it. Stand in it. Now.
     id: 'by-a-thread', name: 'By a Thread', fabric: 'silk', rarity: 'fine',
-    text: 'Lunge out of chalk at the last moment and whoever drew it is caught on your thread.', matched: 'And everything else slows for a second.',
+    text: 'Lunge out of chalk at the last moment and whoever drew it is caught on your thread.', matched: 'And counts double.',
     make: (c) => {
+      const book = ledger();
       let from: Chalk[] = [];
       return {
+        tally: book.count,
         lunge: (w) => void (from = w.chalks.filter((k) => k.dur - k.t <= LAST && inChalk(k, w.player.x, w.player.y))),
         lungeEnd: (w) => {
           const p = w.player, th = w.thread, s = th.strokes[th.strokes.length - 1];
@@ -417,12 +421,10 @@ export const SILK: PatchDef[] = [
             const u = clamp(((e.x - s.x0) * (s.x1 - s.x0) + (e.y - s.y0) * (s.y1 - s.y0)) / Math.max(1, (s.x1 - s.x0) ** 2 + (s.y1 - s.y0) ** 2), 0.15, 0.85);
             w.emit({ e: 'arc', x: p.x, y: p.y, x2: e.x, y2: e.y });
             fetch(w, e, 'pierced', s.x0 + (s.x1 - s.x0) * u, s.y0 + (s.y1 - s.y0) * u, 0.6);
+            const b = c.matched ? th.beads.find((q) => q.ent === e) : undefined;
+            if (b) book.set(b, c.lv);
           }
           w.emit({ e: 'patch', id: 'by-a-thread', x: p.x, y: p.y });
-          if (c.matched) {
-            w.hushT = Math.max(w.hushT, c.lv);
-            w.emit({ e: 'sfx', id: 'hush', x: p.x, y: p.y, power: 0.7 });
-          }
         },
       };
     },

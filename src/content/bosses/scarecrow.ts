@@ -58,7 +58,7 @@ const shed = (e: Enemy, w: World, n: number, most = 7): void => {
 /** Two to an arm, and one on the hat. How far along, and how far up. */
 const SEATS = [[-52, -71], [52, -71], [-86, -65], [86, -65], [0, -121]] as const;
 
-/** From here, in a straight line, through her and out the far side. */
+/** From here, in a straight line, through her and out the far side. Nothing in this fight hurts to touch: only what is chalked, and what is thrown. */
 function* swoop(e: Enemy, w: World): Brain {
   const L = 560, p = w.toPlayer(e), a = Math.atan2(p.y, p.x), cx = Math.cos(a), cy = Math.sin(a);
   stop(e);
@@ -84,7 +84,7 @@ function* swoop(e: Enemy, w: World): Brain {
 export const crow: EnemyDef = {
   id: 'crow', name: 'Cloth Crow', about: 'They sit in a row. That is a mistake, and it is theirs.', kind: 'wing', hp: 14, r: 14, mass: 0.5, speed: 300, weight: 5, contact: 0, cost: 2, loot: 0.4, flying: true,
   *brain(e, w) {
-    const host = w.enemies.find((q) => q.def.id === 'scarecrow'), due = clock(e) + 1.1 + (e.n['seat'] ?? 0) * 0.4 + w.rng.range(0, 0.3);
+    const host = w.enemies.find((q) => q.def.id === 'scarecrow'), due = clock(e) + [0.9, 0.5, 0.25][host ? stage(host) : 0]! + (e.n['seat'] ?? 0) * 0.3 + w.rng.range(0, 0.25);
     e.setAnim('perch');
     while (e.n['seat'] !== undefined) {
       const s = SEATS[e.n['seat']]!, k = 1 - Math.exp(-16 * w.dt);
@@ -169,7 +169,6 @@ function* over(e: Enemy, w: World): Brain {
     e.y = y;
   } });
   e.scale = 0.001;
-  // Too surprised to hurt anybody.
   e.stun = all;
   w.emit({ e: 'twang', x, y, r: 64 });
   w.slowmo(0.4, 0.4);
@@ -201,8 +200,8 @@ function* hop(e: Enemy, w: World, air: number): Generator<void, boolean, void> {
   e.n['up'] = 1;
   e.setAnim('crouch');
   sfx(w, 'puff', e.x, e.y, 0.7);
-  let t = 0, last = clock(e);
-  while (t < all) {
+  for (const t0 = clock(e); clock(e) - t0 < all; ) {
+    const t = clock(e) - t0;
     c.t = Math.min(t, all - 0.02);
     const k = clamp((t - CROUCH) / air, 0, 1);
     if (t >= CROUCH) {
@@ -211,17 +210,11 @@ function* hop(e: Enemy, w: World, air: number): Generator<void, boolean, void> {
       e.x = sx + (x - sx) * k;
       e.y = sy + (y - sy) * k;
       e.n['air'] = Math.sin(k * Math.PI);
-      // It is over her head, not in her way: nothing on a thread can hurt anybody by touching them.
-      e.strung = 1;
     }
     yield;
-    const now = clock(e);
-    t += (now - last) / (e.strung ? w.stats.strungSlow : 1);
-    last = now;
   }
   e.x = x;
   e.y = y;
-  e.strung = 0;
   e.n['air'] = e.n['up'] = 0;
   mark.dead = true;
   w.dropChalk(e.id);
@@ -241,12 +234,12 @@ function* hop(e: Enemy, w: World, air: number): Generator<void, boolean, void> {
   return false;
 }
 
-function* sweep(e: Enemy, w: World): Brain {
+function* sweep(e: Enemy, w: World, sec: number): Brain {
   stop(e);
   const p = w.toPlayer(e), a = Math.atan2(p.y, p.x), R = 190, half = 1.15;
   e.face = a;
   e.setAnim('wind');
-  if (!(yield* windUp(e, w, w.chalkCone(e.id, e.x, e.y, R, a, half, 0.7), 0.7))) return;
+  if (!(yield* windUp(e, w, w.chalkCone(e.id, e.x, e.y, R, a, half, sec), sec))) return;
   e.setAnim('sweep');
   sfx(w, 'swipe', e.x, e.y);
   w.emit({ e: 'strike', x: e.x + Math.cos(a) * 90, y: e.y + Math.sin(a) * 90, kind: 'sweep', r: 90 });
@@ -256,7 +249,7 @@ function* sweep(e: Enemy, w: World): Brain {
     if (d < R && Math.abs(angleDiff(a, Math.atan2(q.y - e.y, q.x - e.x))) < half) w.hurt(1, e.x, e.y);
     yield;
   }
-  yield* wait(e, 0.35);
+  yield* wait(e, 0.3);
 }
 
 /** Holds its arms out, and they come and sit on them. It has never once worked. */
@@ -281,19 +274,13 @@ function* call(e: Enemy, w: World): Brain {
 }
 
 export const scarecrow: EnemyDef = {
-  id: 'scarecrow', name: 'Because I Said So', about: 'Has one leg. Lay a line where it means to land.', hp: 100, r: 36, mass: 60, speed: 0, weight: 0, contact: 1, cost: 99, loot: 30, rank: 'boss', thread: 'over',
-  // A pull can finish it in mid-air. It need not come down first.
-  onHurt: (e, w) => {
-    if (!e.strung || e.hp > 1) return;
-    e.strung = 0;
-    w.kill(e, 'cinch');
-  },
+  id: 'scarecrow', name: 'Because I Said So', about: 'Has one leg. Lay a line where it means to land.', hp: 100, r: 36, mass: 60, speed: 0, weight: 0, contact: 0, cost: 99, loot: 30, rank: 'boss', thread: 'over',
   *brain(e, w) {
     e.setAnim('stand');
     yield* wait(e, 1.3);
     let last = '';
     for (let n = 1; ; n++) {
-      const ph = stage(e), end = clock(e) + [0.85, 0.65, 0.45][ph]!;
+      const ph = stage(e), end = clock(e) + [0.75, 0.55, 0.4][ph]!;
       e.setAnim('stand');
       while (clock(e) < end) {
         facePlayer(e, w, 5);
@@ -303,8 +290,10 @@ export const scarecrow: EnemyDef = {
       if (birds < 2 + ph && (n % 3 === 1 || last === 'over')) {
         yield* call(e, w);
         last = 'call';
-      } else if (near && last !== 'sweep' && w.rng.chance(0.7)) {
-        yield* sweep(e, w);
+      } else if (near && last !== 'sweep' && w.rng.chance(0.8)) {
+        yield* sweep(e, w, 0.7);
+        // And another thing.
+        if (ph > 0 && w.toPlayer(e).d < 230) yield* sweep(e, w, 0.62);
         last = 'sweep';
       } else {
         last = 'hop';
@@ -313,8 +302,8 @@ export const scarecrow: EnemyDef = {
             last = 'over';
             break;
           }
-          if (i === ph || ph === 2) ring(w, e, 6 + ph * 2, 156 + ph * 16, 'straw', w.rng.angle(), 8);
-          yield* wait(e, i === ph ? 0.55 - ph * 0.08 : 0.22);
+          if (i === ph || ph === 2) ring(w, e, 8 + ph * 2, 160 + ph * 16, 'straw', w.rng.angle(), 8);
+          yield* wait(e, i === ph ? 0.45 - ph * 0.06 : 0.2);
         }
       }
     }

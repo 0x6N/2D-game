@@ -54,9 +54,10 @@ const room = (w: World, x: number, y: number, a: number, max: number, r: number)
 /** On the screen, with a bit to spare. */
 const inView = (w: World, x: number, y: number): boolean => Math.abs(x - w.player.x) < 450 && Math.abs(y - w.player.y) < 236;
 
-/** Where she will be in a moment, if she carries on like that. Walking in a straight line is not a plan. */
+/** Where she will be in a moment, if she carries on like that: further along the way she is walking, or wherever this lunge comes down. */
 const ahead = (w: World, sec: number): { x: number; y: number } => {
-  const p = w.player, q = w.arena.resolve(p.x + p.vx * sec, p.y + p.vy * sec, p.bodyR);
+  const p = w.player, on = p.state === 'lunge', k = on ? Math.max(0, p.lungeDist - p.lungeGone) : sec;
+  const q = w.arena.resolve(p.x + (on ? p.ldx : p.vx) * k, p.y + (on ? p.ldy : p.vy) * k, p.bodyR);
   return { x: q.x, y: q.y };
 };
 
@@ -253,7 +254,7 @@ export const limpet: EnemyDef = {
       }
       const p = w.toPlayer(e);
       // One at a time, and not while there is anything to climb. A limpet will always sooner have a string.
-      if (p.d < (bait ? 64 : 140) && clock(e) > next && w.t > (w.n['limpet.nip'] ?? -9) + 1.1 && w.mayStrike(e, 0.8)) {
+      if (p.d < (bait ? 64 : 140) && clock(e) > next && w.t > (w.n['limpet.nip'] ?? -9) + 0.9 && w.mayStrike(e, 0.8)) {
         w.n['limpet.nip'] = w.t;
         yield* nip(e, w);
         next = clock(e) + w.rng.range(1, 2.2);
@@ -326,7 +327,7 @@ const lane = (e: Enemy, w: World, a: number): number => {
 function* dart(e: Enemy, w: World, nth: number): Brain {
   // The first goes for where she will be. The rest go for where she will wish she had been.
   const lean = [0, 0.3, -0.3, 0.14, -0.14][nth % 5]! + w.rng.spread(0.06), to = (): number => {
-    const q = ahead(w, 0.34);
+    const q = ahead(w, 0.3);
     return Math.atan2(q.y - e.y, q.x - e.x) + lean;
   };
   let a = to(), far = lane(e, w, a);
@@ -335,7 +336,7 @@ function* dart(e: Enemy, w: World, nth: number): Brain {
   const on = yield* windUp(e, w, 0.64, [c], (k) => {
     e.vx = damp(e.vx, 0, 10, w.dt);
     e.vy = damp(e.vy, 0, 10, w.dt);
-    if (k < 0.5) {
+    if (k < 0.66) {
       a = to();
       far = lane(e, w, a);
     }
@@ -353,7 +354,7 @@ function* dart(e: Enemy, w: World, nth: number): Brain {
       w.n['sprat.sfx'] = w.t;
       w.emit({ e: 'sfx', id: 'shot', x: e.x, y: e.y });
     }
-    yield* charge(e, w, a, far, 390, LANE / 2);
+    yield* charge(e, w, a, far, 430, LANE / 2);
   }
   e.setAnim('swim');
 }
@@ -424,7 +425,7 @@ export const sprat: EnemyDef = {
       yield;
       if (e.strung || clock(e) < tired || p.d > 225 || !inView(w, e.x, e.y)) continue;
       // One of them has an idea, and then they have all had it.
-      if (w.t > (w.n['sprat.idea'] ?? -9) + 2.1 && lane(e, w, Math.atan2(p.y, p.x)) > Math.min(p.d, DART) - 24 && w.mayStrike(e, 1.2)) {
+      if (w.t > (w.n['sprat.idea'] ?? -9) + 1.7 && lane(e, w, Math.atan2(p.y, p.x)) > Math.min(p.d, DART) - 24 && w.mayStrike(e, 1.2)) {
         w.n['sprat.idea'] = w.t;
         w.n['sprat.had'] = 0;
       }
@@ -489,6 +490,90 @@ export const starfish: EnemyDef = {
       if (e.strung || surfing(e, w)) continue;
       e.setAnim('sit');
       yield* rest(e, w.rng.range(0.4, 1));
+    }
+  },
+};
+
+// ------------------------------------------------------------------ oyster
+
+/** Pearls to a burst, how fast they come, and how far. */
+const PEARLS = 5, SPIT = 236, RANGE = 340;
+
+/** Gets about by clapping. It is not applause. */
+function* clap(e: Enemy, w: World, dx: number, dy: number): Brain {
+  e.setAnim('crouch');
+  yield* rest(e, 0.16);
+  e.setAnim('hop');
+  const end = clock(e) + 0.24;
+  while (clock(e) < end && !e.strung) {
+    go(e, w, dx, dy, e.def.speed * 3.4, 26);
+    yield;
+  }
+  stop(e);
+  e.setAnim('shut');
+}
+
+/** Oyster: shut, nothing gets in. It opens to spit pearls, one behind another down the same line; and a needle going up that line has the lot. */
+export const oyster: EnemyDef = {
+  id: 'oyster', name: 'Oyster', about: 'Shut tight, till it spits. Go up the line and string them.',
+  kind: 'button', hp: 26, r: 18, mass: 2.4, speed: 58, weight: 9, contact: 0, cost: 4, loot: 2.2,
+  guard: (e) => (e.guarding ? 'block' : 'ok'),
+  *brain(e, w) {
+    let dir = w.rng.chance(0.5) ? 1 : -1;
+    e.guarding = true;
+    while (true) {
+      if (e.strung) {
+        stop(e);
+        e.guarding = false;
+        e.setAnim('held');
+        yield;
+        continue;
+      }
+      if (!e.guarding) {
+        e.guarding = true;
+        w.emit({ e: 'sfx', id: 'pierce_button', x: e.x, y: e.y, power: 0.7 });
+      }
+      e.setAnim('shut');
+      for (let i = 0, n = w.rng.int(1, 3); i < n && !e.strung; i++) {
+        const p = w.toPlayer(e), k = clamp((p.d - 195) / 60, -1, 1);
+        if (e.n['wall']) dir = -dir;
+        facePlayer(e, w, 60);
+        yield* clap(e, w, p.x * k - p.y * dir * 0.7, p.y * k + p.x * dir * 0.7);
+        yield* rest(e, 0.24);
+      }
+      if (e.strung || w.toPlayer(e).d > RANGE - 30 || !inView(w, e.x, e.y) || !w.mayStrike(e, 1.7)) {
+        yield;
+        continue;
+      }
+      const c = w.chalkLine(e.id, e.x, e.y, e.x, e.y, 20, 0.74) as Extract<Chalk, { kind: 'line' }>;
+      let a = 0;
+      e.setAnim('open');
+      w.emit({ e: 'sfx', id: 'tear_hit', x: e.x, y: e.y, power: 0.4 });
+      const on = yield* windUp(e, w, 0.74, [c], (k) => {
+        if (k < 0.62) {
+          const q = ahead(w, 0.4), to = Math.atan2(q.y - e.y, q.x - e.x);
+          a = k > 0 ? dampAngle(a, to, 12, w.dt) : to;
+        }
+        // Open far enough to spit is open far enough.
+        if (k > 0.4) e.guarding = false;
+        e.face = a;
+        c.x2 = e.x + Math.cos(a) * RANGE;
+        c.y2 = e.y + Math.sin(a) * RANGE;
+      });
+      if (e.strung) continue;
+      if (on) {
+        const cx = Math.cos(a), cy = Math.sin(a), n = e.elite ? PEARLS + 2 : PEARLS;
+        for (let i = 0; i < n && !e.strung; i++) {
+          e.setAnim('spit');
+          e.animT = 0;
+          w.shoot({ kind: 'seedpearl', x: e.x + cx * 17, y: e.y + cy * 17, vx: cx * SPIT, vy: cy * SPIT, r: 7, weight: 2, life: (RANGE - 17) / SPIT, owner: e.id });
+          yield* rest(e, 0.115);
+        }
+      }
+      // Quite winded, and wide open.
+      if (e.strung) continue;
+      e.setAnim('gape');
+      yield* rest(e, on ? 1.15 : 0.8);
     }
   },
 };
@@ -844,10 +929,10 @@ function* cast(e: Enemy, w: World): Brain {
   let a = 0;
   stop(e);
   e.setAnim('cast');
-  // Eyes you along the rod for the first half of it, and allows a bit for the wind.
+  // Eyes you along the rod for most of it, and allows a bit for the wind.
   const on = yield* windUp(e, w, 0.7, [c], (k) => {
-    if (k < 0.5) {
-      const q = ahead(w, 0.34), to = Math.atan2(q.y - e.y, q.x - e.x);
+    if (k < 0.66) {
+      const q = ahead(w, 0.3), to = Math.atan2(q.y - e.y, q.x - e.x);
       a = k > 0 ? dampAngle(a, to, 14, w.dt) : to;
     }
     e.face = a;
@@ -1081,12 +1166,12 @@ const turn = (e: Enemy, w: World): void => {
 /** Doily: a jellyfish crocheted for the back of a chair. Lunge at her and you leave by another door. */
 export const doily: EnemyDef = {
   id: 'doily', name: 'Doily', about: 'A needle that goes in here comes out somewhere else.',
-  kind: 'wing', hp: 20, r: 20, mass: 0.7, speed: 60, weight: 6, contact: 0, cost: 3, loot: 1.5, flying: true,
+  kind: 'wing', hp: 20, r: 20, mass: 0.7, speed: 60, weight: 6, contact: 1, cost: 3, loot: 1.5, flying: true,
   *brain(e, w) {
     let bell = w.rng.range(0, 0.8);
     while (true) {
       e.setAnim('swim');
-      const end = clock(e) + w.rng.range(1, 1.7);
+      const end = clock(e) + w.rng.range(0.8, 1.4);
       while (clock(e) < end) {
         const p = w.toPlayer(e);
         bell -= w.dt;
@@ -1243,7 +1328,7 @@ function* surge(e: Enemy, w: World, di: number, dj: number, run: number): Brain 
 /** Conger: a running stitch with a face. It swims the seams. Go across it and you get a mouthful; go along it and you get the lot. */
 export const conger: EnemyDef = {
   id: 'conger', name: 'Conger', about: 'Swims the seams. Go along it, not across, and have the lot.',
-  kind: 'fluff', hp: 20, r: 15, mass: 1.6, speed: 122, weight: 5, contact: 0, cost: 5, loot: 2,
+  kind: 'fluff', hp: 20, r: 15, mass: 1.6, speed: 122, weight: 5, contact: 1, cost: 5, loot: 2,
   *brain(e, w) {
     while (e.strung) yield;
     if (!eels.has(e)) {
@@ -1450,7 +1535,7 @@ export const hermit: EnemyDef = {
         e.setAnim('tuck');
         w.emit({ e: 'sfx', id: 'pierce_wood', x: e.x, y: e.y, power: 0.7 });
         const on = yield* windUp(e, w, 0.72, [c], (u) => {
-          if (u < 0.45) {
+          if (u < 0.58) {
             const q = ahead(w, 0.36), to = Math.atan2(q.y - e.y, q.x - e.x);
             a = u > 0 ? dampAngle(a, to, 9, w.dt) : to;
             L = Math.max(60, room(w, e.x, e.y, a, 400, 17));
@@ -1601,7 +1686,7 @@ const whirl = (e: Enemy, w: World, post: Prop, way: number, power: number): void
 /** Mooring: never goes anywhere he has not tied himself up. Which way he swings depends on who is pulling. */
 export const mooring: EnemyDef = {
   id: 'mooring', name: 'Mooring', about: 'Ties himself up. A pull cannot shift him, but it can swing him.',
-  kind: 'steel', hp: 55, r: 24, mass: 6, speed: 60, weight: 14, contact: 0, cost: 6, loot: 3, armor: 9, thread: 'over',
+  kind: 'steel', hp: 55, r: 24, mass: 6, speed: 60, weight: 14, contact: 1, cost: 6, loot: 3, armor: 9, thread: 'over',
   *brain(e, w) {
     const n = e.n;
     while (true) {
@@ -1743,4 +1828,4 @@ export const mooring: EnemyDef = {
   },
 };
 
-export const HARBOUR: EnemyDef[] = [limpet, sprat, starfish, gull, angler, doily, conger, hump, hermit, bare, mooring];
+export const HARBOUR: EnemyDef[] = [limpet, sprat, starfish, oyster, gull, angler, doily, conger, hump, hermit, bare, mooring];

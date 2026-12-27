@@ -263,7 +263,7 @@ export const VELVET: PatchDef[] = [
   },
   {
     id: 'handkerchief', name: 'Dropped Handkerchief', fabric: 'velvet', rarity: 'fine',
-    text: 'Pick up a thread you have dropped and the next pull on it is worth twice as much.', matched: 'And the room holds its breath until you do.',
+    text: 'Pick up a thread you have dropped, and its next pull is worth three times as much.', matched: 'And the room holds its breath until you do.',
     make: (c) => {
       const kept = new WeakSet<Thread>(), turn = calls();
       return {
@@ -281,7 +281,7 @@ export const VELVET: PatchDef[] = [
           flash(w, 'handkerchief', w.player.x, w.player.y);
           w.emit({ e: 'twang', x: w.player.x, y: w.player.y, r: 90 });
         },
-        tally: (_w, t) => void (kept.has(t.thread) && (t.final *= 1 + c.lv)),
+        tally: (_w, t) => void (kept.has(t.thread) && (t.final *= 1 + 2 * c.lv)),
       };
     },
   },
@@ -304,11 +304,11 @@ export const VELVET: PatchDef[] = [
   },
   {
     id: 'party-piece', name: 'Party Piece', fabric: 'velvet', rarity: 'fine',
-    text: 'Pull the same figure again and it is worth +0.4 more each time, up to +2, until you pull another.', matched: 'Up to +4.',
+    text: 'Pull the same figure again and it is worth +0.5 more each time, up to +2.5, until you pull another.', matched: '+0.8 each time, up to +4.',
     make: (c) => {
       const no = (id: ShapeId): number => SHAPE_IDS.indexOf(id) + 1;
       return {
-        tally: (_w, t) => void (t.shape && c.mem['fig'] === no(t.shape.id) && swell(t, t.shape.id, Math.min(c.matched ? 4 : 2, (c.mem['run'] ?? 0) * 0.4) * c.lv)),
+        tally: (_w, t) => void (t.shape && c.mem['fig'] === no(t.shape.id) && swell(t, t.shape.id, Math.min(5, c.mem['run'] ?? 0) * (c.matched ? 0.8 : 0.5) * c.lv)),
         pull: (w, q) => {
           const s = q.tally.shape;
           if (!s) return;

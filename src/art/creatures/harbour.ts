@@ -297,6 +297,81 @@ const starfishArt: NonNullable<ArtPack['creatures']>[number] = {
   },
 };
 
+// ------------------------------------------------------------------ oyster
+
+/** One edge of a very old shell: it goes in and out as it pleases. */
+const ragged = (rx: number, ry: number, a0: number, a1: number, n: number, seed: number, amp = 1.7): number[] => {
+  const out: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const a = lerp(a0, a1, i / n), k = 1 + ((hash1(seed + i * 3) - 0.5) * amp + (i % 2 ? 0.7 : -0.7)) / rx;
+    out.push(Math.cos(a) * rx * k, Math.sin(a) * ry * k);
+  }
+  return out;
+};
+const nacre = (x: number, y: number, r: number): Rgb => mix(mix(0xe6e2ea, 0xaebfd0, clamp01(0.5 + Math.sin(x * 0.32 + y * 0.5) * 0.5)), 0xc9b4cc, r * 0.45);
+
+const oysterArt: NonNullable<ArtPack['creatures']>[number] = {
+  id: 'oyster', colors: [0x7d7a90, 0xc9c6d2, 0x4d4964, 0xe6e2ea],
+  recipes: {
+    // The half it sits in: three ruffles, each a size smaller, and a rim of something much better than it deserves.
+    'oyster/lower': (e) => {
+      e.fabric(S.blob([...ragged(23, 13, Math.PI, 0, 14, 5)], 2), { color: 0x4d4964, weave: Weave.Felt, puff: 6, lift: 1, shadow: 0.9 });
+      e.fabric(S.blob([...ragged(21, 10.4, Math.PI, 0, 14, 31)], 2), { color: 0x726e86, weave: Weave.Felt, puff: 5, lift: 1, shadow: 0.5 });
+      e.fabric(S.blob([...ragged(18.6, 7, Math.PI, 0, 12, 77)], 2), { color: 0x9a96a8, weave: Weave.Felt, puff: 4, lift: 1, shadow: 0.45 });
+      e.satin(S.ellipse(0, 0, 20, 6.4), nacre, 0.06, { w: 1.5, gloss: 1, shadow: 0.5 });
+    },
+    'oyster/flesh': (e) => {
+      e.fabric(S.blob(S.pts(-13, 0, -9, -4.6, 0, -6, 10, -4.4, 15, 0, 9, 3.4, -2, 4.2, -10, 3), 5), { color: 0x9d83a2, weave: Weave.Velvet, puff: 6, lift: 1.05, shadow: 0.5 });
+      e.run(S.curve(S.pts(-9, 1.4, 0, 2.6, 9, 1.4)), 0xc9b4cc, { w: 1, len: 2, gap: 1.6, shadow: 0.2 });
+      eye(e, 1.4, -3.4, 2);
+      eye(e, 8.2, -3.2, 2.5);
+    },
+    // The lid, hinged at the pivot and lying along +x.
+    'oyster/upper': (e) => {
+      const up = (p: number[]): number[] => p.map((v, i) => (i % 2 ? v : v + 21));
+      e.fabric(S.blob(up([...ragged(23.6, 17, Math.PI, TAU, 15, 11), 20, 3, 0, 4.6, -20, 3]), 2), { color: 0x4d4964, weave: Weave.Felt, puff: 8, lift: 1.05, shadow: 0.9 });
+      e.fabric(S.blob(up([...ragged(20.6, 14, Math.PI, TAU, 14, 47), 16, 1, 0, 2, -16, 1]), 2), { color: 0x7d7a90, weave: Weave.Felt, puff: 7, lift: 1.05, shadow: 0.5 });
+      e.fabric(S.blob(up([...ragged(15.4, 10.4, Math.PI, TAU, 12, 83, 1.4), 12, -0.6, 0, 0, -12, -0.6]), 2), { color: 0xa8a4b6, weave: Weave.Felt, puff: 6, lift: 1.05, shadow: 0.45 });
+      e.fabric(S.ellipse(19, -5, 7, 3.6), { color: 0xc9c6d2, weave: Weave.Felt, puff: 3, lift: 1.05, shadow: 0.4 });
+      for (const [x, y] of [[8, -4], [31, -5.4], [25, -11.4], [13, -10.6]] as const) e.knot(x, y, 1.3, 0xd9d4de, { shadow: 0.5 });
+    },
+    'oyster/lining': (e) => void e.satin(S.blob(S.pts(1, 0, 6, -8.6, 19, -13, 32, -9, 39, 0, 20, 3.4), 5), nacre, 0.3, { w: 1.5, gloss: 1, shadow: 0.2 }),
+  },
+  rig: (g, e, t) => {
+    const a = e.anim, k = e.animT, id = e.id, held = a === 'held';
+    // How far the lid is up: 0 shut, 1 as far as it goes.
+    let open = 0, y = 0, sq = 0, back = 0;
+    if (a === 'open') open = spring(k * 2.3, 1.1) * 0.82 + wag(t, 44, 0.025) * clamp01(k * 2);
+    else if (a === 'spit') {
+      const kick = Math.exp(-k * 16);
+      open = 0.8 + kick * 0.24;
+      back = kick * 4.5;
+      sq = kick * 0.09;
+    } else if (a === 'gape') open = 0.7 + 0.13 * Math.sin(k * 7.5);
+    else if (held) open = 0.42 + 0.34 * Math.sin(t * 16 + id);
+    else if (a === 'crouch') sq = 0.17 * clamp01(k * 9);
+    else if (a === 'hop') {
+      const u = clamp01(k / 0.24);
+      y = -Math.sin(u * Math.PI) * 13;
+      open = Math.max(0, Math.sin(u * Math.PI * 2)) * 0.26;
+      sq = -0.1;
+    } else {
+      sq = 0.14 * Math.exp(-k * 9);
+      // Ajar, the least bit, when it thinks you are not looking.
+      open = Math.max(0, Math.sin(t * 0.8 + id * 1.7) - 0.72) * 0.5;
+    }
+    if (e.stun > 0 && !held) open = Math.max(open, 0.16);
+    const by = 1 + y, sx = 1 + sq, sy = 1 - sq, rock = held ? wag(t + id, 14, 0.12) : -back * 0.012;
+    g.part('oyster/lower', -back, by, rock, sx, sy);
+    const lid = -open * 1.12, hx = -21 * sx - back, hy = by - 0.5;
+    if (open > 0.05) {
+      g.part('oyster/lining', hx, hy, lid + rock, sx, sy * clamp01(open * 1.6));
+      g.part('oyster/flesh', -back * 1.5 + 1, by - 1 - open * 2.4 + (a === 'gape' ? Math.sin(k * 7.5) * 0.9 : 0), rock, 1, clamp01(open * 2.4) * (e.stun > 0 && !held ? 0.6 : 1));
+    }
+    g.part('oyster/upper', hx, hy - 1.4, lid + rock, sx, sy * (1 - open * 0.12));
+  },
+};
+
 // ------------------------------------------------------------------ gull
 
 const gullArt: NonNullable<ArtPack['creatures']>[number] = {
@@ -1511,6 +1586,15 @@ const extra: Record<string, Recipe> = {
 };
 
 export const HARBOUR_ART: ArtPack = {
-  creatures: [limpetArt, spratArt, starfishArt, gullArt, anglerArt, doilyArt, congerArt, humpArt, hermitArt, bareArt, mooringArt],
+  creatures: [limpetArt, spratArt, starfishArt, oysterArt, gullArt, anglerArt, doilyArt, congerArt, humpArt, hermitArt, bareArt, mooringArt],
   props, hazards, extra,
+  shots: [{
+    // Seed pearls: what the good dresses had round the neck.
+    kind: 'seedpearl', turn: 'none', r: 7,
+    recipe: (e) => {
+      e.fabric(S.ellipse(0, 0, 7, 7), { color: 0xb9cde0, weave: Weave.Silk, puff: 7, lift: 1.2, gloss: 1, shadow: 0.7 });
+      e.bead(0, 0, 6.2, 0xe6f1fa);
+      e.bead(-2, -2.2, 1.7, 0xffffff, { shadow: 0 });
+    },
+  }],
 };

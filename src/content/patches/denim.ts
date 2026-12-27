@@ -132,11 +132,11 @@ export const DENIM: PatchDef[] = [
   {
     // Hammer one thing until it gives. (QUICK, ANCHORS)
     id: 'bar-tack', name: 'Bar Tack', fabric: 'denim', rarity: 'plain',
-    text: 'Keep ending on the same thing, and each pull is worth 25% more than the last.', matched: '40% more.',
+    text: 'Keep ending on the same thing, and each pull is worth 25% more than the last.', matched: '50% more.',
     make: (c) => {
       let on = 0, n = 0, seen = 0;
       return {
-        tally: (_w, t) => void (n > 0 && t.thread.anchor()?.ent?.id === on && (t.final *= 1 + n * (c.matched ? 0.4 : 0.25) * c.lv)),
+        tally: (_w, t) => void (n > 0 && t.thread.anchor()?.ent?.id === on && (t.final *= 1 + n * (c.matched ? 0.5 : 0.25) * c.lv)),
         pull: (w, k, th) => {
           if (k.id === seen || th !== w.thread) return;
           seen = k.id;
@@ -173,11 +173,11 @@ export const DENIM: PatchDef[] = [
   {
     // Spend a pull to have the room to yourself. (COMFORT, FIGURES, ANCHORS)
     id: 'gong', name: 'Dinner Gong', fabric: 'denim', rarity: 'plain',
-    text: 'End a pull on a reel or other furniture and the room stands still, 0.4 seconds for each thing on it.', matched: 'And comes in close first.',
+    text: 'End a pull on a reel or other furniture and the room stands still, 0.5 seconds for each thing on it.', matched: 'And comes in close first.',
     make: (c) => ({
       knot: (w, k) => {
         if (!furniture(k.anchor.ent) || k.n < 2) return;
-        const s = Math.min(5, k.n * 0.4) * c.lv;
+        const s = k.n * 0.5 * c.lv;
         flash(w, 'gong', k.ax, k.ay);
         sound(w, 'bell', k.ax, k.ay);
         w.emit({ e: 'darn', x: k.ax, y: k.ay, r: 300 });
@@ -416,9 +416,9 @@ export const DENIM: PatchDef[] = [
   {
     // One heavy thing, one clean line, and mind nothing blunders into it. (QUICK, ANCHORS)
     id: 'hammer-loop', name: 'Hammer Loop', fabric: 'denim', rarity: 'fine',
-    text: 'With only 1 thing on your thread, a pull is worth 6 times as much.', matched: '8 times as much.',
+    text: 'With only 1 thing on your thread, a pull is worth 8 times as much.', matched: '12 times as much.',
     make: (c) => ({
-      tally: (_w, t) => void (t.beads === 1 && (t.final *= 1 + (c.matched ? 7 : 5) * c.lv)),
+      tally: (_w, t) => void (t.beads === 1 && (t.final *= 1 + (c.matched ? 11 : 7) * c.lv)),
       knot: (w, k) => {
         if (k.n !== 1) return;
         flash(w, 'hammer-loop', k.ax, k.ay);

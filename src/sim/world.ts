@@ -107,6 +107,8 @@ export class World {
   hushT = 0;
   /** How many small things may be winding up to strike at once. */
   nerve = 2;
+  /** How briskly loose creatures get about, against how they were made. */
+  pace = 1;
   private strikers: { e: Enemy; until: number }[] = [];
   /** Seconds of quiet after a tear shuts. */
   calmT = 0;
@@ -1460,8 +1462,10 @@ export class World {
       e.def.onTick?.(e, this, dt * slow);
       if (e.dead) return;
     }
-    // A full thread hums, and whatever is loose can hear it.
-    const go = e.strung || e.boss ? slow : slow * (1 + Math.min(0.6, Math.max(0, this.thread.beads.length - 3) * this.stats.hum));
+    // A full thread hums, and whatever is loose can hear it. The higher up the quilt, the brisker they are anyway.
+    // Walking only: something that has committed to a dash goes exactly as far as the chalk said it would.
+    const dash = e.vx * e.vx + e.vy * e.vy > (e.def.speed * 1.5) ** 2;
+    const go = e.strung || e.boss || dash ? slow : slow * this.pace * (1 + Math.min(0.6, Math.max(0, this.thread.beads.length - 3) * this.stats.hum));
     e.x += (e.vx * go + (e.fixed ? 0 : e.kx)) * dt;
     e.y += (e.vy * go + (e.fixed ? 0 : e.ky)) * dt;
     e.kx = damp(e.kx, 0, 7, dt);

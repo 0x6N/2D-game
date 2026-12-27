@@ -202,6 +202,18 @@ export const tube = (e: Emb, shape: S.Shape, tone: (t: number) => Rgb, o: Stitch
   e.satin(shape, (x, y, r) => shade(tone(clamp01(at(x, y) + (r - 0.5) * 0.05)), (r - 0.5) * 0.02), ax, { w: 2.2, len: 34, gloss: 0.8, shadow: 0.25, ...o });
 };
 
+/**
+ * A band round a cylinder: the rim of a bucket, the lip of a tin, the hoop of a barrel. `half` is the part of the ellipse you can see: the
+ * front of a thing you look down on, the back of its mouth, or the whole ring. The stitches stand upright, so the ends stay clean.
+ */
+export const hoop = (e: Emb, x: number, y: number, rx: number, ry: number, h: number, tone: (t: number) => Rgb, half: 'front' | 'back' | 'all' = 'front', o: StitchOpts = {}): void => {
+  const w = o.w ?? 1.9, n = Math.round((rx * 2.2) / (w * 0.8));
+  for (const g of half === 'all' ? [-1, 1] : [half === 'front' ? 1 : -1]) for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI, u = -Math.cos(a), yy = y + g * Math.sin(a) * ry;
+    e.line(x + u * rx, yy - h / 2, x + u * rx, yy + h / 2, shade(tone(clamp01(0.5 + u * 0.5)), (e.rnd() - 0.5) * 0.04), { gloss: 0.9, shadow: 0.4, ...o, w });
+  }
+};
+
 /** Glass: hardly there. A few pale laid threads with the cloth showing through, a dark rim, and one bright window in it. */
 export const glass = (e: Emb, shape: S.Shape, tint: Rgb = 0xc9d8cf, o: { rim?: Rgb; gap?: number; angle?: number } = {}): void => {
   e.fill(shape, tint, o.angle ?? 1.35, { w: 1.3, len: 26, spacing: o.gap ?? 3.4, shadow: 0, gloss: 0.9, jitter: 0.5 });
@@ -279,6 +291,38 @@ export const twine = (e: Emb, path: S.Shape, w = 2.4, c: Rgb = C.oat, o: StitchO
   e.stem(path, (_x, _y, r) => shade(c, (r - 0.5) * 0.09), { w, len: w * 2.7, shadow: 0.3, gloss: 0.3, ...o });
 };
 
+export interface DrapeOpts {
+  /** How many folds. */
+  n?: number;
+  /** How much wider at the hem than at the rail. */
+  flare?: number;
+  /** How far the hem dips under each fold. */
+  dip?: number;
+  /** Depth of the folds, 1 for velvet, 0.5 for a net. */
+  k?: number;
+  w?: number;
+  seed?: number;
+  weave?: Weave;
+}
+/** A curtain, hanging. Satin from rail to hem: the folds are only the colour of the thread. Returns its outline, hem last, right to left. */
+export const drape = (e: Emb, x0: number, x1: number, y0: number, y1: number, c: Rgb, o: DrapeOpts = {}): S.Shape => {
+  const n = o.n ?? 6, fl = o.flare ?? 1.04, mid = (x0 + x1) / 2, hw = (x1 - x0) / 2, dip = o.dip ?? 3.4, k = o.k ?? 1, seed = o.seed ?? 5, cut = [0];
+  for (let i = 0; i < n; i++) cut.push(cut[i]! + 0.7 + hash1(seed * 17 + i) * 0.7);
+  const all = cut[n]!, at = cut.map((v) => v / all), wide = (y: number): number => hw * lerp(1, fl, (y - y0) / (y1 - y0)), p: S.Shape = [x0, y0, x1, y0];
+  for (let i = n - 1; i >= 0; i--) for (let j = 4; j >= (i ? 1 : 0); j--) {
+    const u = lerp(at[i]!, at[i + 1]!, j / 4);
+    p.push(mid + (u * 2 - 1) * hw * fl, y1 + Math.sin((j / 4) * Math.PI) * dip);
+  }
+  e.fabric(p, { color: shade(c, -0.05), weave: o.weave ?? Weave.Felt, puff: 6, lift: 0.7, shadow: 0.9 });
+  e.satin(p, (x, y, r) => {
+    const u = clamp01((x - mid) / (2 * wide(y)) + 0.5);
+    let i = 0;
+    while (i < n - 1 && at[i + 1]! < u) i++;
+    const t = (u - at[i]!) / (at[i + 1]! - at[i]!), h = hash1(seed * 31 + i) * 0.05;
+    return shade(c, k * (0.115 * Math.exp(-(((t - 0.3) / 0.2) ** 2)) - 0.17 * smoothstep(0.55, 0.95, t) - 0.09 * smoothstep(0.1, 0, t) + h - 0.02 + (r - 0.5) * 0.035));
+  }, Math.PI / 2, { w: o.w ?? 2.6, len: 46, gloss: 0.6, shadow: 0.2 });
+  return p;
+};
 /** Folds hanging in a cloth from a line of gathers: satin valleys that die away downwards. `x0..x1` at the top, spreading by `flare`. */
 export const folds = (e: Emb, x0: number, x1: number, y0: number, y1: number, c: Rgb, o: { n?: number; flare?: number; w?: number; lit?: Rgb } = {}): void => {
   const n = o.n ?? 6, mid = (x0 + x1) / 2, fl = o.flare ?? 1.1;
@@ -289,17 +333,29 @@ export const folds = (e: Emb, x0: number, x1: number, y0: number, y1: number, c:
   }
 };
 
-/** A piece of paper or card, `w` by `h` about (0,0), cut by hand so that nothing is quite square. */
-export const paper = (e: Emb, w: number, h: number, o: { c?: Rgb; puff?: number; torn?: boolean; deckle?: number; border?: Rgb; shadow?: number } = {}): S.Shape => {
-  const c = o.c ?? C.cream, a = w / 2, b = h / 2, j = (k: number): number => (hash1(Math.round(w * 13 + h * 7) + k * 31) - 0.5) * Math.min(2.4, w * 0.03), p: S.Shape = [], d = o.deckle ?? 0;
-  const side = (x0: number, y0: number, x1: number, y1: number, n: number, rough: number): void => { { const flat = Math.abs(x1 - x0) > Math.abs(y1 - y0); for (let i = 0; i < n; i++) { const r = i ? rough * (i % 2 ? 1 : -0.6) : 0; p.push(lerp(x0, x1, i / n) + (flat ? 0 : r), lerp(y0, y1, i / n) + (flat ? r : 0)); } };
-  const q = [-a + j(1), -b + j(2), a + j(3), -b + j(4), a + j(5), b + j(6), -a + j(7), b + j(8)], many = (l: number): number => (d ? Math.round(l / 5) : 2);
-  if (o.torn) for (let i = 0; i < Math.round(w / 4.5); i++) p.push(lerp(q[0]!, q[2]!, i / Math.round(w / 4.5)), q[1]! + (i % 2 ? 1.5 : -0.7) * (0.5 + hash1(i * 7 + 3)));
-  else side(q[0]!, q[1]!, q[2]!, q[3]!, many(w), d);
-  side(q[2]!, q[3]!, q[4]!, q[5]!, many(h), d);
-  side(q[4]!, q[5]!, q[6]!, q[7]!, many(w), d);
-  side(q[6]!, q[7]!, q[0]!, q[1]!, many(h), d);
-  e.fabric(p, { color: c, weave: Weave.Felt, pitch: 1.1, gloss: 0.12, puff: o.puff ?? 3, lift: 0.65, shadow: o.shadow ?? 0.9 });
+export interface PaperOpts {
+  c?: Rgb;
+  puff?: number;
+  shadow?: number;
+  /** Torn off a pad along the top. */
+  torn?: boolean;
+  /** Height of a fancy cut edge: 1 for a postcard or a stamp. */
+  deckle?: number;
+  /** A printed line just inside the edge. */
+  border?: Rgb;
+}
+/** A piece of paper or card, `w` by `h` about (0,0), cut by hand so that nothing is quite square. Returns its outline. */
+export const paper = (e: Emb, w: number, h: number, o: PaperOpts = {}): S.Shape => {
+  const a = w / 2, b = h / 2, off = (k: number): number => (hash1(Math.round(w * 13 + h * 7) + k * 31) - 0.5) * Math.min(2.4, w * 0.03), p: S.Shape = [];
+  const q = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([x, y], i) => [x! + off(i), y! + off(i + 9)] as const);
+  q.forEach(([x0, y0], k) => {
+    const [x1, y1] = q[(k + 1) % 4]!, flat = k % 2 === 0, torn = o.torn && k === 0, n = torn ? Math.round(w / 4.5) : o.deckle ? Math.round((flat ? w : h) / 5.4) : 2;
+    for (let i = 0; i < n; i++) {
+      const r = i === 0 ? 0 : torn ? (i % 2 ? 1.5 : -0.7) * (0.5 + hash1(i * 7 + 3)) : (o.deckle ?? 0) * (i % 2 ? 0.9 : -0.6);
+      p.push(lerp(x0, x1, i / n) + (flat ? 0 : r), lerp(y0, y1, i / n) + (flat ? r : 0));
+    }
+  });
+  e.fabric(p, { color: o.c ?? C.cream, weave: Weave.Felt, pitch: 1.1, gloss: 0.12, puff: o.puff ?? 3, lift: 0.65, shadow: o.shadow ?? 0.9 });
   if (o.border !== undefined) e.back(S.rect(-a + 4, -b + 4, w - 8, h - 8, 1), o.border, { w: 1.1, len: 5, closed: true, shadow: 0 });
   return p;
 };

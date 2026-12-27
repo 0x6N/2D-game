@@ -428,7 +428,7 @@ interface Laid {
 const FLOSS = 2.05;
 
 /** Long-and-short stitch: evenly spaced lines combed along the bones, cut into staggered lengths and shaded. `bare` leaves some lit linen showing. */
-const comb = (g: Sight, rnd: () => number, take: Take, bare: (x: number, y: number) => number, len = 24): Laid[] => {
+const comb = (g: Sight, rnd: () => number, take: Take, bare: (x: number, y: number) => number, len = 27): Laid[] => {
   const sep = FLOSS * 0.86, laid: Laid[] = [], gs = sep, gw = Math.ceil((g.w * g.s) / gs) + 1, gh = Math.ceil((g.h * g.s) / gs) + 1;
   const near2: number[][] = Array.from({ length: gw * gh }, () => []);
   const free = (x: number, y: number, r: number): boolean => {
@@ -558,7 +558,7 @@ class Hand {
     if (!this.laid) {
       const o = seen(this.k.o), A = this.k.A, g = this.g;
       // Nobody will look up her sleeve.
-      const bare = (x: number, y: number): boolean => { const c = cell(g, x, y); return c < 0 || (x / U - o[0]) * A[0] + (y / U - o[1]) * A[1] + (g.z[c]! - o[2]) * A[2] < 0.7; };
+      const bare = (x: number, y: number): boolean => { const c = cell(g, x, y); return c < 0 || (x / U - o[0]) * A[0] + (y / U - o[1]) * A[1] + (g.z[c]! - o[2]) * A[2] < 0.1; };
       this.laid = comb(this.g, () => r.next(), (id, x, y) => bare(x, y) && this.owner(id, x, y) >= 0, (x, y) => (this.seams.some((f) => Math.abs(f(x, y)) < 26) ? 0 : 0.2));
       for (const q of this.laid) q.id = this.owner(q.id, (q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2);
     }
@@ -576,8 +576,9 @@ class Hand {
     }
     return -1;
   }
-  /** Linen for part of a finger: the first two bones, or only the last. */
+  /** Linen for part of a digit: only its last bone, or a finger's first two. */
   part(id: number, last: boolean): S.Shape {
+    if (id === 5) return silhouette(flesh(5, thumbFlesh(this.k.digit[4]!).slice(2, 4)));
     const l = fingerFlesh(this.k.digit[id - 1]!, GIRTH[id - 1]!);
     return silhouette(flesh(id, last ? [l[4]!, l[5]!, l[8]!, l[9]!] : l.filter((_, i) => i !== 4 && i !== 5)));
   }
@@ -851,12 +852,15 @@ const needle = (e: Emb): void => {
   e.back(T(30, 1.6, 90, 2.4, L - 40, 2.8), 0x74819a, { w: 1.1, gloss: 1, shadow: 0, len: 10 });
   e.fabric(S.ellipse(NEEDLE_EYE[0], NEEDLE_EYE[1], 11.5, 2, NEEDLE_ANGLE, 16), { color: 0x2a2430, weave: Weave.Felt, puff: 0, shadow: 0 });
 };
-/** Red cotton through the eye, a short end and a long one. Hangs from the eye so it can swing. */
-const cotton = (e: Emb): void => {
-  const d = Math.cos(NEEDLE_ANGLE), n = Math.sin(NEEDLE_ANGLE), red = (k: number) => (x: number, y: number): Rgb => mix(RED, k > 0 ? 0xef6a55 : 0x8f1d22, Math.abs(k) + 0.12 * Math.sin(x * 0.12 + y * 0.09));
-  e.stem(S.curve(S.pts(-d * 6, -n * 6, -9, 2, -13, 16, -8, 34, -14, 52), 8), red(-0.2), { w: 3.1, shadow: 0.5, len: 9 });
-  e.stem(S.curve(S.pts(0, 0, 12, -6, 30, 2, 48, 26, 62, 60, 84, 92, 112, 108, 126, 132, 112, 152, 92, 144, 96, 128), 8), red(0.12), { w: 3.1, shadow: 0.5, len: 9 });
-  e.line(-d * 7, -n * 7, d * 7, n * 7, 0xb3272a, { w: 3.2, shadow: 0.3 });
+/** What is in the needle: red, or the blue-grey that happened to be on the machine. */
+export type Cotton = 'red' | 'slate';
+const COTTON: Record<Cotton, readonly [dark: Rgb, thread: Rgb, light: Rgb]> = { red: [0x8f1d22, RED, 0xef6a55], slate: [0x323d55, 0x5d6c88, 0x93a1ba] };
+/** Cotton through the eye, a short end and a long one. Hangs from the eye so it can swing. */
+const cotton = (which: Cotton): Recipe => (e) => {
+  const [dark, thread, light] = COTTON[which], d = Math.cos(NEEDLE_ANGLE), n = Math.sin(NEEDLE_ANGLE), dye = (k: number) => (x: number, y: number): Rgb => mix(thread, k > 0 ? light : dark, Math.abs(k) + 0.12 * Math.sin(x * 0.12 + y * 0.09));
+  e.stem(S.curve(S.pts(-d * 6, -n * 6, -9, 2, -13, 16, -8, 34, -14, 52), 8), dye(-0.2), { w: 3.1, shadow: 0.5, len: 9 });
+  e.stem(S.curve(S.pts(0, 0, 12, -6, 30, 2, 48, 26, 62, 60, 84, 92, 112, 108, 126, 132, 112, 152, 92, 144, 96, 128), 8), dye(0.12), { w: 3.1, shadow: 0.5, len: 9 });
+  e.line(-d * 7, -n * 7, d * 7, n * 7, mix(thread, dark, 0.45), { w: 3.2, shadow: 0.3 });
 };
 
 /** Dame Agnes, at work. The dent is from two years down a sofa. */
@@ -1074,6 +1078,11 @@ const lapped = (e: Emb, sh: S.Shape, f: (x: number, y: number) => number): void 
   e.fabric(slice(sh, f), { ...LINEN, puff: 20 });
   e.fabric(slice(slice(sh, (x, y) => f(x, y) + 5), (x, y) => 24 - f(x, y)), { ...LINEN, puff: 0, shadow: 0 });
 };
+/** Plain sewing for the last joint of a digit, where it shows only while the hand is open: along the bone, in its own shade. */
+const shaded = (e: Emb, h: Hand, id: number, sh: S.Shape): void => {
+  const d = h.k.digit[id - 1]!.j[2].d, b = S.bounds(sh);
+  e.satin(S.offset(sh, -1.1), (x, y, r) => skin(lerp(0.3, 0.5, (y - b.y0) / (b.y1 - b.y0)) - 0.1 * ((x - b.x0) / (b.x1 - b.x0)) + (r - 0.5) * 0.06, 0.5), Math.atan2(d[1], d[0]), { w: FLOSS, len: 20, gloss: 0.3, shadow: 0.05, twist: 0.14 });
+};
 const back = (name: NellPose): Recipe => (e) => {
   const h = hand(name), { order, free, wears, hooked } = HOLDS[name], cuts = new Map(free.map((q) => [q[0], cutLine(h, q)] as const));
   const take: Take = (id, x, y) => (cuts.get(id)?.(x, y) ?? 0) < LAP || (!!hooked && cuts.has(id) && h.bone(x, y) === 2);
@@ -1083,12 +1092,16 @@ const back = (name: NellPose): Recipe => (e) => {
     e.fabric(S.ellipse(((p[0] + q[0]) / 2) * U, ((p[1] + q[1]) / 2) * U, 17, 9, an, 18), { ...LINEN, color: 0xa06c57, puff: 0, shadow: 0 });
   }
   const far = hooked ? free.map(([id]) => [id, h.part(id, true)] as const) : [];
-  for (const [, sh] of far) e.fabric(sh, { ...LINEN, color: 0xb98468, puff: 18 });
+  for (const [id, sh] of far) {
+    e.fabric(sh, { ...LINEN, color: 0xb98468, puff: 18 });
+    shaded(e, h, id, sh);
+  }
   for (const i of order) {
     const f = cuts.get(i);
     if (f) lapped(e, h.cut[i]!, (x, y) => LAP + 3 - f(x, y));
     else e.fabric(h.cut[i]!, { ...LINEN, puff: i ? 20 : 44 });
   }
+  if (hooked) shaded(e, h, 5, h.part(5, true));
   lay(e, h, take);
   for (const [id, sh] of far) contour(e, h, id, sh, take);
   for (const i of order) contour(e, h, i, h.cut[i]!, take);
@@ -1107,7 +1120,7 @@ const digit = (name: NellPose, q: Free): Recipe => (e) => {
   if (id === 1 && q[1] === 0) scar(e, h);
 };
 
-export const NELL_RECIPES: Record<string, Recipe> = { 'nell/arm': sleeve, 'nell/needle.thread': cotton };
+export const NELL_RECIPES: Record<string, Recipe> = { 'nell/arm': sleeve, 'nell/needle.thread': cotton('red'), 'nell/needle.slate': cotton('slate') };
 for (const [name, q] of Object.entries(HOLDS) as [NellPose, Hold][]) {
   NELL_RECIPES[`nell/${name}.back`] = back(name);
   if (q.draw) NELL_RECIPES[`nell/${name}.tool`] = q.draw;
@@ -1764,9 +1777,9 @@ const WARM = { glow: 0.2, r: 1.03, g: 0.985, b: 0.95 };
 /**
  * Draws the hand at the rig's origin, which is the working point. She is never quite still: a slow breath comes down the arm, there is a very
  * fine tremor, and finger and thumb roll what they hold. `press` (0..1) leans her weight on it; a pinch and a grip take -1..0 as well, which opens them.
- * `hold` draws whatever is in the hand that is not hers to bring: it is called between the palm and the fingers.
+ * `hold` draws whatever is in the hand that is not hers to bring: it is called between the palm and the fingers. `thread` is what is in the needle.
  */
-export const nellHand = (g: Rig, name: NellPose, t: number, press: number, hold?: () => void): void => {
+export const nellHand = (g: Rig, name: NellPose, t: number, press: number, hold?: () => void, thread: Cotton = 'red'): void => {
   const h = hand(name), q = HOLDS[name], o = seen(h.k.o), wx = o[0] * U, wy = o[1] * U, arm = Math.atan2(h.k.A[1], h.k.A[0]);
   const p = clamp01(press), breath = Math.sin(t * 1.15), tremor = (Math.sin(t * 9.7) + Math.sin(t * 13.3 + 1)) * 0.5 * (0.55 + 0.45 * Math.sin(t * 0.83));
   const firm = name === 'grip' ? 0.25 : 1, lean = (0.007 * breath + 0.0016 * tremor + p * 0.045) * firm, dip = (p * 5 + breath * 0.8) * firm;
@@ -1802,7 +1815,7 @@ export const nellHand = (g: Rig, name: NellPose, t: number, press: number, hold?
     fingers(true);
     if (cast <= 0) hold?.();
     if (q.draw) put(`nell/${name}.tool`, 0, 0, 0.006 * rub, 0, 0, 1, true, cast);
-    if (name === 'needle') put('nell/needle.thread', NEEDLE_EYE[0], NEEDLE_EYE[1], 0.05 * Math.sin(t * 1.3) + 0.02 * Math.sin(t * 2.9), NEEDLE_EYE[0], NEEDLE_EYE[1], 1, true, cast);
+    if (name === 'needle') put(thread === 'red' ? 'nell/needle.thread' : 'nell/needle.slate', NEEDLE_EYE[0], NEEDLE_EYE[1], 0.05 * Math.sin(t * 1.3) + 0.02 * Math.sin(t * 2.9), NEEDLE_EYE[0], NEEDLE_EYE[1], 1, true, cast);
     fingers(false);
     put('nell/arm', wx, wy, arm - 0.6 * lean - 0.03 * p, wx, wy, near(h.k.o), false, cast);
   };

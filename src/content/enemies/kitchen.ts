@@ -120,21 +120,32 @@ const measure = (s: Sentence): void => {
   }
 };
 
+/** Small talk leaves a turn free: there is generally somebody in the room with more to say. */
+const smallTalk = (w: World): boolean => {
+  let n = 0;
+  for (const s of talk.get(w) ?? []) if (s.st !== 'form') n++;
+  for (const e of w.enemies) if (num(e, 'leap')) n++;
+  return n < w.nerve - 1;
+};
 const endSentence = (w: World, s: Sentence): void => {
   w.dropChalk(s.mark);
   s.words = [];
   talk.set(w, (talk.get(w) ?? []).filter((q) => q !== s));
 };
 
-/** Once it has been said it cannot be taken back. The word stops; what it said peels off it, and goes on. */
+/** Once it has been said it cannot be taken back. The word stops; what it said peels off it, comes round, and goes on. */
 const echo = (e: Enemy, w: World, dx: number, dy: number): void => {
   if (e.strung || e.dead || hushed(w, e.x, e.y)) return;
+  let a = Math.atan2(dy, dx);
   w.shoot({
-    kind: `said-${e.def.id.slice(5)}`, x: e.x + dx * 10, y: e.y + dy * 10, vx: dx * 44, vy: dy * 44, r: 8, life: 2.3, owner: e.id,
-    tick: (s) => {
-      const v = 44 + 176 * smoothstep(0.12, 0.7, s.age);
-      s.vx = dx * v;
-      s.vy = dy * v;
+    // From behind it, so that nobody who stopped just short is hit by what they were only just missed by.
+    kind: `said-${e.def.id.slice(5)}`, x: e.x - dx * 14, y: e.y - dy * 14, vx: dx * 40, vy: dy * 40, r: 8, life: 2.8, owner: e.id,
+    tick: (s, _w, dt) => {
+      // Looks about for her, once, and after that it only knows one direction.
+      if (s.age > 0.45 && s.age < 1.35) a += clamp(angleDiff(a, Math.atan2(w.player.y - s.y, w.player.x - s.x)), -3 * dt, 3 * dt);
+      const v = 40 + 160 * smoothstep(0.25, 1.05, s.age);
+      s.vx = Math.cos(a) * v;
+      s.vy = Math.sin(a) * v;
     },
   });
 };
@@ -197,7 +208,7 @@ const stepSentence = (w: World, s: Sentence): void => {
     const seated = s.words.every((q, i) => dist(q.x, q.y, s.x + s.seats[i]!, s.y) < 19);
     s.hold = seated ? s.hold + dt : 0;
     // In their places, and in a line with you. That is a sentence.
-    if (s.hold > 0.08 && near && (s.words.length >= 3 || s.t > 0.6) && !hushed(w, s.x, s.y) && w.mayStrike(s.words[0]!, BREATH + 0.5)) {
+    if (s.hold > 0.08 && near && (s.words.length >= 3 || s.t > 0.6) && !hushed(w, s.x, s.y) && smallTalk(w) && w.mayStrike(s.words[0]!, BREATH + 0.5)) {
       s.st = 'breath';
       s.t = 0;
       s.dx = flat ? -Math.sign(ox) : 0;
@@ -309,7 +320,7 @@ function* word(e: Enemy, w: World): Brain {
     e.setAnim('walk');
     go(e, w, p.x - p.y * sw, p.y + p.x * sw, e.def.speed);
     lone += w.dt;
-    if (lone > 0.6 && p.d < 160 && inView(w, e) && !hushed(w, e.x, e.y) && w.mayStrike(e, 1)) {
+    if (lone > 0.6 && p.d < 160 && inView(w, e) && !hushed(w, e.x, e.y) && smallTalk(w) && w.mayStrike(e, 1)) {
       lone = 0;
       yield* mutter(e, w);
     }
@@ -476,10 +487,12 @@ export const drip: EnemyDef = {
         continue;
       }
       const p = w.toPlayer(e), line = w.thread.touching(e.x, e.y, 230, w.t, 0);
-      if (!line && p.d < 165 && inView(w, e) && !hushed(w, e.x, e.y) && w.mayStrike(e, 1.1)) {
+      if (!line && p.d < 165 && inView(w, e) && !hushed(w, e.x, e.y) && smallTalk(w) && w.mayStrike(e, 1.1)) {
         // Where it can get to, which is not always quite where she is.
         const q = w.freeSpot(w.player.x, w.player.y, e.r);
+        e.n['leap'] = 1;
         yield* bound(e, w, q.x, q.y, 220, 0.55, w.chalkCircle(e.id, q.x, q.y, SPLASH, LONG));
+        e.n['leap'] = 0;
         w.dropChalk(e.id);
         if (e.strung) continue;
         splash(e, w, e.x, e.y);
@@ -498,7 +511,7 @@ export const drip: EnemyDef = {
   },
   onLand: (e, w) => {
     letGo(e, w);
-    e.n['on'] = 0;
+    e.n['on'] = e.n['leap'] = 0;
   },
   onDeath: (e, w) => w.dropChalk(e.id),
 };
