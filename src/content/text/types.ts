@@ -28,6 +28,8 @@ export interface Cond {
   pull?: Range;
   /** Conversations that must have been heard already. */
   after?: string | readonly string[];
+  /** Like `after`, but not on the same evening: for things that somebody else has just remarked on. */
+  later?: string;
   /** ...or must not have been. */
   before?: string | readonly string[];
   needle?: string;

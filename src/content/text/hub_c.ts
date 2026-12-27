@@ -786,7 +786,7 @@ const WICK: Convo[] = [
     ],
   },
   {
-    id: 'wick.shade', who: 'wick', when: { pull: [BIG], after: 'wick.lamp' }, weight: 5.6,
+    id: 'wick.shade', who: 'wick', when: { pull: [BIG], after: 'wick.lamp', later: 'pomfret.chairs' }, weight: 5.6,
     lines: [
       "Was that you? About two o'clock? The whole table jumped, and I fell down the inside of the shade.",
       pocket("I was busy."),
@@ -1100,7 +1100,7 @@ const TIN: Convo[] = [
     ],
   },
   {
-    id: 'tin.top', who: 'tin', when: { pull: [BIG], after: 'tin.first' }, weight: 5.6,
+    id: 'tin.top', who: 'tin', when: { pull: [BIG], after: 'tin.first', later: 'pomfret.chairs' }, weight: 5.6,
     lines: [
       "What *was* that? We all went up in the air and came down in a different order.",
       pocket("I pulled."),

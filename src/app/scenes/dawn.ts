@@ -36,6 +36,9 @@ export interface DawnOpts {
   onPause: () => void;
 }
 
+/** Somebody has kept some by: it is the thread her coat was made with, and not red like everything she sews herself. Reel notices (`reel.mended`). */
+const COAT_THREAD = 0xa9a4d6;
+
 export class DawnScene extends Directed {
   readonly view: MapView;
   private readonly hand = new Hand();
@@ -95,7 +98,7 @@ export class DawnScene extends Directed {
     const a = -1.45 + 1.2, ux = Math.cos(a), uy = Math.sin(a);
     for (let i = 0; i < this.sewn; i++) {
       const u = (i - 1.5) * 2.9, cx = x + ux * u, cy = y + uy * u;
-      rb.strand([cx - uy * 2.1 - ux * 0.5, cy + ux * 2.1 - uy * 0.5, cx + uy * 2.1 + ux * 0.5, cy - ux * 2.1 + uy * 0.5], 2, 0.62, 0xd2332e, 1, 0);
+      rb.strand([cx - uy * 2.1 - ux * 0.5, cy + ux * 2.1 - uy * 0.5, cx + uy * 2.1 + ux * 0.5, cy - ux * 2.1 + uy * 0.5], 2, 0.62, COAT_THREAD, 1, 0);
     }
     rb.flush(cv);
   }

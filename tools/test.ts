@@ -526,7 +526,7 @@ test('words', () => {
     ids.add(c.id);
     check(c.lines.length > 0, `${c.id} says nothing`);
   }
-  for (const c of CONVOS) for (const l of [c.when?.after, c.when?.before]) for (const i of l === undefined ? [] : typeof l === 'string' ? [l] : l) check(ids.has(i), `${c.id} waits for ${i}, which does not exist`);
+  for (const c of CONVOS) for (const l of [c.when?.after, c.when?.before, c.when?.later]) for (const i of l === undefined ? [] : typeof l === 'string' ? [l] : l) check(ids.has(i), `${c.id} waits for ${i}, which does not exist`);
   for (const l of [MEMORY_LIST, BUTTON_LIST, KEEPSAKE_LIST] as { id: string }[][]) check(new Set(l.map((x) => x.id)).size === l.length, 'an id is used twice');
   for (const b of [0, 1, 2, 3]) check(MEMORY_LIST.filter((m) => m.band === b).length >= 15, `band ${b} has too few memories for one night`);
   for (const k of KEEPSAKE_LIST) check(k.choices.some((c) => !c.cost), `${k.id}: nothing free to choose`);

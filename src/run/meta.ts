@@ -126,7 +126,7 @@ export const holds = (m: Meta, c: Cond | undefined): boolean => {
   return inR(m.nights, c.nights) && inR(m.full, c.full) && inR(m.words.length, c.words) && inR(m.best, c.best) &&
     (c.last === undefined || (l !== null && inR(l.seams, c.last))) && (c.end === undefined || l?.end === c.end) &&
     (c.by === undefined || (l !== null && list(c.by).includes(l.by))) && (c.pull === undefined || (l !== null && inR(l.pull, c.pull))) &&
-    list(c.after).every((i) => m.heard[i] !== undefined) && list(c.before).every((i) => m.heard[i] === undefined) &&
+    (c.later === undefined || (m.heard[c.later] ?? m.nights) < m.nights) && list(c.after).every((i) => m.heard[i] !== undefined) && list(c.before).every((i) => m.heard[i] === undefined) &&
     (c.needle === undefined || (l?.needle ?? m.needle) === c.needle) && (c.thread === undefined || (l?.thread ?? m.thread) === c.thread) &&
     (c.hurt === undefined || (l !== null && inR(l.hurt, c.hurt))) && (c.done === undefined || c.done === m.done) && (c.coat === undefined || c.coat === m.coat) &&
     (c.beat === undefined || (l?.beat ?? []).includes(c.beat)) && (c.since === undefined || (m.done && inR(m.nights - m.doneOn, c.since))) &&

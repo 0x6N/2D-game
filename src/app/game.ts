@@ -330,7 +330,7 @@ export class Game {
   private async nightShift(): Promise<void> {
     const m = this.meta, day = new Date().toISOString().slice(0, 10), best = m.daily[day];
     const i = await choose(this.app, { title: 'Other nights', text: 'Wick has been round the lamp a few times and has picked things up.', options: [
-      { label: 'Tonight\'s Post', note: `The same quilt for everybody, today only. The Sharp, red cotton, nothing on loan, and whatever you find.${best ? ` Your best today: **${best.toLocaleString('en-GB')}**.` : ''}` },
+      { label: 'Tonight\'s Post', note: `The same quilt for everybody, today only. The Sharp, red cotton, nothing on loan, two threads left hanging, and whatever you find.${best ? ` Your best today: **${best.toLocaleString('en-GB')}**.` : ''}` },
       { label: 'Sleepless', note: `It does not get light. When you finish a quilt there is another one underneath.${m.sleepless ? ` You have managed **${m.sleepless}** squares.` : ''}` },
       { label: 'Just an ordinary night, thank you' },
     ] });
