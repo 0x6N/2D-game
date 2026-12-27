@@ -649,18 +649,20 @@ export class Night {
       const t = rng.pick(THREADS.filter((x) => x.id !== run.thread));
       goods.push({ on: { kind: 'thread', id: t.id }, label: t.name, note: `Instead of your ${threadById(run.thread).name}, tonight. ${t.how}`, price: ask(STALL.thread), buy: () => !!(run.thread = t.id) });
     }
-    const sold = new Set<number>(), place = await this.visit(() => new StallScene(this.app, goods.map((g) => ({ ...g.on, price: g.price })), BAND_ORDER[bandOf(q.r)]!, q.seed));
+    // (Somebody may have put the night down in the middle of the shopping.)
+    const sold = new Set<number>(q.sold), place = await this.visit(() => new StallScene(this.app, goods.map((g) => ({ ...g.on, price: g.price })), BAND_ORDER[bandOf(q.r)]!, q.seed));
     while (true) {
       const opts: ChoiceOpt[] = goods.map((g, i) => ({ costs: true, label: g.label, note: `${sold.has(i) ? 'Sold.' : `**${num(g.price)}** buttons. ${g.not?.() || g.note}`}`, disabled: sold.has(i) || run.buttons < g.price || !!g.not?.(), icon: g.icon ? (g.icon.cloneNode(true) as HTMLElement) : null }));
       goods.forEach((g, i) => {
         if (g.icon) opts[i]!.icon = u.icon(`notion.${NOTIONS.find((n) => n.name === g.label)?.id}`, NOTIONS.find((n) => n.name === g.label)!.icon);
       });
-      const i = await choose(this.app, { title: 'Mr. Pomfret\'s Stall', aside: true, spots: place.spots, on: (o) => (place.at = o), text: `"Everything must go. Not tonight. In general." You have **${num(run.buttons)}** button${run.buttons === 1 ? '' : 's'}. What you do not spend goes in the tin.`, options: [...opts, { label: 'That will be all' }] });
+      const i = await choose(this.app, { title: 'Mr. Pomfret\'s Stall', aside: true, stay: true, spots: place.spots, on: (o) => (place.at = o), text: `"Everything must go. Not tonight. In general." You have **${num(run.buttons)}** button${run.buttons === 1 ? '' : 's'}. What you do not spend goes in the tin.`, options: [...opts, { label: 'That will be all' }] });
       const g = goods[i];
       if (!g) break;
       if (await g.buy()) {
         run.buttons -= g.price;
         sold.add(i);
+        q.sold = [...sold];
         this.app.audio.sfx('ui.buy');
         void place.show(i);
       } else this.app.audio.sfx('ui.no');

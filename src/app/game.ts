@@ -279,12 +279,16 @@ export class Game {
         if (this.night) this.night.gone = true;
         this.night = null;
         this.save();
+        // (There may have been a question on the table, at tea or at the stall. Nobody is there to be asked any more.)
+        this.app.ui.clear();
         this.title();
       },
       onAbandon: inRun && run && !run.over ? () => {
         // Up the ladder and down again is not a night. Nothing is counted, and nothing comes home.
         if (this.night) this.night.gone = true;
+        this.app.ui.clear();
         if (!run.stats.mended) {
+          this.unpinned(run);
           store.del('run');
           this.night = null;
           this.save();
@@ -366,13 +370,18 @@ export class Game {
       const k = await choose(this.app, { title: 'A night half done', text: 'There is a needle still in the other one, where you put it down. It cannot be two places at once.', options: [{ label: 'Go back to it' }, { label: 'Leave it', note: 'What is not finished by morning comes undone.' }, { label: 'Neither, for now' }] });
       if (k === 0) return this.resume();
       if (k === 2) return;
+      this.unpinned();
     }
     if (i === 0) {
       const go = (m.goes[day] ?? 0) + 1;
       m.goes = { [day]: go };
       this.start(new Night(this.app, m, { seed: hashString(`post:${day}`), night: m.nights + 1, mode: 'daily', looseThreads: 2, day, go }));
     }
-    else if (i === 1) this.start(new Night(this.app, m, { seed: Math.floor(this.rng('sleepless').next() * 2e9), night: m.nights + 1, mode: 'sleepless', needle: m.needle, thread: m.thread, pins: this.pinned(), hanging: null }));
+    else if (i === 1) {
+      const { pins, hp, pockets } = this.pinned(), n = new Night(this.app, m, { seed: Math.floor(this.rng('sleepless').next() * 2e9), night: m.nights + 1, mode: 'sleepless', needle: m.needle, thread: m.thread, pins, hp, hanging: null });
+      pockets(n.run);
+      this.start(n);
+    }
   }
 
   private get halfDone(): boolean {
@@ -385,6 +394,7 @@ export class Game {
       const i = await choose(this.app, { title: 'A night half done', text: 'There is a needle still in it, where you put it down.', options: [{ label: 'Go back to it' }, { label: 'Leave it, and start another', note: 'What is not finished by morning comes undone anyway.' }, { label: 'Not yet' }] });
       if (i === 0) return this.resume();
       if (i === 2) return;
+      this.unpinned();
     }
     // The first time or two there is nothing to pack. After that, one cloth is yours to choose.
     if (m.nights < 2) {
@@ -402,26 +412,34 @@ export class Game {
 
   // ------------------------------------------------------------------ the night
 
-  /** What she has on when she sets out. Whatever was being held on for her was for this once. */
-  private pinned(): string[] {
-    const m = this.meta, on = [...m.worn];
+  /** What she has on when she sets out, on whatever kind of night, and what comes of it on the doorstep. Whatever was being held on for her was for this once. */
+  private pinned(): { pins: string[]; hp: number; pockets: (run: RunState) => void } {
+    const m = this.meta, pins = [...m.worn], starts = pins.map((p) => PIN_DEFS.find((q) => q.id === p)?.start ?? {});
     m.held = 0;
-    m.worn = on.slice(0, COAT);
-    return on;
+    m.worn = pins.slice(0, COAT);
+    return { pins, hp: 6 + starts.reduce((a, s) => a + (s.hp ?? 0), 0), pockets: (run) => {
+      const r = this.rng('pins');
+      for (const s of starts) {
+        run.buttons += s.buttons ?? 0;
+        for (let i = 0; i < (s.notions ?? 0); i++) run.notions.push(r.pick(NOTIONS).id);
+        if (s.slip) run.slips[r.pick(SHAPE_IDS)] = 1;
+      }
+    } };
+  }
+  /** A night on which nothing was mended has not been one: and what was held on for it is held on still. */
+  private unpinned(run: Partial<RunState> = loadJson<Partial<RunState>>('run', () => ({}))): void {
+    const m = this.meta;
+    if (!run.pins || !run.stats || run.stats.mended || run.pins.length <= COAT || m.held) return;
+    m.worn = [...run.pins];
+    m.held = run.pins.length - COAT;
   }
 
   private setOut(first: boolean, pack?: Fabric): void {
     const m = this.meta, seed = first ? 20260 : Math.floor(this.rng('seed').next() * 2e9);
     store.del('run');
-    const starts = m.worn.map((p) => PIN_DEFS.find((q) => q.id === p)?.start ?? {});
-    const hp = 6 + starts.reduce((a, s) => a + (s.hp ?? 0), 0);
-    const n = new Night(this.app, m, { seed, night: m.nights + 1, needle: m.needle, thread: m.thread, pins: this.pinned(), looseThreads: m.looseThreads, hp, pack, first, hanging: first ? null : m.hanging, ...(m.done ? { letter: afterwards(seed) } : m.full > 0 ? { letter: m.words.length } : {}) });
-    const r = this.rng('pins');
-    for (const s of starts) {
-      n.run.buttons += s.buttons ?? 0;
-      for (let i = 0; i < (s.notions ?? 0); i++) n.run.notions.push(r.pick(NOTIONS).id);
-      if (s.slip) n.run.slips[r.pick(SHAPE_IDS)] = 1;
-    }
+    const { pins, hp, pockets } = this.pinned();
+    const n = new Night(this.app, m, { seed, night: m.nights + 1, needle: m.needle, thread: m.thread, pins, looseThreads: m.looseThreads, hp, pack, first, hanging: first ? null : m.hanging, ...(m.done ? { letter: afterwards(seed) } : m.full > 0 ? { letter: m.words.length } : {}) });
+    pockets(n.run);
     this.start(n);
   }
   private begin(run: RunState): void {

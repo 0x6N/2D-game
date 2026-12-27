@@ -68,7 +68,7 @@ const surface = (color: number, weave: Weave, edge: number, stitch: 'run' | 'bla
 
 export class UI {
   readonly root: HTMLElement;
-  private nav: { el: HTMLElement; back: (() => void) | null; since: number; latest: number }[] = [];
+  private nav: { el: HTMLElement; back: ((a?: UiAction) => void) | null; since: number; latest: number }[] = [];
   /** When the last sound of the interface's was made. */
   heard = -1000;
   onSound: (id: string) => void = () => undefined;
@@ -185,7 +185,7 @@ export class UI {
     for (const n of this.nav.splice(0)) n.el.remove();
   }
   /** Shows a layer and gives it keyboard/pad focus until closed. */
-  push(el: HTMLElement, back: (() => void) | null = null, focus?: HTMLElement, calm = 260): () => void {
+  push(el: HTMLElement, back: ((a?: UiAction) => void) | null = null, focus?: HTMLElement, calm = 260): () => void {
     // In front of the curtain, whatever is going on behind it. Cards make a noise when they are put down, unless whatever brought this one already did.
     if (performance.now() - this.heard > 90) this.onSound('ui.page');
     el.style.zIndex = '4';
@@ -257,7 +257,7 @@ export class UI {
     if (a === 'back' || a === 'pause') {
       if (top.back) {
         this.onSound('ui.back');
-        top.back();
+        top.back(a);
         return true;
       }
       // Something here wants an answer first.

@@ -235,6 +235,12 @@ export default async (page, api) => {
       let a = await m(); ok(a.b === 600 && a.held === 1 && a.worn === 'glass,brass,safety,hair', 'four hundred buttons for a fourth', a);
       await click('Done'); await page.evaluate(() => window.game.setOut(false)); await ff(3); a = await m();
       const on = await page.evaluate(() => window.game.night.run.pins.join()); ok(on === 'glass,brass,safety,hair' && a.held === 0 && a.worn === 'glass,brass,safety', 'it is on her tonight, and only tonight', { on, ...a });
+      // Up the ladder and down again is not a night, and what was paid for one is not gone. And they do what they do on every kind of night.
+      await key('Escape'); await wait(400); await click('Give up'); await wait(500); await page.evaluate(() => [...document.querySelectorAll('.layer:last-of-type button')].at(-1).click()); await wait(400); await ff(2);
+      a = await m(); ok((await scene()) === 'BoxScene' && a.b === 600 && a.held === 1 && a.worn === 'glass,brass,safety,hair', 'a night that was not one gives it back', { scene: await scene(), layers: await layers(), ...a });
+      await page.evaluate(() => { window.app.ui.clear(); void window.game.nightShift(); }); await wait(400); await pick('Sleepless'); await ff(3);
+      const r = await page.evaluate(() => { const r = window.game.night?.run; return r ? { mode: r.mode, hp: r.hp, max: r.hpMax, pins: r.pins.join(), held: window.game.meta.held } : null; });
+      ok(r?.mode === 'sleepless' && r.max === 7 && r.hp === 7 && r.pins === 'glass,brass,safety,hair' && r.held === 0, 'a pin does what it does on a night that does not end as well', r);
     },
     // In the box somebody with a mouse points at whoever they want to talk to. She goes over, round whatever is in the way.
     async point() {
@@ -316,6 +322,22 @@ export default async (page, api) => {
       await fresh(); await jump('map', 3);
       await page.evaluate(() => { const g = window.game, m = g.meta, r = g.night.run; Object.assign(m, { done: true, maxLoose: 3, chart: { 'sharp/cotton': 4 } }); r.mode = 'night'; r.needle = 'sharp'; r.thread = 'cotton'; r.looseThreads = 1; r.seams = 4; r.over = 'finished'; g.morning(r, ''); }); await wait(500);
       [c, all] = await card(); ok(!c && !/Unwin/.test(all), 'and where nothing is new nothing is said', [c, all.slice(0, 300)]);
+    },
+    // Escape stops the game, and does not say no to anything that cannot be asked again. Stopping there clears the table; and it is all there to come back to.
+    async quietly() {
+      const open = async (kind, band) => { await fresh(); await jump('map', band); await page.evaluate((k) => { window.app.run.buttons = 900; window.game.night.save(); window.square(k); }, kind); for (let i = 0; i < 20 && !(await page.locator('.choose').count()); i++) { await ff(0.6); await wait(100); } await wait(700); };
+      for (const [kind, band] of [['tea', 1], ['stall', 0], ['keepsake', 1]]) {
+        await open(kind, band); ok((await page.locator('.choose').count()) === 1, `${kind}: somebody asks`, await layers());
+        await key('Escape'); await wait(500); ok((await layers()).includes('Paused') && (await page.locator('.choose').count()) === 1, `${kind}: Escape is the pause`, await layers());
+        await key('Escape'); await wait(500); ok(!(await layers()).includes('Paused') && (await page.locator('.choose').count()) === 1, `${kind}: and Escape again is the end of it, with nothing decided`, await layers());
+        if (kind === 'stall') { await page.evaluate(() => [...document.querySelectorAll('.choose .choice')].find((b) => /mushroom|Pattern Slip/.test(b.textContent) && !b.disabled)?.click()); await wait(300); await ff(1); for (let i = 0; i < 6 && !(await page.locator('.choose').count()); i++) { await key('Enter'); await wait(500); await ff(0.4); } await wait(500); }
+        const paid = await page.evaluate(() => window.app.run.buttons);
+        await key('Escape'); await wait(500); await page.evaluate(() => [...document.querySelectorAll('.layer button')].find((b) => /Save and stop/i.test(b.textContent)).click()); await wait(400); await ff(1.6);
+        ok((await scene()) === 'TitleScene' && !(await page.locator('.layer').count()), `${kind}: stopping there leaves nothing lying about`, [await scene(), await layers()]);
+        await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Pick up/i.test(b.textContent)).click()); await wait(300); await ff(2.4);
+        const now = await page.evaluate((k) => ({ scene: window.app.scene.constructor.name, open: window.app.run.squares.some((q) => q.type === k && q.state !== 'mended'), buttons: window.app.run.buttons, sold: window.app.run.squares.flatMap((q) => q.sold ?? []).length }), kind);
+        ok(now.scene === 'MapScene' && now.open && now.buttons === paid && (kind !== 'stall' || (paid < 900 && now.sold === 1)), `${kind}: and it is still there to go back to, less what has been sold`, now);
+      }
     },
     async pad() {
       await fresh();

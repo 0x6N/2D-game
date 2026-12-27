@@ -32,6 +32,8 @@ export interface Square {
   /** Special rule in force in this room, or ''. */
   rule: string;
   seed: number;
+  /** At a stall: what has been sold. */
+  sold?: number[];
 }
 
 export interface RunStats {

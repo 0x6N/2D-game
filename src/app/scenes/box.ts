@@ -248,12 +248,14 @@ export class BoxScene implements Scene {
     return best ?? (Math.abs(wx - QUILT_EDGE.x) < 175 && wy < QUILT_EDGE.y + 68 ? 'quilt' : null);
   }
   private lead(at: readonly [number, number] | null, dt: number): void {
-    const inp = this.inp, p = this.world.player, who = at && !this.petting && !this.view.asleep ? this.pointed(at[0], at[1]) : null;
+    const inp = this.inp, p = this.world.player, who = at && !this.petting ? this.pointed(at[0], at[1]) : null;
     if (this.app.input.device === 'kbm') {
       const c = who ? 'pointer' : '';
       if (c !== this.over) this.app.canvas.style.cursor = this.over = c;
     }
-    if (inp.lunge && who && inp.reach !== undefined) {
+    if (inp.lunge && who && inp.reach !== undefined && !(this.view.asleep && this.t < 0.9)) {
+      // (Asleep on the floor? She gets up, and goes over all the same.)
+      this.view.asleep = false;
       inp.lunge = false;
       this.going = { to: who, t: 0, x: p.x, y: p.y, since: 0, turn: 0 };
     }

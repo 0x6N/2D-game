@@ -2,7 +2,7 @@
 import type { App } from './app.ts';
 import { Shelf } from './shelf.ts';
 import { curl, h, rich } from '../ui/kit.ts';
-import { type Action, DEFAULT_BINDS, keyName, PAD_BINDS, padName } from './input.ts';
+import { type Action, DEFAULT_BINDS, keyName, PAD_BINDS, padName, type UiAction } from './input.ts';
 import { loadSettings, exportSave, importSave, wipeSave } from './settings.ts';
 import { patchList, pockets, sums } from './tonight.ts';
 import type { Line, Speaker } from '../content/text/types.ts';
@@ -439,7 +439,7 @@ export interface ChoiceOpt {
 /** A small story card with options. Resolves to the index picked. */
 /** Something in the picture that stands for option `i`: so far to either side of (x, y). */
 export interface Spot { i: number; x: number; y: number; w: number; h: number }
-export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string; /** The one to start on. Null: none, until somebody reaches for one. For cards that come up at the end of a conversation, under a key that is still being pressed to get on with it. */ at?: number | null; /** Beside a place, not over it. */ aside?: boolean; /** Told whenever another option is pointed at. */ on?: (i: number) => void; /** Where the things themselves are to be seen beside the card, in CSS pixels: those can be pointed at and clicked as well. */ spots?: () => readonly Spot[] }): Promise<number> => new Promise((done) => {
+export const choose = (app: App, o: { title: string; text: string; options: ChoiceOpt[]; picture?: HTMLElement | null; cls?: string; /** The one to start on. Null: none, until somebody reaches for one. For cards that come up at the end of a conversation, under a key that is still being pressed to get on with it. */ at?: number | null; /** Beside a place, not over it. */ aside?: boolean; /** Saying no to all of it cannot be taken back. It has to be picked, then: Escape is only the pause. */ stay?: boolean; /** Told whenever another option is pointed at. */ on?: (i: number) => void; /** Where the things themselves are to be seen beside the card, in CSS pixels: those can be pointed at and clicked as well. */ spots?: () => readonly Spot[] }): Promise<number> => new Promise((done) => {
   let first: HTMLElement | undefined;
   // Backing out does whatever the last thing on the list says, if that is a way of saying no. On a long list it stays in sight below.
   const n = o.options.length - 1, out = n > 0 && LEAVE.test(o.options[n]!.label), leave = out ? (): void => {
@@ -475,7 +475,9 @@ export const choose = (app: App, o: { title: string; text: string; options: Choi
       return b;
     })));
   if (o.aside) panel.classList.add('aside');
-  const layer = h('div', { class: o.aside ? 'layer on beside' : 'layer veil on center' }, panel), close = app.ui.push(layer, leave, o.at === null ? layer : first, 520);
+  // Where there is no way of saying no, or it would cost something, Escape stops the game and not the conversation. (Start does that anywhere.)
+  const back = (a?: UiAction): void => (leave && !o.stay && a !== 'pause' ? leave() : app.scene?.pause?.());
+  const layer = h('div', { class: o.aside ? 'layer on beside' : 'layer veil on center' }, panel), close = app.ui.push(layer, back, o.at === null ? layer : first, 520);
   // A list that has to be scrolled keeps its way out in sight underneath. (Measured, and not counted: it depends on how large it is written.)
   const list = panel.querySelector('.opts')!;
   if (out && list.scrollHeight > list.clientHeight + 4) panel.append(h('div', { class: 'foot' }, rows[n]!));
