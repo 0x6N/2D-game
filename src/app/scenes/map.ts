@@ -50,7 +50,8 @@ export class MapScene implements Scene {
   private readonly card: HTMLElement;
   private readonly bar: HTMLElement;
   private shown: string | null = null;
-  private byKeys = false;
+  /** Until the pointer actually moves, the map's own suggestion stands. */
+  private byKeys = true;
   private lastMouse = '';
   private gone = false;
   private t = 0;
