@@ -5,7 +5,7 @@ import { FONT } from '../../view/numbers.ts';
 import { type Emb, type Paint, Print, Weave } from '../emb.ts';
 import { type LetterOpts, letter, measure } from '../lettering.ts';
 import * as S from '../shape.ts';
-import { band, C, drape, edge, felt, foliage, fuzz, hand, hoop, ink, LIT, metal, needle, paper, pelt, pencil, put, rounded, scrawl, seat, steam, tube, turn, twine, warp, wicker } from './kit.ts';
+import { band, C, drape, edge, felt, foliage, fuzz, hand, hoop, ink, LIT, metal, needle, paper, pelt, pencil, put, rounded, scrawl, seat, tube, turn, twine, warp, wicker } from './kit.ts';
 
 /** Property of the property department, and of the kitchen. */
 const syrup: Recipe = (e) => {

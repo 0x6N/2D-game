@@ -40,7 +40,6 @@ import { pickPuzzle, puzzleWorld, type PullPuzzle } from '../content/trials.ts';
 import { Thread } from '../sim/thread.ts';
 import { lessonWorld } from '../content/lesson.ts';
 import { spritesOf } from '../art/creatures/index.ts';
-import { MOTIFS } from '../art/motifs/index.ts';
 import { dress } from '../art/coats.ts';
 import { said } from '../content/meant.ts';
 import { looseHooks, loosen, raised } from '../run/loose.ts';

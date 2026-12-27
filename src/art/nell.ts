@@ -10,7 +10,6 @@ import { type Rgb, mix, ramp, shade } from '../core/color.ts';
 import { TAU, clamp, clamp01, lerp, pointInPolygon, smoothstep } from '../core/math.ts';
 import { Rng, hash1 } from '../core/rng.ts';
 import type { Recipe } from '../gfx/atlas.ts';
-import type { ArtPack } from './creatures/types.ts';
 import type { Rig } from '../view/rigs.ts';
 
 export type NellPose = 'ripper' | 'flat' | 'pinch' | 'needle' | 'point' | 'grip';
@@ -1776,8 +1775,6 @@ export const STORY_RECIPES: Record<string, Recipe> = {
   'story/window': windowLight,
   'story/parcel': parcel,
 };
-/** Everything here, as a pack. */
-export const NELL_ART: ArtPack = { extra: { ...NELL_RECIPES, ...STORY_RECIPES } };
 
 /** Skin keeps a little warmth of its own, so that she never looks cold, even by moonlight. */
 const WARM = { glow: 0.2, r: 1.03, g: 0.985, b: 0.95 };

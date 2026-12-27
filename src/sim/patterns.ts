@@ -50,7 +50,6 @@ export const PATTERNS: Record<PatternId, PatternInfo> = {
 };
 export const PATTERN_IDS = Object.keys(PATTERNS) as PatternId[];
 export const SHAPE_IDS: readonly ShapeId[] = ['running', 'cross', 'zigzag', 'snowflake', 'basket', 'star'];
-export const SET_IDS: readonly SetId[] = ['matched', 'sampler'];
 
 /** One lunge's worth of thread. */
 export interface Stroke {
@@ -264,12 +263,4 @@ export const readSet = (count: Readonly<Record<Material, number>>, levels: Patte
     if (!best || s.mult > best.mult) best = s;
   }
   return best;
-};
-
-/** "Matched Star", "Sampler", "Zigzag"... what a pull is called. */
-export const callName = (hits: readonly PatternHit[]): string => {
-  const set = hits.find((h) => PATTERNS[h.id].kind === 'set'), shape = hits.find((h) => PATTERNS[h.id].kind === 'shape');
-  if (set && shape) return `${PATTERNS[set.id].name} ${PATTERNS[shape.id].name}`;
-  if (set) return set.id === 'matched' ? 'Matched Set' : PATTERNS[set.id].name;
-  return shape ? PATTERNS[shape.id].name : '';
 };

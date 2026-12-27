@@ -18,7 +18,6 @@ export const addWords = (w: { convos?: readonly Convo[]; memories?: readonly Mem
   KEEPSAKE_LIST.push(...(w.keepsakes ?? []));
 };
 export const memoryLine = (id: string): string => byId.get(id)?.line ?? '';
-export const memoryById = (id: string): Memory | undefined => byId.get(id);
 
 /** Deals memories without repeats, in their proper band. */
 export const memorySource = (): ((rng: Rng, band: number) => string) => {

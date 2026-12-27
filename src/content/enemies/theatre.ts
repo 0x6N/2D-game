@@ -13,7 +13,7 @@ import type { Brain, Ent, Hazard } from '../../sim/types.ts';
 import type { Hooks } from '../../sim/hooks.ts';
 import type { World } from '../../sim/world.ts';
 import type { Cinch } from '../../sim/cinch.ts';
-import type { Bead, Tally, Thread } from '../../sim/thread.ts';
+import type { Bead, Thread } from '../../sim/thread.ts';
 import { PATTERNS, type PatternId, type Stroke, pieces } from '../../sim/patterns.ts';
 import { chase, clock, frontal, go, rush, stop, wait } from '../../sim/brain.ts';
 import { TAU, angleDiff, clamp, dampAngle, dist, len, segDist2, segIntersect } from '../../core/math.ts';

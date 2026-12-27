@@ -94,9 +94,6 @@ export const drawLetter = (b: Batch, look: Look, ch: string, x: number, y: numbe
   const n = `lt/${look}/${ch}`;
   if (b.atlas.has(n)) b.draw(n, x, y, o);
 };
-export const drawWord = (b: Batch, look: Look, word: string, x: number, y: number, k = 1, align: 'left' | 'right' | 'center' = 'left', o?: DrawOpts): void => {
-  for (const g of spell(word, 0, (look === 'hers' ? HERS : BIG) * k, align)) drawLetter(b, look, g.ch, x + g.x, y, { ...o, sx: k * (o?.sx ?? 1) });
-};
 
 /** The whole correspondence so far, small, for the last square of the map. `y` is the middle of the square. */
 export const sewLast = (words: readonly string[], answers: readonly string[], y: number, bird = false) => (e: Emb): void => {

@@ -49,8 +49,6 @@ export const seamOpen = (run: RunState): boolean => {
   return run.squares.some((q) => q.state === 'mended' && q.r === b * BAND_ROWS + BAND_ROWS - 1);
 };
 
-export const isPower = (q: Square): boolean => q.patch !== null;
-
 /** A two-by-two of mended squares that includes this one and has not been counted yet. */
 export const fourPatch = (run: RunState, q: Square): Square[] | null => {
   if (q.state !== 'mended') return null;

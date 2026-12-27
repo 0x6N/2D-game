@@ -3,7 +3,6 @@ import type { EnemyDef, PropDef } from '../sim/ents.ts';
 import type { PatchDef } from '../run/types.ts';
 import type { RoomSource } from '../run/rooms.ts';
 import type { BiomeDef, BiomeId, BossDef, RuleDef } from './biomes/types.ts';
-import { STARTER } from './patches/starter.ts';
 import { COTTON } from './patches/cotton.ts';
 import { DENIM } from './patches/denim.ts';
 import { SILK } from './patches/silk.ts';
@@ -44,8 +43,9 @@ for (const b of BOSSES.values()) {
 }
 
 export const PATCHES = new Map<string, PatchDef>();
-// Later files win, so a rewritten starter replaces the original.
-for (const p of [...STARTER, ...COTTON, ...DENIM, ...SILK, ...VELVET, ...WOOL, ...LACE, ...HEIRLOOM]) PATCHES.set(p.id, p);
+// These come first. The order counts: the first fine one of each cloth is in the ragbag from the first evening (src/run/ragbag.ts).
+const FIRST = 'extra-thread tacky apron quilting-bee double-knee rivets knuckles slip nimble featherstitch curtain-call stage-fright loud-shirt lining darned-elbow cold-hands openwork picot drawstring'.split(' ');
+const ALL = [...COTTON, ...DENIM, ...SILK, ...VELVET, ...WOOL, ...LACE, ...HEIRLOOM], place = (p: PatchDef): number => (FIRST.indexOf(p.id) + FIRST.length + 1) % (FIRST.length + 1);
+for (const p of ALL.map((p, i) => ({ p, k: place(p) * 1000 + i })).sort((a, b) => a.k - b.k)) PATCHES.set(p.p.id, p.p);
 
 export const roomSource = (b: BiomeDef): RoomSource => ({ biome: b.id, layouts: [...LAYOUTS, ...(b.layouts ?? [])], defs: ENEMIES, elites: b.elites, roster: b.roster });
-export const GARDEN_ROOMS: RoomSource = roomSource(garden);

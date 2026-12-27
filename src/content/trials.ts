@@ -393,4 +393,3 @@ export const pickPuzzle = (rng: Rng, tier: number, done: readonly string[] = [])
   }
   return rng.pick(PUZZLES);
 };
-export const puzzleById = (id: string): PullPuzzle | undefined => PUZZLES.find((p) => p.id === id);

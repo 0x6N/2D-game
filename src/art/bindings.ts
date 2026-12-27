@@ -68,4 +68,3 @@ export const bindingIcon = (id: string) => (e: Emb): void => {
   if (s.edge !== undefined) for (const k of [-0.74, 0.74]) for (const [a, b] of [[0.02, 0.47], [0.53, 0.98]] as const) e.run([...at(a, k), ...at(b, k)], s.edge, { w: 1.2, len: 2.8, gap: 1.8 });
   s.more?.(e);
 };
-export const BINDING_ART = Object.keys(STRIPS);

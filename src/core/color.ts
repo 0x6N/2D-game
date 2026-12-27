@@ -57,16 +57,6 @@ export const shade = (c: Rgb, dl: number, chroma = 1): Rgb => {
   return fromLab(Math.max(0, Math.min(1, p.L + dl)), p.a * chroma, p.b * chroma);
 };
 
-export const desaturate = (c: Rgb, t: number): Rgb => {
-  const p = toLab(c);
-  return fromLab(p.L, p.a * (1 - t), p.b * (1 - t));
-};
-
-export const lch = (L: number, C: number, hDeg: number): Rgb => {
-  const h = (hDeg * Math.PI) / 180;
-  return fromLab(L, C * Math.cos(h), C * Math.sin(h));
-};
-
 export const css = (c: Rgb, a = 1): string => `rgba(${r8(c)},${g8(c)},${b8(c)},${a})`;
 
 /** Piecewise gradient sampler: stops are [position, colour], ascending positions. */

@@ -6,7 +6,6 @@ import { TAU, clamp, clamp01, lerp, smoothstep } from '../../core/math.ts';
 import { hash1 } from '../../core/rng.ts';
 import type { ArtPack, CreatureArt, HazardArt, PropArt, ShotArt } from './types.ts';
 import type { Recipe } from '../../gfx/atlas.ts';
-import type { Rig } from '../../view/rigs.ts';
 import type { DrawOpts } from '../../gfx/batch.ts';
 import type { Enemy } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';

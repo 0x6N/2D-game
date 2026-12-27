@@ -60,5 +60,3 @@ export type SimEvent =
   | { e: 'say'; id: string; x: number; y: number }
   | { e: 'sfx'; id: string; x: number; y: number; power?: number }
   | { e: 'shake'; power: number };
-
-export type SimEventOf<K extends SimEvent['e']> = Extract<SimEvent, { e: K }>;

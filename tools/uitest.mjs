@@ -201,7 +201,8 @@ export default async (page, api) => {
     async hammering() {
       await fresh(); await jump('map', 1);
       await page.evaluate(() => void window.game.night.binding());
-      for (let i = 0; i < 9; i++) { await page.keyboard.press('Space'); await wait(140); }
+      // (By the clock: on a busy machine nine presses can take longer than anybody would go on hammering.)
+      for (const t = Date.now(); Date.now() - t < 1500;) { await page.keyboard.press('Space'); await wait(110); }
       ok((await layers()).includes('The seam holds'), 'hammering through the end of a boss chooses nothing', await layers());
       await wait(700); await key('Enter'); ok(!(await layers()).includes('The seam holds'), 'and one calm press does');
     },

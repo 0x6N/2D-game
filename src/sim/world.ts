@@ -6,7 +6,7 @@ import type { SimEvent } from './events.ts';
 import { Arena } from './arena.ts';
 import { baseStats, type Stats } from './stats.ts';
 import { Enemy, Prop, Shot, Tear, type EnemyDef, type Guard, type PropDef, type ShotOpts, type TearOpts } from './ents.ts';
-import { type Material, type PatternHit, type PatternId, type PatternLevels, type ShapeId, PATTERNS, SHAPE_IDS, readSet, readShape } from './patterns.ts';
+import { type Material, type PatternHit, type PatternId, type PatternLevels, type ShapeId, readSet, readShape } from './patterns.ts';
 import type { DamageCtx, Hooks, HurtCtx, LungeCtx, PierceCtx } from './hooks.ts';
 import { type Anchor, type Bead, type Tally, Thread } from './thread.ts';
 import { type Cinch, launch, stepCinch, tearDamage } from './cinch.ts';

@@ -1,6 +1,5 @@
 // Threads change the physics of being caught.
 import type { Hooks } from '../sim/hooks.ts';
-import type { World } from '../sim/world.ts';
 import { Thread } from '../sim/thread.ts';
 import { pieces, strokeLength } from '../sim/patterns.ts';
 import type { Rgb } from '../core/color.ts';
@@ -126,4 +125,3 @@ export const THREADS: ThreadDef[] = [
 ];
 
 export const threadById = (id: string): ThreadDef => THREADS.find((t) => t.id === id) ?? THREADS[0]!;
-export const strikesPlayer = (_w: World): boolean => false;

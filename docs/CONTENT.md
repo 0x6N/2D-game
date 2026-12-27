@@ -75,7 +75,7 @@ Each prints the path of a contact sheet; open it with the Read tool and *look*. 
 
 ## Patches
 
-`PatchDef` in `src/run/types.ts`; examples in `src/content/patches/starter.ts`. A patch is one sentence you can act on, plus a short *matched* clause (active when it touches the same cloth). `make({ matched, lv, mem, night })` returns `Hooks` (`src/sim/hooks.ts`). `lv` is 2 once reinforced: scale your numbers. `mem` survives between rooms: use it for patches that grow. Scoring happens in
+`PatchDef` in `src/run/types.ts`; examples in `src/content/patches/cotton.ts`. A patch is one sentence you can act on, plus a short *matched* clause (active when it touches the same cloth). `make({ matched, lv, mem, night })` returns `Hooks` (`src/sim/hooks.ts`). `lv` is 2 once reinforced: scale your numbers. `mem` survives between rooms: use it for patches that grow. Scoring happens in
 `tally(w, t)`: add to `t.chips` (flat worth), `t.mult` (additive multiplier) or multiply `t.final` (rare, powerful). `tally` also runs every tick for the live preview, so it must have **no side effects**; count things in `knot`, `kill`, `mend`, `pierce` and read them back. Read the thread being counted from `t.thread` (it may be the shadow of an old one), the figure from `t.shape`, the set from `t.set`, and what it holds from `t.beads`, `t.kinds`, `t.ringed`. Emit `w.emit({ e: 'patch', id, x, y })` when a patch visibly fires so its square can flash.
 
 Whatever doubles when the patch is reinforced is written in braces, in `text` and in `matched`: `{+0.2}`, `{3 paces}`, or with the doubled form spelt out, `{a third|two thirds}`. `say()` in `src/run/say.ts` shows the right one, the new numbers in bold. If nothing doubles, say what reinforcing adds.

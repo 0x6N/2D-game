@@ -1,9 +1,9 @@
 import type { Recipe } from '../../gfx/atlas.ts';
-import { type Rgb, mix, ramp, shade } from '../../core/color.ts';
+import { type Rgb, mix, shade } from '../../core/color.ts';
 import { clamp01, lerp } from '../../core/math.ts';
-import { type Emb, type Paint, Print, Weave } from '../emb.ts';
+import { type Emb, Print, Weave } from '../emb.ts';
 import * as S from '../shape.ts';
-import { C, LIT, along, band, candle, chair, coat, drape, edge, felt, foliage, hand, hoop, ink, linnet, metal, mitten, needle, pelt, peg, pin, plate, pocket, put, rays, rounded, seat, shoe, tag, tube, turn, twine, wicker, wood } from './kit.ts';
+import { C, LIT, along, band, candle, coat, drape, edge, felt, foliage, hand, hoop, ink, linnet, metal, mitten, needle, pelt, peg, pin, plate, pocket, put, rays, rounded, seat, shoe, tag, tube, turn, twine, wicker, wood } from './kit.ts';
 
 /** One thread, with a tremble in it. */
 const tr = (c: Rgb, k = 0.05) => (_x: number, _y: number, r: number): Rgb => shade(c, (r - 0.5) * k);

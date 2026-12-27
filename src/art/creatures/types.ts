@@ -2,7 +2,7 @@
 import type { Rgb } from '../../core/color.ts';
 import type { Recipe } from '../../gfx/atlas.ts';
 import type { Rig } from '../../view/rigs.ts';
-import type { Enemy, Prop, Shot } from '../../sim/ents.ts';
+import type { Enemy, Prop } from '../../sim/ents.ts';
 import type { World } from '../../sim/world.ts';
 
 export interface CreatureArt {

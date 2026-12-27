@@ -18,8 +18,7 @@ import { CRY, CRY_SIZE } from '../art/registry.ts';
 import { Rig, drawDoll, type DollPose } from './rigs.ts';
 import { CREATURE_ART, HAZARD_ART, PROP_ART, SHOT_ART } from '../art/creatures/index.ts';
 import { type FloorPalette, quiltFloor } from '../art/floors.ts';
-import { MATERIALS, PATTERNS, type PatternHit, type PatternId, type ShapeId } from '../sim/patterns.ts';
-import type { Thread } from '../sim/thread.ts';
+import { MATERIALS, PATTERNS, type PatternHit, type PatternId } from '../sim/patterns.ts';
 
 export const RED: Rgb = 0xd2332e;
 const HOT: Rgb = 0xff8a5c;

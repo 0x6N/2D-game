@@ -12,7 +12,7 @@ import type { Brain, Hazard } from '../sim/types.ts';
 import { type Enemy, type EnemyDef, type Prop, type PropDef, type Tear, EYELET_GAP } from '../sim/ents.ts';
 import { Thread } from '../sim/thread.ts';
 import { clock, facePlayer, fan, stop, wait } from '../sim/brain.ts';
-import { TAU, angleDiff, clamp, clamp01, dist, dist2, lerp, pointInPolygon, segCircle, segDist2, segIntersect, segT, smoothstep } from '../core/math.ts';
+import { TAU, angleDiff, clamp, clamp01, dist, dist2, lerp, pointInPolygon, segCircle, segDist2, segIntersect, smoothstep } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import { moth } from './enemies/garden.ts';
 

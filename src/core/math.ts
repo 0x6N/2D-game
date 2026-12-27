@@ -8,14 +8,10 @@ export interface Vec {
   y: number;
 }
 
-export const v2 = (x = 0, y = 0): Vec => ({ x, y });
-
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 export const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 export const invLerp = (a: number, b: number, v: number): number => (a === b ? 0 : (v - a) / (b - a));
-export const remap = (v: number, a: number, b: number, c: number, d: number): number =>
-  c + (d - c) * clamp01(invLerp(a, b, v));
 export const smoothstep = (a: number, b: number, v: number): number => {
   const t = clamp01((v - a) / (b - a));
   return t * t * (3 - 2 * t);

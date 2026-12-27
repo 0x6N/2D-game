@@ -5,7 +5,7 @@ import { FONT } from '../../view/numbers.ts';
 import { type FabricOpts, Weave, Print } from '../emb.ts';
 import { letter } from '../lettering.ts';
 import * as S from '../shape.ts';
-import { C, LIT, along, band, drape, felt, fingers, hand, hoop, ink, metal, needle, paper, peg, pelt, pin, pocket, put, quaver, rounded, scrawl, seat, tag, tube, turn, twine, water } from './kit.ts';
+import { C, LIT, along, band, felt, fingers, hand, hoop, ink, metal, needle, paper, peg, pelt, pin, pocket, put, quaver, rounded, scrawl, seat, tag, tube, turn, twine, water } from './kit.ts';
 
 /** A view of the bottom of their own road, with their own house marked on it in ink. */
 const postcard: Recipe = (e) => put(e, { rot: -0.05 }, () => {

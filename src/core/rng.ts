@@ -102,11 +102,3 @@ export const noise1 = (x: number, seed = 0): number => {
   const u = f * f * (3 - 2 * f);
   return (hash1(i + seed * 7919) * (1 - u) + hash1(i + 1 + seed * 7919) * u) * 2 - 1;
 };
-export const noise2 = (x: number, y: number, seed = 0): number => {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  const fx = x - xi, fy = y - yi;
-  const u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy);
-  const a = hash2(xi + seed * 131, yi), b = hash2(xi + 1 + seed * 131, yi);
-  const c = hash2(xi + seed * 131, yi + 1), d = hash2(xi + 1 + seed * 131, yi + 1);
-  return (a * (1 - u) * (1 - w) + b * u * (1 - w) + c * (1 - u) * w + d * u * w) * 2 - 1;
-};
