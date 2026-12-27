@@ -1,6 +1,7 @@
 """A tiny scoring desk: write notes in beats, render them through a real sampled orchestra
 (fluidsynth + MuseScore_General, MIT), then mix with numpy. Every cue in the game is built with this."""
 import os, struct, subprocess, tempfile, hashlib, json
+import threading
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
@@ -148,14 +149,15 @@ def _midi(track, tempo_map, seed, end_beat):
     return b'MThd' + struct.pack('>IHHH', 6, 0, 1, PPQ) + b'MTrk' + struct.pack('>I', len(data)) + data
 
 
-def _render(mid):
+def _cached(mid):
+    """Renders a MIDI file unless it is already in the cache. Returns its path, or the audio itself if there is nowhere to keep it."""
     key = hashlib.sha1(mid).hexdigest()[:20]
     path = os.path.join(CACHE, key + '.npy')
     if os.path.exists(path):
         try:
-            x = np.load(path)
+            np.load(path, mmap_mode='r')
             os.utime(path)  # so that pruning drops what has gone longest without being used
-            return x
+            return path
         except Exception:
             pass
     with tempfile.TemporaryDirectory() as d:
@@ -166,13 +168,18 @@ def _render(mid):
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         x = np.fromfile(w, dtype=np.float32).reshape(-1, 2)
     try:
-        tmp = f'{path}.{os.getpid()}.tmp.npy'
-        np.save(tmp, x.astype(np.float32))
+        tmp = f'{path}.{os.getpid()}.{threading.get_ident()}.tmp.npy'
+        np.save(tmp, x)
         os.replace(tmp, path)
         _prune()
+        return path
     except OSError:
-        pass  # no room: the render is still good, it is just not remembered
-    return x
+        return x  # no room: the render is still good, it is just not remembered
+
+
+def _render(mid):
+    r = _cached(mid)
+    return np.load(r) if isinstance(r, str) else r
 
 
 def _prune(cap=8e9, keep=6e9):
@@ -344,41 +351,57 @@ class Cue:
                     src.cc = tr.cc + [(t + self.beats, c, v) for t, c, v in tr.cc] + [(t + self.beats * 2, c, v) for t, c, v in tr.cc if t < 16]
                 end = self.beats * (2 if self.loop else 1) + 16 + self.tail
                 jobs.append((sname, tr, _midi(src, self.tempo, seed, end)))
+        # Everything goes through the disk cache and is mixed one track at a time, one stem at a time: a long cue
+        # held in memory all at once is several gigabytes, and other people are using this machine.
         with ThreadPoolExecutor(workers) as ex:
-            audio = list(ex.map(lambda j: _render(j[2]), jobs))
+            audio = list(ex.map(lambda j: _cached(j[2]), jobs))
         spb = 60 / self.bpm
         total = int(SR * (self.beats * (2 if self.loop else 1) + 14 + self.tail) * spb)
-        out = {}
-        for (sname, tr, _), a in zip(jobs, audio):
-            x = np.zeros((total, 2))
-            m = min(total, len(a))
-            x[:m] = a[:m]
-            if tr.lo:
-                x = filt(x, 'high', tr.lo, 2)
-            if tr.hi:
-                x = filt(x, 'low', tr.hi, 2)
-            mid, side = (x[:, 0] + x[:, 1]) / 2, (x[:, 0] - x[:, 1]) / 2 * tr.width
-            l, r = mid + side, mid - side
-            pl, pr = np.cos((tr.pan + 1) * np.pi / 4) * 1.414, np.sin((tr.pan + 1) * np.pi / 4) * 1.414
-            x = np.stack([l * pl, r * pr], axis=1) * db(tr.gain + min(20, REF - CALIB.get(tr.inst, REF)))
-            d = out.setdefault(sname, [np.zeros((total, 2)), np.zeros((total, 2))])
-            d[0] += x
-            d[1] += x * tr.send
         import perc as P
-        for i, (sname, ev, g, send, hum) in enumerate(getattr(self, 'percs', [])):
-            rng = np.random.default_rng(self.seed * 31 + i)
-            ev = [(b + (rng.normal(0, hum) / spb if hum else 0), a, v * rng.uniform(0.92, 1.05), q, k) for k, (b, a, v, q) in enumerate(sorted(ev))]
-            if self.loop:
-                ev = ev + [(b + self.beats, a, v, q, k) for b, a, v, q, k in ev] + [(b + self.beats * 2, a, v, q, k) for b, a, v, q, k in ev if b < 16]
-            x = P.render(ev, total, spb) * db(g - 9)
-            d = out.setdefault(sname, [np.zeros((total, 2)), np.zeros((total, 2))])
-            d[0] += x
-            d[1] += x * send
-        for k in self.stems:
-            out.setdefault(k, [np.zeros((total, 2)), np.zeros((total, 2))])
+        percs = list(enumerate(getattr(self, 'percs', [])))
+        order = []
+        for k in [j[0] for j in jobs] + [p[1][0] for p in percs] + list(self.stems):
+            if k not in order:
+                order.append(k)
         res = {}
-        for k, (dry, wet) in out.items():
-            res[k] = dry + reverb(filt(wet, 'high', 180, 1), self.space)
+        for stem in order:
+            dry, wet = np.zeros((total, 2), np.float32), np.zeros((total, 2), np.float32)
+            for (sname, tr, mid_), a in zip(jobs, audio):
+                if sname != stem:
+                    continue
+                if isinstance(a, str):
+                    try:
+                        a = np.load(a, mmap_mode='r')
+                    except Exception:
+                        a = _render(mid_)  # pruned from under us
+                x = np.zeros((total, 2), np.float32)
+                m = min(total, len(a))
+                x[:m] = a[:m]
+                if tr.lo:
+                    x = filt(x, 'high', tr.lo, 2)
+                if tr.hi:
+                    x = filt(x, 'low', tr.hi, 2)
+                mid, side = (x[:, 0] + x[:, 1]) / 2, (x[:, 0] - x[:, 1]) / 2 * tr.width
+                pl, pr = np.cos((tr.pan + 1) * np.pi / 4) * 1.414, np.sin((tr.pan + 1) * np.pi / 4) * 1.414
+                g = db(tr.gain + min(20, REF - CALIB.get(tr.inst, REF)))
+                for ch, v in ((0, (mid + side) * (pl * g)), (1, (mid - side) * (pr * g))):
+                    v = v.astype(np.float32)
+                    dry[:, ch] += v
+                    wet[:, ch] += v * np.float32(tr.send)
+                del x, mid, side, v
+            for i, (sname, ev, g, send, hum) in percs:
+                if sname != stem:
+                    continue
+                rng = np.random.default_rng(self.seed * 31 + i)
+                ev = [(b + (rng.normal(0, hum) / spb if hum else 0), a, v * rng.uniform(0.92, 1.05), q, k) for k, (b, a, v, q) in enumerate(sorted(ev))]
+                if self.loop:
+                    ev = ev + [(b + self.beats, a, v, q, k) for b, a, v, q, k in ev] + [(b + self.beats * 2, a, v, q, k) for b, a, v, q, k in ev if b < 16]
+                x = (P.render(ev, total, spb) * db(g - 9)).astype(np.float32)
+                dry += x
+                wet += x * np.float32(send)
+                del x
+            res[stem] = (dry + reverb(filt(wet, 'high', 180, 1), self.space)).astype(np.float32)
+            del dry, wet
         return res
 
     def crop(self, x, lead=1.6):
