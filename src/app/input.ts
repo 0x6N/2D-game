@@ -34,6 +34,8 @@ export const PAD_BINDS: PadBinds = {
   pause: [9],
 };
 
+/** Milliseconds of holding before it counts as holding. People click for about a tenth of a second, and slowly for a fifth. */
+const LEAN = 260;
 const DEAD = 0.22;
 
 export interface TouchZone {
@@ -59,6 +61,8 @@ export class Input {
   /** Somebody wants to know which button is pressed next, and it goes no further. */
   onPad: ((button: number) => void) | null = null;
   holdToRepeat = true;
+  /** When the lunge was last pressed. A click is a click, however slow the finger: only leaning on it means more. */
+  private lungeAt = -1e9;
   swapSticks = false;
   touches: TouchZone[] = [];
   onDevice: ((d: Device) => void) | null = null;
@@ -164,7 +168,10 @@ export class Input {
   }
 
   private press(code: string): void {
-    if (this.binds.lunge.includes(code)) this.byKey = !code.startsWith('Mouse');
+    if (this.binds.lunge.includes(code)) {
+      this.byKey = !code.startsWith('Mouse');
+      this.lungeAt = performance.now();
+    }
     for (const a of Object.keys(this.binds) as Action[]) if (this.binds[a].includes(code)) this.pressed.add(a);
   }
 
@@ -227,6 +234,7 @@ export class Input {
         this.presses++;
         if (this.onPad) return this.onPad(i);
         for (const a of Object.keys(this.padBinds) as Action[]) if (this.padBinds[a].includes(i)) this.pressed.add(a);
+        if (this.padBinds.lunge.includes(i)) this.lungeAt = performance.now();
         const ui: Record<number, UiAction> = { 0: 'ok', 1: 'back', 2: 'alt', 3: 'alt', 4: 'tabL', 5: 'tabR', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
         if (ui[i]) this.onUi?.(ui[i]);
       }
@@ -297,7 +305,7 @@ export class Input {
     out.my = my;
     out.ax = ax;
     out.ay = ay;
-    out.lunge = this.take('lunge') || this.swipe !== null || this.tapAt !== null || (this.holdToRepeat && this.held('lunge') && (this.device !== 'kbm' || this.aimMode !== 'cursor' || len(ax, ay) > 34));
+    out.lunge = this.take('lunge') || this.swipe !== null || this.tapAt !== null || (this.holdToRepeat && this.held('lunge') && performance.now() - this.lungeAt > LEAN && (this.device !== 'kbm' || this.aimMode !== 'cursor' || len(ax, ay) > 34));
     out.pull = this.take('pull');
     out.notion = this.take('notion');
     this.swipe = null;

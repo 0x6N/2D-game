@@ -249,11 +249,26 @@ export default async (page, api) => {
         if (who === 'cat') { await ff(3); await page.keyboard.press('KeyE'); await ff(1); }
         await jump('box');
       }
+      await fresh(); await jump('box');
       await page.evaluate(() => { const p = window.app.scene.world.player; p.x = 0; p.y = -215; }); await ff(0.5);
       await page.keyboard.press('KeyE'); await ff(0.2); await wait(700);
       ok((await layers()).some((l) => /Go to bed|What will you pack/.test(l)), 'and E goes to bed', [await layers(), await page.evaluate(() => [...document.querySelectorAll('.tag')].map((e) => e.textContent).join('|'))]);
       for (let i = 0; i < 6 && (await page.locator('.layer').count()); i++) await key('Enter'); await ff(3);
       ok((await scene()) === 'MapScene', 'and the next night can be begun by anybody', await scene());
+    },
+    async click() {
+      await fresh(); await jump('map', 1); await page.evaluate(() => window.square('patch')); await ff(2.4);
+      // Real frames and a real mouse, held as long as people hold it.
+      const lunges = async (ms) => {
+        await page.evaluate(() => { const w = window.app.scene.world, p = w.player; for (const e of w.enemies) { e.x = 4000; e.y = 4000; e.hidden = true; } p.x = p.px = -100; p.y = p.py = 60; p.charges = w.stats.pins; w.tears.forEach((t) => (t.opensAt = 1e9)); window.n0 = 0; const v = window.app.scene.view, c = v.consume.bind(v); if (!v.counted) { v.counted = true; v.consume = (ev) => { for (const e of ev) if (e.e === 'lunge') window.n0++; c(ev); }; } window.n0 = 0; });
+        await page.mouse.move(700, 300);
+        await page.mouse.down(); const t0 = Date.now(); while (Date.now() - t0 < ms) { await page.evaluate(() => window.app.frame(1 / 60)); await wait(14); } await page.mouse.up();
+        for (let i = 0; i < 26; i++) await page.evaluate(() => window.app.frame(1 / 60));
+        return page.evaluate(() => window.n0);
+      };
+      const a = await lunges(60), b = await lunges(120), c = await lunges(180), d = await lunges(3200);
+      ok(a === 1 && b === 1 && c === 1, 'a click is one lunge, however slow the finger', [a, b, c]);
+      ok(d >= 2, 'and leaning on it is more', d);
     },
     async letters() {
       await fresh(); await jump('word', 0); await ff(8);
